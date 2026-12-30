@@ -54,6 +54,7 @@ const (
 	ResourceTencentcloudClb                       string = "tencentcloud.clb"
 	ResourceTencentcloudClbLoadBalancer           string = "tencentcloud.clb.loadBalancer"
 	ResourceTencentcloudClbListener               string = "tencentcloud.clb.listener"
+	ResourceTencentcloudClbTarget                 string = "tencentcloud.clb.target"
 	ResourceTencentcloudClbListenerRule           string = "tencentcloud.clb.listener.rule"
 	ResourceTencentcloudTke                       string = "tencentcloud.tke"
 	ResourceTencentcloudTkeCluster                string = "tencentcloud.tke.cluster"
@@ -229,6 +230,10 @@ func init() {
 		"tencentcloud.clb.listener": {
 			// to override args, implement: initTencentcloudClbListener(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createTencentcloudClbListener,
+		},
+		"tencentcloud.clb.target": {
+			// to override args, implement: initTencentcloudClbTarget(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createTencentcloudClbTarget,
 		},
 		"tencentcloud.clb.listener.rule": {
 			// to override args, implement: initTencentcloudClbListenerRule(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -1798,6 +1803,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"tencentcloud.clb.loadBalancer.listeners": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTencentcloudClbLoadBalancer).GetListeners()).ToDataRes(types.Array(types.Resource("tencentcloud.clb.listener")))
 	},
+	"tencentcloud.clb.loadBalancer.targets": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudClbLoadBalancer).GetTargets()).ToDataRes(types.Array(types.Resource("tencentcloud.clb.target")))
+	},
+	"tencentcloud.clb.loadBalancer.targetCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudClbLoadBalancer).GetTargetCount()).ToDataRes(types.Int)
+	},
 	"tencentcloud.clb.listener.listenerId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTencentcloudClbListener).GetListenerId()).ToDataRes(types.String)
 	},
@@ -1864,6 +1875,54 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"tencentcloud.clb.listener.rules": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTencentcloudClbListener).GetRules()).ToDataRes(types.Array(types.Resource("tencentcloud.clb.listener.rule")))
 	},
+	"tencentcloud.clb.listener.targets": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudClbListener).GetTargets()).ToDataRes(types.Array(types.Resource("tencentcloud.clb.target")))
+	},
+	"tencentcloud.clb.target.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudClbTarget).GetType()).ToDataRes(types.String)
+	},
+	"tencentcloud.clb.target.instanceId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudClbTarget).GetInstanceId()).ToDataRes(types.String)
+	},
+	"tencentcloud.clb.target.instanceName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudClbTarget).GetInstanceName()).ToDataRes(types.String)
+	},
+	"tencentcloud.clb.target.port": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudClbTarget).GetPort()).ToDataRes(types.Int)
+	},
+	"tencentcloud.clb.target.weight": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudClbTarget).GetWeight()).ToDataRes(types.Int)
+	},
+	"tencentcloud.clb.target.privateIpAddresses": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudClbTarget).GetPrivateIpAddresses()).ToDataRes(types.Array(types.String))
+	},
+	"tencentcloud.clb.target.publicIpAddresses": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudClbTarget).GetPublicIpAddresses()).ToDataRes(types.Array(types.String))
+	},
+	"tencentcloud.clb.target.hasPublicIpAddress": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudClbTarget).GetHasPublicIpAddress()).ToDataRes(types.Bool)
+	},
+	"tencentcloud.clb.target.eniId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudClbTarget).GetEniId()).ToDataRes(types.String)
+	},
+	"tencentcloud.clb.target.tag": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudClbTarget).GetTag()).ToDataRes(types.String)
+	},
+	"tencentcloud.clb.target.zone": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudClbTarget).GetZone()).ToDataRes(types.String)
+	},
+	"tencentcloud.clb.target.registeredAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudClbTarget).GetRegisteredAt()).ToDataRes(types.Time)
+	},
+	"tencentcloud.clb.target.instance": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudClbTarget).GetInstance()).ToDataRes(types.Resource("tencentcloud.cvm.instance"))
+	},
+	"tencentcloud.clb.target.listener": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudClbTarget).GetListener()).ToDataRes(types.Resource("tencentcloud.clb.listener"))
+	},
+	"tencentcloud.clb.target.rule": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudClbTarget).GetRule()).ToDataRes(types.Resource("tencentcloud.clb.listener.rule"))
+	},
 	"tencentcloud.clb.listener.rule.locationId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTencentcloudClbListenerRule).GetLocationId()).ToDataRes(types.String)
 	},
@@ -1929,6 +1988,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"tencentcloud.clb.listener.rule.createdAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTencentcloudClbListenerRule).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"tencentcloud.clb.listener.rule.targets": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudClbListenerRule).GetTargets()).ToDataRes(types.Array(types.Resource("tencentcloud.clb.target")))
 	},
 	"tencentcloud.tke.clusters": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTencentcloudTke).GetClusters()).ToDataRes(types.Array(types.Resource("tencentcloud.tke.cluster")))
@@ -4695,6 +4757,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlTencentcloudClbLoadBalancer).Listeners, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"tencentcloud.clb.loadBalancer.targets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudClbLoadBalancer).Targets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.clb.loadBalancer.targetCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudClbLoadBalancer).TargetCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
 	"tencentcloud.clb.listener.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlTencentcloudClbListener).__id, ok = v.Value.(string)
 		return
@@ -4787,6 +4857,74 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlTencentcloudClbListener).Rules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"tencentcloud.clb.listener.targets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudClbListener).Targets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.clb.target.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudClbTarget).__id, ok = v.Value.(string)
+		return
+	},
+	"tencentcloud.clb.target.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudClbTarget).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.clb.target.instanceId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudClbTarget).InstanceId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.clb.target.instanceName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudClbTarget).InstanceName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.clb.target.port": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudClbTarget).Port, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.clb.target.weight": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudClbTarget).Weight, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.clb.target.privateIpAddresses": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudClbTarget).PrivateIpAddresses, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.clb.target.publicIpAddresses": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudClbTarget).PublicIpAddresses, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.clb.target.hasPublicIpAddress": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudClbTarget).HasPublicIpAddress, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.clb.target.eniId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudClbTarget).EniId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.clb.target.tag": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudClbTarget).Tag, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.clb.target.zone": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudClbTarget).Zone, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.clb.target.registeredAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudClbTarget).RegisteredAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.clb.target.instance": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudClbTarget).Instance, ok = plugin.RawToTValue[*mqlTencentcloudCvmInstance](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.clb.target.listener": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudClbTarget).Listener, ok = plugin.RawToTValue[*mqlTencentcloudClbListener](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.clb.target.rule": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudClbTarget).Rule, ok = plugin.RawToTValue[*mqlTencentcloudClbListenerRule](v.Value, v.Error)
+		return
+	},
 	"tencentcloud.clb.listener.rule.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlTencentcloudClbListenerRule).__id, ok = v.Value.(string)
 		return
@@ -4877,6 +5015,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"tencentcloud.clb.listener.rule.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlTencentcloudClbListenerRule).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.clb.listener.rule.targets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudClbListenerRule).Targets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"tencentcloud.tke.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -10779,6 +10921,8 @@ type mqlTencentcloudClbLoadBalancer struct {
 	Subnet                  plugin.TValue[*mqlTencentcloudVpcSubnet]
 	SecurityGroups          plugin.TValue[[]any]
 	Listeners               plugin.TValue[[]any]
+	Targets                 plugin.TValue[[]any]
+	TargetCount             plugin.TValue[int64]
 }
 
 // createTencentcloudClbLoadBalancer creates a new instance of this resource
@@ -10957,6 +11101,28 @@ func (c *mqlTencentcloudClbLoadBalancer) GetListeners() *plugin.TValue[[]any] {
 	})
 }
 
+func (c *mqlTencentcloudClbLoadBalancer) GetTargets() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Targets, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.clb.loadBalancer", c.__id, "targets")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.targets()
+	})
+}
+
+func (c *mqlTencentcloudClbLoadBalancer) GetTargetCount() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.TargetCount, func() (int64, error) {
+		return c.targetCount()
+	})
+}
+
 // mqlTencentcloudClbListener for the tencentcloud.clb.listener resource
 type mqlTencentcloudClbListener struct {
 	MqlRuntime *plugin.Runtime
@@ -10984,6 +11150,7 @@ type mqlTencentcloudClbListener struct {
 	IdleConnectTimeoutSeconds    plugin.TValue[int64]
 	DeregisterTargetResetEnabled plugin.TValue[bool]
 	Rules                        plugin.TValue[[]any]
+	Targets                      plugin.TValue[[]any]
 }
 
 // createTencentcloudClbListener creates a new instance of this resource
@@ -11154,6 +11321,172 @@ func (c *mqlTencentcloudClbListener) GetRules() *plugin.TValue[[]any] {
 	})
 }
 
+func (c *mqlTencentcloudClbListener) GetTargets() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Targets, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.clb.listener", c.__id, "targets")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.targets()
+	})
+}
+
+// mqlTencentcloudClbTarget for the tencentcloud.clb.target resource
+type mqlTencentcloudClbTarget struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlTencentcloudClbTargetInternal
+	Type               plugin.TValue[string]
+	InstanceId         plugin.TValue[string]
+	InstanceName       plugin.TValue[string]
+	Port               plugin.TValue[int64]
+	Weight             plugin.TValue[int64]
+	PrivateIpAddresses plugin.TValue[[]any]
+	PublicIpAddresses  plugin.TValue[[]any]
+	HasPublicIpAddress plugin.TValue[bool]
+	EniId              plugin.TValue[string]
+	Tag                plugin.TValue[string]
+	Zone               plugin.TValue[string]
+	RegisteredAt       plugin.TValue[*time.Time]
+	Instance           plugin.TValue[*mqlTencentcloudCvmInstance]
+	Listener           plugin.TValue[*mqlTencentcloudClbListener]
+	Rule               plugin.TValue[*mqlTencentcloudClbListenerRule]
+}
+
+// createTencentcloudClbTarget creates a new instance of this resource
+func createTencentcloudClbTarget(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlTencentcloudClbTarget{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("tencentcloud.clb.target", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlTencentcloudClbTarget) MqlName() string {
+	return "tencentcloud.clb.target"
+}
+
+func (c *mqlTencentcloudClbTarget) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlTencentcloudClbTarget) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlTencentcloudClbTarget) GetInstanceId() *plugin.TValue[string] {
+	return &c.InstanceId
+}
+
+func (c *mqlTencentcloudClbTarget) GetInstanceName() *plugin.TValue[string] {
+	return &c.InstanceName
+}
+
+func (c *mqlTencentcloudClbTarget) GetPort() *plugin.TValue[int64] {
+	return &c.Port
+}
+
+func (c *mqlTencentcloudClbTarget) GetWeight() *plugin.TValue[int64] {
+	return &c.Weight
+}
+
+func (c *mqlTencentcloudClbTarget) GetPrivateIpAddresses() *plugin.TValue[[]any] {
+	return &c.PrivateIpAddresses
+}
+
+func (c *mqlTencentcloudClbTarget) GetPublicIpAddresses() *plugin.TValue[[]any] {
+	return &c.PublicIpAddresses
+}
+
+func (c *mqlTencentcloudClbTarget) GetHasPublicIpAddress() *plugin.TValue[bool] {
+	return &c.HasPublicIpAddress
+}
+
+func (c *mqlTencentcloudClbTarget) GetEniId() *plugin.TValue[string] {
+	return &c.EniId
+}
+
+func (c *mqlTencentcloudClbTarget) GetTag() *plugin.TValue[string] {
+	return &c.Tag
+}
+
+func (c *mqlTencentcloudClbTarget) GetZone() *plugin.TValue[string] {
+	return &c.Zone
+}
+
+func (c *mqlTencentcloudClbTarget) GetRegisteredAt() *plugin.TValue[*time.Time] {
+	return &c.RegisteredAt
+}
+
+func (c *mqlTencentcloudClbTarget) GetInstance() *plugin.TValue[*mqlTencentcloudCvmInstance] {
+	return plugin.GetOrCompute[*mqlTencentcloudCvmInstance](&c.Instance, func() (*mqlTencentcloudCvmInstance, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.clb.target", c.__id, "instance")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlTencentcloudCvmInstance), nil
+			}
+		}
+
+		return c.instance()
+	})
+}
+
+func (c *mqlTencentcloudClbTarget) GetListener() *plugin.TValue[*mqlTencentcloudClbListener] {
+	return plugin.GetOrCompute[*mqlTencentcloudClbListener](&c.Listener, func() (*mqlTencentcloudClbListener, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.clb.target", c.__id, "listener")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlTencentcloudClbListener), nil
+			}
+		}
+
+		return c.listener()
+	})
+}
+
+func (c *mqlTencentcloudClbTarget) GetRule() *plugin.TValue[*mqlTencentcloudClbListenerRule] {
+	return plugin.GetOrCompute[*mqlTencentcloudClbListenerRule](&c.Rule, func() (*mqlTencentcloudClbListenerRule, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.clb.target", c.__id, "rule")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlTencentcloudClbListenerRule), nil
+			}
+		}
+
+		return c.rule()
+	})
+}
+
 // mqlTencentcloudClbListenerRule for the tencentcloud.clb.listener.rule resource
 type mqlTencentcloudClbListenerRule struct {
 	MqlRuntime *plugin.Runtime
@@ -11181,6 +11514,7 @@ type mqlTencentcloudClbListenerRule struct {
 	RedirectType          plugin.TValue[string]
 	RedirectsTo           plugin.TValue[*mqlTencentcloudClbListenerRule]
 	CreatedAt             plugin.TValue[*time.Time]
+	Targets               plugin.TValue[[]any]
 }
 
 // createTencentcloudClbListenerRule creates a new instance of this resource
@@ -11337,6 +11671,22 @@ func (c *mqlTencentcloudClbListenerRule) GetRedirectsTo() *plugin.TValue[*mqlTen
 
 func (c *mqlTencentcloudClbListenerRule) GetCreatedAt() *plugin.TValue[*time.Time] {
 	return &c.CreatedAt
+}
+
+func (c *mqlTencentcloudClbListenerRule) GetTargets() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Targets, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.clb.listener.rule", c.__id, "targets")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.targets()
+	})
 }
 
 // mqlTencentcloudTke for the tencentcloud.tke resource

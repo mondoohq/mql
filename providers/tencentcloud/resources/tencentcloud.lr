@@ -1448,7 +1448,8 @@ tencentcloud.clb {
 // for example `tencentcloud.clb.loadBalancer(loadBalancerId: "lb-example1")`.
 // Exposes whether it faces the internet, its addresses, the VPC, subnet, and
 // security groups it is placed in, whether backends bypass those security
-// groups, access logging, deletion protection, and its listeners.
+// groups, access logging, deletion protection, its listeners, and the
+// backends bound to them.
 tencentcloud.clb.loadBalancer @defaults("loadBalancerId name networkType region") {
   // Load balancer ID, for example lb-example1
   loadBalancerId string
@@ -1502,14 +1503,23 @@ tencentcloud.clb.loadBalancer @defaults("loadBalancerId name networkType region"
   securityGroups() []tencentcloud.vpc.securityGroup
   // Listeners of the load balancer
   listeners() []tencentcloud.clb.listener
+  // Backends bound to the listeners and forwarding rules of the load balancer
+  //
+  // One entry per binding: a backend bound to two listeners is listed twice. Empty for a load balancer without listeners.
+  targets() []tencentcloud.clb.target
+  // Number of backend bindings of the load balancer
+  //
+  // The number of entries in targets, so a backend bound to two listeners counts twice.
+  targetCount() int
 }
 
 // CLB listener
 //
 // A listener of a Cloud Load Balancer. Exposes the protocol and port, the TLS
 // authentication mode with the server certificates and the client CA
-// certificate, health check and scheduling settings, and for HTTP and HTTPS
-// listeners the forwarding rules with their redirects.
+// certificate, health check and scheduling settings, the backends bound to
+// it, and for HTTP and HTTPS listeners the forwarding rules with their
+// redirects.
 private tencentcloud.clb.listener @defaults("listenerId protocol port") {
   // Listener ID, for example lbl-example1
   listenerId string
@@ -1571,14 +1581,70 @@ private tencentcloud.clb.listener @defaults("listenerId protocol port") {
   deregisterTargetResetEnabled bool
   // Forwarding rules of an HTTP or HTTPS listener
   rules() []tencentcloud.clb.listener.rule
+  // Backends bound to the listener
+  //
+  // The backends bound to the listener itself and those bound to its forwarding rules. A backend bound through a forwarding rule has its rule set.
+  targets() []tencentcloud.clb.target
+}
+
+// Backend bound to a CLB listener or forwarding rule
+//
+// One binding of a backend to a listener, or to a forwarding rule of an HTTP
+// or HTTPS listener: the backend type, instance ID, port, weight and
+// addresses, the time it was bound, and the listener, forwarding rule and CVM
+// instance it refers to. A backend bound to several listeners or rules has
+// one entry for each.
+private tencentcloud.clb.target @defaults("type instanceId port weight") {
+  // Backend type
+  //
+  // Values include CVM, ENI, CCN, EVM, GLOBALROUTE, NAT, and SRV.
+  type string
+  // ID of the backend, for example ins-example1
+  //
+  // Reported beside instance because only a backend of type CVM is looked up in the CVM instance list.
+  instanceId string
+  // Name of the backend instance
+  instanceName string
+  // Port the backend receives traffic on
+  //
+  // 0 for a backend without a port of its own, which receives traffic on the port of the listener.
+  port int
+  // Forwarding weight of the backend, from 0 to 100
+  weight int
+  // Private IP addresses of the backend
+  privateIpAddresses []string
+  // Public IP addresses of the backend
+  publicIpAddresses []string
+  // Whether the backend has a public IP address
+  //
+  // True when publicIpAddresses holds an address, false when the API reports an empty address list. Null when the API reports no public address list for the backend.
+  hasPublicIpAddress bool
+  // ID of the elastic network interface of the backend, for example eni-example1
+  eniId string
+  // Tag of the backend
+  tag string
+  // Availability zone of the backend, for example ap-guangzhou-1
+  zone string
+  // Time the backend was bound
+  registeredAt time
+  // CVM instance of a backend of type CVM
+  //
+  // Null for another backend type, and for an instance outside the regions in scope.
+  instance() tencentcloud.cvm.instance
+  // Listener the backend is bound to
+  listener() tencentcloud.clb.listener
+  // Forwarding rule the backend is bound through
+  //
+  // Null for a backend bound to the listener itself.
+  rule() tencentcloud.clb.listener.rule
 }
 
 // CLB forwarding rule
 //
 // A forwarding rule of an HTTP or HTTPS listener: the domain and URL path it
 // matches, the protocol used towards the backends, HTTP/2 and QUIC, the TLS
-// authentication mode and certificates of the domain, and the rule it
-// redirects to.
+// authentication mode and certificates of the domain, the rule it redirects
+// to, and the backends bound to it.
 private tencentcloud.clb.listener.rule @defaults("locationId domain url") {
   // Rule ID, for example loc-example1
   locationId string
@@ -1650,6 +1716,8 @@ private tencentcloud.clb.listener.rule @defaults("locationId domain url") {
   redirectsTo() tencentcloud.clb.listener.rule
   // Time the rule was created
   createdAt time
+  // Backends bound to the rule
+  targets() []tencentcloud.clb.target
 }
 
 // Tencent Kubernetes Engine
