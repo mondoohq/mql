@@ -104918,7 +104918,9 @@ func (c *mqlAzureSubscriptionKeyVaultServiceCertificate) GetUpdated() *plugin.TV
 }
 
 func (c *mqlAzureSubscriptionKeyVaultServiceCertificate) GetRecoveryLevel() *plugin.TValue[string] {
-	return &c.RecoveryLevel
+	return plugin.GetOrCompute[string](&c.RecoveryLevel, func() (string, error) {
+		return c.recoveryLevel()
+	})
 }
 
 func (c *mqlAzureSubscriptionKeyVaultServiceCertificate) GetCertName() *plugin.TValue[string] {
