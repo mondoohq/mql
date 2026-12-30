@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/go-routeros/routeros/v3"
+	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers-sdk/v1/vault"
@@ -24,6 +25,11 @@ const (
 	DefaultAPIPort = "8728"
 	// DefaultAPISSLPort is the RouterOS API port for TLS connections.
 	DefaultAPISSLPort = "8729"
+
+	// OptionTLS and OptionPlaintext select the transport. TLS is the default,
+	// so OptionTLS only matters when an inventory sets it to false.
+	OptionTLS       = "tls"
+	OptionPlaintext = "plaintext"
 )
 
 // rosClient is the subset of *routeros.Client the connection depends on.
@@ -54,23 +60,70 @@ type MikrotikConnection struct {
 	cacheMu    sync.Mutex
 }
 
-// parseTLSOption reads the tls connection option.
+// parseBoolOption reads a transport option.
 //
 // It deliberately rejects anything it does not recognize rather than treating
-// it as false. The option selects between the TLS API port and the plaintext
-// one, and the RouterOS API sends the password in its very first sentence, so
-// silently reading an unrecognized value as "no TLS" would put the device
-// password on the wire in the clear and still report a successful scan.
-func parseTLSOption(v string) (bool, error) {
+// it as false. The transport options select between the TLS API and the
+// plaintext one, and the RouterOS API sends the password in its very first
+// sentence, so guessing at an unrecognized value could put the device password
+// on the wire in the clear and still report a successful scan.
+func parseBoolOption(name, v string) (bool, error) {
 	switch strings.ToLower(strings.TrimSpace(v)) {
 	case "", "false", "0", "no", "off":
 		return false, nil
 	case "true", "1", "yes", "on":
 		return true, nil
 	default:
-		return false, fmt.Errorf("invalid value %q for the mikrotik tls option, use true or false", v)
+		return false, fmt.Errorf("invalid value %q for the mikrotik %s option, use true or false", v, name)
 	}
 }
+
+// resolveTransport reports whether to connect over TLS (the API-SSL service).
+//
+// TLS is the default. The plaintext API is used only when it is asked for by
+// name: plaintext set to true, or tls set to false. An inventory that sets
+// neither gets TLS.
+func resolveTransport(opts map[string]string) (bool, error) {
+	plaintext, err := parseBoolOption(OptionPlaintext, opts[OptionPlaintext])
+	if err != nil {
+		return false, err
+	}
+
+	tlsValue := opts[OptionTLS]
+	tlsSet := strings.TrimSpace(tlsValue) != ""
+	useTLS, err := parseBoolOption(OptionTLS, tlsValue)
+	if err != nil {
+		return false, err
+	}
+
+	if plaintext && useTLS {
+		return false, errors.New("the mikrotik tls and plaintext options are mutually exclusive")
+	}
+	if plaintext || (tlsSet && !useTLS) {
+		return false, nil
+	}
+	return true, nil
+}
+
+// resolvePort returns the port to dial: the port option, then the port of the
+// target, then the default of the transport.
+func resolvePort(conf *inventory.Config, useTLS bool) string {
+	if port := conf.Options["port"]; port != "" {
+		return port
+	}
+	if conf.Port != 0 {
+		return fmt.Sprintf("%d", conf.Port)
+	}
+	if useTLS {
+		return DefaultAPISSLPort
+	}
+	return DefaultAPIPort
+}
+
+// tlsFailureHint is appended to a failed TLS connection. A device with the
+// factory configuration has no certificate on api-ssl and refuses the
+// handshake, and a port that serves the plaintext API never answers it.
+const tlsFailureHint = "the provider uses the RouterOS api-ssl service (port " + DefaultAPISSLPort + ") by default, which needs a certificate assigned on the device; use --insecure for a certificate that is not trusted, or --plaintext for the unencrypted API"
 
 func NewMikrotikConnection(id uint32, asset *inventory.Asset, conf *inventory.Config) (*MikrotikConnection, error) {
 	host := conf.Host
@@ -102,35 +155,29 @@ func NewMikrotikConnection(id uint32, asset *inventory.Asset, conf *inventory.Co
 		user = "admin"
 	}
 
-	useTLS, err := parseTLSOption(conf.Options["tls"])
+	useTLS, err := resolveTransport(conf.Options)
 	if err != nil {
 		return nil, err
 	}
 
-	port := conf.Options["port"]
-	if port == "" && conf.Port != 0 {
-		port = fmt.Sprintf("%d", conf.Port)
-	}
-	if port == "" {
-		if useTLS {
-			port = DefaultAPISSLPort
-		} else {
-			port = DefaultAPIPort
-		}
-	}
-
-	address := net.JoinHostPort(host, port)
+	address := net.JoinHostPort(host, resolvePort(conf, useTLS))
 	timeout := 10 * time.Second
 
 	var client *routeros.Client
 	if useTLS {
 		tlsConfig := &tls.Config{InsecureSkipVerify: conf.Insecure}
 		client, err = routeros.DialTLSTimeout(address, user, password, tlsConfig, timeout)
+		if err != nil {
+			return nil, fmt.Errorf("failed to connect to mikrotik device at %s over TLS: %w (%s)", address, err, tlsFailureHint)
+		}
 	} else {
+		if password != "" {
+			log.Warn().Str("host", host).Msg("connecting over the plaintext RouterOS API: the password is sent unencrypted. Enable the api-ssl service on the device and drop --plaintext")
+		}
 		client, err = routeros.DialTimeout(address, user, password, timeout)
-	}
-	if err != nil {
-		return nil, fmt.Errorf("failed to connect to mikrotik device at %s: %w", address, err)
+		if err != nil {
+			return nil, fmt.Errorf("failed to connect to mikrotik device at %s: %w", address, err)
+		}
 	}
 
 	conn := &MikrotikConnection{

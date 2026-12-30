@@ -5,12 +5,15 @@ package connection
 
 import (
 	"errors"
+	"net"
 	"testing"
 
 	"github.com/go-routeros/routeros/v3"
 	"github.com/go-routeros/routeros/v3/proto"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/providers-sdk/v1/inventory"
+	"go.mondoo.com/mql/providers-sdk/v1/vault"
 )
 
 func TestIsUnknownCommandErr(t *testing.T) {
@@ -178,13 +181,9 @@ func TestPrintOneOptionalPropagatesRealErrors(t *testing.T) {
 	require.Error(t, err)
 }
 
-// TestParseTLSOption pins the spellings an inventory may carry. The option
-// picks between the TLS API port and the plaintext one, and the RouterOS API
-// sends the password in its first sentence, so reading an unrecognized value
-// as "no TLS" put the device password on the wire in the clear and still
-// reported a successful scan. Only a literal "true" used to enable it, so an
-// inventory written `tls: "yes"` silently downgraded.
-func TestParseTLSOption(t *testing.T) {
+// TestParseBoolOption pins the spellings an inventory may carry for a
+// transport option.
+func TestParseBoolOption(t *testing.T) {
 	for _, tc := range []struct {
 		in   string
 		want bool
@@ -194,22 +193,144 @@ func TestParseTLSOption(t *testing.T) {
 		{"", false}, {"false", false}, {"no", false}, {"0", false}, {"off", false},
 	} {
 		t.Run("accepts "+tc.in, func(t *testing.T) {
-			got, err := parseTLSOption(tc.in)
+			got, err := parseBoolOption(OptionTLS, tc.in)
 			require.NoError(t, err)
 			assert.Equal(t, tc.want, got)
 		})
 	}
 }
 
-// TestParseTLSOptionRejectsUnknown keeps an unrecognized value from silently
-// becoming plaintext. Failing the connection is the safe direction: the user
-// finds out, rather than getting a green scan over a cleartext session.
-func TestParseTLSOptionRejectsUnknown(t *testing.T) {
-	for _, in := range []string{"tls", "enabled", "ssl", "maybe"} {
-		_, err := parseTLSOption(in)
-		require.Error(t, err, "%q must not be read as false", in)
-		assert.Contains(t, err.Error(), "use true or false")
+// TestResolveTransport pins which options reach the plaintext API. The
+// RouterOS API sends the password in its first sentence, so the plaintext
+// transport must be asked for by name and never be a fallback.
+func TestResolveTransport(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		opts    map[string]string
+		wantTLS bool
+	}{
+		{"no options", nil, true},
+		{"unrelated option", map[string]string{"port": "8728"}, true},
+		{"tls true", map[string]string{"tls": "yes"}, true},
+		{"tls empty", map[string]string{"tls": ""}, true},
+		{"plaintext false", map[string]string{"plaintext": "false"}, true},
+		{"tls true, plaintext false", map[string]string{"tls": "true", "plaintext": "false"}, true},
+		{"plaintext true", map[string]string{"plaintext": "true"}, false},
+		{"tls false", map[string]string{"tls": "false"}, false},
+		{"tls false, plaintext true", map[string]string{"tls": "off", "plaintext": "on"}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := resolveTransport(tc.opts)
+			require.NoError(t, err)
+			assert.Equal(t, tc.wantTLS, got)
+		})
 	}
+}
+
+// TestResolveTransportRejects keeps a contradictory or unrecognized option
+// from being settled silently. Failing the connection is the safe direction:
+// the user finds out, rather than getting a green scan over a transport they
+// did not choose.
+func TestResolveTransportRejects(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		opts map[string]string
+		want string
+	}{
+		{"both transports", map[string]string{"tls": "true", "plaintext": "true"}, "mutually exclusive"},
+		{"unknown tls value", map[string]string{"tls": "ssl"}, "use true or false"},
+		{"unknown plaintext value", map[string]string{"plaintext": "maybe"}, "use true or false"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := resolveTransport(tc.opts)
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), tc.want)
+		})
+	}
+}
+
+func TestResolvePort(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		conf   *inventory.Config
+		useTLS bool
+		want   string
+	}{
+		{"tls default", &inventory.Config{}, true, DefaultAPISSLPort},
+		{"plaintext default", &inventory.Config{}, false, DefaultAPIPort},
+		{"target port", &inventory.Config{Port: 18729}, true, "18729"},
+		{"port option wins", &inventory.Config{Port: 18729, Options: map[string]string{"port": "443"}}, true, "443"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.want, resolvePort(tc.conf, tc.useTLS))
+		})
+	}
+}
+
+// firstBytesFrom accepts one connection on a local listener and returns what
+// the client sent first. It never answers, so a TLS client fails its handshake
+// and a RouterOS API client fails its login.
+func firstBytesFrom(t *testing.T) (*inventory.Config, <-chan []byte) {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	t.Cleanup(func() { ln.Close() })
+
+	got := make(chan []byte, 1)
+	go func() {
+		conn, err := ln.Accept()
+		if err != nil {
+			got <- nil
+			return
+		}
+		defer conn.Close()
+		buf := make([]byte, 512)
+		n, _ := conn.Read(buf)
+		got <- buf[:n]
+	}()
+
+	_, port, err := net.SplitHostPort(ln.Addr().String())
+	require.NoError(t, err)
+	conf := &inventory.Config{
+		Host:        "127.0.0.1",
+		Options:     map[string]string{"port": port},
+		Credentials: []*vault.Credential{vault.NewPasswordCredential("admin", "hunter2-secret")},
+	}
+	return conf, got
+}
+
+// TestDefaultConnectionDoesNotSendPassword connects with no transport option
+// to a server that never speaks TLS. The client has to open with a TLS
+// handshake record (type 0x16) and must not put the login on the wire.
+func TestDefaultConnectionDoesNotSendPassword(t *testing.T) {
+	conf, got := firstBytesFrom(t)
+
+	_, err := NewMikrotikConnection(1, &inventory.Asset{}, conf)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "--plaintext", "a failed TLS connection names the way to the plaintext API")
+
+	sent := <-got
+	require.NotEmpty(t, sent)
+	assert.Equal(t, byte(0x16), sent[0], "the first record is a TLS handshake")
+	assert.NotContains(t, string(sent), "hunter2-secret")
+	assert.NotContains(t, string(sent), "/login")
+}
+
+// TestPlaintextConnectionSendsLogin is the counterpart: with the plaintext
+// option the same server receives the RouterOS login sentence, password
+// included. It shows that the server above would have seen the password had
+// the default been plaintext.
+func TestPlaintextConnectionSendsLogin(t *testing.T) {
+	conf, got := firstBytesFrom(t)
+	conf.Options[OptionPlaintext] = "true"
+
+	_, err := NewMikrotikConnection(1, &inventory.Asset{}, conf)
+	require.Error(t, err)
+	assert.NotContains(t, err.Error(), "--plaintext")
+
+	sent := string(<-got)
+	assert.Contains(t, sent, "/login")
+	assert.Contains(t, sent, "hunter2-secret")
 }
 
 // TestRunAfterCloseDoesNotPanic covers the nil client. A panic in a provider

@@ -133,9 +133,14 @@ exist on a virtual router. `mikrotik.system.routerboard` correctly reports
 
 ```bash
 export PROVIDERS_PATH="$HOME/.config/mondoo/providers"
-mql run mikrotik "admin@<ip>" --password "<password>" --auto-update=false \
+mql run mikrotik "admin@<ip>" --plaintext --password "<password>" --auto-update=false \
   -c 'mikrotik { system { version boardName } }'
 ```
+
+`--plaintext` is needed on a fresh CHR: the provider connects to `api-ssl` by
+default, and that service has no certificate until you assign one (see
+[TLS](#tls)). It sends the password unencrypted, so use it only against a
+throwaway device.
 
 `--auto-update=false` matters: without it mql can replace your locally-built
 provider with the released one mid-run, and you end up validating code you did
@@ -157,15 +162,16 @@ provider bug that is not there.
 
 ### TLS
 
-`--tls` selects port 8729 and does a real TLS handshake. On a stock CHR that
-**fails**, because `api-ssl` has no certificate bound by default:
+The provider connects to port 8729 by default and does a real TLS handshake.
+On a stock CHR that **fails**, because `api-ssl` has no certificate bound by
+default:
 
 ```
-failed to connect ... :8729: could not connect to router os: remote error: tls: handshake failure
+failed to connect ... :8729 over TLS: could not connect to router os: remote error: tls: handshake failure
 ```
 
-Generate and bind a self-signed certificate on the device first if you need to
-exercise the TLS path. `/certificate sign` without a CA fails with `CA not
+Generate and bind a self-signed certificate on the device first to exercise
+the TLS path, and pass `--insecure` because nothing on your machine trusts it. `/certificate sign` without a CA fails with `CA not
 found`, so sign a CA first and then the service certificate with `ca=<name>`,
 as two separate commands; a batch that signs both runs the second before the
 first has finished.

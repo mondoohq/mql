@@ -20,6 +20,11 @@
           "type": "String"
         },
         {
+          "long": "plaintext",
+          "type": "Bool",
+          "default": "false"
+        },
+        {
           "long": "port",
           "type": "String"
         },
