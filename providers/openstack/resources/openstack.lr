@@ -204,6 +204,10 @@ openstack @root {
   shareNetworks() []openstack.sharedfilesystem.shareNetwork
   // Pending Manila share ownership transfers
   shareTransfers() []openstack.sharedfilesystem.transfer
+  // Manila share types visible to the scoped project
+  shareTypes() []openstack.sharedfilesystem.shareType
+  // Manila share snapshots in the scoped project
+  shareSnapshots() []openstack.sharedfilesystem.snapshot
 
   // Magnum container-orchestration clusters (Kubernetes, Docker Swarm) in the scoped project
   clusters() []openstack.containerinfra.cluster
@@ -3153,6 +3157,12 @@ private openstack.sharedfilesystem.share @defaults("id name shareProto status si
   project() openstack.project
   // Access rules granting clients access to the share
   accessRules() []openstack.sharedfilesystem.share.accessRule
+  // Share type of the share; null when the share type is not among the listed share types
+  type() openstack.sharedfilesystem.shareType
+  // Snapshot the share was created from; null when the share was not created from a snapshot or the snapshot is not among the listed snapshots
+  sourceSnapshot() openstack.sharedfilesystem.snapshot
+  // Snapshots taken of the share
+  snapshots() []openstack.sharedfilesystem.snapshot
 }
 
 // OpenStack Manila share access rule
@@ -3258,6 +3268,75 @@ private openstack.sharedfilesystem.shareNetwork @defaults("id name networkType c
   // Neutron subnet the share servers attach to
   subnet() openstack.subnet
   // Project that owns the share network
+  project() openstack.project
+}
+
+// OpenStack Manila share type
+//
+// Share type that Manila shares are created with. `extraSpecs` and
+// `requiredExtraSpecs` hold the specifications of the type, and
+// `driverHandlesShareServers` and `snapshotSupport` report two of them as
+// booleans. `isPublic` separates the types every project can use from the
+// private ones, `accessProjects` lists the projects a private type is shared
+// with, and `shares` lists the shares that use the type.
+private openstack.sharedfilesystem.shareType @defaults("id name isPublic") {
+  // Share type ID
+  id string
+  // Share type name
+  name string
+  // Description; null when the API reports none
+  description string
+  // Whether the share type is publicly accessible; null when the API does not report it
+  isPublic bool
+  // Whether the share type is the default one; null when the API does not report it
+  isDefault bool
+  // Required extra specifications of the share type
+  requiredExtraSpecs map[string]string
+  // Extra specifications of the share type
+  extraSpecs map[string]string
+  // Whether the driver handles share servers
+  //
+  // Value of the `driver_handles_share_servers` specification, which sets the driver mode for the life cycle management of share servers. It is read from `requiredExtraSpecs` and, when it is not set there, from `extraSpecs`. Null when the specification is absent or is neither true nor false.
+  driverHandlesShareServers bool
+  // Whether the share type asks for back ends that support share snapshots
+  //
+  // Value of the `snapshot_support` specification in `extraSpecs`. Null when the specification is absent or is neither true nor false.
+  snapshotSupport bool
+  // IDs of the projects the share type is shared with; empty for a public share type
+  accessProjectIds() []string
+  // Projects the share type is shared with
+  //
+  // Holds the projects that the credentials can read. `accessProjectIds` names every project the share type is shared with, including the ones that cannot be read. Empty for a public share type.
+  accessProjects() []openstack.project
+  // Shares that use the share type (filtered from the listed shares)
+  shares() []openstack.sharedfilesystem.share
+}
+
+// OpenStack Manila share snapshot
+//
+// Snapshot of a Manila shared file system. `share` leads to the share the
+// snapshot was created from, `size` and `shareSize` report the size of the
+// snapshot and of its share, and `status` reports the snapshot status.
+private openstack.sharedfilesystem.snapshot @defaults("id name status size") {
+  // Snapshot ID (UUID)
+  id string
+  // Snapshot name
+  name string
+  // Description
+  description string
+  // Snapshot status
+  status string
+  // Shared file system protocol
+  shareProto string
+  // Size of the snapshot in GB
+  size int
+  // Size of the share the snapshot was created from, in GB
+  shareSize int
+  // Creation timestamp
+  createdAt time
+  // Share the snapshot was created from; null when the share is not among the listed shares
+  share() openstack.sharedfilesystem.share
+  // Project the snapshot was created in
   project() openstack.project
 }
 
