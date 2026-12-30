@@ -1,6 +1,6 @@
 # Tencent Cloud Provider
 
-The `tencentcloud` provider connects to a Tencent Cloud account and queries its security configuration through read-only API calls. It covers identity and access (Cloud Access Management users and their sign-in protection, access key metadata, groups, roles, policies, the console password policy, and SAML identity providers), compute (CVM instances, custom images, and SSH key pairs), block storage (CBS disks and their encryption, snapshots and the accounts they are shared with, and scheduled snapshot policies), networking (VPCs, subnets, security groups and their rules, network ACLs, elastic IPs, and flow logs), object storage (COS buckets: ACL, bucket policy, versioning, encryption, logging, CORS, static website hosting, hotlink protection, replication, lifecycle rules), load balancers (CLB, listeners with their TLS settings, forwarding rules and redirects), Kubernetes (TKE clusters, their API server endpoints, node pools, and worker nodes), databases (TencentDB for MySQL and PostgreSQL, their database accounts, and MySQL database auditing), keys (KMS), audit logging (CloudAudit), and SSL certificates.
+The `tencentcloud` provider connects to a Tencent Cloud account and queries its security configuration through read-only API calls. It covers identity and access (Cloud Access Management users and their sign-in protection, access key metadata, groups, roles, policies, the console password policy, and SAML identity providers), compute (CVM instances, custom images, and SSH key pairs), block storage (CBS disks and their encryption, snapshots and the accounts they are shared with, and scheduled snapshot policies), networking (VPCs, subnets, security groups and their rules, network ACLs, elastic IPs, flow logs, route tables and their routes, NAT gateways, VPC peering connections, and VPN gateways), object storage (COS buckets: ACL, bucket policy, versioning, encryption, logging, CORS, static website hosting, hotlink protection, replication, lifecycle rules), load balancers (CLB, listeners with their TLS settings, forwarding rules and redirects), Kubernetes (TKE clusters, their API server endpoints, node pools, and worker nodes), databases (TencentDB for MySQL and PostgreSQL, their database accounts, and MySQL database auditing), keys (KMS), audit logging (CloudAudit), and SSL certificates.
 
 ## Prerequisites
 
@@ -136,6 +136,18 @@ mql> tencentcloud.cvm.instances.where(publicIpAssigned) { instanceId publicIpAdd
 
 ```shell
 mql> tencentcloud.vpc.vpcs.where(flowLogs.none(enabled)) { vpcId name region }
+```
+
+**Route tables with a default route, and where it leads**
+
+```shell
+mql> tencentcloud.vpc.routeTables.where(routes.any(isDefault && enabled)) { routeTableId subnets { subnetId } routes.where(isDefault) { gatewayType gatewayId } }
+```
+
+**Peering connections to another account**
+
+```shell
+mql> tencentcloud.vpc.peeringConnections.where(crossAccount) { peeringConnectionId state peerUin peerVpcId peerRegion }
 ```
 
 **Buckets that are readable by everyone**

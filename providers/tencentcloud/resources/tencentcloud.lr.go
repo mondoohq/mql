@@ -44,6 +44,11 @@ const (
 	ResourceTencentcloudVpcEip                    string = "tencentcloud.vpc.eip"
 	ResourceTencentcloudVpcFlowLog                string = "tencentcloud.vpc.flowLog"
 	ResourceTencentcloudVpcEndpoint               string = "tencentcloud.vpc.endpoint"
+	ResourceTencentcloudVpcRouteTable             string = "tencentcloud.vpc.routeTable"
+	ResourceTencentcloudVpcRouteTableRoute        string = "tencentcloud.vpc.routeTable.route"
+	ResourceTencentcloudVpcNatGateway             string = "tencentcloud.vpc.natGateway"
+	ResourceTencentcloudVpcPeeringConnection      string = "tencentcloud.vpc.peeringConnection"
+	ResourceTencentcloudVpcVpnGateway             string = "tencentcloud.vpc.vpnGateway"
 	ResourceTencentcloudCos                       string = "tencentcloud.cos"
 	ResourceTencentcloudCosBucket                 string = "tencentcloud.cos.bucket"
 	ResourceTencentcloudClb                       string = "tencentcloud.clb"
@@ -184,6 +189,26 @@ func init() {
 		"tencentcloud.vpc.endpoint": {
 			Init:   initTencentcloudVpcEndpoint,
 			Create: createTencentcloudVpcEndpoint,
+		},
+		"tencentcloud.vpc.routeTable": {
+			Init:   initTencentcloudVpcRouteTable,
+			Create: createTencentcloudVpcRouteTable,
+		},
+		"tencentcloud.vpc.routeTable.route": {
+			// to override args, implement: initTencentcloudVpcRouteTableRoute(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createTencentcloudVpcRouteTableRoute,
+		},
+		"tencentcloud.vpc.natGateway": {
+			Init:   initTencentcloudVpcNatGateway,
+			Create: createTencentcloudVpcNatGateway,
+		},
+		"tencentcloud.vpc.peeringConnection": {
+			Init:   initTencentcloudVpcPeeringConnection,
+			Create: createTencentcloudVpcPeeringConnection,
+		},
+		"tencentcloud.vpc.vpnGateway": {
+			Init:   initTencentcloudVpcVpnGateway,
+			Create: createTencentcloudVpcVpnGateway,
 		},
 		"tencentcloud.cos": {
 			// to override args, implement: initTencentcloudCos(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -1032,6 +1057,18 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"tencentcloud.vpc.endpoints": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTencentcloudVpc).GetEndpoints()).ToDataRes(types.Array(types.Resource("tencentcloud.vpc.endpoint")))
 	},
+	"tencentcloud.vpc.routeTables": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpc).GetRouteTables()).ToDataRes(types.Array(types.Resource("tencentcloud.vpc.routeTable")))
+	},
+	"tencentcloud.vpc.natGateways": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpc).GetNatGateways()).ToDataRes(types.Array(types.Resource("tencentcloud.vpc.natGateway")))
+	},
+	"tencentcloud.vpc.peeringConnections": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpc).GetPeeringConnections()).ToDataRes(types.Array(types.Resource("tencentcloud.vpc.peeringConnection")))
+	},
+	"tencentcloud.vpc.vpnGateways": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpc).GetVpnGateways()).ToDataRes(types.Array(types.Resource("tencentcloud.vpc.vpnGateway")))
+	},
 	"tencentcloud.vpc.vpc.vpcId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTencentcloudVpcVpc).GetVpcId()).ToDataRes(types.String)
 	},
@@ -1118,6 +1155,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"tencentcloud.vpc.subnet.networkAcl": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTencentcloudVpcSubnet).GetNetworkAcl()).ToDataRes(types.Resource("tencentcloud.vpc.networkAcl"))
+	},
+	"tencentcloud.vpc.subnet.routeTable": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcSubnet).GetRouteTable()).ToDataRes(types.Resource("tencentcloud.vpc.routeTable"))
 	},
 	"tencentcloud.vpc.securityGroup.securityGroupId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTencentcloudVpcSecurityGroup).GetSecurityGroupId()).ToDataRes(types.String)
@@ -1400,6 +1440,204 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"tencentcloud.vpc.endpoint.securityGroups": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTencentcloudVpcEndpoint).GetSecurityGroups()).ToDataRes(types.Array(types.Resource("tencentcloud.vpc.securityGroup")))
+	},
+	"tencentcloud.vpc.routeTable.routeTableId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcRouteTable).GetRouteTableId()).ToDataRes(types.String)
+	},
+	"tencentcloud.vpc.routeTable.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcRouteTable).GetName()).ToDataRes(types.String)
+	},
+	"tencentcloud.vpc.routeTable.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcRouteTable).GetRegion()).ToDataRes(types.String)
+	},
+	"tencentcloud.vpc.routeTable.isDefault": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcRouteTable).GetIsDefault()).ToDataRes(types.Bool)
+	},
+	"tencentcloud.vpc.routeTable.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcRouteTable).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"tencentcloud.vpc.routeTable.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcRouteTable).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"tencentcloud.vpc.routeTable.routes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcRouteTable).GetRoutes()).ToDataRes(types.Array(types.Resource("tencentcloud.vpc.routeTable.route")))
+	},
+	"tencentcloud.vpc.routeTable.vpc": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcRouteTable).GetVpc()).ToDataRes(types.Resource("tencentcloud.vpc.vpc"))
+	},
+	"tencentcloud.vpc.routeTable.subnets": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcRouteTable).GetSubnets()).ToDataRes(types.Array(types.Resource("tencentcloud.vpc.subnet")))
+	},
+	"tencentcloud.vpc.routeTable.route.routeItemId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcRouteTableRoute).GetRouteItemId()).ToDataRes(types.String)
+	},
+	"tencentcloud.vpc.routeTable.route.destinationCidrBlock": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcRouteTableRoute).GetDestinationCidrBlock()).ToDataRes(types.String)
+	},
+	"tencentcloud.vpc.routeTable.route.destinationIpv6CidrBlock": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcRouteTableRoute).GetDestinationIpv6CidrBlock()).ToDataRes(types.String)
+	},
+	"tencentcloud.vpc.routeTable.route.isDefault": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcRouteTableRoute).GetIsDefault()).ToDataRes(types.Bool)
+	},
+	"tencentcloud.vpc.routeTable.route.gatewayType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcRouteTableRoute).GetGatewayType()).ToDataRes(types.String)
+	},
+	"tencentcloud.vpc.routeTable.route.gatewayId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcRouteTableRoute).GetGatewayId()).ToDataRes(types.String)
+	},
+	"tencentcloud.vpc.routeTable.route.enabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcRouteTableRoute).GetEnabled()).ToDataRes(types.Bool)
+	},
+	"tencentcloud.vpc.routeTable.route.routeType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcRouteTableRoute).GetRouteType()).ToDataRes(types.String)
+	},
+	"tencentcloud.vpc.routeTable.route.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcRouteTableRoute).GetDescription()).ToDataRes(types.String)
+	},
+	"tencentcloud.vpc.routeTable.route.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcRouteTableRoute).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"tencentcloud.vpc.routeTable.route.natGateway": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcRouteTableRoute).GetNatGateway()).ToDataRes(types.Resource("tencentcloud.vpc.natGateway"))
+	},
+	"tencentcloud.vpc.routeTable.route.vpnGateway": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcRouteTableRoute).GetVpnGateway()).ToDataRes(types.Resource("tencentcloud.vpc.vpnGateway"))
+	},
+	"tencentcloud.vpc.routeTable.route.peeringConnection": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcRouteTableRoute).GetPeeringConnection()).ToDataRes(types.Resource("tencentcloud.vpc.peeringConnection"))
+	},
+	"tencentcloud.vpc.natGateway.natGatewayId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcNatGateway).GetNatGatewayId()).ToDataRes(types.String)
+	},
+	"tencentcloud.vpc.natGateway.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcNatGateway).GetName()).ToDataRes(types.String)
+	},
+	"tencentcloud.vpc.natGateway.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcNatGateway).GetRegion()).ToDataRes(types.String)
+	},
+	"tencentcloud.vpc.natGateway.zone": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcNatGateway).GetZone()).ToDataRes(types.String)
+	},
+	"tencentcloud.vpc.natGateway.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcNatGateway).GetState()).ToDataRes(types.String)
+	},
+	"tencentcloud.vpc.natGateway.networkState": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcNatGateway).GetNetworkState()).ToDataRes(types.String)
+	},
+	"tencentcloud.vpc.natGateway.restricted": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcNatGateway).GetRestricted()).ToDataRes(types.Bool)
+	},
+	"tencentcloud.vpc.natGateway.publicIpAddresses": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcNatGateway).GetPublicIpAddresses()).ToDataRes(types.Array(types.String))
+	},
+	"tencentcloud.vpc.natGateway.maxBandwidthOutMbps": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcNatGateway).GetMaxBandwidthOutMbps()).ToDataRes(types.Int)
+	},
+	"tencentcloud.vpc.natGateway.maxConcurrentConnections": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcNatGateway).GetMaxConcurrentConnections()).ToDataRes(types.Int)
+	},
+	"tencentcloud.vpc.natGateway.deletionProtectionEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcNatGateway).GetDeletionProtectionEnabled()).ToDataRes(types.Bool)
+	},
+	"tencentcloud.vpc.natGateway.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcNatGateway).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"tencentcloud.vpc.natGateway.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcNatGateway).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"tencentcloud.vpc.natGateway.vpc": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcNatGateway).GetVpc()).ToDataRes(types.Resource("tencentcloud.vpc.vpc"))
+	},
+	"tencentcloud.vpc.natGateway.subnet": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcNatGateway).GetSubnet()).ToDataRes(types.Resource("tencentcloud.vpc.subnet"))
+	},
+	"tencentcloud.vpc.natGateway.eips": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcNatGateway).GetEips()).ToDataRes(types.Array(types.Resource("tencentcloud.vpc.eip")))
+	},
+	"tencentcloud.vpc.natGateway.securityGroups": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcNatGateway).GetSecurityGroups()).ToDataRes(types.Array(types.Resource("tencentcloud.vpc.securityGroup")))
+	},
+	"tencentcloud.vpc.peeringConnection.peeringConnectionId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcPeeringConnection).GetPeeringConnectionId()).ToDataRes(types.String)
+	},
+	"tencentcloud.vpc.peeringConnection.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcPeeringConnection).GetName()).ToDataRes(types.String)
+	},
+	"tencentcloud.vpc.peeringConnection.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcPeeringConnection).GetRegion()).ToDataRes(types.String)
+	},
+	"tencentcloud.vpc.peeringConnection.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcPeeringConnection).GetState()).ToDataRes(types.String)
+	},
+	"tencentcloud.vpc.peeringConnection.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcPeeringConnection).GetType()).ToDataRes(types.String)
+	},
+	"tencentcloud.vpc.peeringConnection.ownerUin": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcPeeringConnection).GetOwnerUin()).ToDataRes(types.String)
+	},
+	"tencentcloud.vpc.peeringConnection.peerUin": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcPeeringConnection).GetPeerUin()).ToDataRes(types.String)
+	},
+	"tencentcloud.vpc.peeringConnection.crossAccount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcPeeringConnection).GetCrossAccount()).ToDataRes(types.Bool)
+	},
+	"tencentcloud.vpc.peeringConnection.peerRegion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcPeeringConnection).GetPeerRegion()).ToDataRes(types.String)
+	},
+	"tencentcloud.vpc.peeringConnection.peerVpcId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcPeeringConnection).GetPeerVpcId()).ToDataRes(types.String)
+	},
+	"tencentcloud.vpc.peeringConnection.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcPeeringConnection).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"tencentcloud.vpc.peeringConnection.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcPeeringConnection).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"tencentcloud.vpc.peeringConnection.vpc": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcPeeringConnection).GetVpc()).ToDataRes(types.Resource("tencentcloud.vpc.vpc"))
+	},
+	"tencentcloud.vpc.peeringConnection.peerVpc": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcPeeringConnection).GetPeerVpc()).ToDataRes(types.Resource("tencentcloud.vpc.vpc"))
+	},
+	"tencentcloud.vpc.vpnGateway.vpnGatewayId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcVpnGateway).GetVpnGatewayId()).ToDataRes(types.String)
+	},
+	"tencentcloud.vpc.vpnGateway.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcVpnGateway).GetName()).ToDataRes(types.String)
+	},
+	"tencentcloud.vpc.vpnGateway.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcVpnGateway).GetRegion()).ToDataRes(types.String)
+	},
+	"tencentcloud.vpc.vpnGateway.zone": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcVpnGateway).GetZone()).ToDataRes(types.String)
+	},
+	"tencentcloud.vpc.vpnGateway.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcVpnGateway).GetType()).ToDataRes(types.String)
+	},
+	"tencentcloud.vpc.vpnGateway.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcVpnGateway).GetState()).ToDataRes(types.String)
+	},
+	"tencentcloud.vpc.vpnGateway.publicIpAddress": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcVpnGateway).GetPublicIpAddress()).ToDataRes(types.String)
+	},
+	"tencentcloud.vpc.vpnGateway.publicIpAddressBlocked": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcVpnGateway).GetPublicIpAddressBlocked()).ToDataRes(types.Bool)
+	},
+	"tencentcloud.vpc.vpnGateway.maxBandwidthOutMbps": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcVpnGateway).GetMaxBandwidthOutMbps()).ToDataRes(types.Int)
+	},
+	"tencentcloud.vpc.vpnGateway.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcVpnGateway).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"tencentcloud.vpc.vpnGateway.expiresAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcVpnGateway).GetExpiresAt()).ToDataRes(types.Time)
+	},
+	"tencentcloud.vpc.vpnGateway.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcVpnGateway).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"tencentcloud.vpc.vpnGateway.vpc": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcVpnGateway).GetVpc()).ToDataRes(types.Resource("tencentcloud.vpc.vpc"))
 	},
 	"tencentcloud.cos.buckets": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTencentcloudCos).GetBuckets()).ToDataRes(types.Array(types.Resource("tencentcloud.cos.bucket")))
@@ -3397,6 +3635,22 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlTencentcloudVpc).Endpoints, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"tencentcloud.vpc.routeTables": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpc).RouteTables, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.natGateways": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpc).NatGateways, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.peeringConnections": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpc).PeeringConnections, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.vpnGateways": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpc).VpnGateways, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"tencentcloud.vpc.vpc.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlTencentcloudVpcVpc).__id, ok = v.Value.(string)
 		return
@@ -3519,6 +3773,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"tencentcloud.vpc.subnet.networkAcl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlTencentcloudVpcSubnet).NetworkAcl, ok = plugin.RawToTValue[*mqlTencentcloudVpcNetworkAcl](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.subnet.routeTable": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcSubnet).RouteTable, ok = plugin.RawToTValue[*mqlTencentcloudVpcRouteTable](v.Value, v.Error)
 		return
 	},
 	"tencentcloud.vpc.securityGroup.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -3923,6 +4181,290 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"tencentcloud.vpc.endpoint.securityGroups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlTencentcloudVpcEndpoint).SecurityGroups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.routeTable.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcRouteTable).__id, ok = v.Value.(string)
+		return
+	},
+	"tencentcloud.vpc.routeTable.routeTableId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcRouteTable).RouteTableId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.routeTable.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcRouteTable).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.routeTable.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcRouteTable).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.routeTable.isDefault": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcRouteTable).IsDefault, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.routeTable.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcRouteTable).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.routeTable.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcRouteTable).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.routeTable.routes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcRouteTable).Routes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.routeTable.vpc": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcRouteTable).Vpc, ok = plugin.RawToTValue[*mqlTencentcloudVpcVpc](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.routeTable.subnets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcRouteTable).Subnets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.routeTable.route.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcRouteTableRoute).__id, ok = v.Value.(string)
+		return
+	},
+	"tencentcloud.vpc.routeTable.route.routeItemId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcRouteTableRoute).RouteItemId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.routeTable.route.destinationCidrBlock": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcRouteTableRoute).DestinationCidrBlock, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.routeTable.route.destinationIpv6CidrBlock": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcRouteTableRoute).DestinationIpv6CidrBlock, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.routeTable.route.isDefault": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcRouteTableRoute).IsDefault, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.routeTable.route.gatewayType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcRouteTableRoute).GatewayType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.routeTable.route.gatewayId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcRouteTableRoute).GatewayId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.routeTable.route.enabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcRouteTableRoute).Enabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.routeTable.route.routeType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcRouteTableRoute).RouteType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.routeTable.route.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcRouteTableRoute).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.routeTable.route.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcRouteTableRoute).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.routeTable.route.natGateway": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcRouteTableRoute).NatGateway, ok = plugin.RawToTValue[*mqlTencentcloudVpcNatGateway](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.routeTable.route.vpnGateway": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcRouteTableRoute).VpnGateway, ok = plugin.RawToTValue[*mqlTencentcloudVpcVpnGateway](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.routeTable.route.peeringConnection": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcRouteTableRoute).PeeringConnection, ok = plugin.RawToTValue[*mqlTencentcloudVpcPeeringConnection](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.natGateway.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcNatGateway).__id, ok = v.Value.(string)
+		return
+	},
+	"tencentcloud.vpc.natGateway.natGatewayId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcNatGateway).NatGatewayId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.natGateway.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcNatGateway).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.natGateway.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcNatGateway).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.natGateway.zone": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcNatGateway).Zone, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.natGateway.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcNatGateway).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.natGateway.networkState": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcNatGateway).NetworkState, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.natGateway.restricted": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcNatGateway).Restricted, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.natGateway.publicIpAddresses": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcNatGateway).PublicIpAddresses, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.natGateway.maxBandwidthOutMbps": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcNatGateway).MaxBandwidthOutMbps, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.natGateway.maxConcurrentConnections": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcNatGateway).MaxConcurrentConnections, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.natGateway.deletionProtectionEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcNatGateway).DeletionProtectionEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.natGateway.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcNatGateway).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.natGateway.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcNatGateway).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.natGateway.vpc": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcNatGateway).Vpc, ok = plugin.RawToTValue[*mqlTencentcloudVpcVpc](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.natGateway.subnet": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcNatGateway).Subnet, ok = plugin.RawToTValue[*mqlTencentcloudVpcSubnet](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.natGateway.eips": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcNatGateway).Eips, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.natGateway.securityGroups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcNatGateway).SecurityGroups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.peeringConnection.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcPeeringConnection).__id, ok = v.Value.(string)
+		return
+	},
+	"tencentcloud.vpc.peeringConnection.peeringConnectionId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcPeeringConnection).PeeringConnectionId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.peeringConnection.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcPeeringConnection).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.peeringConnection.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcPeeringConnection).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.peeringConnection.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcPeeringConnection).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.peeringConnection.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcPeeringConnection).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.peeringConnection.ownerUin": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcPeeringConnection).OwnerUin, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.peeringConnection.peerUin": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcPeeringConnection).PeerUin, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.peeringConnection.crossAccount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcPeeringConnection).CrossAccount, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.peeringConnection.peerRegion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcPeeringConnection).PeerRegion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.peeringConnection.peerVpcId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcPeeringConnection).PeerVpcId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.peeringConnection.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcPeeringConnection).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.peeringConnection.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcPeeringConnection).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.peeringConnection.vpc": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcPeeringConnection).Vpc, ok = plugin.RawToTValue[*mqlTencentcloudVpcVpc](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.peeringConnection.peerVpc": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcPeeringConnection).PeerVpc, ok = plugin.RawToTValue[*mqlTencentcloudVpcVpc](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.vpnGateway.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcVpnGateway).__id, ok = v.Value.(string)
+		return
+	},
+	"tencentcloud.vpc.vpnGateway.vpnGatewayId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcVpnGateway).VpnGatewayId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.vpnGateway.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcVpnGateway).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.vpnGateway.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcVpnGateway).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.vpnGateway.zone": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcVpnGateway).Zone, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.vpnGateway.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcVpnGateway).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.vpnGateway.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcVpnGateway).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.vpnGateway.publicIpAddress": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcVpnGateway).PublicIpAddress, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.vpnGateway.publicIpAddressBlocked": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcVpnGateway).PublicIpAddressBlocked, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.vpnGateway.maxBandwidthOutMbps": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcVpnGateway).MaxBandwidthOutMbps, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.vpnGateway.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcVpnGateway).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.vpnGateway.expiresAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcVpnGateway).ExpiresAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.vpnGateway.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcVpnGateway).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.vpnGateway.vpc": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcVpnGateway).Vpc, ok = plugin.RawToTValue[*mqlTencentcloudVpcVpc](v.Value, v.Error)
 		return
 	},
 	"tencentcloud.cos.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -7752,13 +8294,17 @@ type mqlTencentcloudVpc struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlTencentcloudVpcInternal
-	Vpcs           plugin.TValue[[]any]
-	Subnets        plugin.TValue[[]any]
-	SecurityGroups plugin.TValue[[]any]
-	NetworkAcls    plugin.TValue[[]any]
-	Eips           plugin.TValue[[]any]
-	FlowLogs       plugin.TValue[[]any]
-	Endpoints      plugin.TValue[[]any]
+	Vpcs               plugin.TValue[[]any]
+	Subnets            plugin.TValue[[]any]
+	SecurityGroups     plugin.TValue[[]any]
+	NetworkAcls        plugin.TValue[[]any]
+	Eips               plugin.TValue[[]any]
+	FlowLogs           plugin.TValue[[]any]
+	Endpoints          plugin.TValue[[]any]
+	RouteTables        plugin.TValue[[]any]
+	NatGateways        plugin.TValue[[]any]
+	PeeringConnections plugin.TValue[[]any]
+	VpnGateways        plugin.TValue[[]any]
 }
 
 // createTencentcloudVpc creates a new instance of this resource
@@ -7907,6 +8453,70 @@ func (c *mqlTencentcloudVpc) GetEndpoints() *plugin.TValue[[]any] {
 		}
 
 		return c.endpoints()
+	})
+}
+
+func (c *mqlTencentcloudVpc) GetRouteTables() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.RouteTables, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.vpc", c.__id, "routeTables")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.routeTables()
+	})
+}
+
+func (c *mqlTencentcloudVpc) GetNatGateways() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.NatGateways, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.vpc", c.__id, "natGateways")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.natGateways()
+	})
+}
+
+func (c *mqlTencentcloudVpc) GetPeeringConnections() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.PeeringConnections, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.vpc", c.__id, "peeringConnections")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.peeringConnections()
+	})
+}
+
+func (c *mqlTencentcloudVpc) GetVpnGateways() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.VpnGateways, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.vpc", c.__id, "vpnGateways")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.vpnGateways()
 	})
 }
 
@@ -8079,6 +8689,7 @@ type mqlTencentcloudVpcSubnet struct {
 	Tags             plugin.TValue[map[string]any]
 	Vpc              plugin.TValue[*mqlTencentcloudVpcVpc]
 	NetworkAcl       plugin.TValue[*mqlTencentcloudVpcNetworkAcl]
+	RouteTable       plugin.TValue[*mqlTencentcloudVpcRouteTable]
 }
 
 // createTencentcloudVpcSubnet creates a new instance of this resource
@@ -8190,6 +8801,22 @@ func (c *mqlTencentcloudVpcSubnet) GetNetworkAcl() *plugin.TValue[*mqlTencentclo
 		}
 
 		return c.networkAcl()
+	})
+}
+
+func (c *mqlTencentcloudVpcSubnet) GetRouteTable() *plugin.TValue[*mqlTencentcloudVpcRouteTable] {
+	return plugin.GetOrCompute[*mqlTencentcloudVpcRouteTable](&c.RouteTable, func() (*mqlTencentcloudVpcRouteTable, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.vpc.subnet", c.__id, "routeTable")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlTencentcloudVpcRouteTable), nil
+			}
+		}
+
+		return c.routeTable()
 	})
 }
 
@@ -9077,6 +9704,675 @@ func (c *mqlTencentcloudVpcEndpoint) GetSecurityGroups() *plugin.TValue[[]any] {
 		}
 
 		return c.securityGroups()
+	})
+}
+
+// mqlTencentcloudVpcRouteTable for the tencentcloud.vpc.routeTable resource
+type mqlTencentcloudVpcRouteTable struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlTencentcloudVpcRouteTableInternal
+	RouteTableId plugin.TValue[string]
+	Name         plugin.TValue[string]
+	Region       plugin.TValue[string]
+	IsDefault    plugin.TValue[bool]
+	CreatedAt    plugin.TValue[*time.Time]
+	Tags         plugin.TValue[map[string]any]
+	Routes       plugin.TValue[[]any]
+	Vpc          plugin.TValue[*mqlTencentcloudVpcVpc]
+	Subnets      plugin.TValue[[]any]
+}
+
+// createTencentcloudVpcRouteTable creates a new instance of this resource
+func createTencentcloudVpcRouteTable(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlTencentcloudVpcRouteTable{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("tencentcloud.vpc.routeTable", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlTencentcloudVpcRouteTable) MqlName() string {
+	return "tencentcloud.vpc.routeTable"
+}
+
+func (c *mqlTencentcloudVpcRouteTable) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlTencentcloudVpcRouteTable) GetRouteTableId() *plugin.TValue[string] {
+	return &c.RouteTableId
+}
+
+func (c *mqlTencentcloudVpcRouteTable) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlTencentcloudVpcRouteTable) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlTencentcloudVpcRouteTable) GetIsDefault() *plugin.TValue[bool] {
+	return &c.IsDefault
+}
+
+func (c *mqlTencentcloudVpcRouteTable) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlTencentcloudVpcRouteTable) GetTags() *plugin.TValue[map[string]any] {
+	return &c.Tags
+}
+
+func (c *mqlTencentcloudVpcRouteTable) GetRoutes() *plugin.TValue[[]any] {
+	return &c.Routes
+}
+
+func (c *mqlTencentcloudVpcRouteTable) GetVpc() *plugin.TValue[*mqlTencentcloudVpcVpc] {
+	return plugin.GetOrCompute[*mqlTencentcloudVpcVpc](&c.Vpc, func() (*mqlTencentcloudVpcVpc, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.vpc.routeTable", c.__id, "vpc")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlTencentcloudVpcVpc), nil
+			}
+		}
+
+		return c.vpc()
+	})
+}
+
+func (c *mqlTencentcloudVpcRouteTable) GetSubnets() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Subnets, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.vpc.routeTable", c.__id, "subnets")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.subnets()
+	})
+}
+
+// mqlTencentcloudVpcRouteTableRoute for the tencentcloud.vpc.routeTable.route resource
+type mqlTencentcloudVpcRouteTableRoute struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlTencentcloudVpcRouteTableRouteInternal it will be used here
+	RouteItemId              plugin.TValue[string]
+	DestinationCidrBlock     plugin.TValue[string]
+	DestinationIpv6CidrBlock plugin.TValue[string]
+	IsDefault                plugin.TValue[bool]
+	GatewayType              plugin.TValue[string]
+	GatewayId                plugin.TValue[string]
+	Enabled                  plugin.TValue[bool]
+	RouteType                plugin.TValue[string]
+	Description              plugin.TValue[string]
+	CreatedAt                plugin.TValue[*time.Time]
+	NatGateway               plugin.TValue[*mqlTencentcloudVpcNatGateway]
+	VpnGateway               plugin.TValue[*mqlTencentcloudVpcVpnGateway]
+	PeeringConnection        plugin.TValue[*mqlTencentcloudVpcPeeringConnection]
+}
+
+// createTencentcloudVpcRouteTableRoute creates a new instance of this resource
+func createTencentcloudVpcRouteTableRoute(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlTencentcloudVpcRouteTableRoute{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("tencentcloud.vpc.routeTable.route", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlTencentcloudVpcRouteTableRoute) MqlName() string {
+	return "tencentcloud.vpc.routeTable.route"
+}
+
+func (c *mqlTencentcloudVpcRouteTableRoute) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlTencentcloudVpcRouteTableRoute) GetRouteItemId() *plugin.TValue[string] {
+	return &c.RouteItemId
+}
+
+func (c *mqlTencentcloudVpcRouteTableRoute) GetDestinationCidrBlock() *plugin.TValue[string] {
+	return &c.DestinationCidrBlock
+}
+
+func (c *mqlTencentcloudVpcRouteTableRoute) GetDestinationIpv6CidrBlock() *plugin.TValue[string] {
+	return &c.DestinationIpv6CidrBlock
+}
+
+func (c *mqlTencentcloudVpcRouteTableRoute) GetIsDefault() *plugin.TValue[bool] {
+	return &c.IsDefault
+}
+
+func (c *mqlTencentcloudVpcRouteTableRoute) GetGatewayType() *plugin.TValue[string] {
+	return &c.GatewayType
+}
+
+func (c *mqlTencentcloudVpcRouteTableRoute) GetGatewayId() *plugin.TValue[string] {
+	return &c.GatewayId
+}
+
+func (c *mqlTencentcloudVpcRouteTableRoute) GetEnabled() *plugin.TValue[bool] {
+	return &c.Enabled
+}
+
+func (c *mqlTencentcloudVpcRouteTableRoute) GetRouteType() *plugin.TValue[string] {
+	return &c.RouteType
+}
+
+func (c *mqlTencentcloudVpcRouteTableRoute) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlTencentcloudVpcRouteTableRoute) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlTencentcloudVpcRouteTableRoute) GetNatGateway() *plugin.TValue[*mqlTencentcloudVpcNatGateway] {
+	return plugin.GetOrCompute[*mqlTencentcloudVpcNatGateway](&c.NatGateway, func() (*mqlTencentcloudVpcNatGateway, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.vpc.routeTable.route", c.__id, "natGateway")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlTencentcloudVpcNatGateway), nil
+			}
+		}
+
+		return c.natGateway()
+	})
+}
+
+func (c *mqlTencentcloudVpcRouteTableRoute) GetVpnGateway() *plugin.TValue[*mqlTencentcloudVpcVpnGateway] {
+	return plugin.GetOrCompute[*mqlTencentcloudVpcVpnGateway](&c.VpnGateway, func() (*mqlTencentcloudVpcVpnGateway, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.vpc.routeTable.route", c.__id, "vpnGateway")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlTencentcloudVpcVpnGateway), nil
+			}
+		}
+
+		return c.vpnGateway()
+	})
+}
+
+func (c *mqlTencentcloudVpcRouteTableRoute) GetPeeringConnection() *plugin.TValue[*mqlTencentcloudVpcPeeringConnection] {
+	return plugin.GetOrCompute[*mqlTencentcloudVpcPeeringConnection](&c.PeeringConnection, func() (*mqlTencentcloudVpcPeeringConnection, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.vpc.routeTable.route", c.__id, "peeringConnection")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlTencentcloudVpcPeeringConnection), nil
+			}
+		}
+
+		return c.peeringConnection()
+	})
+}
+
+// mqlTencentcloudVpcNatGateway for the tencentcloud.vpc.natGateway resource
+type mqlTencentcloudVpcNatGateway struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlTencentcloudVpcNatGatewayInternal
+	NatGatewayId              plugin.TValue[string]
+	Name                      plugin.TValue[string]
+	Region                    plugin.TValue[string]
+	Zone                      plugin.TValue[string]
+	State                     plugin.TValue[string]
+	NetworkState              plugin.TValue[string]
+	Restricted                plugin.TValue[bool]
+	PublicIpAddresses         plugin.TValue[[]any]
+	MaxBandwidthOutMbps       plugin.TValue[int64]
+	MaxConcurrentConnections  plugin.TValue[int64]
+	DeletionProtectionEnabled plugin.TValue[bool]
+	CreatedAt                 plugin.TValue[*time.Time]
+	Tags                      plugin.TValue[map[string]any]
+	Vpc                       plugin.TValue[*mqlTencentcloudVpcVpc]
+	Subnet                    plugin.TValue[*mqlTencentcloudVpcSubnet]
+	Eips                      plugin.TValue[[]any]
+	SecurityGroups            plugin.TValue[[]any]
+}
+
+// createTencentcloudVpcNatGateway creates a new instance of this resource
+func createTencentcloudVpcNatGateway(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlTencentcloudVpcNatGateway{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("tencentcloud.vpc.natGateway", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlTencentcloudVpcNatGateway) MqlName() string {
+	return "tencentcloud.vpc.natGateway"
+}
+
+func (c *mqlTencentcloudVpcNatGateway) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlTencentcloudVpcNatGateway) GetNatGatewayId() *plugin.TValue[string] {
+	return &c.NatGatewayId
+}
+
+func (c *mqlTencentcloudVpcNatGateway) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlTencentcloudVpcNatGateway) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlTencentcloudVpcNatGateway) GetZone() *plugin.TValue[string] {
+	return &c.Zone
+}
+
+func (c *mqlTencentcloudVpcNatGateway) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlTencentcloudVpcNatGateway) GetNetworkState() *plugin.TValue[string] {
+	return &c.NetworkState
+}
+
+func (c *mqlTencentcloudVpcNatGateway) GetRestricted() *plugin.TValue[bool] {
+	return &c.Restricted
+}
+
+func (c *mqlTencentcloudVpcNatGateway) GetPublicIpAddresses() *plugin.TValue[[]any] {
+	return &c.PublicIpAddresses
+}
+
+func (c *mqlTencentcloudVpcNatGateway) GetMaxBandwidthOutMbps() *plugin.TValue[int64] {
+	return &c.MaxBandwidthOutMbps
+}
+
+func (c *mqlTencentcloudVpcNatGateway) GetMaxConcurrentConnections() *plugin.TValue[int64] {
+	return &c.MaxConcurrentConnections
+}
+
+func (c *mqlTencentcloudVpcNatGateway) GetDeletionProtectionEnabled() *plugin.TValue[bool] {
+	return &c.DeletionProtectionEnabled
+}
+
+func (c *mqlTencentcloudVpcNatGateway) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlTencentcloudVpcNatGateway) GetTags() *plugin.TValue[map[string]any] {
+	return &c.Tags
+}
+
+func (c *mqlTencentcloudVpcNatGateway) GetVpc() *plugin.TValue[*mqlTencentcloudVpcVpc] {
+	return plugin.GetOrCompute[*mqlTencentcloudVpcVpc](&c.Vpc, func() (*mqlTencentcloudVpcVpc, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.vpc.natGateway", c.__id, "vpc")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlTencentcloudVpcVpc), nil
+			}
+		}
+
+		return c.vpc()
+	})
+}
+
+func (c *mqlTencentcloudVpcNatGateway) GetSubnet() *plugin.TValue[*mqlTencentcloudVpcSubnet] {
+	return plugin.GetOrCompute[*mqlTencentcloudVpcSubnet](&c.Subnet, func() (*mqlTencentcloudVpcSubnet, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.vpc.natGateway", c.__id, "subnet")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlTencentcloudVpcSubnet), nil
+			}
+		}
+
+		return c.subnet()
+	})
+}
+
+func (c *mqlTencentcloudVpcNatGateway) GetEips() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Eips, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.vpc.natGateway", c.__id, "eips")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.eips()
+	})
+}
+
+func (c *mqlTencentcloudVpcNatGateway) GetSecurityGroups() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SecurityGroups, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.vpc.natGateway", c.__id, "securityGroups")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.securityGroups()
+	})
+}
+
+// mqlTencentcloudVpcPeeringConnection for the tencentcloud.vpc.peeringConnection resource
+type mqlTencentcloudVpcPeeringConnection struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlTencentcloudVpcPeeringConnectionInternal
+	PeeringConnectionId plugin.TValue[string]
+	Name                plugin.TValue[string]
+	Region              plugin.TValue[string]
+	State               plugin.TValue[string]
+	Type                plugin.TValue[string]
+	OwnerUin            plugin.TValue[string]
+	PeerUin             plugin.TValue[string]
+	CrossAccount        plugin.TValue[bool]
+	PeerRegion          plugin.TValue[string]
+	PeerVpcId           plugin.TValue[string]
+	CreatedAt           plugin.TValue[*time.Time]
+	Tags                plugin.TValue[map[string]any]
+	Vpc                 plugin.TValue[*mqlTencentcloudVpcVpc]
+	PeerVpc             plugin.TValue[*mqlTencentcloudVpcVpc]
+}
+
+// createTencentcloudVpcPeeringConnection creates a new instance of this resource
+func createTencentcloudVpcPeeringConnection(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlTencentcloudVpcPeeringConnection{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("tencentcloud.vpc.peeringConnection", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlTencentcloudVpcPeeringConnection) MqlName() string {
+	return "tencentcloud.vpc.peeringConnection"
+}
+
+func (c *mqlTencentcloudVpcPeeringConnection) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlTencentcloudVpcPeeringConnection) GetPeeringConnectionId() *plugin.TValue[string] {
+	return &c.PeeringConnectionId
+}
+
+func (c *mqlTencentcloudVpcPeeringConnection) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlTencentcloudVpcPeeringConnection) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlTencentcloudVpcPeeringConnection) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlTencentcloudVpcPeeringConnection) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlTencentcloudVpcPeeringConnection) GetOwnerUin() *plugin.TValue[string] {
+	return &c.OwnerUin
+}
+
+func (c *mqlTencentcloudVpcPeeringConnection) GetPeerUin() *plugin.TValue[string] {
+	return &c.PeerUin
+}
+
+func (c *mqlTencentcloudVpcPeeringConnection) GetCrossAccount() *plugin.TValue[bool] {
+	return &c.CrossAccount
+}
+
+func (c *mqlTencentcloudVpcPeeringConnection) GetPeerRegion() *plugin.TValue[string] {
+	return &c.PeerRegion
+}
+
+func (c *mqlTencentcloudVpcPeeringConnection) GetPeerVpcId() *plugin.TValue[string] {
+	return &c.PeerVpcId
+}
+
+func (c *mqlTencentcloudVpcPeeringConnection) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlTencentcloudVpcPeeringConnection) GetTags() *plugin.TValue[map[string]any] {
+	return &c.Tags
+}
+
+func (c *mqlTencentcloudVpcPeeringConnection) GetVpc() *plugin.TValue[*mqlTencentcloudVpcVpc] {
+	return plugin.GetOrCompute[*mqlTencentcloudVpcVpc](&c.Vpc, func() (*mqlTencentcloudVpcVpc, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.vpc.peeringConnection", c.__id, "vpc")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlTencentcloudVpcVpc), nil
+			}
+		}
+
+		return c.vpc()
+	})
+}
+
+func (c *mqlTencentcloudVpcPeeringConnection) GetPeerVpc() *plugin.TValue[*mqlTencentcloudVpcVpc] {
+	return plugin.GetOrCompute[*mqlTencentcloudVpcVpc](&c.PeerVpc, func() (*mqlTencentcloudVpcVpc, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.vpc.peeringConnection", c.__id, "peerVpc")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlTencentcloudVpcVpc), nil
+			}
+		}
+
+		return c.peerVpc()
+	})
+}
+
+// mqlTencentcloudVpcVpnGateway for the tencentcloud.vpc.vpnGateway resource
+type mqlTencentcloudVpcVpnGateway struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlTencentcloudVpcVpnGatewayInternal
+	VpnGatewayId           plugin.TValue[string]
+	Name                   plugin.TValue[string]
+	Region                 plugin.TValue[string]
+	Zone                   plugin.TValue[string]
+	Type                   plugin.TValue[string]
+	State                  plugin.TValue[string]
+	PublicIpAddress        plugin.TValue[string]
+	PublicIpAddressBlocked plugin.TValue[bool]
+	MaxBandwidthOutMbps    plugin.TValue[int64]
+	CreatedAt              plugin.TValue[*time.Time]
+	ExpiresAt              plugin.TValue[*time.Time]
+	Tags                   plugin.TValue[map[string]any]
+	Vpc                    plugin.TValue[*mqlTencentcloudVpcVpc]
+}
+
+// createTencentcloudVpcVpnGateway creates a new instance of this resource
+func createTencentcloudVpcVpnGateway(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlTencentcloudVpcVpnGateway{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("tencentcloud.vpc.vpnGateway", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlTencentcloudVpcVpnGateway) MqlName() string {
+	return "tencentcloud.vpc.vpnGateway"
+}
+
+func (c *mqlTencentcloudVpcVpnGateway) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlTencentcloudVpcVpnGateway) GetVpnGatewayId() *plugin.TValue[string] {
+	return &c.VpnGatewayId
+}
+
+func (c *mqlTencentcloudVpcVpnGateway) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlTencentcloudVpcVpnGateway) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlTencentcloudVpcVpnGateway) GetZone() *plugin.TValue[string] {
+	return &c.Zone
+}
+
+func (c *mqlTencentcloudVpcVpnGateway) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlTencentcloudVpcVpnGateway) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlTencentcloudVpcVpnGateway) GetPublicIpAddress() *plugin.TValue[string] {
+	return &c.PublicIpAddress
+}
+
+func (c *mqlTencentcloudVpcVpnGateway) GetPublicIpAddressBlocked() *plugin.TValue[bool] {
+	return &c.PublicIpAddressBlocked
+}
+
+func (c *mqlTencentcloudVpcVpnGateway) GetMaxBandwidthOutMbps() *plugin.TValue[int64] {
+	return &c.MaxBandwidthOutMbps
+}
+
+func (c *mqlTencentcloudVpcVpnGateway) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlTencentcloudVpcVpnGateway) GetExpiresAt() *plugin.TValue[*time.Time] {
+	return &c.ExpiresAt
+}
+
+func (c *mqlTencentcloudVpcVpnGateway) GetTags() *plugin.TValue[map[string]any] {
+	return &c.Tags
+}
+
+func (c *mqlTencentcloudVpcVpnGateway) GetVpc() *plugin.TValue[*mqlTencentcloudVpcVpc] {
+	return plugin.GetOrCompute[*mqlTencentcloudVpcVpc](&c.Vpc, func() (*mqlTencentcloudVpcVpc, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.vpc.vpnGateway", c.__id, "vpc")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlTencentcloudVpcVpc), nil
+			}
+		}
+
+		return c.vpc()
 	})
 }
 
