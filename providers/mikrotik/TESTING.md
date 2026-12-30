@@ -171,9 +171,10 @@ failed to connect ... :8729 over TLS: could not connect to router os: remote err
 ```
 
 Generate and bind a self-signed certificate on the device first to exercise
-the TLS path, and pass `--insecure` because nothing on your machine trusts it. `/certificate sign` without a CA fails with `CA not
-found`, so sign a CA first and then the service certificate with `ca=<name>`,
-as two separate commands; a batch that signs both runs the second before the
+the TLS path, and pass `--insecure` because nothing on your machine trusts it.
+`/certificate sign` without a CA fails with `CA not found`, so sign a CA first
+and then the service certificate with `ca=<name>`, as two separate commands; a
+batch that signs both runs the second before the
 first has finished.
 
 ---

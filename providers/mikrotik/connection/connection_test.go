@@ -237,7 +237,8 @@ func TestResolveTransportRejects(t *testing.T) {
 		opts map[string]string
 		want string
 	}{
-		{"both transports", map[string]string{"tls": "true", "plaintext": "true"}, "mutually exclusive"},
+		{"both transports", map[string]string{"tls": "true", "plaintext": "true"}, "contradict each other"},
+		{"neither transport", map[string]string{"tls": "false", "plaintext": "false"}, "contradict each other"},
 		{"unknown tls value", map[string]string{"tls": "ssl"}, "use true or false"},
 		{"unknown plaintext value", map[string]string{"plaintext": "maybe"}, "use true or false"},
 	} {

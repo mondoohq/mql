@@ -82,9 +82,11 @@ func parseBoolOption(name, v string) (bool, error) {
 //
 // TLS is the default. The plaintext API is used only when it is asked for by
 // name: plaintext set to true, or tls set to false. An inventory that sets
-// neither gets TLS.
+// neither gets TLS, and one that sets both to the same value is rejected.
 func resolveTransport(opts map[string]string) (bool, error) {
-	plaintext, err := parseBoolOption(OptionPlaintext, opts[OptionPlaintext])
+	plaintextValue := opts[OptionPlaintext]
+	plaintextSet := strings.TrimSpace(plaintextValue) != ""
+	plaintext, err := parseBoolOption(OptionPlaintext, plaintextValue)
 	if err != nil {
 		return false, err
 	}
@@ -96,8 +98,10 @@ func resolveTransport(opts map[string]string) (bool, error) {
 		return false, err
 	}
 
-	if plaintext && useTLS {
-		return false, errors.New("the mikrotik tls and plaintext options are mutually exclusive")
+	// The two options name opposite transports, so set together they have to
+	// disagree: both true asks for both, both false refuses both.
+	if tlsSet && plaintextSet && useTLS == plaintext {
+		return false, fmt.Errorf("the mikrotik tls and plaintext options contradict each other (tls: %s, plaintext: %s), set only one", strings.TrimSpace(tlsValue), strings.TrimSpace(plaintextValue))
 	}
 	if plaintext || (tlsSet && !useTLS) {
 		return false, nil
