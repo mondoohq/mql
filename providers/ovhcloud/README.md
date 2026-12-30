@@ -7,14 +7,14 @@ and API logs to a log stream), IAM policies, Public Cloud
 projects (instances, security groups, users with their S3 credentials and
 storage policy, object storage with its lifecycle rules, managed Kubernetes
 clusters with their private network configuration, node pools and nodes,
-private networks, managed databases with their users, Kafka access rules and
-engine settings), domains, DNS zones, dedicated servers
+private networks, managed databases with their users, Kafka access rules,
+engine settings, databases and PostgreSQL connection pools), domains, DNS zones, dedicated servers
 with their backup storage access rules and IPMI access methods, and IP blocks
 with their network firewall and anti-DDoS mitigation.
 
 It only reads (HTTP GET) and never reads secret values: API application keys,
 consumer keys, OAuth2 client secrets, S3 secret keys, rescue passwords, IPMI
-console sessions, database connection URIs and the access certificates of
+console sessions, database and connection pool URIs and the access certificates of
 Kafka users are left out. Of an S3 credential
 only the access key is read.
 
@@ -225,6 +225,26 @@ service, without another read.
 | `topicAcls` | `GET /cloud/project/{serviceName}/database/kafka/{clusterId}/topicAcl`, `GET .../topicAcl/{aclId}` | `publicCloudProject:apiovh:database/kafka/topicAcl/get` |
 | `schemaRegistryAcls` | `GET /cloud/project/{serviceName}/database/kafka/{clusterId}/schemaRegistryAcl`, `GET .../schemaRegistryAcl/{aclId}` | `publicCloudProject:apiovh:database/kafka/schemaRegistryAcl/get` |
 | `user` of a rule | `GET /cloud/project/{serviceName}/database/kafka/{clusterId}/user`, `GET .../user/{userId}` | `publicCloudProject:apiovh:database/kafka/user/get` |
+
+**PostgreSQL connection pools that name no user, and the databases of a service**
+
+```shell
+mql> ovhcloud.cloudProjects { databases.where(engine == "postgresql") { description connectionPools.where(allowsAllUsers) { name mode port sslMode database.name } } }
+mql> ovhcloud.cloudProjects { databases { description logicalDatabases { name isDefault connectionPools { name user.username } } } }
+```
+
+`connectionPools` is empty on engines other than PostgreSQL and
+`logicalDatabases` on engines other than PostgreSQL, MySQL and ClickHouse,
+which are not asked. `database` and `user` of a pool match on the identifier
+and use the database and user lists of the service, without another read.
+`allowsAllUsers` is true when the pool names no user. The connection URI of a
+pool is not read.
+
+| Fields | Routes | IAM actions |
+|--------|--------|-------------|
+| `connectionPools` | `GET /cloud/project/{serviceName}/database/postgresql/{clusterId}/connectionPool`, `GET .../connectionPool/{connectionPoolId}` | `publicCloudProject:apiovh:database/postgresql/connectionPool/get` |
+| `logicalDatabases`, `database` of a pool | `GET /cloud/project/{serviceName}/database/{engine}/{clusterId}/database`, `GET .../database/{databaseId}` | `publicCloudProject:apiovh:database/postgresql/database/get`, `publicCloudProject:apiovh:database/mysql/database/get`, `publicCloudProject:apiovh:database/clickhouse/database/get` |
+| `user` of a pool | `GET /cloud/project/{serviceName}/database/postgresql/{clusterId}/user`, `GET .../user/{userId}` | `publicCloudProject:apiovh:database/postgresql/user/get` |
 
 **Domains without a transfer lock or DNSSEC**
 
