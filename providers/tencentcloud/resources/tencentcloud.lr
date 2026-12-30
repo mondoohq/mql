@@ -1742,7 +1742,8 @@ tencentcloud.mysql {
 // A TencentDB for MySQL instance. The `instanceId` field selects the instance,
 // for example `tencentcloud.mysql.instance(instanceId: "cdb-example1")`.
 // Exposes the engine, size, state, whether it has an internet address, its VPC,
-// subnet, and security groups, backup retention, SSL, and encryption at rest.
+// subnet, and security groups, backup retention, SSL, encryption at rest,
+// database auditing, and the database accounts.
 tencentcloud.mysql.instance @defaults("instanceId name engineVersion region") {
   // Instance ID, for example cdb-example1
   instanceId string
@@ -1800,6 +1801,48 @@ tencentcloud.mysql.instance @defaults("instanceId name engineVersion region") {
   encrypted() bool
   // KMS key that encrypts the data
   kmsKey() tencentcloud.kms.key
+  // Database accounts of the instance
+  accounts() []tencentcloud.mysql.instance.account
+  // Whether database auditing is enabled
+  //
+  // Null when the audit service reports no status for the instance.
+  auditEnabled() bool
+  // Days audit logs are kept
+  //
+  // Null when the audit service reports no retention for the instance.
+  auditLogRetentionDays() int
+}
+
+// TencentDB for MySQL database account
+//
+// A database account of a MySQL instance, identified by `user` and `host`.
+// Exposes the host the account may connect from and whether that host is the
+// `%` wildcard, the description, the lock state, the connection limit, the
+// times the account and its password were last changed, and the global
+// privileges. Passwords are never read.
+private tencentcloud.mysql.instance.account @defaults("user host") {
+  // Account name
+  user string
+  // Host the account may connect from
+  host string
+  // Whether the host is the `%` wildcard, so the account may connect from any host
+  //
+  // Null when the host is not reported.
+  hostIsWildcard bool
+  // Description of the account
+  description string
+  // Lock state of the account
+  //
+  // Values include locked, normal, and not_supported (the instance does not support locking accounts).
+  lockStatus string
+  // Maximum number of connections of the account
+  maxUserConnections int
+  // Time the account was last modified
+  updatedAt time
+  // Time the password of the account was last changed
+  passwordChangedAt time
+  // Global privileges of the account, for example SELECT
+  globalPrivileges() []string
 }
 
 // TencentDB for PostgreSQL
@@ -1816,8 +1859,8 @@ tencentcloud.postgresql {
 // instance, for example
 // `tencentcloud.postgresql.instance(instanceId: "postgres-example1")`. Exposes
 // the engine, size, state, whether it has an internet address, its VPC, subnet,
-// and security groups, backup retention, SSL, encryption at rest, and deletion
-// protection.
+// and security groups, backup retention, SSL, encryption at rest, deletion
+// protection, and the database accounts.
 tencentcloud.postgresql.instance @defaults("instanceId name dbVersion region") {
   // Instance ID, for example postgres-example1
   instanceId string
@@ -1885,6 +1928,43 @@ tencentcloud.postgresql.instance @defaults("instanceId name dbVersion region") {
   sslEnabled() bool
   // KMS key that encrypts the data, null when the data is not encrypted
   kmsKey() tencentcloud.kms.key
+  // Database accounts of the instance
+  accounts() []tencentcloud.postgresql.instance.account
+}
+
+// TencentDB for PostgreSQL database account
+//
+// A database account of a PostgreSQL instance, identified by `name`. Exposes
+// the account type, the state, the description, the preset roles the account
+// joined, whether CAM authentication is enabled, and the times the account was
+// created and it and its password were last changed. Passwords are never read.
+private tencentcloud.postgresql.instance.account @defaults("name type") {
+  // Account name
+  name string
+  // Account type
+  //
+  // Values include normal and tencentDBSuper (an account with the pg_tencentdb_superuser role).
+  type string
+  // Account state
+  //
+  // Values include creating, normal, modifying, resetting-password, locked, and deleting.
+  state string
+  // Description of the account
+  description string
+  // Preset roles the account joined
+  presetRoles []string
+  // Whether CAM authentication is enabled for the account
+  camAuthenticationEnabled bool
+  // Time the account was created
+  //
+  // Null when no creation time is recorded.
+  createdAt time
+  // Time the account was last updated
+  updatedAt time
+  // Time the password of the account was last changed
+  //
+  // Null when no password change is recorded. Only changes made through the API or the console are recorded.
+  passwordChangedAt time
 }
 
 // Tencent Cloud Key Management Service
