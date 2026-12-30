@@ -225,7 +225,7 @@ func (s *Service) connect(req *plugin.ConnectReq, callback plugin.ProviderCallba
 		}
 
 		asset.Connections[0].Id = conn.ID()
-		return plugin.NewRuntime(
+		runtime := plugin.NewRuntime(
 			conn,
 			callback,
 			req.HasRecording,
@@ -233,7 +233,9 @@ func (s *Service) connect(req *plugin.ConnectReq, callback plugin.ProviderCallba
 			resources.NewResource,
 			resources.GetData,
 			resources.SetData,
-			upstream), nil
+			upstream)
+		runtime.FindResource = resources.FindResource
+		return runtime, nil
 	})
 	if err != nil {
 		return nil, err

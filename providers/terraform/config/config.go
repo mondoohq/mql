@@ -78,8 +78,9 @@ State and plan origin (experimental):
   A state or plan does not say which configuration it was applied from, or in
   which workspace. Name the root module with --hcl-source and the workspace
   with --workspace (default "default"). terraform.state.hclSource and
-  terraform.plan.hclSource then lead to the configuration asset, and the
-  root module is terraform.rootModules.where(dir == ...) on it.
+  terraform.plan.hclSource then lead to the configuration asset, and
+  terraform.state.hclRootModule and terraform.plan.hclRootModule to the root
+  module on it.
 
   --hcl-source takes the root module's directory. Inside a git checkout the
   configuration is the repository root and the root module is the directory's
@@ -149,8 +150,9 @@ State and plan origin (experimental):
   A state or plan does not say which configuration it was applied from, or in
   which workspace. Name the root module with --hcl-source and the workspace
   with --workspace (default "default"). terraform.state.hclSource and
-  terraform.plan.hclSource then lead to the configuration asset, and the
-  root module is terraform.rootModules.where(dir == ...) on it.
+  terraform.plan.hclSource then lead to the configuration asset, and
+  terraform.state.hclRootModule and terraform.plan.hclRootModule to the root
+  module on it.
 
   --hcl-source takes the root module's directory. Inside a git checkout the
   configuration is the repository root and the root module is the directory's
