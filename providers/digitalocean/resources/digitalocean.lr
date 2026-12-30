@@ -4095,7 +4095,7 @@ private digitalocean.spacesKey.grant @defaults("bucketName permission") {
 digitalocean.spacesBucket @defaults("name region encryptionEnabled versioningStatus") {
   // Bucket name (globally unique within DigitalOcean Spaces)
   name string
-  // Spaces region the bucket lives in (e.g., "nyc3", "sfo3", "ams3", "sgp1", "fra1", "syd1", "tor1", "blr1")
+  // Spaces region the bucket lives in (e.g., "nyc3", "sfo3", "ams3", "sgp1", "fra1", "syd1", "tor1", "blr1", "lon1", "atl1")
   region string
   // Time the bucket was created
   createdAt time
@@ -4791,7 +4791,8 @@ digitalocean.dropletAutoscalePool @defaults("id name status") {
   //
   // Deprecated in favor of template. Keys: `size`, `region`, `image`,
   // `tags`, `sshKeys`, `vpcUuid`, `projectId`, `ipv6`, `withDropletAgent`,
-  // `publicNetworking`, and `userData`.
+  // `publicNetworking`, and `userDataConfigured`. The user data script
+  // is not included, since it often holds credentials.
   dropletTemplate @maturity("deprecated") @replaced_by("digitalocean.dropletAutoscalePool.template") dict
   // Droplet template new members are created from; null when the API reports none
   template() digitalocean.dropletAutoscalePool.template

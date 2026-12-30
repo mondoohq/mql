@@ -53,32 +53,7 @@ func (r *mqlDigitalocean) dropletAutoscalePools() ([]any, error) {
 			currentMem = p.CurrentUtilization.Memory
 		}
 
-		template := map[string]any{}
-		if t := p.DropletTemplate; t != nil {
-			tags := make([]any, len(t.Tags))
-			for i, tag := range t.Tags {
-				tags[i] = tag
-			}
-			sshKeys := make([]any, len(t.SSHKeys))
-			for i, k := range t.SSHKeys {
-				sshKeys[i] = k
-			}
-			template = map[string]any{
-				"size":             t.Size,
-				"region":           t.Region,
-				"image":            t.Image,
-				"tags":             tags,
-				"sshKeys":          sshKeys,
-				"vpcUuid":          t.VpcUUID,
-				"projectId":        t.ProjectID,
-				"ipv6":             t.IPV6,
-				"withDropletAgent": t.WithDropletAgent,
-				"userData":         t.UserData,
-			}
-			if t.PublicNetworking != nil {
-				template["publicNetworking"] = *t.PublicNetworking
-			}
-		}
+		template := autoscaleTemplateDict(p.DropletTemplate)
 
 		res, err := CreateResource(r.MqlRuntime, "digitalocean.dropletAutoscalePool", map[string]*llx.RawData{
 			"id":                       llx.StringData(p.ID),
@@ -328,4 +303,38 @@ func (r *mqlDigitaloceanDropletAutoscalePool) history() ([]any, error) {
 		out = append(out, res)
 	}
 	return out, nil
+}
+
+// autoscaleTemplateDict builds the deprecated dropletTemplate dict. Empty when
+// the API reports no template.
+func autoscaleTemplateDict(t *godo.DropletAutoscaleResourceTemplate) map[string]any {
+	if t == nil {
+		return map[string]any{}
+	}
+	tags := make([]any, len(t.Tags))
+	for i, tag := range t.Tags {
+		tags[i] = tag
+	}
+	sshKeys := make([]any, len(t.SSHKeys))
+	for i, k := range t.SSHKeys {
+		sshKeys[i] = k
+	}
+	template := map[string]any{
+		"size":             t.Size,
+		"region":           t.Region,
+		"image":            t.Image,
+		"tags":             tags,
+		"sshKeys":          sshKeys,
+		"vpcUuid":          t.VpcUUID,
+		"projectId":        t.ProjectID,
+		"ipv6":             t.IPV6,
+		"withDropletAgent": t.WithDropletAgent,
+		// The script itself often holds credentials, so only its presence is
+		// reported, as on the template resource.
+		"userDataConfigured": strings.TrimSpace(t.UserData) != "",
+	}
+	if t.PublicNetworking != nil {
+		template["publicNetworking"] = *t.PublicNetworking
+	}
+	return template
 }
