@@ -193,6 +193,13 @@ func (a *mqlAwsEventbridgeEventBus) hasWildcardPolicy() (bool, error) {
 	return resourceIsPublicOrUnknown(a.GetPolicyStatements(), &a.HasWildcardPolicy)
 }
 
+// externalAccountPrincipals lists the accounts other than the bus's own that
+// the policy names as principals. A refused DescribeEventBus leaves
+// policyStatements null, and this field is null with it.
+func (a *mqlAwsEventbridgeEventBus) externalAccountPrincipals() ([]any, error) {
+	return resourceExternalAccountPrincipals(a.GetPolicyStatements(), &a.ExternalAccountPrincipals, a.Arn.Data)
+}
+
 func (a *mqlAwsEventbridgeEventBus) kmsKey() (*mqlAwsKmsKey, error) {
 	resp, err := a.fetchDescribe()
 	if err != nil {
