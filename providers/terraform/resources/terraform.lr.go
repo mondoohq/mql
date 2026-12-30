@@ -480,6 +480,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"terraform.state.hclSource": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTerraformState).GetHclSource()).ToDataRes(types.Asset("terraform"))
 	},
+	"terraform.state.hclRootModule": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTerraformState).GetHclRootModule()).ToDataRes(types.Resource("terraform.rootModule"))
+	},
 	"terraform.state.output.identifier": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTerraformStateOutput).GetIdentifier()).ToDataRes(types.String)
 	},
@@ -578,6 +581,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"terraform.plan.hclSource": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTerraformPlan).GetHclSource()).ToDataRes(types.Asset("terraform"))
+	},
+	"terraform.plan.hclRootModule": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTerraformPlan).GetHclRootModule()).ToDataRes(types.Resource("terraform.rootModule"))
 	},
 	"terraform.plan.configuration.providerConfig": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTerraformPlanConfiguration).GetProviderConfig()).ToDataRes(types.Array(types.Dict))
@@ -1119,6 +1125,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlTerraformState).HclSource, ok = plugin.RawToTValue[*llx.AssetValue](v.Value, v.Error)
 		return
 	},
+	"terraform.state.hclRootModule": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTerraformState).HclRootModule, ok = plugin.RawToTValue[*mqlTerraformRootModule](v.Value, v.Error)
+		return
+	},
 	"terraform.state.output.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlTerraformStateOutput).__id, ok = v.Value.(string)
 		return
@@ -1265,6 +1275,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"terraform.plan.hclSource": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlTerraformPlan).HclSource, ok = plugin.RawToTValue[*llx.AssetValue](v.Value, v.Error)
+		return
+	},
+	"terraform.plan.hclRootModule": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTerraformPlan).HclRootModule, ok = plugin.RawToTValue[*mqlTerraformRootModule](v.Value, v.Error)
 		return
 	},
 	"terraform.plan.configuration.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -2796,6 +2810,7 @@ type mqlTerraformState struct {
 	Resources        plugin.TValue[[]any]
 	Workspace        plugin.TValue[string]
 	HclSource        plugin.TValue[*llx.AssetValue]
+	HclRootModule    plugin.TValue[*mqlTerraformRootModule]
 }
 
 // createTerraformState creates a new instance of this resource
@@ -2922,6 +2937,22 @@ func (c *mqlTerraformState) GetWorkspace() *plugin.TValue[string] {
 func (c *mqlTerraformState) GetHclSource() *plugin.TValue[*llx.AssetValue] {
 	return plugin.GetOrCompute[*llx.AssetValue](&c.HclSource, func() (*llx.AssetValue, error) {
 		return c.hclSource()
+	})
+}
+
+func (c *mqlTerraformState) GetHclRootModule() *plugin.TValue[*mqlTerraformRootModule] {
+	return plugin.GetOrCompute[*mqlTerraformRootModule](&c.HclRootModule, func() (*mqlTerraformRootModule, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("terraform.state", c.__id, "hclRootModule")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlTerraformRootModule), nil
+			}
+		}
+
+		return c.hclRootModule()
 	})
 }
 
@@ -3199,6 +3230,7 @@ type mqlTerraformPlan struct {
 	DeferredChanges  plugin.TValue[[]any]
 	Workspace        plugin.TValue[string]
 	HclSource        plugin.TValue[*llx.AssetValue]
+	HclRootModule    plugin.TValue[*mqlTerraformRootModule]
 }
 
 // createTerraformPlan creates a new instance of this resource
@@ -3353,6 +3385,22 @@ func (c *mqlTerraformPlan) GetWorkspace() *plugin.TValue[string] {
 func (c *mqlTerraformPlan) GetHclSource() *plugin.TValue[*llx.AssetValue] {
 	return plugin.GetOrCompute[*llx.AssetValue](&c.HclSource, func() (*llx.AssetValue, error) {
 		return c.hclSource()
+	})
+}
+
+func (c *mqlTerraformPlan) GetHclRootModule() *plugin.TValue[*mqlTerraformRootModule] {
+	return plugin.GetOrCompute[*mqlTerraformRootModule](&c.HclRootModule, func() (*mqlTerraformRootModule, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("terraform.plan", c.__id, "hclRootModule")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlTerraformRootModule), nil
+			}
+		}
+
+		return c.hclRootModule()
 	})
 }
 

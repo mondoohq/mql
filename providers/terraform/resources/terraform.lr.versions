@@ -91,6 +91,7 @@ terraform.plan.deferredChange.resourceChange 14.0.20
 terraform.plan.deferredChanges 14.0.20
 terraform.plan.errored 11.1.0
 terraform.plan.formatVersion 9.0.0
+terraform.plan.hclRootModule 14.3.1
 terraform.plan.hclSource 14.2.2
 terraform.plan.outputChange 14.0.20
 terraform.plan.outputChange.actions 14.0.20
@@ -156,6 +157,7 @@ terraform.settings.requiredProvider.version 11.1.92
 terraform.settings.requiredProviders 9.0.0
 terraform.state 9.0.0
 terraform.state.formatVersion 9.0.0
+terraform.state.hclRootModule 14.3.1
 terraform.state.hclSource 14.2.2
 terraform.state.lineage 14.2.2
 terraform.state.module 9.0.0

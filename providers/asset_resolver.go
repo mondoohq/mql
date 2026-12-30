@@ -79,7 +79,14 @@ func (r *Runtime) ResolveAssetRoot(v *llx.AssetValue, root string) (llx.Resource
 // Connect assigns them - so coordinator dedupe (coordinator.go:191) cannot see
 // that two resolutions mean the same asset, and `mcpServers.map(running.tools)`
 // would open one connection per server without this.
+//
+// When this asset stores the relationship that starts from the anchor, that
+// record names the target and is followed, and the runtime is shared with the
+// resources the same relationship points at.
 func (r *Runtime) runtimeForAnchor(v *llx.AssetValue) (*Runtime, error) {
+	if edge := r.sourceEdge(v.ResourceType, v.ResourceId); edge != nil {
+		return r.runtimeForEdge(edge)
+	}
 	return r.connectedRuntime(v.ResourceType+"\x00"+v.ResourceId, anchorLabel(v),
 		func() (*inventory.Asset, error) { return r.targetAssetForAnchor(v) })
 }
@@ -265,14 +272,7 @@ func (r *Runtime) recordedTargetForAnchor(v *llx.AssetValue) (*inventory.Asset, 
 	// looks the asset up in the recording the parent already holds and mock-
 	// connects the provider that actually owns it. The live leg is the same
 	// call with the target's real connection instead.
-	return &inventory.Asset{
-		Name:        target.Name,
-		Mrn:         target.Mrn,
-		PlatformIds: target.PlatformIds,
-		Connections: []*inventory.Config{{
-			Type: "mock",
-		}},
-	}, nil
+	return mockConnected(target), nil
 }
 
 // liveTargetForAnchor asks the provider that owns the anchor resource for the
