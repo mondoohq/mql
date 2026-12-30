@@ -54,19 +54,23 @@ func allStateResources(s *State) []*Resource {
 }
 
 // resourceShape is a state resource without its values, which are compared
-// apart so that a difference names the address and never prints a value.
+// apart so that a difference names the address and never prints a value. The
+// identity is part of the shape: it names the object and holds no secret.
 type resourceShape struct {
 	Address, Mode, Type, Name, ProviderName string
 	SchemaVersion                           uint64
 	DependsOn                               []string
 	Tainted                                 bool
 	DeposedKey                              string
+	Identity                                map[string]any
+	IdentitySchemaVersion                   *uint64
 }
 
 func shapeOf(r *Resource) resourceShape {
 	return resourceShape{
 		Address: r.Address, Mode: r.Mode, Type: r.Type, Name: r.Name, ProviderName: r.ProviderName,
 		SchemaVersion: r.SchemaVersion, DependsOn: r.DependsOn, Tainted: r.Tainted, DeposedKey: r.DeposedKey,
+		Identity: r.IdentityValues, IdentitySchemaVersion: r.IdentitySchemaVersion,
 	}
 }
 
@@ -256,57 +260,59 @@ func TestRawStateDialect(t *testing.T) {
 	assert.Equal(t, DialectTerraform, documentConnectionDialect(t, NewStateConnection, "testdata/rawstate/terraform/apply1.tfstate", ""))
 }
 
-// Measured: the provider's id and the ARN of AWS resources, equal in both
-// forms. The expected values are `jq` over aws/aws.show.json.
-func TestStateResourceObjectIDAndARN(t *testing.T) {
-	type ids struct{ objectID, arn string }
-	want := map[string]ids{
-		"aws_iam_policy.read_logs":           {"arn:aws:iam::123456789012:policy/fixture-read-logs", "arn:aws:iam::123456789012:policy/fixture-read-logs"},
-		"aws_iam_role.app":                   {"fixture-app", "arn:aws:iam::123456789012:role/fixture-app"},
-		"aws_iam_role_policy_attachment.app": {"fixture-app/arn:aws:iam::123456789012:policy/fixture-read-logs", ""},
-		"aws_s3_bucket.logs":                 {"fixture-logs", "arn:aws:s3:::fixture-logs"},
-		"aws_sqs_queue.jobs":                 {"http://127.0.0.1:45123/123456789012/fixture-jobs", "arn:aws:sqs:us-east-1:123456789012:fixture-jobs"},
+// Measured: the resource identity and its schema version, equal in both forms.
+// The expected values are `jq` over aws/aws.show.json; the SQS queue's
+// identity schema is at version 1, the others at 0.
+func TestStateResourceIdentity(t *testing.T) {
+	type identity struct {
+		values        map[string]any
+		schemaVersion uint64
 	}
-	deref := func(s *string) string {
-		if s == nil {
-			return ""
-		}
-		return *s
+	want := map[string]identity{
+		"aws_iam_policy.read_logs": {map[string]any{"arn": "arn:aws:iam::123456789012:policy/fixture-read-logs"}, 0},
+		"aws_iam_role.app":         {map[string]any{"account_id": "123456789012", "name": "fixture-app"}, 0},
+		"aws_iam_role_policy_attachment.app": {map[string]any{
+			"account_id": "123456789012", "policy_arn": "arn:aws:iam::123456789012:policy/fixture-read-logs", "role": "fixture-app",
+		}, 0},
+		"aws_s3_bucket.logs": {map[string]any{"account_id": "123456789012", "bucket": "fixture-logs", "region": "us-east-1"}, 0},
+		"aws_sqs_queue.jobs": {map[string]any{"url": "http://127.0.0.1:45123/123456789012/fixture-jobs"}, 1},
 	}
+	dir := filepath.Join("testdata", "rawstate", "aws")
 	for _, file := range []string{"aws.tfstate", "aws.show.json"} {
 		t.Run(file, func(t *testing.T) {
-			state := openStateFile(t, filepath.Join("testdata", "rawstate", "aws", file))
-			got := map[string]ids{}
+			state := openStateFile(t, filepath.Join(dir, file))
+			got := map[string]identity{}
 			for _, r := range allStateResources(state) {
-				got[r.Address] = ids{deref(r.ObjectID()), deref(r.ARN())}
+				require.NotNil(t, r.IdentitySchemaVersion, r.Address)
+				got[r.Address] = identity{r.IdentityValues, *r.IdentitySchemaVersion}
 			}
 			assert.Equal(t, want, got)
 		})
 	}
 
-	// Measured: a resource of another provider has an id and no ARN.
-	state := openStateFile(t, "testdata/rawstate/terraform/apply1.tfstate")
-	for _, r := range allStateResources(state) {
-		if r.Address == "random_pet.aliased" {
-			assert.NotNil(t, r.ObjectID())
-			assert.Nil(t, r.ARN())
-		}
-	}
+	raw := openStateFile(t, filepath.Join(dir, "aws.tfstate"))
+	show := openStateFile(t, filepath.Join(dir, "aws.show.json"))
+	assert.Equal(t, modulesOf(show), modulesOf(raw))
 }
 
-// Synthetic: an `arn` attribute that is not an ARN, an `arn` on a provider
-// that is not AWS, and an `id` that is not a string; no target showed these.
-func TestStateResourceObjectIDAndARNAbsent(t *testing.T) {
-	notARN := &Resource{ProviderName: "registry.terraform.io/hashicorp/aws", AttributeValues: map[string]any{"arn": "", "id": 7.0}}
-	assert.Nil(t, notARN.ARN())
-	assert.Nil(t, notARN.ObjectID())
-
-	otherProvider := &Resource{ProviderName: "registry.terraform.io/example/other", AttributeValues: map[string]any{"arn": "arn:aws:s3:::b"}}
-	assert.Nil(t, otherProvider.ARN())
-
-	noValues := &Resource{ProviderName: "registry.opentofu.org/hashicorp/aws"}
-	assert.Nil(t, noValues.ARN())
-	assert.Nil(t, noValues.ObjectID())
+// Measured: the providers in the terraform/ and opentofu/ fixtures record no
+// identity. The raw form written by Terraform still writes an
+// `identity_schema_version` of 0 for each object; the show form leaves both
+// out. Both read as no identity and no identity schema version.
+func TestStateResourceNoIdentity(t *testing.T) {
+	for _, tool := range []string{"terraform", "opentofu"} {
+		for _, file := range []string{"apply1.tfstate", "apply1.show.json"} {
+			t.Run(tool+"/"+file, func(t *testing.T) {
+				state := openStateFile(t, filepath.Join("testdata", "rawstate", tool, file))
+				resources := allStateResources(state)
+				require.NotEmpty(t, resources)
+				for _, r := range resources {
+					assert.Nil(t, r.IdentityValues, r.Address)
+					assert.Nil(t, r.IdentitySchemaVersion, r.Address)
+				}
+			})
+		}
+	}
 }
 
 // Synthetic: a raw state with no resource and no output reads like the show
