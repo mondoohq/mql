@@ -111,6 +111,9 @@ func Stage(ctx context.Context, cfg Config, skip func(version string) bool) (*St
 	if err := checkWritable(binPath); err != nil {
 		return nil, err
 	}
+	if err := cfg.checkSignature(manifestCtx, release); err != nil {
+		return nil, err
+	}
 	// Inside the bin path, so the final rename stays on one filesystem.
 	tmpDir, err := os.MkdirTemp(binPath, ".stage-*")
 	if err != nil {
