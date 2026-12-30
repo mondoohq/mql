@@ -59,7 +59,7 @@ func TestBindRelatedResources(t *testing.T) {
 	t.Run("the resource the relationship points at", func(t *testing.T) {
 		got := r.bindRelatedResources(ctx, "terraform.state", "terraform.state", rootModule)
 		related := relatedOf(t, got)
-		assert.Same(t, stateToRoot, related.edge)
+		require.NotNil(t, related.connect)
 		assert.Equal(t, rootModule.Name, got.(llx.Resource).MqlName())
 		assert.Equal(t, rootModule.ID, got.(llx.Resource).MqlID())
 	})

@@ -185,7 +185,7 @@ func assetIdentity(a *inventory.Asset) string {
 // edgeRuntime is the runtime that answers the resource a relationship points
 // at, connected on first use.
 func (r *Runtime) edgeRuntime(ctx context.Context, edge *inventory.AssetRelationship) *relatedRuntime {
-	return &relatedRuntime{parent: r, ctx: ctx, edge: edge, connect: func() (*Runtime, error) {
+	return &relatedRuntime{parent: r, ctx: ctx, connect: func() (*Runtime, error) {
 		return r.runtimeForEdge(edge)
 	}}
 }
@@ -200,7 +200,6 @@ func (r *Runtime) edgeRuntime(ctx context.Context, edge *inventory.AssetRelation
 type relatedRuntime struct {
 	parent  *Runtime
 	ctx     context.Context
-	edge    *inventory.AssetRelationship
 	connect func() (*Runtime, error)
 }
 
@@ -289,7 +288,7 @@ func (p *relatedRuntime) ResolveAssetRoot(v *llx.AssetValue, root string) (llx.R
 }
 
 func (p *relatedRuntime) WithContext(ctx context.Context) llx.Runtime {
-	return &relatedRuntime{parent: p.parent, ctx: ctx, edge: p.edge, connect: p.connect}
+	return &relatedRuntime{parent: p.parent, ctx: ctx, connect: p.connect}
 }
 
 // The other end of a relationship.
