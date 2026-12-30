@@ -76,6 +76,34 @@ func parseNodeCloud(providerID string, labels map[string]string) nodeCloud {
 	return c
 }
 
+// nodeInstancePlatformIDPrefix begins the platform id that names a node by
+// the cloud instance it runs on.
+const nodeInstancePlatformIDPrefix = "//platformid.api.mondoo.app/runtime/k8s/node-instance/"
+
+// instancePlatformID names the node by its cloud instance, so the instance's
+// own asset can refer to the node without knowing the cluster. It is not the
+// instance's platform id: the node and the instance stay two assets. Empty
+// when the instance is unknown or its id is not unique on its own.
+func (c nodeCloud) instancePlatformID() string {
+	if c.instanceID == "" {
+		return ""
+	}
+	switch c.provider {
+	case "aws":
+		return nodeInstancePlatformIDPrefix + "aws/" + c.instanceID
+	case "gcp":
+		if c.account == "" || c.zone == "" {
+			return ""
+		}
+		return nodeInstancePlatformIDPrefix + "gcp/" + c.account + "/" + c.zone + "/" + c.instanceID
+	case "azure":
+		// Azure resource ids compare without case. The id starts with "/";
+		// the separator is written out so the result does not depend on it.
+		return nodeInstancePlatformIDPrefix + "azure/" + strings.ToLower(strings.TrimPrefix(c.instanceID, "/"))
+	}
+	return ""
+}
+
 func firstLabel(labels map[string]string, keys ...string) string {
 	for _, k := range keys {
 		if v := labels[k]; v != "" {
