@@ -53,6 +53,12 @@ type mqlGcpProjectInternal struct {
 	computeRegions       []string
 	computeZones         []string
 	computeLocationsErr  error
+	// computeProject caches the Compute Engine project record. The project's
+	// commonInstanceMetadata and the compute service's project-level defaults
+	// all come from this one projects.get call.
+	computeProjectOnce sync.Once
+	computeProject     *compute.Project
+	computeProjectErr  error
 }
 
 func initGcpProject(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
@@ -375,27 +381,39 @@ func (g *mqlGcpProject) auditConfig() ([]any, error) {
 	return extractAuditConfigs(g.MqlRuntime, fmt.Sprintf("projects/%s", projectId), policy.AuditConfigs)
 }
 
-func (g *mqlGcpProject) commonInstanceMetadata() (map[string]any, error) {
+// fetchComputeProject returns the Compute Engine record of the project, read
+// once per project. It carries the common instance metadata and the
+// project-level Compute Engine defaults.
+func (g *mqlGcpProject) fetchComputeProject() (*compute.Project, error) {
 	if g.Id.Error != nil {
 		return nil, g.Id.Error
 	}
 	projectId := g.Id.Data
 
-	conn := g.MqlRuntime.Connection.(*connection.GcpConnection)
+	g.computeProjectOnce.Do(func() {
+		conn := g.MqlRuntime.Connection.(*connection.GcpConnection)
 
-	client, err := conn.Client(cloudresourcemanager.CloudPlatformReadOnlyScope, iam.CloudPlatformScope, compute.CloudPlatformScope)
-	if err != nil {
-		return nil, err
-	}
+		client, err := conn.Client(cloudresourcemanager.CloudPlatformReadOnlyScope, iam.CloudPlatformScope, compute.CloudPlatformScope)
+		if err != nil {
+			g.computeProjectErr = err
+			return
+		}
 
-	ctx := context.Background()
+		ctx := context.Background()
 
-	computeSvc, err := compute.NewService(ctx, option.WithHTTPClient(client))
-	if err != nil {
-		return nil, err
-	}
+		computeSvc, err := compute.NewService(ctx, option.WithHTTPClient(client))
+		if err != nil {
+			g.computeProjectErr = err
+			return
+		}
 
-	p, err := computeSvc.Projects.Get(projectId).Do()
+		g.computeProject, g.computeProjectErr = computeSvc.Projects.Get(projectId).Do()
+	})
+	return g.computeProject, g.computeProjectErr
+}
+
+func (g *mqlGcpProject) commonInstanceMetadata() (map[string]any, error) {
+	p, err := g.fetchComputeProject()
 	if err != nil {
 		return nil, err
 	}

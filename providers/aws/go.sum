@@ -69,6 +69,8 @@ github.com/aws/aws-sdk-go-v2/service/acmpca v1.60.3 h1:T2SFj7VzVwN3126vGOaiJxvuF
 github.com/aws/aws-sdk-go-v2/service/acmpca v1.60.3/go.mod h1:QFRHFwmGZMCJ/8+y68U58lCZXX1KxVVcqsrm2ZnjBt4=
 github.com/aws/aws-sdk-go-v2/service/agentregistrycontrol v1.14.3 h1:O0OlS22mqjEmQD+WuqbQ9qD4COY/szr54MCntBJpL2Y=
 github.com/aws/aws-sdk-go-v2/service/agentregistrycontrol v1.14.3/go.mod h1:wJ+J2slBDasT5SoBqUx85g8GJvXmTfF9Wd82+G+JHxA=
+github.com/aws/aws-sdk-go-v2/service/amplify v1.51.3 h1:skHjcpvuJvoPXNCbKkGNm1GgJbBnd1I05RUxddCdB70=
+github.com/aws/aws-sdk-go-v2/service/amplify v1.51.3/go.mod h1:uMVhHC9yzyrMS1PFXVw2Sgimrv0uJel26SjMKmzRMj0=
 github.com/aws/aws-sdk-go-v2/service/apigateway v1.55.3 h1:lovZzOxCXazRchPVQayXda6ZZ19NP/6oMH1KC8r0se8=
 github.com/aws/aws-sdk-go-v2/service/apigateway v1.55.3/go.mod h1:sJpCamEHYsakJTnvZTcjR4PvpuCJieTRpeSs5f9tUaM=
 github.com/aws/aws-sdk-go-v2/service/apigatewayv2 v1.48.3 h1:I967kum7s0R8GtY2vLTaDbz6MF7Uvj2L68TCizwsgCI=
@@ -149,6 +151,8 @@ github.com/aws/aws-sdk-go-v2/service/directconnect v1.58.3 h1:PWQTGRgu/Mevt2X4bY
 github.com/aws/aws-sdk-go-v2/service/directconnect v1.58.3/go.mod h1:W+7uN2BsLvSsMAWKMNAlQuQfsCHm1ZiQgQ9wJsevgE8=
 github.com/aws/aws-sdk-go-v2/service/directoryservice v1.50.3 h1:yari1BAQCrSEJvOLunUZC6KEgMw3Z2sIHM+WmDfPix8=
 github.com/aws/aws-sdk-go-v2/service/directoryservice v1.50.3/go.mod h1:j4zmoO4c8V0k8CP5cew8KeF6cfyAdVPj78JUxMptMcM=
+github.com/aws/aws-sdk-go-v2/service/dlm v1.48.3 h1:xAW6y9NU70G3Fn5xAJ1xCZqgCLsKjTgxR04GBy1w66E=
+github.com/aws/aws-sdk-go-v2/service/dlm v1.48.3/go.mod h1:yqVMgVml/5iodPVViVZ5mXiIErJKElPvBK9YvZs+kng=
 github.com/aws/aws-sdk-go-v2/service/docdb v1.61.3 h1:vbMZTV101KHDqPwPBYQqNs2ngoXhnJIYY6K+2PkszoA=
 github.com/aws/aws-sdk-go-v2/service/docdb v1.61.3/go.mod h1:U8dxjAyAwusmE91WvyVcilnaDqAI324qRm6OLVqUNSo=
 github.com/aws/aws-sdk-go-v2/service/docdbelastic v1.32.3 h1:ISyHcFrphroggAqNZEGICF8BHouNmVw9FDMpuY2dER8=
@@ -221,6 +225,8 @@ github.com/aws/aws-sdk-go-v2/service/iot v1.86.3 h1:60aNrtBrGMlYxrd2JdeAWBOYyaZa
 github.com/aws/aws-sdk-go-v2/service/iot v1.86.3/go.mod h1:/TIHPykC9EuLGyZWHrqhAhG/Ki6TWdhBEEceWwR+lDs=
 github.com/aws/aws-sdk-go-v2/service/kafka v1.68.3 h1:4Nc0xQ+GVdamebi4RulYArnqC6j2BBRfPi2MmuQNe3o=
 github.com/aws/aws-sdk-go-v2/service/kafka v1.68.3/go.mod h1:Tg9Uoqb/MpcUOesrSQsM3d/QkP2mlC5qCLEh1TrQgs8=
+github.com/aws/aws-sdk-go-v2/service/kafkaconnect v1.44.3 h1:l2/0Rc38vl/EzSZ5hQXL9oOMEF5bmlcy8BS61fZS93k=
+github.com/aws/aws-sdk-go-v2/service/kafkaconnect v1.44.3/go.mod h1:Aj6DpPBBawM5pU3UhSYRCgai7vfEU7U/G4m+2LeLJY4=
 github.com/aws/aws-sdk-go-v2/service/kendra v1.71.3 h1:aFDwgiFfW9r5BdvG/7VehV03hSH+q7Ear9954OkR5cs=
 github.com/aws/aws-sdk-go-v2/service/kendra v1.71.3/go.mod h1:3rftFRWwcJ7xIKBKsaPuyz6dtWdUvbrvFxGD3lmc+xs=
 github.com/aws/aws-sdk-go-v2/service/keyspaces v1.39.3 h1:8X0wzXYjRGpTCYm1/jT3XsyQQNCqsrrP4VKVvFCdbrc=
@@ -255,6 +261,8 @@ github.com/aws/aws-sdk-go-v2/service/networkfirewall v1.84.3 h1:90f9kiWkIYUd5quX
 github.com/aws/aws-sdk-go-v2/service/networkfirewall v1.84.3/go.mod h1:BQ46mAWUlUcCcGFc7OtZIMjUqFMjiE5//tkXfdpY25A=
 github.com/aws/aws-sdk-go-v2/service/novaact v1.11.3 h1:fKk9Zkp5wvVHN/MpbAlZV5Kq/3lxL98dHE+AwfhbYX8=
 github.com/aws/aws-sdk-go-v2/service/novaact v1.11.3/go.mod h1:niXt5A1nUP46L+jR6E3aD6sLgQf/1sc/uO00H/SjkIM=
+github.com/aws/aws-sdk-go-v2/service/oam v1.34.3 h1:nPxUHxlAzhTZDmxiX75IcE3I4VjaAUG+CAbL3SkML/g=
+github.com/aws/aws-sdk-go-v2/service/oam v1.34.3/go.mod h1:m9O9NDZb3YJWEZtmuLJ/Ig1RbcQKJ4MQj7lFvgWFWCU=
 github.com/aws/aws-sdk-go-v2/service/opensearch v1.92.3 h1:/xuqwuL1PmCCZf+k+l6oMoKTVW8KMH0ZjUu4H0J2+k8=
 github.com/aws/aws-sdk-go-v2/service/opensearch v1.92.3/go.mod h1:hX15Htf/ASoxCjtUgJ9Kj43qHsZmQg33wYoclx0vVdA=
 github.com/aws/aws-sdk-go-v2/service/opensearchserverless v1.43.3 h1:RnjM+HWNh7l9rOjo+GNYtqanjlQHsDzXXrZ83glFD5g=
@@ -285,6 +293,8 @@ github.com/aws/aws-sdk-go-v2/service/redshiftserverless v1.50.3 h1:lYGvz1hejO68P
 github.com/aws/aws-sdk-go-v2/service/redshiftserverless v1.50.3/go.mod h1:39X/LZLGPAwS4PlxWPxiiSprpTa1BN1x/R8eEYNL4Ho=
 github.com/aws/aws-sdk-go-v2/service/rekognition v1.64.3 h1:lmrRutP+E34aCWh9ZRP6AjJ8RN8ISy6hiKpaLHnwiPQ=
 github.com/aws/aws-sdk-go-v2/service/rekognition v1.64.3/go.mod h1:h7JJwbRokLrDx+VTOIDqvNFheUBvXQmVLE5y8J41WUA=
+github.com/aws/aws-sdk-go-v2/service/rolesanywhere v1.37.3 h1:wWhBGRn8tBEdFoUJt88f9joMPdpxpVzE2ySyadCTyRs=
+github.com/aws/aws-sdk-go-v2/service/rolesanywhere v1.37.3/go.mod h1:Z0kClXIrVrChFZ9N9U9Xj9Xih/YD/CLjc+s796DF9Gc=
 github.com/aws/aws-sdk-go-v2/service/route53 v1.76.2 h1:jSIpFGSZkL3rPAYSQ2qM9UOaF3srWMDLkVwL+JD2754=
 github.com/aws/aws-sdk-go-v2/service/route53 v1.76.2/go.mod h1:hT5dxYA0yMIaxoT+zwF0pKFbeDzdRELPJU48KbIP6WE=
 github.com/aws/aws-sdk-go-v2/service/route53domains v1.49.3 h1:EjXgIfluhCH5AKJQGrX3GAwbBhsMGfpevywYZmiTMIk=
@@ -301,12 +311,16 @@ github.com/aws/aws-sdk-go-v2/service/sagemaker v1.302.0 h1:7a3pFkChyaZLeX45kRLwS
 github.com/aws/aws-sdk-go-v2/service/sagemaker v1.302.0/go.mod h1:rH9FQU3BI6biwmDDxiwZespKKDZG4JoGjCXVEihnYvM=
 github.com/aws/aws-sdk-go-v2/service/scheduler v1.29.3 h1:sF+taqJdUsW+yTSxT8bSLa7IkuRirKIOq0GXvbkyfko=
 github.com/aws/aws-sdk-go-v2/service/scheduler v1.29.3/go.mod h1:MoCfXqg8UznXFTCsR9qfoVH4bUhCe8Wc/0OTdWXCO/k=
+github.com/aws/aws-sdk-go-v2/service/schemas v1.45.3 h1:ObQflyK/0MKQtQVYeShvwIywhExA/xLADTUfXUkGQLE=
+github.com/aws/aws-sdk-go-v2/service/schemas v1.45.3/go.mod h1:7azCBU8cWrMjGgJYc6g+CMmnN+iSaJ05eLz6bDgHcdM=
 github.com/aws/aws-sdk-go-v2/service/secretsmanager v1.53.3 h1:URIJgzk1Z9iCy2HK8XRpgB2WHyCwU+8OVH9YfN5Nbmo=
 github.com/aws/aws-sdk-go-v2/service/secretsmanager v1.53.3/go.mod h1:u62lqFUVHX8Mg9EoYXvk193cgx5g7k1eRybFZ5n+bo0=
 github.com/aws/aws-sdk-go-v2/service/securityhub v1.92.1 h1:RXycKGrECBu0Z/it5e3Wp3B+aARPdRdnAF6k1NkVbx0=
 github.com/aws/aws-sdk-go-v2/service/securityhub v1.92.1/go.mod h1:WciEg+aWvXJGmJQhFV4V9LEeEpAKifSpLvD3VIove48=
 github.com/aws/aws-sdk-go-v2/service/securitylake v1.36.3 h1:+D9A/f0d/ZVVsu+u5q+BxNVASVWPhisjiYRqJGXYW6E=
 github.com/aws/aws-sdk-go-v2/service/securitylake v1.36.3/go.mod h1:DJiFu4EUgT2aWI9Gkz1mC15pEBw6sx5HqLXB/gxSj4U=
+github.com/aws/aws-sdk-go-v2/service/servicecatalog v1.52.3 h1:Knp7C+tewj4g6yuQvPrcEkc7mS74wwSZGAtyOF6gT8o=
+github.com/aws/aws-sdk-go-v2/service/servicecatalog v1.52.3/go.mod h1:Mt5c42hx93LVPM74xb1BMMXA7DTfIPaH7YsLmD6Oauk=
 github.com/aws/aws-sdk-go-v2/service/sesv2 v1.83.2 h1:7X58Do3rmIzEkFX2DUMMxJwwZXt9h6shbKq6pmqDngo=
 github.com/aws/aws-sdk-go-v2/service/sesv2 v1.83.2/go.mod h1:TXhWIRE3r7FvDPvew4QE4P4RZjrxi8kErHsTK5qeuk8=
 github.com/aws/aws-sdk-go-v2/service/sfn v1.55.3 h1:w3DvVzib/MxyMMrKUH11JrR8JBclW5SAxuLJ7232E8M=
@@ -349,6 +363,8 @@ github.com/aws/aws-sdk-go-v2/service/vpclattice v1.36.3 h1:H3txoKMbSlYG8Xe+KkoHO
 github.com/aws/aws-sdk-go-v2/service/vpclattice v1.36.3/go.mod h1:x3zrMHH1n9kIORgBBcnG1NTkip6nAddZAPerEXLe8Fs=
 github.com/aws/aws-sdk-go-v2/service/wafv2 v1.91.3 h1:wd2KXItxoZ6GOblBP2kY+zYg+zDYSsnRe+bcUmmx5bg=
 github.com/aws/aws-sdk-go-v2/service/wafv2 v1.91.3/go.mod h1:EzLCVsjd6M3Q+FtjU0knXXqRfB9BIoDWX8zE5AtD5xg=
+github.com/aws/aws-sdk-go-v2/service/wellarchitected v1.53.3 h1:9RUBaFDu5vufDS3HVVUI658mkxgw/KJ5OxawzmwDJuU=
+github.com/aws/aws-sdk-go-v2/service/wellarchitected v1.53.3/go.mod h1:ZQ01Ipo3e6YXT2ytD2WgpngnKbdWbKvoCSy1b9028O4=
 github.com/aws/aws-sdk-go-v2/service/workdocs v1.41.3 h1:pXdWkbTDdv3p4YqxFdVOwC8WN2hc+oEBYOoblCqz5so=
 github.com/aws/aws-sdk-go-v2/service/workdocs v1.41.3/go.mod h1:cLXB0EpHzOR7KJE1E6UmAUlNfxb0aGoHOwEyKJXdQzg=
 github.com/aws/aws-sdk-go-v2/service/workspaces v1.91.1 h1:18WYepN+q/Dv5c2ERpNdHgkN2ze7kdWkJ2ayTLanzUQ=

@@ -173,7 +173,9 @@ func newMqlFunctionNamespace(runtime *plugin.Runtime, ns *godo.FunctionsNamespac
 }
 
 func (r *mqlDigitaloceanFunctionNamespace) id() (string, error) {
-	return "digitalocean.function.namespace/" + r.Uuid.Data, nil
+	// Keyed on the namespace name, not the uuid: the namespace listing returns
+	// an empty uuid for every entry, which gave all of them the same id.
+	return "digitalocean.function.namespace/" + r.Namespace.Data, nil
 }
 
 // initDigitaloceanFunctionNamespace resolves a single Functions namespace,

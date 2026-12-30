@@ -499,6 +499,19 @@ private azure.subscription.resourcegroup @defaults("name location") {
   // creation and last change, for example
   // `azure.subscription.resourceGroups { name resources.where(type == "Microsoft.Network/networkSecurityGroups") }`.
   resources() []azure.subscription.resource
+  // Microsoft Entra role assignments in effect on the resource group
+  //
+  // Every role assignment Azure Resource Manager returns for the resource
+  // group scope: those made on the group itself, those inherited from the
+  // subscription and its management-group ancestors, and those made on
+  // individual resources inside the group. The scope field of each
+  // assignment says where it was made, for example
+  // `azure.subscription.resourceGroups { name roleAssignments { scope principalId role.name } }`.
+  // An assignment whose scope is the group or an ancestor grants access to
+  // everything in the group; one scoped to a resource inside it grants
+  // access to that resource only. This costs one request per resource group.
+  // Null when the credential may not list them.
+  roleAssignments() []azure.subscription.authorizationService.roleAssignment
 }
 
 // Azure resource lock
@@ -602,6 +615,21 @@ private azure.subscription.resource @defaults("id name location") {
   changedTime time
   // Creation and last-modification provenance recorded by Azure Resource Manager
   systemMetadata() azure.subscription.systemData
+  // Microsoft Entra role assignments in effect on the resource
+  //
+  // Every role assignment Azure Resource Manager returns for the resource
+  // scope: those made on the resource itself, those inherited from the
+  // resource group, subscription, and management-group ancestors, and those
+  // made on child resources beneath it. The scope field of each assignment
+  // says where it was made. An assignment whose scope is the resource or an
+  // ancestor grants access to the resource; one scoped to a child resource
+  // grants access to that child only.
+  //
+  // This costs one request per resource it is read from, so narrow the set
+  // first, for example
+  // `resources.where(type == "Microsoft.Databricks/workspaces") { name roleAssignments { scope principalId } }`.
+  // Null when the credential may not list them.
+  roleAssignments() []azure.subscription.authorizationService.roleAssignment
 }
 
 // Azure location available to a subscription
@@ -1206,6 +1234,19 @@ azure.subscription.computeService.vm @defaults("name location properties.hardwar
   exposure() azure.subscription.networkService.exposure
   // Resource group that contains the virtual machine
   resourceGroup() azure.subscription.resourcegroup
+  // Microsoft Entra role assignments in effect on the VM
+  //
+  // Every role assignment Azure Resource Manager returns for the VM scope:
+  // those made on the VM itself, those inherited from the resource group,
+  // subscription, and management-group ancestors, and those made on child
+  // resources beneath it, such as an extension. The scope field of each
+  // assignment says where it was made. These decide who can start, stop,
+  // reconfigure, and run commands on the VM, and who can sign in to it
+  // through Microsoft Entra ID (for example who holds Virtual Machine
+  // Contributor or Virtual Machine Administrator Login). This costs one
+  // request per VM.
+  // Null when the credential may not list them.
+  roleAssignments() []azure.subscription.authorizationService.roleAssignment
 }
 
 // Azure VM image reference
@@ -7996,8 +8037,54 @@ private azure.subscription.storageService.account @defaults("id name location") 
   diagnosticSettings() []azure.subscription.monitorService.diagnosticsetting
   // Log and metric categories the storage account can emit
   diagnosticSettingsCategories() []azure.subscription.monitorService.diagnosticSettingsCategory
+  // Diagnostic settings attached to the blob service of the storage account
+  //
+  // Azure Monitor resource logs of a storage account are configured on each
+  // service, not on the account, whose own diagnosticSettings carry metrics
+  // only. The blob service emits the log categories StorageRead, StorageWrite,
+  // and StorageDelete; a setting lists the ones it collects in
+  // enabledLogCategories. Empty when the blob service has no diagnostic
+  // setting.
+  blobDiagnosticSettings() []azure.subscription.monitorService.diagnosticsetting
+  // Diagnostic settings attached to the queue service of the storage account
+  //
+  // The queue service emits the log categories StorageRead, StorageWrite, and
+  // StorageDelete; a setting lists the ones it collects in
+  // enabledLogCategories. Empty when the queue service has no diagnostic
+  // setting.
+  queueDiagnosticSettings() []azure.subscription.monitorService.diagnosticsetting
+  // Diagnostic settings attached to the table service of the storage account
+  //
+  // The table service emits the log categories StorageRead, StorageWrite, and
+  // StorageDelete; a setting lists the ones it collects in
+  // enabledLogCategories. Empty when the table service has no diagnostic
+  // setting.
+  tableDiagnosticSettings() []azure.subscription.monitorService.diagnosticsetting
+  // Diagnostic settings attached to the file service of the storage account
+  //
+  // The file service emits the log categories StorageRead, StorageWrite, and
+  // StorageDelete; a setting lists the ones it collects in
+  // enabledLogCategories. Empty when the file service has no diagnostic
+  // setting.
+  fileDiagnosticSettings() []azure.subscription.monitorService.diagnosticsetting
   // Resource group that contains the storage account
   resourceGroup() azure.subscription.resourcegroup
+  // Microsoft Entra role assignments in effect on the storage account
+  //
+  // Every role assignment Azure Resource Manager returns for the account
+  // scope: those made on the account itself, those inherited from the
+  // resource group, subscription, and management-group ancestors, and those
+  // made on child resources beneath it, such as a single blob container.
+  // The scope field of each assignment says where it was made. An
+  // assignment whose scope is the account or an ancestor reaches every
+  // container, share, queue, and table in it; one scoped to a container
+  // reaches that container only. Covers both management roles (for example
+  // Storage Account Contributor, which can read the account keys) and data
+  // roles (for example Storage Blob Data Reader). Access through account
+  // keys and shared access signatures is not governed by role assignments
+  // and does not appear here.
+  // Null when the credential may not list them.
+  roleAssignments() []azure.subscription.authorizationService.roleAssignment
 }
 
 // Azure Storage account queue
@@ -8466,6 +8553,20 @@ private azure.subscription.storageService.account.container @defaults("id name")
   resourceGroup() azure.subscription.resourcegroup
   // Storage account that holds the container
   storageAccount() azure.subscription.storageService.account
+  // Microsoft Entra role assignments in effect on the container
+  //
+  // Every role assignment Azure Resource Manager returns for the container
+  // scope: those made on the container itself and those inherited from the
+  // storage account, resource group, subscription, and management-group
+  // ancestors. The scope field of each assignment says where it was made.
+  // These decide who can read and write the container's blobs through
+  // Microsoft Entra ID (for example who holds Storage Blob Data Reader or
+  // Storage Blob Data Contributor). Access through account keys, shared
+  // access signatures, and anonymous public access is not governed by role
+  // assignments and does not appear here. This costs one request per
+  // container.
+  // Null when the credential may not list them.
+  roleAssignments() []azure.subscription.authorizationService.roleAssignment
 }
 
 // Azure Storage blob access point configuration
@@ -9032,6 +9133,17 @@ azure.subscription.webService.appsite @defaults("id name location") {
   hostingEnvironment() azure.subscription.webService.hostingEnvironment
   // Resource group that contains the app
   resourceGroup() azure.subscription.resourcegroup
+  // Microsoft Entra role assignments in effect on the app
+  //
+  // Every role assignment Azure Resource Manager returns for the app scope:
+  // those made on the app itself, those inherited from the resource group,
+  // subscription, and management-group ancestors, and those made on child
+  // resources beneath it, such as a deployment slot. The scope field of
+  // each assignment says where it was made. These decide who can deploy
+  // code, change configuration, and read application settings (for example
+  // who holds Website Contributor). This costs one request per app.
+  // Null when the credential may not list them.
+  roleAssignments() []azure.subscription.authorizationService.roleAssignment
 }
 
 // Azure Web app site outbound VNet routing configuration
@@ -10662,6 +10774,15 @@ private azure.subscription.postgreSqlService.flexibleServer @defaults("name loca
   activeDirectoryAuth string
   // Password-based authentication state ("Enabled" or "Disabled")
   passwordAuth string
+  // Microsoft Entra administrators configured on the server
+  //
+  // The users, groups, and service principals that can sign in to the
+  // server as administrator with a Microsoft Entra token. Empty when no
+  // Entra administrator is set. Each entry carries principalType, so
+  // `azureAdAdministrators.where(principalType == "User")` finds
+  // administrator rights granted to an individual account instead of a
+  // group.
+  azureAdAdministrators() []azure.subscription.postgreSqlService.flexibleServer.administrator
   // Data encryption type ("SystemManaged" or "AzureKeyVault")
   dataEncryptionType string
   // Status of the primary encryption key
@@ -10706,6 +10827,51 @@ private azure.subscription.postgreSqlService.flexibleServer @defaults("name loca
   diagnosticSettings() []azure.subscription.monitorService.diagnosticsetting
   // Resource group that contains the PostgreSQL flexible server
   resourceGroup() azure.subscription.resourcegroup
+}
+
+// Azure Database for PostgreSQL flexible server Microsoft Entra administrator
+//
+// A Microsoft Entra principal granted administrator rights on a PostgreSQL
+// flexible server. The principalName, principalType, objectId, and tenantId
+// fields identify the user, group, or service principal as the server
+// records it, and principal resolves the object ID against the directory
+// for its current display name, account state, and application identity.
+private azure.subscription.postgreSqlService.flexibleServer.administrator @defaults("principalName principalType") {
+  // Administrator resource ID
+  id string
+  // Administrator resource name
+  //
+  // The object ID of the principal, which is how Azure names the
+  // administrator resource.
+  name string
+  // Administrator resource type
+  type string
+  // Name of the Microsoft Entra principal
+  //
+  // The name recorded on the server when the administrator was added, for
+  // example a user principal name or a group display name.
+  principalName string
+  // Kind of Microsoft Entra principal
+  //
+  // One of "User", "Group", "ServicePrincipal", or "Unknown". Null when
+  // the server does not report a type.
+  principalType string
+  // Object ID of the Microsoft Entra principal
+  objectId string
+  // Tenant the Microsoft Entra principal belongs to
+  //
+  // Null when the server does not report a tenant.
+  tenantId string
+  // Microsoft Entra principal behind the administrator
+  //
+  // Resolves objectId against the directory the credential signs in to.
+  // Null when that directory has no such object, which is the case for a
+  // deleted principal and also for one that exists only in another tenant.
+  // Requires Microsoft Graph directory read access; without it this
+  // reports an error.
+  principal() azure.entraPrincipal
+  // Creation and last-modification provenance recorded by Azure Resource Manager
+  systemMetadata() azure.subscription.systemData
 }
 
 // Azure Database for PostgreSQL server
@@ -12192,6 +12358,21 @@ private azure.subscription.keyVaultService.vault @defaults("vaultName type vault
   certificates() []azure.subscription.keyVaultService.certificate
   // Vault secrets
   secrets() []azure.subscription.keyVaultService.secret
+  // Contacts Key Vault notifies about certificate lifetime events
+  //
+  // The vault-wide list of people who receive the expiry and renewal
+  // emails of every certificate in the vault. Each entry carries the keys
+  // `email`, `name`, and `phone`, with a key left out when the contact
+  // does not set it. Empty when the vault has no certificate contacts, in
+  // which case an EmailContacts lifetime action reaches nobody.
+  certificateContacts() []dict
+  // Certificate issuers registered with the vault
+  //
+  // The certificate authority accounts the vault can request certificates
+  // from. A certificate policy names one of them in its issuer parameters,
+  // and Key Vault can only renew a certificate automatically through an
+  // issuer that is registered and enabled.
+  certificateIssuers() []azure.subscription.keyVaultService.certificateIssuer
   // Vault diagnostic settings
   diagnosticSettings() []azure.subscription.monitorService.diagnosticsetting
   // Diagnostic settings categories the vault can emit (available log and metric categories)
@@ -12434,7 +12615,7 @@ private azure.subscription.keyVaultService.certificate @defaults("id certName") 
   // Certificate last update time
   updated time
   // Certificate recovery level
-  recoveryLevel string
+  recoveryLevel() string
   // Certificate name
   certName() string
   // Certificate version
@@ -12477,6 +12658,68 @@ private azure.subscription.keyVaultService.certificate.policy @defaults("x509Cer
   // for internal platform use, with no published list of values. Null when the
   // certificate is not platform managed.
   platformManagedUsage @maturity("preview") string
+  // Actions Key Vault takes as the certificate approaches expiry
+  //
+  // One entry per scheduled action. A policy carrying only an
+  // EmailContacts action warns the vault's certificate contacts and never
+  // renews the certificate.
+  lifetimeActions []azure.subscription.keyVaultService.certificate.policy.lifetimeAction
+  // Whether Key Vault renews the certificate automatically
+  //
+  // True when the policy carries an AutoRenew lifetime action. False when
+  // the policy only emails the certificate contacts or schedules no action
+  // at all, in which case the certificate expires unless someone renews it.
+  autoRenewEnabled bool
+}
+
+// Lifetime action of a Key Vault certificate policy
+//
+// One action Key Vault performs as a certificate approaches expiry, and the
+// trigger that schedules it. Only an AutoRenew action requests a new
+// certificate from the issuer. An EmailContacts action sends a notification
+// to the vault's certificate contacts and leaves the certificate as it is.
+private azure.subscription.keyVaultService.certificate.policy.lifetimeAction @defaults("actionType daysBeforeExpiry lifetimePercentage") {
+  // Action Key Vault performs ("AutoRenew" or "EmailContacts")
+  actionType string
+  // Number of days before expiry at which the action fires
+  //
+  // Null when the action is scheduled by lifetime percentage instead.
+  daysBeforeExpiry int
+  // Percentage of the certificate lifetime at which the action fires
+  //
+  // A value between 1 and 99. Null when the action is scheduled by days
+  // before expiry instead.
+  lifetimePercentage int
+}
+
+// Azure Key Vault certificate issuer
+//
+// A certificate authority account registered with a vault, with the
+// provider it belongs to, whether it is enabled, and the account and
+// organization it requests certificates under. The account password is
+// never read into a field.
+private azure.subscription.keyVaultService.certificateIssuer @defaults("name provider") {
+  // Issuer ID
+  id string
+  // Issuer name, as certificate policies reference it
+  name string
+  // Certificate authority the issuer belongs to (for example "DigiCert" or "GlobalSign")
+  provider() string
+  // Whether the issuer is enabled
+  //
+  // Key Vault cannot request or renew a certificate through a disabled
+  // issuer. Null when the service does not report the setting.
+  enabled() bool
+  // Account the vault uses at the certificate authority
+  //
+  // The user name, account name, or account ID of the issuer credentials.
+  accountId() string
+  // Organization ID registered with the certificate authority
+  organizationId() string
+  // Time the issuer was created
+  createdAt() time
+  // Time the issuer was last updated
+  updatedAt() time
 }
 
 // Azure Key Vault certificate policy key properties
@@ -12501,6 +12744,13 @@ private azure.subscription.keyVaultService.certificate.policy.issuerParameters {
   certificateType string
   // Name of the referenced issuer object or reserved names (e.g., Self, Unknown)
   name string
+  // Certificate issuer the policy requests certificates from
+  //
+  // The issuer registered with the vault under name. Null for the reserved
+  // names Self and Unknown, which stand for a self-signed certificate and
+  // one issued outside Key Vault, and when the vault has no issuer of that
+  // name.
+  issuer() azure.subscription.keyVaultService.certificateIssuer
 }
 
 // Azure Key Vault certificate policy X.509 properties
@@ -15215,6 +15465,21 @@ azure.subscription.aksService.cluster @defaults("name location kubernetesVersion
   internetReachable() bool
   // Resource group that contains the AKS cluster
   resourceGroup() azure.subscription.resourcegroup
+  // Microsoft Entra role assignments in effect on the cluster
+  //
+  // Every role assignment Azure Resource Manager returns for the cluster
+  // scope: those made on the cluster itself, those inherited from the
+  // resource group, subscription, and management-group ancestors, and those
+  // made on child resources beneath it, such as a single namespace. The
+  // scope field of each assignment says where it was made. These decide who
+  // can fetch cluster credentials and administer the cluster (for example
+  // who holds Azure Kubernetes Service Cluster Admin Role) and, when Azure
+  // RBAC for Kubernetes authorization is enabled, who can act inside it
+  // (for example who holds Azure Kubernetes Service RBAC Cluster Admin).
+  // Kubernetes-native role bindings are not part of Azure Resource Manager
+  // and do not appear here. This costs one request per cluster.
+  // Null when the credential may not list them.
+  roleAssignments() []azure.subscription.authorizationService.roleAssignment
 }
 
 // Azure Kubernetes Service cluster AAD profile
@@ -17074,6 +17339,19 @@ azure.subscription.containerRegistryService.registry @defaults("id name location
   // rules admit less. Null when publicNetworkAccess is SecuredByPerimeter,
   // where a network security perimeter decides who may connect.
   internetReachable() bool
+  // Microsoft Entra role assignments in effect on the registry
+  //
+  // Every role assignment Azure Resource Manager returns for the registry
+  // scope: those made on the registry itself, those inherited from the
+  // resource group, subscription, and management-group ancestors, and those
+  // made on child resources beneath it. The scope field of each assignment
+  // says where it was made. These decide who can pull, push, and delete
+  // images through Microsoft Entra ID (for example who holds AcrPull or
+  // AcrPush). Access through the admin user and repository-scoped tokens is
+  // not governed by role assignments and does not appear here. This costs
+  // one request per registry.
+  // Null when the credential may not list them.
+  roleAssignments() []azure.subscription.authorizationService.roleAssignment
 }
 
 // Network rule set for an Azure Container Registry

@@ -64,6 +64,19 @@ func TestStorageAccountIDOfContainer(t *testing.T) {
 	assert.Equal(t, "", storageAccountIDOfContainer(""))
 }
 
+// Synthetic: an account ID in the documented ARM shape; no target showed this.
+// The expected IDs are the service resource IDs Azure Monitor documents for
+// storage resource logs.
+func TestStorageServiceResourceID(t *testing.T) {
+	acc := "/subscriptions/s/resourceGroups/rg/providers/Microsoft.Storage/storageAccounts/acc"
+	assert.Equal(t, acc+"/blobServices/default", storageServiceResourceID(acc, "blobServices"))
+	assert.Equal(t, acc+"/queueServices/default", storageServiceResourceID(acc, "queueServices"))
+	assert.Equal(t, acc+"/tableServices/default", storageServiceResourceID(acc, "tableServices"))
+	assert.Equal(t, acc+"/fileServices/default", storageServiceResourceID(acc, "fileServices"))
+	// Synthetic: a trailing slash on the account ID must not double the separator.
+	assert.Equal(t, acc+"/blobServices/default", storageServiceResourceID(acc+"/", "blobServices"))
+}
+
 // Synthetic: container records with and without the details that only the
 // per-container read returns.
 func TestNewContainerImmutability(t *testing.T) {

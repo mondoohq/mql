@@ -28,8 +28,8 @@ const (
 
 var teamsReport = `
 $ErrorActionPreference = "Stop"
-$graphToken= '%s'
-$teamsToken = '%s'
+$graphToken= %s
+$teamsToken = %s
 
 if (-not (Get-Module -ListAvailable -Name MicrosoftTeams)) { Install-Module -Name MicrosoftTeams -Scope CurrentUser -Force }
 Import-Module MicrosoftTeams
@@ -257,7 +257,7 @@ func (r *mqlMs365Teams) gatherTeamsReport() error {
 		return errHandler(err)
 	}
 
-	fmtScript := fmt.Sprintf(teamsReport, graphToken.Token, teamsToken.Token)
+	fmtScript := renderScript(teamsReport, graphToken.Token, teamsToken.Token)
 	res, err := conn.CheckAndRunPowershellScript(fmtScript)
 	if err != nil {
 		return errHandler(err)

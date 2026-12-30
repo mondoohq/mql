@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/aws/aws-sdk-go-v2/aws/arn"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers-sdk/v1/util/convert"
@@ -487,6 +488,126 @@ func (a *mqlAwsSqsQueue) isPublic() (bool, error) {
 // access without a source-scoping condition. isPublic is its deprecated name.
 func (a *mqlAwsSqsQueue) hasWildcardPolicy() (bool, error) {
 	return resourceIsPublicOrUnknown(a.GetPolicyStatements(), &a.HasWildcardPolicy)
+}
+
+// resourceExternalAccountPrincipals lists the accounts other than the owner of
+// resourceArn that a resource policy names as principals. A null statement
+// list means the policy could not be read, and the field is marked null with
+// it: an empty list would claim that the policy names no other account.
+func resourceExternalAccountPrincipals(statements *plugin.TValue[[]any], field *plugin.TValue[[]any], resourceArn string) ([]any, error) {
+	if statements.Error != nil {
+		return nil, statements.Error
+	}
+	if statements.IsNull() {
+		field.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	parsed, err := arn.Parse(resourceArn)
+	if err != nil {
+		return nil, fmt.Errorf("cannot read the owning account from arn %q: %w", resourceArn, err)
+	}
+	// Without the owner every account in the policy would count as external.
+	if !isAwsAccountId(parsed.AccountID) {
+		return nil, fmt.Errorf("arn %q names no owning account", resourceArn)
+	}
+	return statementsExternalAccounts(statements.Data, parsed.AccountID)
+}
+
+// resourceDeniesInsecureTransport reports whether a resource policy has a Deny
+// statement that applies to every caller, to the actions actionsCovered
+// accepts and to resourceArn on the sole condition that the request does not
+// use TLS. A null statement list means the policy could not be read, and the
+// field is marked null with it rather than answering false or true.
+func resourceDeniesInsecureTransport(statements *plugin.TValue[[]any], field *plugin.TValue[bool], resourceArn string, actionsCovered func(actions []any) bool) (bool, error) {
+	if statements.Error != nil {
+		return false, statements.Error
+	}
+	if statements.IsNull() {
+		field.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	for _, raw := range statements.Data {
+		stmt, ok := raw.(*mqlAwsIamPolicyStatement)
+		if !ok {
+			continue
+		}
+		denies, err := statementDeniesInsecureTransport(stmt, actionsCovered)
+		if err != nil {
+			return false, err
+		}
+		if !denies {
+			continue
+		}
+		resources := stmt.GetResources()
+		if resources.Error != nil {
+			return false, resources.Error
+		}
+		for _, r := range resources.Data {
+			if pattern, ok := r.(string); ok && policyWildcardMatch(pattern, resourceArn) {
+				return true, nil
+			}
+		}
+	}
+	return false, nil
+}
+
+// actionsMatch returns a test for whether a statement's Action list covers
+// action, which is given in lower case. Action names are case-insensitive and
+// may hold the * and ? wildcards.
+func actionsMatch(action string) func(actions []any) bool {
+	return func(actions []any) bool {
+		for _, raw := range actions {
+			if pattern, ok := raw.(string); ok && policyWildcardMatch(strings.ToLower(pattern), action) {
+				return true
+			}
+		}
+		return false
+	}
+}
+
+func (a *mqlAwsSnsTopic) externalAccountPrincipals() ([]any, error) {
+	return resourceExternalAccountPrincipals(a.GetPolicyStatements(), &a.ExternalAccountPrincipals, a.Arn.Data)
+}
+
+// enforceSslOnly reads the Deny on sns:Publish alone. Publishing is the one
+// topic action that carries message content, and the policy AWS documents for
+// this denies exactly that action, so asking for every SNS action would answer
+// false on topics set up as recommended.
+func (a *mqlAwsSnsTopic) enforceSslOnly() (bool, error) {
+	return resourceDeniesInsecureTransport(a.GetPolicyStatements(), &a.EnforceSslOnly, a.Arn.Data, actionsMatch("sns:publish"))
+}
+
+func (a *mqlAwsKmsKey) externalAccountPrincipals() ([]any, error) {
+	return resourceExternalAccountPrincipals(a.GetPolicyStatements(), &a.ExternalAccountPrincipals, a.Arn.Data)
+}
+
+// externalAccountPrincipals has no null case of its own making: a refused
+// GetResourcePolicy is an error on resourcePolicy and arrives here as one,
+// and a secret without a policy reads as an empty statement list.
+func (a *mqlAwsSecretsmanagerSecret) externalAccountPrincipals() ([]any, error) {
+	return resourceExternalAccountPrincipals(a.GetPolicyStatements(), &a.ExternalAccountPrincipals, a.Arn.Data)
+}
+
+func (a *mqlAwsSqsQueue) externalAccountPrincipals() ([]any, error) {
+	// arn is a computed field here, see policyStatements.
+	queueArn := a.GetArn()
+	if queueArn.Error != nil {
+		return nil, queueArn.Error
+	}
+	return resourceExternalAccountPrincipals(a.GetPolicyStatements(), &a.ExternalAccountPrincipals, queueArn.Data)
+}
+
+// enforceSslOnly asks for a Deny on every SQS action, as aws.s3.bucket does for
+// S3: sending, receiving and the queue's own configuration all travel over the
+// same endpoint.
+func (a *mqlAwsSqsQueue) enforceSslOnly() (bool, error) {
+	queueArn := a.GetArn()
+	if queueArn.Error != nil {
+		return false, queueArn.Error
+	}
+	return resourceDeniesInsecureTransport(a.GetPolicyStatements(), &a.EnforceSslOnly, queueArn.Data, func(actions []any) bool {
+		return containsFold(actions, "*") || containsFold(actions, "sqs:*")
+	})
 }
 
 func (a *mqlAwsEcrRepository) isPublic() (bool, error) {

@@ -5,6 +5,8 @@ package resources
 
 import (
 	"context"
+	"fmt"
+	"time"
 
 	"github.com/gophercloud/gophercloud/v2"
 	"github.com/gophercloud/gophercloud/v2/openstack/identity/v3/applicationcredentials"
@@ -218,6 +220,42 @@ func (o *mqlOpenstack) users() ([]any, error) {
 		out = append(out, mqlUser)
 	}
 	return out, nil
+}
+
+// getUser reads one Keystone user. A token that may not list users can still
+// be allowed to read the user it was issued to. A refusal is an error, so that
+// it does not read as "the token has no user".
+func getUser(client *gophercloud.ServiceClient, id string) (*users.User, error) {
+	u, err := users.Get(ctx(), client, id).Extract()
+	if err != nil {
+		return nil, classifyResponseError(err)
+	}
+	if u == nil {
+		return nil, fmt.Errorf("keystone answered without a user for id %q", id)
+	}
+	return u, nil
+}
+
+// authenticatedUser resolves the user the connection's token was issued to.
+// It reads that one user instead of walking the user list, which a token
+// without admin scope usually may not read. The resource shares its id with
+// the entry of the user list, so both are the same object in one scan.
+func (o *mqlOpenstack) authenticatedUser() (*mqlOpenstackUser, error) {
+	c := conn(o.MqlRuntime)
+	id := c.UserID()
+	if id == "" {
+		o.AuthenticatedUser.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	client, err := c.IdentityClient()
+	if err != nil {
+		return nil, err
+	}
+	u, err := getUser(client, id)
+	if err != nil {
+		return nil, err
+	}
+	return newMqlOpenstackUser(o.MqlRuntime, u)
 }
 
 func newMqlOpenstackUser(runtime *plugin.Runtime, u *users.User) (*mqlOpenstackUser, error) {
@@ -768,35 +806,11 @@ func (r *mqlOpenstackUser) applicationCredentials() ([]any, error) {
 		return nil, err
 	}
 
+	now := time.Now()
 	out := make([]any, 0, len(items))
 	for _, ac := range items {
-		roleNames := make([]string, 0, len(ac.Roles))
-		roleIDs := make([]string, 0, len(ac.Roles))
-		for _, role := range ac.Roles {
-			roleNames = append(roleNames, role.Name)
-			if role.ID != "" {
-				roleIDs = append(roleIDs, role.ID)
-			}
-		}
-		rules := make([]any, 0, len(ac.AccessRules))
-		for _, rule := range ac.AccessRules {
-			rules = append(rules, map[string]any{
-				"id":      rule.ID,
-				"service": rule.Service,
-				"method":  rule.Method,
-				"path":    rule.Path,
-			})
-		}
-		res, err := CreateResource(r.MqlRuntime, "openstack.applicationCredential", map[string]*llx.RawData{
-			"__id":         llx.StringData("openstack.applicationCredential/" + ac.ID),
-			"id":           llx.StringData(ac.ID),
-			"name":         llx.StringData(ac.Name),
-			"description":  llx.StringData(ac.Description),
-			"unrestricted": llx.BoolData(ac.Unrestricted),
-			"roleNames":    stringSliceData(roleNames),
-			"accessRules":  dictSliceData(rules),
-			"expiresAt":    llx.TimeDataPtr(timePtr(ac.ExpiresAt)),
-		})
+		args, roleIDs := applicationCredentialArgs(ac, now)
+		res, err := CreateResource(r.MqlRuntime, "openstack.applicationCredential", args)
 		if err != nil {
 			return nil, err
 		}
@@ -807,6 +821,42 @@ func (r *mqlOpenstackUser) applicationCredentials() ([]any, error) {
 		out = append(out, mqlAC)
 	}
 	return out, nil
+}
+
+// applicationCredentialArgs maps an application credential onto the fields of
+// openstack.applicationCredential and returns the ids of its roles. now is the
+// time the expiry is judged against. The secret is deliberately not mapped:
+// Keystone shows it in the answer to a create request only, and it must not
+// reach a query result in any case.
+func applicationCredentialArgs(ac applicationcredentials.ApplicationCredential, now time.Time) (map[string]*llx.RawData, []string) {
+	roleNames := make([]string, 0, len(ac.Roles))
+	roleIDs := make([]string, 0, len(ac.Roles))
+	for _, role := range ac.Roles {
+		roleNames = append(roleNames, role.Name)
+		if role.ID != "" {
+			roleIDs = append(roleIDs, role.ID)
+		}
+	}
+	rules := make([]any, 0, len(ac.AccessRules))
+	for _, rule := range ac.AccessRules {
+		rules = append(rules, map[string]any{
+			"id":      rule.ID,
+			"service": rule.Service,
+			"method":  rule.Method,
+			"path":    rule.Path,
+		})
+	}
+	return map[string]*llx.RawData{
+		"__id":         llx.StringData("openstack.applicationCredential/" + ac.ID),
+		"id":           llx.StringData(ac.ID),
+		"name":         llx.StringData(ac.Name),
+		"description":  llx.StringData(ac.Description),
+		"unrestricted": llx.BoolData(ac.Unrestricted),
+		"roleNames":    stringSliceData(roleNames),
+		"accessRules":  dictSliceData(rules),
+		"expiresAt":    llx.TimeDataPtr(timePtr(ac.ExpiresAt)),
+		"expired":      llx.BoolDataPtr(expiredAt(ac.ExpiresAt, now)),
+	}, roleIDs
 }
 
 func (r *mqlOpenstackApplicationCredential) user() (*mqlOpenstackUser, error) {

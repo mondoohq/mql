@@ -857,6 +857,70 @@ func (a *mqlAwsEmr) blockPublicAccessConfiguration() (any, error) {
 	return convert.JsonToDict(resp.BlockPublicAccessConfiguration)
 }
 
+// blockPublicAccessSettings reads the block public access configuration of
+// every region in scope. The setting is regional: an account that enabled it
+// in one region can have it disabled in the next.
+func (a *mqlAwsEmr) blockPublicAccessSettings() ([]any, error) {
+	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
+	return perRegion(conn, "emr", func(ctx context.Context, region string) ([]any, error) {
+		out, err := conn.Emr(region).GetBlockPublicAccessConfiguration(ctx, &emr.GetBlockPublicAccessConfigurationInput{})
+		if err != nil {
+			return nil, err
+		}
+		if out.BlockPublicAccessConfiguration == nil {
+			return nil, nil
+		}
+		args, err := emrBlockPublicAccessSettingArgs(region, out)
+		if err != nil {
+			return nil, err
+		}
+		mqlSetting, err := CreateResource(a.MqlRuntime, ResourceAwsEmrBlockPublicAccessSetting, args)
+		if err != nil {
+			return nil, err
+		}
+		return []any{mqlSetting}, nil
+	})
+}
+
+// emrBlockPublicAccessSettingArgs maps one region's block public access
+// configuration. The caller checks that the configuration is present.
+func emrBlockPublicAccessSettingArgs(region string, out *emr.GetBlockPublicAccessConfigurationOutput) (map[string]*llx.RawData, error) {
+	cfg := out.BlockPublicAccessConfiguration
+	var createdAt *time.Time
+	var createdByArn *string
+	if md := out.BlockPublicAccessConfigurationMetadata; md != nil {
+		createdAt = md.CreationDateTime
+		createdByArn = md.CreatedByArn
+	}
+	return map[string]*llx.RawData{
+		"__id":                      llx.StringData("aws.emr.blockPublicAccessSetting/" + region),
+		"region":                    llx.StringData(region),
+		"enabled":                   llx.BoolDataPtr(cfg.BlockPublicSecurityGroupRules),
+		"permittedPublicPortRanges": llx.ArrayData(emrPortRangesToDicts(cfg.PermittedPublicSecurityGroupRuleRanges), types.Dict),
+		"createdAt":                 llx.TimeDataPtr(createdAt),
+		"createdByArn":              llx.StringDataPtr(createdByArn),
+	}, nil
+}
+
+// emrPortRangesToDicts maps EMR port ranges to fromPort/toPort entries. A
+// range without MaxRange is a single port. A range without MinRange names no
+// port and is dropped.
+func emrPortRangesToDicts(ranges []emrtypes.PortRange) []any {
+	res := make([]any, 0, len(ranges))
+	for _, r := range ranges {
+		if r.MinRange == nil {
+			continue
+		}
+		from := int64(*r.MinRange)
+		to := from
+		if r.MaxRange != nil {
+			to = int64(*r.MaxRange)
+		}
+		res = append(res, map[string]any{"fromPort": from, "toPort": to})
+	}
+	return res
+}
+
 // ── Steps ───────────────────────────────────────────────────────────────────
 
 type mqlAwsEmrClusterStepInternal struct {

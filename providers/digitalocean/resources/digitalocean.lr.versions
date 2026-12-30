@@ -639,6 +639,7 @@ digitalocean.dropletAutoscalePool.template.region 14.11.2
 digitalocean.dropletAutoscalePool.template.size 14.11.2
 digitalocean.dropletAutoscalePool.template.sshKeys 14.11.2
 digitalocean.dropletAutoscalePool.template.tags 14.11.2
+digitalocean.dropletAutoscalePool.template.userDataConfigured 14.16.3
 digitalocean.dropletAutoscalePool.template.vpc 14.11.2
 digitalocean.dropletAutoscalePool.template.withDropletAgent 14.11.2
 digitalocean.dropletAutoscalePool.updatedAt 13.4.2
@@ -691,12 +692,14 @@ digitalocean.function.accessKey.namespaceUuid 13.10.2
 digitalocean.function.accessKey.updatedAt 13.10.2
 digitalocean.function.action 13.10.2
 digitalocean.function.action.concurrency 13.10.2
+digitalocean.function.action.environmentVariableNames 14.16.3
 digitalocean.function.action.isPublic 13.14.5
 digitalocean.function.action.logSizeMb 13.10.2
 digitalocean.function.action.memoryMb 13.10.2
 digitalocean.function.action.name 13.10.2
 digitalocean.function.action.namespaceUuid 13.10.2
 digitalocean.function.action.package 13.10.2
+digitalocean.function.action.parameterNames 14.16.3
 digitalocean.function.action.requiresApiKey 13.10.2
 digitalocean.function.action.runtime 13.10.2
 digitalocean.function.action.timeoutMs 13.10.2
@@ -1667,6 +1670,9 @@ digitalocean.spacesBucket.endpoint 14.12.1
 digitalocean.spacesBucket.hasWildcardPolicy 13.14.5
 digitalocean.spacesBucket.isPublic 13.14.5
 digitalocean.spacesBucket.lifecycleRules 13.2.1
+digitalocean.spacesBucket.loggingEnabled 14.16.3
+digitalocean.spacesBucket.loggingTargetBucket 14.16.3
+digitalocean.spacesBucket.loggingTargetPrefix 14.16.3
 digitalocean.spacesBucket.mfaDeleteEnabled 13.2.1
 digitalocean.spacesBucket.name 13.2.1
 digitalocean.spacesBucket.policy 13.2.1

@@ -116,3 +116,29 @@ func TestGlueCredentialBrokerArgs(t *testing.T) {
 	_, gotArn = glueCredentialBrokerArgs(nil)
 	assert.Empty(t, gotArn)
 }
+
+func TestGlueJobArn(t *testing.T) {
+	// Synthetic: partitions and names an account can hold.
+	for _, tt := range []struct{ region, name, arn string }{
+		{"us-east-1", "nightly", "arn:aws:glue:us-east-1:123456789012:job/nightly"},
+		{"us-gov-west-1", "nightly", "arn:aws-us-gov:glue:us-gov-west-1:123456789012:job/nightly"},
+		{"cn-north-1", "etl/daily load:v2", "arn:aws-cn:glue:cn-north-1:123456789012:job/etl/daily load:v2"},
+	} {
+		assert.Equal(t, tt.arn, glueJobArn(tt.region, "123456789012", tt.name))
+		region, name, err := glueJobFromArn(tt.arn)
+		require.NoError(t, err)
+		assert.Equal(t, tt.region, region)
+		assert.Equal(t, tt.name, name)
+	}
+
+	for _, bad := range []string{
+		"nightly",
+		"arn:aws:glue:us-east-1:123456789012:job/",
+		"arn:aws:glue:us-east-1:123456789012:crawler/nightly",
+		"arn:aws:glue::123456789012:job/nightly",
+		"arn:aws:batch:us-east-1:123456789012:job/nightly",
+	} {
+		_, _, err := glueJobFromArn(bad)
+		assert.Error(t, err, bad)
+	}
+}

@@ -11,11 +11,14 @@ option root = "linode"
 //
 // Root of the Linode (Akamai Cloud Computing) provider, scoped to the account
 // that the personal access token belongs to. The account and its settings,
-// users with their 2FA state and grants, the personal access tokens of the
-// authenticated user, compute instances, Cloud Firewalls, LKE clusters,
+// users with their 2FA state and grants, the profile of the authenticated
+// user with its trusted devices, authorized OAuth apps and SSH keys, the
+// personal access tokens of that user, compute instances, Cloud Firewalls, LKE clusters,
 // NodeBalancers, Object Storage buckets and access keys, Block Storage
-// volumes, DNS domains, and a bounded window of recent account events are
-// queryable here.
+// volumes, the account's own StackScripts, managed databases, VPCs with
+// their subnets, DNS domains, a bounded window of recent account events,
+// the login history of the account's users, and the service transfers the
+// account sent or received are queryable here.
 linode @root {
   // Account the token belongs to, with its account-wide settings
   account() linode.account
@@ -23,6 +26,8 @@ linode @root {
   users() []linode.user
   // Personal access tokens of the authenticated user
   tokens() []linode.token
+  // Profile of the authenticated user, with its login security settings
+  profile() linode.profile
   // Compute instances (Linodes)
   instances() []linode.instance
   // Cloud Firewalls
@@ -37,6 +42,15 @@ linode @root {
   objectStorageKeys() []linode.objectStorageKey
   // Block Storage volumes
   volumes() []linode.volume
+  // StackScripts owned by the account
+  //
+  // Only the account's own StackScripts, private and public. The public
+  // StackScripts of other accounts are not listed.
+  stackScripts() []linode.stackScript
+  // Managed database clusters
+  databases() []linode.database
+  // Virtual private clouds (VPCs)
+  vpcs() []linode.vpc
   // DNS domains managed by the Linode DNS Manager
   domains() []linode.domain
   // Account events from the last 30 days
@@ -46,6 +60,18 @@ linode @root {
   // whole history on every scan. When the window holds more than 500
   // events, the oldest are left out and the scan logs a warning.
   events() []linode.event
+  // Logins to the account by any of its users
+  //
+  // The login history the Linode API keeps for the account, with the user,
+  // the source IP address and whether the attempt succeeded. The API decides
+  // how far back the history goes.
+  logins() []linode.login
+  // Service transfers the account sent or received
+  //
+  // Requests to move services, such as instances, to or from another
+  // account. A transfer whose `status` is `pending` moves the services once
+  // the receiving account accepts it.
+  serviceTransfers() []linode.serviceTransfer
 }
 
 // Linode account and its account-wide settings
@@ -53,8 +79,10 @@ linode @root {
 // Account identity (`euuid`), company, country, billing source, enabled
 // capabilities, and the account-wide defaults: whether backups are enabled
 // for new instances, Linode Managed, Network Helper, the Object Storage
-// subscription state, the interface type for new instances, and the
-// maintenance policy.
+// subscription state, the interface type for new instances, the
+// maintenance policy, and the Cloud Firewalls that new instances, new
+// NodeBalancers and new Linode interfaces get when none is chosen. A null
+// default firewall means such a resource starts without a firewall.
 linode.account @defaults("euuid company") {
   // Unique identifier of the account
   euuid string
@@ -91,6 +119,26 @@ linode.account @defaults("euuid company") {
   interfacesForNewLinodes string
   // Default host maintenance policy for new instances
   maintenancePolicy string
+  // Cloud Firewall attached to new instances with configuration profile interfaces
+  //
+  // Null when the account sets no default, so such an instance is created
+  // without a firewall unless one is chosen.
+  defaultInstanceFirewall() linode.firewall
+  // Cloud Firewall attached to new NodeBalancers
+  //
+  // Null when the account sets no default, so a NodeBalancer is created
+  // without a firewall unless one is chosen.
+  defaultNodeBalancerFirewall() linode.firewall
+  // Cloud Firewall attached to new public Linode interfaces
+  //
+  // Null when the account sets no default, so a public interface is created
+  // without a firewall unless one is chosen.
+  defaultPublicInterfaceFirewall() linode.firewall
+  // Cloud Firewall attached to new VPC Linode interfaces
+  //
+  // Null when the account sets no default, so a VPC interface is created
+  // without a firewall unless one is chosen.
+  defaultVpcInterfaceFirewall() linode.firewall
 }
 
 // Linode account user
@@ -162,6 +210,137 @@ private linode.user.grant @defaults("entityType entityId permissions") {
   volume() linode.volume
   // Domain the grant applies to, null for other entity types
   domain() linode.domain
+  // Database cluster the grant applies to, null for other entity types
+  database() linode.database
+  // VPC the grant applies to, null for other entity types
+  vpc() linode.vpc
+}
+
+// Linode profile of the authenticated user
+//
+// Login security of the user that owns the scanning token: whether
+// two-factor authentication is enabled, how the user signs in
+// (`authenticationType`), whether Lish console access accepts a password
+// (`lishAuthMethod`), and the SSH keys authorized for Lish. The trusted
+// devices that skip the second factor, the third-party OAuth apps the user
+// authorized with their scopes, and the SSH keys of the profile are listed
+// as well. Linode shows a profile only to its own user, so the profiles of
+// other users of the account are not queryable.
+linode.profile @defaults("username twoFactorEnabled lishAuthMethod") {
+  // Username, unique across Linode
+  username string
+  // Email address of the user
+  email string
+  // Whether the user is restricted to the grants an administrator assigned
+  restricted bool
+  // Whether two-factor authentication (TFA) is enabled for the user
+  twoFactorEnabled bool
+  // How the user signs in
+  //
+  // `password` for a Linode password, otherwise the third-party identity
+  // provider, for example `github`.
+  authenticationType string
+  // Whether the user has a verified phone number
+  hasVerifiedPhoneNumber bool
+  // Authentication methods accepted for Lish console access
+  //
+  // One of `password_keys` (password or SSH key), `keys_only` (SSH key only)
+  // or `disabled`.
+  lishAuthMethod string
+  // SSH public keys authorized for Lish console access
+  //
+  // One dict per key with `algorithm` (for example `ssh-ed25519` or
+  // `ssh-rsa`), `bits`, `fingerprint` (SHA-256, as `ssh-keygen -l` prints it)
+  // and `comment`. A key that cannot be parsed has a null `algorithm`,
+  // `bits` and `fingerprint`. Linode ignores these keys when lishAuthMethod
+  // is `disabled`.
+  lishAuthorizedKeys []dict
+  // Account user this profile belongs to
+  //
+  // Carries the grants of a restricted user. Listing users needs an
+  // unrestricted user.
+  user() linode.user
+  // Devices trusted to skip two-factor authentication
+  trustedDevices() []linode.profile.trustedDevice
+  // Third-party OAuth apps the user authorized
+  authorizedApps() []linode.profile.authorizedApp
+  // SSH keys of the profile
+  sshKeys() []linode.profile.sshKey
+}
+
+// Device trusted to skip two-factor authentication for a Linode user
+//
+// A browser session the user marked as trusted at login. Until `expiresAt`
+// a login from this device does not ask for the second factor. The user
+// agent, the last address that authenticated with the device and the time
+// of that login are queryable.
+private linode.profile.trustedDevice @defaults("id userAgent expiresAt") {
+  // Unique ID of the trusted device
+  id int
+  // User agent of the browser that created the trusted session
+  userAgent string
+  // Last IP address that authenticated with this device
+  lastRemoteAddress string
+  // When the device was trusted
+  createdAt time
+  // When the device was last used to log in
+  lastAuthenticatedAt time
+  // When the trust expires
+  expiresAt time
+}
+
+// Third-party OAuth app authorized by a Linode user
+//
+// An authorization the user gave a third-party application to act on the
+// account, with the OAuth scopes it holds and its expiry. The access token
+// of the authorization is never read. A scope of `*` grants full read/write
+// access to every API area.
+private linode.profile.authorizedApp @defaults("label scopes expiresAt") {
+  // Unique ID of the authorization
+  id int
+  // Name of the authorized application
+  label string
+  // OAuth scopes the application was authorized with
+  //
+  // For example `*` for full access, or `linodes:read_only` and
+  // `domains:read_write` for scoped access.
+  scopes []string
+  // Whether the application has full read/write access (scope `*`)
+  hasFullAccess bool
+  // Website of the application
+  website string
+  // When the application was authorized
+  createdAt time
+  // When the access of the application expires
+  expiresAt time
+}
+
+// SSH key of a Linode user profile
+//
+// A public key the user stored in the profile, which Linode can install on
+// new instances for root login. The algorithm and key size are read from
+// the public key, for example to find short RSA keys or `ssh-dss` keys.
+private linode.profile.sshKey @defaults("label algorithm bits") {
+  // Unique ID of the SSH key
+  id int
+  // Label of the SSH key
+  label string
+  // Key algorithm, null when the public key cannot be parsed
+  //
+  // The key type as it appears in the public key, for example `ssh-ed25519`,
+  // `ssh-rsa`, `ecdsa-sha2-nistp256` or `ssh-dss`.
+  algorithm string
+  // Key size in bits, null when the public key cannot be parsed
+  //
+  // The modulus size for RSA and DSA keys, the curve size for ECDSA keys,
+  // and 256 for Ed25519 keys.
+  bits int
+  // SHA-256 fingerprint of the public key, null when it cannot be parsed
+  //
+  // In the form `ssh-keygen -l` prints, `SHA256:` followed by base64.
+  fingerprint string
+  // When the SSH key was added
+  createdAt time
 }
 
 // Personal access token of the authenticated user
@@ -191,8 +370,10 @@ private linode.token @defaults("label scopes expiresAt") {
 // Linode compute instance
 //
 // A compute instance (Linode) with its region, image, plan type, status,
-// addresses, Backup service state and schedule, disk encryption, watchdog,
-// tags, and the Cloud Firewalls and Block Storage volumes attached to it.
+// addresses split into public and private, network interfaces, Backup
+// service state and schedule, disk encryption, watchdog, tags, and the Cloud
+// Firewalls and Block Storage volumes attached to it. `internetReachable`
+// tells whether a public address is left open by the attached firewalls.
 // Instances that are LKE nodes link to their cluster.
 private linode.instance @defaults("id label region status") {
   // Unique ID of the instance
@@ -213,6 +394,27 @@ private linode.instance @defaults("id label region status") {
   ipv4 []string
   // SLAAC IPv6 address of the instance
   ipv6 string
+  // Public IPv4 addresses of the instance
+  //
+  // The entries of `ipv4` that are routable on the internet.
+  publicIpv4 []string
+  // Private IPv4 addresses of the instance
+  //
+  // The entries of `ipv4` in a private, shared, link-local or loopback
+  // range, such as the `192.168.128.0/17` network that Linode assigns
+  // private addresses from.
+  privateIpv4 []string
+  // Whether the instance has a public address
+  //
+  // True when `publicIpv4` is not empty or `ipv6` is a globally routable
+  // address.
+  hasPublicIp bool
+  // Interface generation of the instance
+  //
+  // `legacy_config` when the interfaces belong to the configuration
+  // profiles of the instance, `linode` when they belong to the instance
+  // itself. Null when the API does not report it.
+  interfaceGeneration string
   // Tags of the instance
   tags []string
   // When the instance was created
@@ -243,6 +445,77 @@ private linode.instance @defaults("id label region status") {
   firewalls() []linode.firewall
   // Block Storage volumes attached to the instance
   volumes() []linode.volume
+  // Network interfaces of the instance
+  //
+  // The Linode interfaces of an instance whose `interfaceGeneration` is
+  // `linode`, otherwise the interfaces of every configuration profile.
+  interfaces() []linode.instance.interface
+  // Whether the instance accepts connections from the internet
+  //
+  // True when `hasPublicIp` is true and either no enabled Cloud Firewall is
+  // attached to the instance or one of its interfaces, or an enabled one
+  // admits inbound traffic from every address: its `inboundPolicy` is
+  // `ACCEPT`, or one of its inbound rules has the action `ACCEPT` and
+  // `openToAnyAddress` set. Ports, protocols and the order of the rules are
+  // not evaluated, so a `DROP` rule ahead of such a rule does not change the
+  // result. A firewall running inside the instance is not counted.
+  internetReachable() bool
+}
+
+// Network interface of a Linode compute instance
+//
+// A public, VPC or VLAN interface with its addresses, the public addresses
+// mapped 1:1 onto its VPC addresses, the ranges routed to it, and the Cloud
+// Firewalls attached to it.
+private linode.instance.interface @defaults("id purpose") {
+  // Unique ID of the interface
+  id int
+  // Interface generation
+  //
+  // `linode` for a Linode interface, `legacy_config` for an interface of a
+  // configuration profile.
+  generation string
+  // ID of the configuration profile the interface belongs to, null for a Linode interface
+  configId int
+  // Network the interface connects to
+  //
+  // `public`, `vpc` or `vlan`. Null for any other kind of interface.
+  purpose string
+  // Whether the interface is in use
+  //
+  // False for an interface of a configuration profile the instance is not
+  // booted with. A Linode interface is always in use.
+  active bool
+  // Whether the interface carries the default route
+  primary bool
+  // MAC address of the interface, null for an interface of a configuration profile
+  macAddress string
+  // Label of the VLAN the interface is in, null unless `purpose` is `vlan`
+  vlanLabel string
+  // Address of the interface in the VLAN in CIDR notation, null when none is set
+  ipamAddress string
+  // IPv4 addresses of the interface
+  //
+  // The VPC addresses of a VPC interface and the public addresses of a
+  // public Linode interface. Empty for a public interface of a configuration
+  // profile, whose addresses are the public addresses of the instance.
+  ipv4Addresses []string
+  // Public IPv4 addresses mapped 1:1 onto the VPC addresses of the interface
+  //
+  // A non-empty list means the VPC interface is reachable under a public
+  // address.
+  nat1To1Addresses []string
+  // IPv4 ranges routed to the VPC interface
+  ipRanges []string
+  // VPC the interface is in, null unless `purpose` is `vpc`
+  vpc() linode.vpc
+  // VPC subnet the interface is in, null unless `purpose` is `vpc`
+  subnet() linode.vpc.subnet
+  // Cloud Firewalls attached to the interface itself
+  //
+  // Empty for an interface of a configuration profile: a firewall of such
+  // an instance is attached to the instance.
+  firewalls() []linode.firewall
 }
 
 // Linode Cloud Firewall
@@ -321,6 +594,149 @@ private linode.firewall.rule @defaults("direction action protocol ports") {
   openToAnyAddress bool
 }
 
+// Linode managed database cluster
+//
+// A managed MySQL, PostgreSQL or Valkey cluster with its engine, version, region,
+// plan type, node count, status, hosts and port, disk encryption, the
+// addresses its access control list admits, whether it has an endpoint on
+// the public network, the maintenance window with pending updates, and the backup restore horizon.
+// `internetReachable` tells whether any address on the internet can connect.
+// Credentials are never read.
+private linode.database @defaults("id label engine version status") {
+  // Unique ID of the database cluster
+  id int
+  // Label of the database cluster
+  label string
+  // Database engine, for example `mysql`, `postgresql` or `valkey`
+  engine string
+  // Version of the database engine, for example `8.0.30`
+  version string
+  // Region the cluster runs in, for example `us-east`
+  region string
+  // Status of the cluster, for example `active`, `provisioning`, `suspended` or `degraded`
+  status string
+  // Plan type of the cluster nodes, for example `g6-dedicated-2`
+  type string
+  // Number of nodes in the cluster
+  //
+  // 1 for a single node, 2 or 3 for a high availability cluster.
+  clusterSize int
+  // Platform generation of the cluster, for example `rdbms-default` or `rdbms-legacy`
+  platform string
+  // Whether the disks of the cluster are encrypted
+  encrypted bool
+  // Hostname of the primary node
+  primaryHost string
+  // Hostname of the read-only standby endpoint, null when the cluster has none
+  standbyHost string
+  // Port the cluster accepts connections on
+  port int
+  // Role of each node, keyed by its hostname
+  //
+  // `primary` or `failover`.
+  members map[string]string
+  // Addresses and networks in CIDR notation that may connect to the cluster
+  //
+  // An empty list admits no address.
+  allowList []string
+  // Whether the allow list admits every address, `0.0.0.0/0` or `::/0`
+  allowsAnyAddress bool
+  // Whether the cluster has an endpoint on the public network
+  //
+  // True for a cluster in no VPC, and for a cluster in a VPC that keeps
+  // public access enabled.
+  publicNetworkAccess bool
+  // Whether the cluster accepts connections from the internet
+  //
+  // True when `publicNetworkAccess` and `allowsAnyAddress` are both true.
+  // Clients still need the database credentials.
+  internetReachable bool
+  // How often the maintenance window recurs, for example `weekly`
+  maintenanceFrequency string
+  // Day of the week of the maintenance window, 1 for Monday to 7 for Sunday
+  maintenanceDayOfWeek int
+  // Hour of the day in UTC the maintenance window starts
+  maintenanceHourOfDay int
+  // Length of the maintenance window in hours
+  maintenanceDurationHours int
+  // Updates waiting to be applied to the cluster
+  //
+  // Each entry has `description`, `deadline` and `plannedFor`.
+  pendingUpdates []dict
+  // Database cluster this one was forked from, null when it is not a fork or the source is gone
+  forkSource() linode.database
+  // Point in time of the source that the fork was restored from, null when the cluster is not a fork
+  forkRestoredAt time
+  // Oldest point in time the cluster can be restored to, null when no backup exists
+  oldestRestoreAt time
+  // When the cluster was created
+  createdAt time
+  // When the cluster was last updated
+  updatedAt time
+  // VPC the cluster is attached to, null when it is in no VPC
+  vpc() linode.vpc
+  // VPC subnet the cluster is attached to, null when it is in no VPC
+  subnet() linode.vpc.subnet
+}
+
+// Linode virtual private cloud (VPC)
+//
+// A VPC with its region, description, IPv6 ranges and subnets. Each subnet
+// lists the instances, interfaces, managed databases and NodeBalancers
+// attached to it, so `subnets.all(instances == empty)` finds an unused VPC
+// and a subnet interface with `nat1To1Addresses` is a workload that the VPC
+// still publishes under a public address.
+private linode.vpc @defaults("id label region") {
+  // Unique ID of the VPC
+  id int
+  // Label of the VPC
+  label string
+  // Description of the VPC, null when none is set
+  description string
+  // Region of the VPC, for example `us-east`
+  region string
+  // IPv6 ranges assigned to the VPC in CIDR notation
+  ipv6Ranges []string
+  // When the VPC was created
+  createdAt time
+  // When the VPC was last updated
+  updatedAt time
+  // Subnets of the VPC
+  subnets() []linode.vpc.subnet
+}
+
+// Subnet of a Linode VPC
+//
+// A subnet with its IPv4 and IPv6 ranges and the instances, interfaces,
+// managed databases and NodeBalancers attached to it.
+private linode.vpc.subnet @defaults("id label ipv4Range") {
+  // Unique ID of the subnet
+  id int
+  // Label of the subnet
+  label string
+  // IPv4 range of the subnet in CIDR notation, null for a subnet without one
+  ipv4Range string
+  // IPv6 ranges of the subnet in CIDR notation
+  ipv6Ranges []string
+  // When the subnet was created
+  createdAt time
+  // When the subnet was last updated
+  updatedAt time
+  // VPC the subnet belongs to
+  vpc() linode.vpc
+  // Instances (Linodes) with an interface in the subnet
+  instances() []linode.instance
+  // Interfaces of the attached instances that are in the subnet
+  //
+  // Includes the interfaces of configuration profiles an instance is not
+  // booted with; `active` tells them apart.
+  interfaces() []linode.instance.interface
+  // Managed database clusters attached to the subnet
+  databases() []linode.database
+  // NodeBalancers attached to the subnet
+  nodeBalancers() []linode.nodeBalancer
+}
+
 // Linode Kubernetes Engine (LKE) cluster
 //
 // A managed Kubernetes cluster with its Kubernetes version, region, tier,
@@ -362,6 +778,30 @@ private linode.lkeCluster @defaults("id label k8sVersion region") {
   controlPlaneAclIpv4() []string
   // IPv6 addresses and networks allowed to reach the control plane
   controlPlaneAclIpv6() []string
+  // Whether the control plane accepts connections from any address
+  //
+  // True when the access control list is disabled, or when it allows a
+  // network with a `/0` prefix such as `0.0.0.0/0` or `::/0`. False when the
+  // list is enabled and holds no such network, including an empty list,
+  // which allows no address.
+  controlPlaneAclUnrestricted() bool
+  // API server endpoints of the cluster
+  //
+  // The URLs the Kubernetes API server is reachable at, for example
+  // `https://192.0.2.1:6443`.
+  apiEndpoints() []string
+  // Whether LKE still offers the cluster's Kubernetes version
+  //
+  // True when the list of Kubernetes versions LKE offers for the cluster's
+  // tier holds `k8sVersion`, false when it does not. Null when that list is
+  // empty, when the cluster reports no version, or when `tier` is neither
+  // `standard` nor `enterprise`.
+  k8sVersionSupported() bool
+  // Highest Kubernetes version LKE offers for the cluster's tier
+  //
+  // Null when LKE lists no version that can be compared, or when `tier` is
+  // neither `standard` nor `enterprise`.
+  latestK8sVersion() string
   // Node pools of the cluster
   nodePools() []linode.lkeCluster.nodePool
 }
@@ -590,6 +1030,56 @@ private linode.volume @defaults("id label region encrypted") {
   instance() linode.instance
 }
 
+// Linode StackScript
+//
+// A deployment script owned by the account, with the images it can be
+// deployed on, how many instances were deployed with it, the names of its
+// user-defined fields, and who created it. `public` tells whether every
+// Linode customer can read and deploy the script, which exposes any
+// credential written into it. The script body and the default values of its
+// user-defined fields are never read.
+private linode.stackScript @defaults("id label public") {
+  // Unique ID of the StackScript
+  id int
+  // Label of the StackScript
+  label string
+  // Description of the StackScript, null when none is set
+  description string
+  // Whether the StackScript is public
+  //
+  // A public StackScript can be read and deployed by every Linode customer,
+  // and cannot be made private again.
+  public bool
+  // Images the StackScript can be deployed on
+  //
+  // Image IDs such as `linode/debian13`. `any/all` means every image.
+  images []string
+  // Number of times the StackScript has been deployed
+  deploymentCount int
+  // Number of deployments of the StackScript that are still active
+  activeDeploymentCount int
+  // Note of the latest revision, null when none is set
+  revisionNote string
+  // Names of the user-defined fields the StackScript declares
+  //
+  // The variables the script asks for at deployment, in the order the script
+  // declares them. Names such as `db_password` show which secrets a
+  // deployment passes to the script.
+  userDefinedFieldNames []string
+  // Username of the user who created the StackScript
+  //
+  // Kept for users that were deleted since; `createdBy` resolves a current user.
+  createdByName string
+  // User who created the StackScript
+  //
+  // Null for users no longer on the account.
+  createdBy() linode.user
+  // When the StackScript was created
+  createdAt time
+  // When the StackScript was last updated
+  updatedAt time
+}
+
 // Linode DNS domain
 //
 // A domain zone in the Linode DNS Manager with its type (primary or
@@ -700,4 +1190,71 @@ private linode.event @defaults("action username createdAt") {
   //
   // A dict with `id`, `label`, `type` and `url`, null when there is none.
   secondaryEntity dict
+}
+
+// Linode service transfer
+//
+// A request to move services from one account to another, with its status,
+// whether this account sent it, when it was created, last updated and when
+// it expires, and the instances it moves. A pending transfer that nobody
+// expects hands the instances to whoever accepts it. The token that accepts
+// a transfer is not exposed.
+private linode.serviceTransfer @defaults("status outgoing expiresAt") {
+  // Status of the transfer
+  //
+  // Values include `pending`, `accepted`, `completed`, `canceled`, `failed`
+  // and `stale`.
+  status string
+  // Whether this account sent the transfer
+  //
+  // False for a transfer this account received.
+  outgoing bool
+  // When the transfer was created
+  createdAt time
+  // When the transfer was last updated
+  updatedAt time
+  // When the transfer expires
+  expiresAt time
+  // Instances of this account that the transfer moves
+  //
+  // Only the instances the account holds. An instance of a received
+  // transfer that was not accepted belongs to the sending account, and an
+  // instance of a completed sent transfer has left the account; `instanceIds`
+  // names those.
+  instances() []linode.instance
+  // IDs of the instances that the transfer moves
+  //
+  // Kept beside `instances` because an ID can name an instance of another
+  // account, which `instances` cannot resolve.
+  instanceIds []int
+}
+
+// Linode account login
+//
+// A login attempt by a user of the account, with the user, the source IP
+// address, when it happened, whether it succeeded, and whether the user was
+// restricted at that time. A login from an unexpected address or a run of
+// failed attempts for one user can be found here.
+private linode.login @defaults("username ip successful createdAt") {
+  // Unique ID of the login
+  id int
+  // Username of the user who attempted the login
+  //
+  // Kept for users that were deleted since; `user` resolves a current user.
+  username string
+  // User who attempted the login
+  //
+  // Null for users no longer on the account.
+  user() linode.user
+  // IP address the login came from
+  ip string
+  // When the login was attempted
+  createdAt time
+  // Whether the login succeeded
+  //
+  // True for the API status `successful`, false for `failed`, null for any
+  // other status.
+  successful bool
+  // Whether the user was a restricted user when attempting the login
+  restricted bool
 }

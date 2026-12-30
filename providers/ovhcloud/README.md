@@ -2,13 +2,21 @@
 
 The `ovhcloud` provider queries the configuration and security posture of an
 OVHcloud account through the OVHcloud API: account security settings (two-factor
-methods, IP restrictions, sub-users, API credentials), IAM policies, Public Cloud
-projects (instances, security groups, users, object storage, managed Kubernetes,
-private networks, managed databases), domains, DNS zones and dedicated servers.
+methods, IP restrictions, sub-users, API credentials, forwarding of the audit
+and API logs to a log stream), IAM policies, Public Cloud
+projects (instances, security groups, users with their S3 credentials and
+storage policy, object storage with its lifecycle rules, managed Kubernetes
+clusters with their private network configuration, node pools and nodes,
+private networks, managed databases with their users, Kafka access rules and
+engine settings), domains, DNS zones, dedicated servers
+with their backup storage access rules and IPMI access methods, and IP blocks
+with their network firewall and anti-DDoS mitigation.
 
 It only reads (HTTP GET) and never reads secret values: API application keys,
-consumer keys, OAuth2 client secrets, S3 credentials, rescue passwords and
-database connection URIs are left out.
+consumer keys, OAuth2 client secrets, S3 secret keys, rescue passwords, IPMI
+console sessions, database connection URIs and the access certificates of
+Kafka users are left out. Of an S3 credential
+only the access key is read.
 
 ## Prerequisites
 
@@ -98,11 +106,46 @@ mql> ovhcloud.me.apiApplications.where(credentials.length == 0) { name status }
 mql> ovhcloud.me.identityGroups.where(role == "ADMIN") { name members { login status } }
 ```
 
+**Single sign-on that local users can bypass, and user tokens that never expire**
+
+```shell
+mql> ovhcloud.me.identityProvider { ssoServiceUrl localUsersDisabled requestSigningEnabled signingCertificateExpiresAt }
+mql> ovhcloud.me.identityUsers { login tokens.where(expiresAt == null) { name createdAt lastUsedAt } }
+```
+
 **IAM policies that allow every action**
 
 ```shell
 mql> ovhcloud.iam.policies.where(allowsAllActions) { name identities resources }
 ```
+
+**Forwarding of the account's audit, API and IAM logs to a log stream**
+
+```shell
+mql> ovhcloud.me { auditLogForwardingEnabled apiLogForwardingEnabled }
+mql> ovhcloud.me.auditLogSubscriptions { kind resourceName serviceName streamId createdAt }
+mql> ovhcloud.me.auditLogKinds.where(subscriptions.length == 0) { name displayName }
+mql> ovhcloud.iam { logForwardingEnabled logSubscriptions { kind serviceName streamId } }
+```
+
+A subscription sends one kind of log to a log stream; `serviceName` and
+`streamId` are the destination log service and stream as the API names them
+(the provider does not model log services, so both are plain strings). The
+`source` field of a kind or subscription is `audit`, `api` or `iam`. Each
+`...ForwardingEnabled` field reads the list of subscription ids (one call);
+the subscription and kind lists read one more route per entry.
+
+| Fields | Routes | IAM actions |
+|--------|--------|-------------|
+| `ovhcloud.me` `auditLogKinds` | `GET /me/logs/audit/log/kind`, `GET /me/logs/audit/log/kind/{name}` | `account:apiovh:me/logs/audit/log/kind/get` |
+| `ovhcloud.me` `auditLogSubscriptions`, `auditLogForwardingEnabled` | `GET /me/logs/audit/log/subscription`, `GET /me/logs/audit/log/subscription/{subscriptionId}` | `account:apiovh:me/logs/audit/log/subscription/get` |
+| `ovhcloud.me` `apiLogKinds` | `GET /me/api/log/kind`, `GET /me/api/log/kind/{name}` | `account:apiovh:me/api/log/kind/get` |
+| `ovhcloud.me` `apiLogSubscriptions`, `apiLogForwardingEnabled` | `GET /me/api/log/subscription`, `GET /me/api/log/subscription/{subscriptionId}` | `account:apiovh:me/api/log/subscription/get` |
+| `ovhcloud.iam` `logKinds` | `GET /v2/iam/log/kind`, `GET /v2/iam/log/kind/{name}` | `account:apiovh:iam/log/kind/get` |
+| `ovhcloud.iam` `logSubscriptions`, `logForwardingEnabled` | `GET /v2/iam/log/subscription`, `GET /v2/iam/log/subscription/{subscriptionId}` | `account:apiovh:iam/log/subscription/get` |
+
+The `/v2/iam/log` routes are in beta. A refused read fails the field with a
+`Forbidden` error; it never reads as "not forwarded".
 
 **Security group rules open to the internet**
 
@@ -116,10 +159,43 @@ mql> ovhcloud.cloudProjects { securityGroups { name rules.where(isOpenToInternet
 mql> ovhcloud.cloudProjects { kubeClusters { name version isApiServerPublic controlPlaneIsUpToDate updatePolicy } }
 ```
 
+**Kubernetes private network routing, node pools that expose nodes through floating IPs, and outdated nodes**
+
+```shell
+mql> ovhcloud.cloudProjects { kubeClusters { name privateNetwork.name defaultVrackGateway privateNetworkRoutingAsDefault podsIpv4Cidr servicesIpv4Cidr } }
+mql> ovhcloud.cloudProjects { kubeClusters { name nodepools.where(floatingIpAttachmentEnabled) { name flavor labels taints } } }
+mql> ovhcloud.cloudProjects { kubeClusters { name nodes.where(upToDate == false) { name version status nodepool.name instance.name } } }
+```
+
+The private network configuration and the node pool fields come with the
+cluster and node pool reads and need no further call or IAM action. `nodes`
+reads `GET /cloud/project/{serviceName}/kube/{kubeId}/node` (IAM action
+`publicCloudProject:apiovh:kube/node/get`) once per cluster, without deleted
+nodes; `nodes` of a node pool and `nodepool` of a node use that list and the
+node pool list of the cluster. `instance` of a node uses the instance list of
+the project (`publicCloudProject:apiovh:instance/get`).
+
 **Object storage without encryption or versioning, and public Swift containers**
 
 ```shell
 mql> ovhcloud.cloudProjects { buckets { name region encryption versioning } swiftContainers.where(isPublic) { name } }
+```
+
+**Public Cloud users that hold S3 credentials, and their storage policy**
+
+```shell
+mql> ovhcloud.cloudProjects { users.where(s3Credentials.length > 0) { username roleNames s3Credentials { id } storagePolicy } }
+```
+
+These fields read `GET /cloud/project/{serviceName}/user/{userId}/s3Credentials`
+(IAM action `publicCloudProject:apiovh:user/s3Credentials/get`) and
+`GET /cloud/project/{serviceName}/user/{userId}/policy`
+(`publicCloudProject:apiovh:user/policy/get`).
+
+**Object storage without lifecycle rules**
+
+```shell
+mql> ovhcloud.cloudProjects { buckets.where(lifecycleRules.length == 0) { name region } }
 ```
 
 **Managed databases reachable from any address**
@@ -127,6 +203,28 @@ mql> ovhcloud.cloudProjects { buckets { name region encryption versioning } swif
 ```shell
 mql> ovhcloud.cloudProjects { databases.where(allowsAnyIp) { engine description networkType } }
 ```
+
+**Kafka topic and schema registry access rules, and engine settings of Kafka and OpenSearch services**
+
+```shell
+mql> ovhcloud.cloudProjects { databases.where(engine == "kafka") { description restApiEnabled schemaRegistryEnabled topicAcls { username topic permission user.status } } }
+mql> ovhcloud.cloudProjects { databases.where(engine == "kafka") { users { username topicAcls { topic permission } schemaRegistryAcls { resource permission } } } }
+mql> ovhcloud.cloudProjects { databases.where(engine == "opensearch") { description aclsEnabled } }
+```
+
+`restApiEnabled`, `schemaRegistryEnabled` and `aclsEnabled` are null on the
+engines that do not have the setting, which are not asked. The access rule
+lists are empty on engines other than Kafka. `user` of a rule and the rule
+lists of a user match on `username` and use the user and rule lists of the
+service, without another read.
+
+| Fields | Routes | IAM actions |
+|--------|--------|-------------|
+| `restApiEnabled`, `schemaRegistryEnabled` | `GET /cloud/project/{serviceName}/database/kafka/{clusterId}` | `publicCloudProject:apiovh:database/kafka/get` |
+| `aclsEnabled` | `GET /cloud/project/{serviceName}/database/opensearch/{clusterId}` | `publicCloudProject:apiovh:database/opensearch/get` |
+| `topicAcls` | `GET /cloud/project/{serviceName}/database/kafka/{clusterId}/topicAcl`, `GET .../topicAcl/{aclId}` | `publicCloudProject:apiovh:database/kafka/topicAcl/get` |
+| `schemaRegistryAcls` | `GET /cloud/project/{serviceName}/database/kafka/{clusterId}/schemaRegistryAcl`, `GET .../schemaRegistryAcl/{aclId}` | `publicCloudProject:apiovh:database/kafka/schemaRegistryAcl/get` |
+| `user` of a rule | `GET /cloud/project/{serviceName}/database/kafka/{clusterId}/user`, `GET .../user/{userId}` | `publicCloudProject:apiovh:database/kafka/user/get` |
 
 **Domains without a transfer lock or DNSSEC**
 
@@ -140,11 +238,32 @@ mql> ovhcloud.domains { name isTransferLocked dnssecState dnsZone.dnssecStatus }
 mql> ovhcloud.dedicatedServers { name os monitoringEnabled isInRescueMode reverse }
 ```
 
+**Backup storage access rules that allow FTP, and IPMI access methods of dedicated servers**
+
+```shell
+mql> ovhcloud.dedicatedServers.where(backupStorageEnabled) { name backupStorageAccessRules.where(ftpEnabled) { ipBlock nfsEnabled cifsEnabled applied } }
+mql> ovhcloud.dedicatedServers { name ipmiEnabled ipmiAccessMethods rescueSshKeyConfigured }
+```
+
+**IPv4 blocks without an enabled network firewall, and firewall rules open to every source**
+
+```shell
+mql> ovhcloud.ips.where(version == 4 && firewalls.none(enabled)) { ip type routedToServiceName }
+mql> ovhcloud.ips { ip firewalls { ip enabled rules.where(permitsAnySource) { sequence protocol destinationPort rule } } }
+```
+
+**Addresses under anti-DDoS mitigation**
+
+```shell
+mql> ovhcloud.ips { ip mitigations { ip permanent automatic state } }
+```
+
 ## Resources
 
 The resource reference is generated from `resources/ovhcloud.lr`. The entry
-points are `ovhcloud` (projects, domains, zones, dedicated servers),
-`ovhcloud.me` (account security) and `ovhcloud.iam` (IAM policies and groups).
+points are `ovhcloud` (projects, domains, zones, dedicated servers, IP blocks),
+`ovhcloud.me` (account security, audit and API log forwarding) and
+`ovhcloud.iam` (IAM policies and groups, IAM log forwarding).
 
 ## Verification
 

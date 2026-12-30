@@ -11,10 +11,10 @@ option root = "scaleway"
 //
 // Root of the Scaleway provider, scoped to the organization the connection
 // authenticates against. Organization-wide resources (projects, IAM users, API
-// keys, applications, groups, and policies) are listed once. Zonal Instance
+// keys, SSH keys, applications, groups, and policies) are listed once. Zonal Instance
 // resources (servers, security groups, flexible IPs, volumes, and snapshots)
 // are collected from every zone the connection is scoped to, and each carries
-// its `zone`, as are Public Gateways, load balancers, and Redis clusters. Regional resources (Object Storage
+// its `zone`, as are Block Storage volumes and snapshots, Public Gateways, load balancers, and Redis clusters. Regional resources (Object Storage
 // buckets, Container Registry namespaces, VPCs, Private Networks, and
 // Kubernetes Kapsule clusters, and managed database instances) are collected
 // from every region the connection is scoped to, and each carries its
@@ -28,6 +28,8 @@ scaleway @root {
   iamUsers() []scaleway.iam.user
   // IAM API keys of the organization's users and applications
   iamApiKeys() []scaleway.iam.apiKey
+  // IAM SSH keys of every project in the organization
+  iamSshKeys() []scaleway.iam.sshKey
   // IAM applications (non-human principals)
   iamApplications() []scaleway.iam.application
   // IAM groups
@@ -46,6 +48,10 @@ scaleway @root {
   instanceSnapshots() []scaleway.instance.snapshot
   // Instance images the organization owns, in all zones
   instanceImages() []scaleway.instance.image
+  // Block Storage volumes in all zones
+  blockVolumes() []scaleway.block.volume
+  // Block Storage snapshots in all zones
+  blockSnapshots() []scaleway.block.snapshot
   // Regions the connection queries for regional resources, for example fr-par
   regions() []string
   // Object Storage buckets of every project in all regions
@@ -76,6 +82,10 @@ scaleway @root {
   functionNamespaces() []scaleway.functionNamespace
   // Serverless Functions in all regions
   functions() []scaleway.function
+  // Authentication tokens of Serverless Functions and their namespaces, in all regions
+  functionTokens() []scaleway.functionToken
+  // Triggers of Serverless Functions, in all regions
+  functionTriggers() []scaleway.functionTrigger
   // Serverless Containers namespaces in all regions
   containerNamespaces() []scaleway.containerNamespace
   // Serverless Containers in all regions
@@ -184,6 +194,14 @@ private scaleway.iam.user @defaults("email type mfaEnabled") {
   groups() []scaleway.iam.group
   // Policies attached directly to the user
   policies() []scaleway.iam.policy
+  // Policies that apply to the user
+  //
+  // The policies attached directly to the user and the policies attached to
+  // a group the user is a member of. A user of type owner holds every
+  // permission without a policy, so an empty list does not mean an owner has
+  // no access. Deny rules and rule conditions are not evaluated: read them
+  // from the rules of each policy.
+  effectivePolicies() []scaleway.iam.policy
   // Most recent API call the user made
   //
   // The newest Audit Trail event whose principal is the user, from the last
@@ -227,6 +245,52 @@ private scaleway.iam.apiKey @defaults("accessKey description expiresAt") {
   application() scaleway.iam.application
 }
 
+// Scaleway IAM SSH key
+//
+// A public SSH key registered in a project. Scaleway adds the enabled keys of
+// a project to every new Instance and Elastic Metal server of that project,
+// where they grant root access. Exposes the public key, its algorithm and
+// size in bits (to find weak or outdated keys), its fingerprint, whether it
+// is disabled, and its project. For example,
+// `scaleway.iamSshKeys.where(disabled == false).all(algorithm != "ssh-dss" && (algorithm != "ssh-rsa" || bits >= 3072))`
+// fails on DSA keys and short RSA keys.
+private scaleway.iam.sshKey @defaults("name algorithm bits disabled") {
+  // SSH key ID
+  id string
+  // Name
+  name string
+  // Public key in OpenSSH format
+  //
+  // The key as registered, for example `ssh-ed25519 AAAAC3...`.
+  publicKey string
+  // Fingerprint of the key as Scaleway reports it
+  fingerprint string
+  // Key algorithm parsed from the public key
+  //
+  // The key type as it appears in the public key, for example ssh-rsa,
+  // ssh-ed25519 or ecdsa-sha2-nistp256. Empty when the public key cannot be
+  // parsed.
+  algorithm string
+  // Key size in bits parsed from the public key
+  //
+  // The modulus size for RSA keys or the curve size for ECDSA keys. Ed25519
+  // keys report 256. 0 when the public key cannot be parsed or the size cannot
+  // be determined.
+  bits int
+  // Whether the key is disabled
+  //
+  // A disabled key is not added to new servers.
+  disabled bool
+  // When the SSH key was created
+  createdAt time
+  // When the SSH key was last updated
+  updatedAt time
+  // Organization the SSH key belongs to
+  organization() scaleway.organization
+  // Project the SSH key is registered in
+  project() scaleway.project
+}
+
 // Scaleway IAM application
 //
 // A non-human principal that authenticates with API keys, with its API keys,
@@ -258,6 +322,12 @@ private scaleway.iam.application @defaults("name") {
   groups() []scaleway.iam.group
   // Policies attached directly to the application
   policies() []scaleway.iam.policy
+  // Policies that apply to the application
+  //
+  // The policies attached directly to the application and the policies
+  // attached to a group the application is a member of. Deny rules and rule
+  // conditions are not evaluated: read them from the rules of each policy.
+  effectivePolicies() []scaleway.iam.policy
   // Most recent API call the application made
   //
   // The newest Audit Trail event whose principal is the application, from the
@@ -356,6 +426,14 @@ private scaleway.iam.rule @defaults("permissionSetNames") {
   condition string
   // Effect of the rule: allow grants the permission sets, deny refuses them
   effect string
+  // Whether the rule is scoped to the whole organization
+  //
+  // True when the rule names the organization as its scope: its permission
+  // sets then apply at organization level, or to every project of the
+  // organization, including projects created later. False when the rule is
+  // scoped to a list of projects or to the account root user. Null when the
+  // API returned no scope for the rule.
+  organizationWide bool
   // Organization the rule is scoped to; null when it is scoped to projects
   organization() scaleway.organization
   // Projects the rule is scoped to; empty when it is scoped to the organization
@@ -417,10 +495,26 @@ private scaleway.instance.server @defaults("name zone state") {
   publicIps() []scaleway.instance.ip
   // Instance volumes attached to the server
   //
-  // Local and legacy block volumes. Block Storage (SBS) volumes are not listed by the Instance API and are absent here.
+  // Local and legacy block volumes. Block Storage (SBS) volumes are not listed by the Instance API and are absent here, see blockVolumes.
   volumes() []scaleway.instance.volume
+  // Block Storage volumes attached to the server
+  blockVolumes() []scaleway.block.volume
   // Private Networks the server is attached to
   privateNetworks() []scaleway.vpc.privateNetwork
+  // Names of the user data keys set on the server
+  //
+  // User data is stored per server as named keys: `cloud-init` holds the
+  // script or cloud-config that runs at first boot, and any other key is
+  // free-form data that the server can read from the metadata service. The
+  // names are sorted. Only the names are reported, never the content, because
+  // user data often carries passwords, tokens, and join keys.
+  userDataKeys() []string
+  // Whether the server has cloud-init user data
+  //
+  // True when a `cloud-init` key is among userDataKeys, false when the
+  // server has no such key. The content is not exposed, because user data
+  // often carries passwords, tokens, and join keys.
+  hasCloudInitUserData() bool
 }
 
 // Scaleway Instance security group
@@ -582,6 +676,103 @@ private scaleway.instance.snapshot @defaults("name type sizeGb") {
   baseVolume() scaleway.instance.volume
 }
 
+// Scaleway Block Storage volume
+//
+// A network-attached volume of the Block Storage (SBS) product: type, IOPS,
+// size, status, encryption key, the product resources that reference it, the
+// servers it is attached to, and its snapshots. A volume whose `attached` is
+// false is referenced by no resource.
+private scaleway.block.volume @defaults("name type sizeBytes status") {
+  // Volume ID
+  id string
+  // Volume name
+  name string
+  // Volume type, for example sbs_5k or sbs_15k
+  type string
+  // Storage class of the volume, for example sbs or bssd
+  storageClass string
+  // Maximum IOPS of the volume; null if not reported
+  iops int
+  // Size in bytes
+  sizeBytes int
+  // Volume status
+  //
+  // For example available, in_use, creating, resizing, snapshotting, locked, or error.
+  status string
+  // Zone of the volume, for example fr-par-1
+  zone string
+  // Tags
+  tags []string
+  // When the volume was created
+  createdAt time
+  // When the volume was last modified
+  updatedAt time
+  // When the volume was last detached; null if it never was
+  lastDetachedAt time
+  // References of product resources to the volume
+  //
+  // Each entry has id, productResourceType (for example instance_server), productResourceId,
+  // type (link, exclusive, or read_only), status (for example attaching, attached, or detaching), and
+  // createdAt (an RFC 3339 string, null if not reported).
+  references []dict
+  // Whether a product resource references the volume
+  //
+  // True when the volume has at least one reference whose status is not detached.
+  attached bool
+  // Project the volume belongs to
+  project() scaleway.project
+  // Instance servers the volume is attached to; empty when it is attached to none
+  servers() []scaleway.instance.server
+  // Snapshot the volume was created from; null when it was created empty or that snapshot no longer exists
+  parentSnapshot() scaleway.block.snapshot
+  // Snapshots taken from the volume
+  snapshots() []scaleway.block.snapshot
+  // Key Manager key that encrypts the volume; null when the volume has no customer-managed key
+  key() scaleway.keyManager.key
+}
+
+// Scaleway Block Storage snapshot
+//
+// A point-in-time copy of a Block Storage volume: size, status, storage
+// class, whether anyone can create a volume from it, the volume it was taken
+// from, and the product resources that reference it. A snapshot whose
+// `parentVolume` is null outlived its volume.
+private scaleway.block.snapshot @defaults("name sizeBytes status") {
+  // Snapshot ID
+  id string
+  // Snapshot name
+  name string
+  // Size in bytes
+  sizeBytes int
+  // Snapshot status
+  //
+  // For example available, in_use, creating, exporting, locked, or error.
+  status string
+  // Storage class of the snapshot, for example sbs or bssd
+  storageClass string
+  // Whether anyone can create a volume from the snapshot
+  public bool
+  // Zone of the snapshot, for example fr-par-1
+  zone string
+  // Tags
+  tags []string
+  // When the snapshot was created
+  createdAt time
+  // When the snapshot was last modified
+  updatedAt time
+  // References of product resources to the snapshot
+  //
+  // Each entry has id, productResourceType, productResourceId, type (link, exclusive, or read_only),
+  // status, and createdAt (an RFC 3339 string, null if not reported).
+  references []dict
+  // Project the snapshot belongs to
+  project() scaleway.project
+  // Volume the snapshot was taken from; null when that volume no longer exists
+  parentVolume() scaleway.block.volume
+  // Key Manager key that encrypts the parent volume; null when it has no customer-managed key
+  key() scaleway.keyManager.key
+}
+
 // Scaleway Object Storage bucket
 //
 // An S3-compatible bucket: its project, versioning, object lock, ACL grants,
@@ -609,6 +800,32 @@ private scaleway.object.bucket @defaults("name region") {
   versioningEnabled() bool
   // Whether object lock is enabled
   objectLockEnabled() bool
+  // Retention mode that object lock applies to new objects by default
+  //
+  // Either GOVERNANCE or COMPLIANCE. Null when object lock is not enabled or
+  // has no default retention rule: objects are then locked only when the
+  // upload itself sets a retention.
+  objectLockDefaultMode() string
+  // Default object lock retention period, in days
+  //
+  // Null when object lock has no default retention rule, or when the rule
+  // states its period in years (see objectLockDefaultRetentionYears).
+  objectLockDefaultRetentionDays() int
+  // Default object lock retention period, in years
+  //
+  // Null when object lock has no default retention rule, or when the rule
+  // states its period in days (see objectLockDefaultRetentionDays).
+  objectLockDefaultRetentionYears() int
+  // Whether new objects are encrypted at rest by default
+  //
+  // True when the bucket has a default encryption rule that names an
+  // algorithm. Objects stored before the rule was set, and uploads that ask
+  // for another encryption, are not covered.
+  defaultEncryptionEnabled() bool
+  // Algorithm of the bucket's default encryption, for example AES256
+  //
+  // Null when the bucket has no default encryption rule.
+  defaultEncryptionAlgorithm() string
   // Owner of the bucket's ACL, with its id and display name
   aclOwner() dict
   // ACL grants
@@ -729,6 +946,27 @@ private scaleway.vpc @defaults("name region isDefault") {
   project() scaleway.project
   // Private Networks in the VPC
   privateNetworks() []scaleway.vpc.privateNetwork
+  // IPv4 Network ACL rules, in evaluation order
+  //
+  // The stateless rules that filter IPv4 traffic routed between the VPC's Private Networks. Each rule has
+  // protocol (ANY, TCP, UDP, or ICMP), source and destination (CIDR ranges), sourcePortLow, sourcePortHigh,
+  // destinationPortLow and destinationPortHigh (inclusive port ranges), action (accept or drop), and
+  // description. Traffic that no rule matches gets aclIpv4DefaultPolicy. The values are reported as the API
+  // returns them; whether a rule set leaves traffic unrestricted is not evaluated.
+  aclIpv4Rules() []dict
+  // Policy for IPv4 traffic that no Network ACL rule matches
+  //
+  // Either accept or drop. Empty when the API does not report a policy.
+  aclIpv4DefaultPolicy() string
+  // IPv6 Network ACL rules, in evaluation order
+  //
+  // The stateless rules that filter IPv6 traffic routed between the VPC's Private Networks, with the same
+  // keys as aclIpv4Rules. Traffic that no rule matches gets aclIpv6DefaultPolicy.
+  aclIpv6Rules() []dict
+  // Policy for IPv6 traffic that no Network ACL rule matches
+  //
+  // Either accept or drop. Empty when the API does not report a policy.
+  aclIpv6DefaultPolicy() string
 }
 
 // Scaleway Private Network
@@ -1160,10 +1398,12 @@ private scaleway.lb.certificate @defaults("name commonName notAfter") {
 
 // Scaleway Managed Database instance (PostgreSQL or MySQL)
 //
-// A managed database instance: engine and version, high availability, backup
-// schedule, encryption at rest, the endpoints of the instance and its read
-// replicas (load balancer and direct access endpoints are public), ACL rules,
-// engine settings, and the expiry of its TLS certificate.
+// A managed database instance: engine and version with its end of life, high
+// availability, backup schedule, the backups and snapshots that exist,
+// encryption at rest, the endpoints of the instance and its read replicas
+// (load balancer and direct access endpoints are public), ACL rules, engine
+// settings, the expiry of its TLS certificate, and its database users with
+// their privileges on each database. User passwords are never read.
 private scaleway.rdb.instance @defaults("name engine region status") {
   // Instance ID
   id string
@@ -1226,6 +1466,143 @@ private scaleway.rdb.instance @defaults("name engine region status") {
   aclOpenToInternet() bool
   // Expiry of the TLS certificate the instance serves; null if it cannot be read
   certificateExpiresAt() time
+  // Days the instance keeps its logs; null if the instance reports no logs policy
+  logsRetentionDays int
+  // Engine versions the instance can be upgraded to, each with id, name, version, and minorVersion
+  upgradableVersions []dict
+  // Date the instance's engine version reaches its end of life
+  //
+  // Read from the engine catalog of the instance's region. Null if the catalog
+  // does not list the version or gives no date for it.
+  engineEndOfLifeAt() time
+  // Whether new instances can no longer be created on the instance's engine version
+  //
+  // Read from the engine catalog of the instance's region. Null if the catalog
+  // does not list the version.
+  engineDisabled() bool
+  // Database users of the instance
+  users() []scaleway.rdb.user
+  // Databases of the instance
+  databases() []scaleway.rdb.database
+  // Privileges of the instance's users on its databases
+  privileges() []scaleway.rdb.privilege
+  // Logical backups of the instance's databases
+  backups() []scaleway.rdb.backup
+  // When the newest usable backup was created
+  //
+  // The newest backup in the ready, restoring, or exporting state. Null if
+  // the instance has no such backup.
+  lastBackupAt() time
+  // Snapshots of the instance
+  snapshots() []scaleway.rdb.snapshot
+}
+
+// Scaleway Managed Database user
+//
+// A database user of a Database Instance: its name, whether it has
+// administrative privileges on the instance, and its privileges on each
+// database. The password is never read.
+private scaleway.rdb.user @defaults("name admin") {
+  // User name
+  name string
+  // Whether the user has administrative privileges on the Database Instance
+  admin bool
+  // Privileges of the user on the instance's databases
+  privileges() []scaleway.rdb.privilege
+}
+
+// Scaleway Managed Database database
+//
+// A database of a Database Instance: its name, owner, size, whether Scaleway
+// manages it, and the privileges users hold on it.
+private scaleway.rdb.database @defaults("name ownerName") {
+  // Database name
+  name string
+  // Name of the database owner
+  ownerName string
+  // User that owns the database; null if the owner is not a user of the instance
+  owner() scaleway.rdb.user
+  // Whether the database is managed by Scaleway
+  managed bool
+  // Size of the database in bytes; null if the size was not retrieved
+  sizeBytes int
+  // Privileges users hold on the database
+  privileges() []scaleway.rdb.privilege
+}
+
+// Scaleway Managed Database privilege
+//
+// The permission one user holds on one database of a Database Instance.
+private scaleway.rdb.privilege @defaults("permission") {
+  // Permission, one of readonly, readwrite, all, custom, or none
+  permission string
+  // User the privilege is granted to; null if the user is not listed on the instance
+  user() scaleway.rdb.user
+  // Database the privilege applies to; null if the database is not listed on the instance
+  database() scaleway.rdb.database
+}
+
+// Scaleway Managed Database backup
+//
+// A logical backup of one database of a Database Instance: its status, size,
+// when it was created and when it expires, and whether it is stored in the
+// instance's own region. The download link of a backup is never read.
+private scaleway.rdb.backup @defaults("name databaseName status createdAt") {
+  // Backup ID
+  id string
+  // Backup name
+  name string
+  // Backup status
+  //
+  // One of creating, ready, restoring, deleting, error, exporting, or locked.
+  // Empty if unknown.
+  status string
+  // Name of the database that was backed up
+  databaseName string
+  // Database that was backed up; null if the instance no longer has it
+  database() scaleway.rdb.database
+  // Size of the backup in bytes; null if not reported
+  sizeBytes int
+  // Region the backup is stored in, for example fr-par
+  region string
+  // Whether the backup is stored in the same region as the Database Instance
+  sameRegion bool
+  // When the backup was created
+  createdAt time
+  // When the backup was last updated
+  updatedAt time
+  // When the backup expires; null if it does not expire
+  expiresAt time
+}
+
+// Scaleway Managed Database snapshot
+//
+// A snapshot of the volume of a Database Instance: its status, size, the node
+// and volume type it was taken from, when it was created and when it expires.
+private scaleway.rdb.snapshot @defaults("name status createdAt") {
+  // Snapshot ID
+  id string
+  // Snapshot name
+  name string
+  // Snapshot status
+  //
+  // One of creating, ready, restoring, deleting, error, or locked. Empty if
+  // unknown.
+  status string
+  // Size of the snapshot in bytes; null if not reported
+  sizeBytes int
+  // Node type of the instance the snapshot was taken from, for example DB-DEV-S
+  nodeType string
+  // Volume type of the instance the snapshot was taken from; empty if not reported
+  volumeType string
+  // Region of the snapshot, for example fr-par
+  region string
+  // When the snapshot was created
+  createdAt time
+  // When the snapshot was last updated
+  updatedAt time
+  // When the snapshot expires; null if it does not expire
+  expiresAt time
 }
 
 // Scaleway Managed Database for Redis cluster
@@ -1555,8 +1932,9 @@ private scaleway.keyManager.key @defaults("name algorithm state rotationEnabled"
 // Scaleway Serverless Functions namespace
 //
 // A group of functions sharing environment variables: its status, the names
-// of its plain and secret environment variables, its project, and its
-// functions. Variable values are never read.
+// of its plain and secret environment variables, its project, its functions,
+// and the authentication tokens that may call every private function in it.
+// Variable values and token values are never read.
 private scaleway.functionNamespace @defaults("name region status") {
   // Namespace ID
   id string
@@ -1584,14 +1962,17 @@ private scaleway.functionNamespace @defaults("name region status") {
   registryNamespace() scaleway.registry.namespace
   // Functions in the namespace
   functions() []scaleway.function
+  // Authentication tokens issued for the whole namespace
+  tokens() []scaleway.functionToken
 }
 
 // Scaleway Serverless Function
 //
-// A function: runtime, privacy (whether a call needs a token), whether HTTP
-// is redirected to HTTPS, sandbox, scaling and resource limits, the names of
-// its plain and secret environment variables, its Private Network, and its
-// namespace. Variable values and code are never read.
+// A function: runtime and whether that runtime is still supported, privacy
+// (whether a call needs a token), whether HTTP is redirected to HTTPS,
+// sandbox, scaling and resource limits, the names of its plain and secret
+// environment variables, its Private Network, its authentication tokens, and
+// its namespace. Variable values, token values and code are never read.
 private scaleway.function @defaults("name runtime privacy httpsOnly") {
   // Function ID
   id string
@@ -1643,6 +2024,151 @@ private scaleway.function @defaults("name runtime privacy httpsOnly") {
   namespace() scaleway.functionNamespace
   // Private Network the function is attached to; null when it is not attached
   privateNetwork() scaleway.vpc.privateNetwork
+  // Support status of the function's runtime
+  //
+  // Read from the runtime catalog of the function's region. Values include
+  // available, beta, deprecated, end_of_support and end_of_life. Null if the
+  // catalog does not list the runtime or gives no status for it.
+  runtimeStatus() string
+  // Message the runtime catalog gives with the status of the function's runtime
+  //
+  // Null if the catalog does not list the runtime.
+  runtimeStatusMessage() string
+  // Whether the function's runtime has reached end of life
+  //
+  // Null if the catalog does not list the runtime or gives no status for it.
+  runtimeEndOfLife() bool
+  // Authentication tokens issued for this function
+  //
+  // Tokens issued for the whole namespace are on the namespace.
+  tokens() []scaleway.functionToken
+  // Cron schedules that call the function
+  crons() []scaleway.functionCron
+  // Triggers that call the function for each message of a queue or subject
+  triggers() []scaleway.functionTrigger
+  // Custom domains the function is reachable on
+  //
+  // The default endpoint is domainName. A function whose privacy is public
+  // answers anyone on each of these hostnames too.
+  domains() []scaleway.functionDomain
+}
+
+// Scaleway Serverless Functions authentication token
+//
+// A token that may call a private function, or every private function of a
+// namespace: its description, status, when it expires and whether it never
+// does, and the function or namespace it was issued for. The token value is
+// never read.
+private scaleway.functionToken @defaults("id description status expiresAt") {
+  // Token ID
+  id string
+  // Description
+  description string
+  // Status, for example ready or error
+  status string
+  // When the token expires; null if it never expires
+  expiresAt time
+  // Whether the token has no expiry
+  neverExpires bool
+  // Function the token was issued for; null for a namespace token
+  function() scaleway.function
+  // Namespace the token was issued for; null for a function token
+  namespace() scaleway.functionNamespace
+}
+
+// Scaleway Serverless Functions cron schedule
+//
+// A schedule that calls a function with a fixed input: its name, schedule,
+// status, whether it passes arguments, and the function it calls. The
+// arguments themselves are never read, because they can carry secrets.
+private scaleway.functionCron @defaults("name schedule status") {
+  // Cron ID
+  id string
+  // Name
+  name string
+  // Schedule in UNIX cron format, for example `0 3 * * *`
+  schedule string
+  // Status
+  //
+  // Values include ready, creating, pending, deleting, locked and error.
+  status string
+  // Whether the cron passes arguments to the function
+  //
+  // False when the cron has no arguments or an empty set of them. The
+  // arguments are not exposed.
+  hasArgs bool
+  // Region, for example fr-par
+  region string
+  // Function the cron calls
+  function() scaleway.function
+}
+
+// Scaleway Serverless Functions trigger
+//
+// A trigger that calls a function for each message of a queue or subject: its
+// status and error message, the type of its source, the queue or NATS subject
+// it reads, the project and region of that source, whether the source is in
+// another project than the function, and the function it calls. Credentials
+// of the source are never read.
+private scaleway.functionTrigger @defaults("name inputType status") {
+  // Trigger ID
+  id string
+  // Name
+  name string
+  // Description
+  description string
+  // Status
+  //
+  // Values include ready, creating, pending, deleting and error.
+  status string
+  // Error message; null when the trigger reports none
+  errorMessage string
+  // Type of the source the trigger reads
+  //
+  // Values include scw_sqs and scw_nats (a Scaleway Messaging and Queuing
+  // queue or NATS subject), and sqs and nats (a source outside Scaleway).
+  inputType string
+  // Name of the Scaleway SQS queue the trigger reads; null for another source
+  queueName string
+  // Name of the Scaleway NATS subject the trigger reads; null for another source
+  subjectName string
+  // ID of the Scaleway NATS account of the subject; null for another source
+  natsAccountId string
+  // Region of the Scaleway queue or subject; null for a source outside Scaleway
+  sourceRegion string
+  // Region of the trigger, for example fr-par
+  region string
+  // Project of the Scaleway queue or subject
+  //
+  // Null for a source outside Scaleway, or when the project is not among the
+  // projects of the organization.
+  sourceProject() scaleway.project
+  // Whether the queue or subject is in another project than the function
+  //
+  // Null for a source outside Scaleway, and when the project of the function
+  // cannot be read.
+  sourceInOtherProject() bool
+  // Function the trigger calls
+  function() scaleway.function
+}
+
+// Scaleway Serverless Functions custom domain
+//
+// A custom domain bound to a function: its hostname, status and error
+// message, and the function it serves.
+private scaleway.functionDomain @defaults("hostname status") {
+  // Domain ID
+  id string
+  // Hostname the function is reachable on
+  hostname string
+  // Status
+  //
+  // Values include ready, creating, pending, deleting and error.
+  status string
+  // Error message; null when the domain reports none
+  errorMessage string
+  // Function the domain serves
+  function() scaleway.function
 }
 
 // Scaleway Serverless Containers namespace

@@ -15,6 +15,9 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
 
 // Field is the live value of one resource field, or why it has none.
@@ -27,11 +30,11 @@ var (
 	// ErrNotServed is the value of a field that WordPress keeps out of its
 	// APIs, such as wp-config.php constants and php.ini settings. Only a
 	// recording made inside the site carries it.
-	ErrNotServed = errors.New("WordPress does not serve this over its API; only a recording made inside the site has it")
+	ErrNotServed error = llx.NotApplicable(errors.New("WordPress does not serve this over its API; only a recording made inside the site has it"))
 	// ErrNeedsCredentials is the value of a field that only a signed-in
 	// administrator can read.
-	ErrNeedsCredentials = errors.New("reading this needs a WordPress administrator and an application password (--user and --application-password)")
-	errMultisite        = errors.New("on a multisite network this is a network setting, which the API does not serve")
+	ErrNeedsCredentials error = llx.Unauthenticated(errors.New("reading this needs a WordPress administrator and an application password (--user and --application-password)"))
+	errMultisite        error = llx.NotApplicable(errors.New("on a multisite network this is a network setting, which the API does not serve"))
 )
 
 const maxBody = 8 << 20
@@ -91,7 +94,7 @@ func (c *WordpressConnection) do(method, target string, body io.Reader, contentT
 		}
 		resp, err := c.client.Do(req)
 		if err != nil {
-			return nil, err
+			return nil, unreachable(err)
 		}
 		data, err := io.ReadAll(io.LimitReader(resp.Body, maxBody))
 		resp.Body.Close()
@@ -120,16 +123,25 @@ func apiError(what string, res *response) error {
 		Message string `json:"message"`
 	}
 	_ = json.Unmarshal(res.body, &wpErr)
-	switch res.status {
-	case http.StatusUnauthorized:
-		return fmt.Errorf("the site refused the user and application password when reading %s (HTTP 401 %s)", what, wpErr.Code)
-	case http.StatusForbidden:
-		return fmt.Errorf("the user may not read %s (HTTP 403 %s); use an administrator", what, wpErr.Code)
+	switch {
+	case res.status == http.StatusUnauthorized:
+		// Credentials the site refuses are refused for every other call too.
+		return llx.Unauthenticated(fmt.Errorf("the site refused the user and application password when reading %s (HTTP 401 %s)", what, wpErr.Code),
+			llx.WithScope(llx.ErrorScope_ERROR_SCOPE_ASSET, ""))
+	case res.status == http.StatusForbidden:
+		return llx.Forbidden(fmt.Errorf("the user may not read %s (HTTP 403 %s); use an administrator", what, wpErr.Code))
+	case res.status == http.StatusNotFound && wpErr.Code == "rest_no_route":
+		// The site has no such route: an API newer than the site, such as
+		// the Abilities API before WordPress 6.9, or one a plugin turned off.
+		return llx.NotApplicable(fmt.Errorf("the site does not offer %s (HTTP 404 rest_no_route)", what))
 	}
+	var err error
 	if wpErr.Code != "" {
-		return fmt.Errorf("reading %s failed: HTTP %d %s: %s", what, res.status, wpErr.Code, wpErr.Message)
+		err = fmt.Errorf("reading %s failed: HTTP %d %s: %s", what, res.status, wpErr.Code, wpErr.Message)
+	} else {
+		err = fmt.Errorf("reading %s failed: HTTP %d", what, res.status)
 	}
-	return fmt.Errorf("reading %s failed: HTTP %d", what, res.status)
+	return plugin.ClassifyHTTPStatus(err, res.status, res.header)
 }
 
 // restAPI addresses the site's REST API from the root its pages advertise.
@@ -237,6 +249,10 @@ func (c *WordpressConnection) collect() *reading {
 		s.index, s.indexRes, s.indexErr = c.readIndex(s.api)
 	} else if !errors.Is(s.reachErr, errMoved) {
 		s.reachErr = fmt.Errorf("cannot reach the site: %w", s.reachErr)
+		if kind := llx.KindOf(s.reachErr); kind != llx.ErrorKind_ERROR_KIND_UNSPECIFIED {
+			// Nothing on the site can be read without it.
+			s.reachErr = llx.NewError(kind, s.reachErr, llx.WithScope(llx.ErrorScope_ERROR_SCOPE_ASSET, ""))
+		}
 	}
 
 	out := &reading{fields: map[string]Field{}, lists: map[string]itemList{}}
@@ -293,7 +309,7 @@ func (c *WordpressConnection) collect() *reading {
 	case multisiteErr != nil:
 		w["administratorCount"] = Field{Err: fmt.Errorf("whether the site is a multisite network is unknown, so which role to count is too: %w", multisiteErr)}
 	case multisite:
-		w["administratorCount"] = Field{Err: errors.New("the API does not list the super admins of a multisite network")}
+		w["administratorCount"] = Field{Err: llx.NotApplicable(errors.New("the API does not list the super admins of a multisite network"))}
 	default:
 		w["administratorCount"] = c.administrators(s.api)
 	}
@@ -301,6 +317,17 @@ func (c *WordpressConnection) collect() *reading {
 
 	out.lists[resourcePlugin] = c.plugins(s.api)
 	out.lists[resourceTheme] = c.themes(s.api)
+
+	// On the machine the site runs on, its files decide what the API does
+	// not serve.
+	if c.root != "" {
+		phpVersion, _ := w["phpVersion"].Value.(string)
+		for f, v := range hostFields(c.hostFs, c.root, phpVersion) {
+			if errors.Is(w[f].Err, ErrNotServed) {
+				w[f] = v
+			}
+		}
+	}
 	return out
 }
 
@@ -358,8 +385,13 @@ func (c *WordpressConnection) readIndex(api restAPI) (*restIndex, *response, err
 		return nil, nil, fmt.Errorf("cannot read the WordPress REST API: %w", err)
 	}
 	var idx restIndex
-	if res.status != http.StatusOK || json.Unmarshal(res.body, &idx) != nil || len(idx.Namespaces) == 0 {
-		return nil, nil, fmt.Errorf("no WordPress REST API at %s (HTTP %d)", api.url("/", nil), res.status)
+	if res.status != http.StatusOK {
+		err := fmt.Errorf("no WordPress REST API at %s (HTTP %d)", api.url("/", nil), res.status)
+		return nil, nil, plugin.ClassifyHTTPStatus(err, res.status, res.header)
+	}
+	if json.Unmarshal(res.body, &idx) != nil || len(idx.Namespaces) == 0 {
+		// It answered, and not as WordPress does.
+		return nil, nil, llx.MalformedData(fmt.Errorf("no WordPress REST API at %s: the answer is not a WordPress REST index", api.url("/", nil)))
 	}
 	return &idx, res, nil
 }
@@ -381,7 +413,7 @@ func (c *WordpressConnection) getJSON(api restAPI, route string, query url.Value
 		return nil, apiError(what, res)
 	}
 	if err := json.Unmarshal(res.body, v); err != nil {
-		return nil, fmt.Errorf("reading %s failed: the answer is not JSON", what)
+		return nil, llx.MalformedData(fmt.Errorf("reading %s failed: the answer is not JSON", what))
 	}
 	return res, nil
 }
@@ -400,7 +432,7 @@ func stringField(data map[string]any, err error, key string) Field {
 	}
 	v, ok := data[key].(string)
 	if !ok {
-		return Field{Err: fmt.Errorf("the answer has no %s", key)}
+		return Field{Err: llx.MalformedData(fmt.Errorf("the answer has no %s", key))}
 	}
 	return Field{Value: v}
 }
@@ -509,15 +541,24 @@ func (c *WordpressConnection) xmlrpc() Field {
 	if err != nil {
 		return Field{Err: fmt.Errorf("cannot reach xmlrpc.php: %w", err)}
 	}
-	if res.status != http.StatusOK {
-		return Field{Err: fmt.Errorf("xmlrpc.php answered HTTP %d, so whether it accepts logins is unknown", res.status)}
-	}
 	code, isFault := xmlrpcFault(res.body)
-	switch {
-	case !isFault:
-		return Field{Value: true}
-	case code == 405:
+	// WordPress answers fault 405 with HTTP 405 when XML-RPC is off: it sets
+	// the status to the fault code (wp_xmlrpc_server::error). A 405 without
+	// that fault is a web server refusing the endpoint, which says nothing
+	// about WordPress's own setting.
+	if isFault && code == http.StatusMethodNotAllowed && (res.status == http.StatusOK || res.status == http.StatusMethodNotAllowed) {
 		return Field{Value: false}
+	}
+	// A wrong user or password is fault 403, sent with HTTP 403 the same way.
+	if isFault && code == http.StatusForbidden && (res.status == http.StatusOK || res.status == http.StatusForbidden) {
+		return Field{Err: llx.Unauthenticated(errors.New("xmlrpc.php refused the user and application password (fault 403)"))}
+	}
+	if res.status != http.StatusOK {
+		err := fmt.Errorf("xmlrpc.php answered HTTP %d, so whether it accepts logins is unknown", res.status)
+		return Field{Err: plugin.ClassifyHTTPStatus(err, res.status, res.header)}
+	}
+	if !isFault {
+		return Field{Value: true}
 	}
 	return Field{Err: fmt.Errorf("xmlrpc.php refused the sign-in with fault %d", code)}
 }
@@ -629,7 +670,7 @@ func (c *WordpressConnection) administrators(api restAPI) Field {
 	}
 	n, err := strconv.ParseInt(res.header.Get("X-WP-Total"), 10, 64)
 	if err != nil {
-		return Field{Err: errors.New("the answer has no X-WP-Total count of administrators")}
+		return Field{Err: llx.MalformedData(errors.New("the answer has no X-WP-Total count of administrators"))}
 	}
 	return Field{Value: n}
 }

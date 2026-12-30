@@ -81,13 +81,25 @@ func TestAccessTokenFromCredentials(t *testing.T) {
 func TestNewConnectionRequiresAToken(t *testing.T) {
 	t.Setenv(ACCESS_TOKEN_VAR, "")
 	_, err := NewLaunchdarklyConnection(1, &inventory.Asset{}, &inventory.Config{})
-	assert.Error(t, err)
+	assert.ErrorIs(t, err, llx.ErrUnauthenticated)
 
 	t.Setenv(ACCESS_TOKEN_VAR, "from-env")
 	t.Setenv(API_HOST_VAR, "app.eu.launchdarkly.com")
 	conn, err := NewLaunchdarklyConnection(1, &inventory.Asset{}, &inventory.Config{})
 	require.NoError(t, err)
 	assert.Equal(t, "https://app.eu.launchdarkly.com", conn.APIHost())
+}
+
+func TestCallerIdentityRejectedToken(t *testing.T) {
+	// Synthetic: a 401 to the caller identity call; no target showed this.
+	srv, _ := failThenServe(100, http.StatusUnauthorized, nil)
+	defer srv.Close()
+
+	_, err := testConn(srv).CallerIdentity(context.Background())
+	var e *llx.Error
+	require.ErrorAs(t, err, &e)
+	assert.Equal(t, llx.ErrorKind_ERROR_KIND_UNAUTHENTICATED, e.Kind, "the token is wrong, no role would help")
+	assert.Equal(t, llx.ErrorScope_ERROR_SCOPE_ASSET, e.Scope)
 }
 
 // fastRetries shortens the retry waits for a test and restores them after.

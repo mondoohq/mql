@@ -929,10 +929,17 @@ func (a *mqlAwsCognitoUserPool) clients() ([]any, error) {
 	return res, nil
 }
 
+// cognitoTokenValidityUnitsSet reports whether the client sets a unit for any
+// token. Cognito returns an empty object, not null, for a client that sets
+// none.
+func cognitoTokenValidityUnitsSet(u *cognitoidentityprovidertypes.TokenValidityUnitsType) bool {
+	return u != nil && (u.AccessToken != "" || u.IdToken != "" || u.RefreshToken != "")
+}
+
 func newMqlAwsCognitoUserPoolClient(runtime *plugin.Runtime, region string, c *cognitoidentityprovidertypes.UserPoolClientType) (plugin.Resource, error) {
 	tokenUnits := map[string]any{}
 	mqlTokenUnits := llx.NilData
-	if c.TokenValidityUnits != nil {
+	if cognitoTokenValidityUnitsSet(c.TokenValidityUnits) {
 		tokenUnits["accessToken"] = string(c.TokenValidityUnits.AccessToken)
 		tokenUnits["idToken"] = string(c.TokenValidityUnits.IdToken)
 		tokenUnits["refreshToken"] = string(c.TokenValidityUnits.RefreshToken)
@@ -963,14 +970,16 @@ func newMqlAwsCognitoUserPoolClient(runtime *plugin.Runtime, region string, c *c
 	hasSecret := c.ClientSecret != nil && *c.ClientSecret != ""
 
 	res, err := CreateResource(runtime, "aws.cognito.userPoolClient", map[string]*llx.RawData{
-		"clientId":                        llx.StringDataPtr(c.ClientId),
-		"clientName":                      llx.StringDataPtr(c.ClientName),
-		"userPoolId":                      llx.StringDataPtr(c.UserPoolId),
-		"region":                          llx.StringData(region),
-		"generateSecret":                  llx.BoolData(hasSecret),
-		"refreshTokenValidity":            llx.IntData(int64(c.RefreshTokenValidity)),
-		"accessTokenValidity":             llx.IntData(int64(aws.ToInt32(c.AccessTokenValidity))),
-		"idTokenValidity":                 llx.IntData(int64(aws.ToInt32(c.IdTokenValidity))),
+		"clientId":             llx.StringDataPtr(c.ClientId),
+		"clientName":           llx.StringDataPtr(c.ClientName),
+		"userPoolId":           llx.StringDataPtr(c.UserPoolId),
+		"region":               llx.StringData(region),
+		"generateSecret":       llx.BoolData(hasSecret),
+		"refreshTokenValidity": llx.IntData(int64(c.RefreshTokenValidity)),
+		// Null when the client keeps the service default: a 0 would pass a
+		// "validity <= N" check on a value that was never set.
+		"accessTokenValidity":             llx.IntDataPtr(c.AccessTokenValidity),
+		"idTokenValidity":                 llx.IntDataPtr(c.IdTokenValidity),
 		"tokenValidityUnits":              llx.DictData(tokenUnits),
 		"validityUnits":                   mqlTokenUnits,
 		"explicitAuthFlows":               llx.ArrayData(authFlows, types.String),
@@ -983,7 +992,7 @@ func newMqlAwsCognitoUserPoolClient(runtime *plugin.Runtime, region string, c *c
 		"allowedOAuthFlowsUserPoolClient": llx.BoolData(aws.ToBool(c.AllowedOAuthFlowsUserPoolClient)),
 		"preventUserExistenceErrors":      llx.StringData(string(c.PreventUserExistenceErrors)),
 		"enableTokenRevocation":           llx.BoolData(aws.ToBool(c.EnableTokenRevocation)),
-		"authSessionValidity":             llx.IntData(int64(aws.ToInt32(c.AuthSessionValidity))),
+		"authSessionValidity":             llx.IntDataPtr(c.AuthSessionValidity),
 		"createdAt":                       llx.TimeDataPtr(c.CreationDate),
 		"updatedAt":                       llx.TimeDataPtr(c.LastModifiedDate),
 	})

@@ -291,7 +291,7 @@ type ListOptions struct {
 // key. It asks for cursor pagination (page[size]=100) and follows
 // meta.after_cursor while meta.has_more is true; an endpoint that answers with
 // offset pagination instead is followed through next_page. A cursor or next
-// page that comes back unchanged ends the walk rather than repeating it.
+// page that does not advance is an error: the list would be incomplete.
 func GetList[T any](ctx context.Context, c *ZendeskConnection, path string, query url.Values, key string, opts ListOptions) ([]T, error) {
 	q := url.Values{}
 	for k, v := range query {
@@ -335,9 +335,9 @@ func GetList[T any](ctx context.Context, c *ZendeskConnection, path string, quer
 			}
 		}
 
-		next, hasNext := nextQuery(pg, q)
+		next, hasNext, nextErr := nextQuery(pg, q)
 		if opts.MaxItems > 0 && len(results) >= opts.MaxItems {
-			if len(results) > opts.MaxItems || hasNext {
+			if len(results) > opts.MaxItems || hasNext || nextErr != nil {
 				log.Warn().Str("path", path).Int("limit", opts.MaxItems).
 					Msg("zendesk> list has more entries than the limit, returning the first ones only")
 				if opts.Truncated != nil {
@@ -346,37 +346,44 @@ func GetList[T any](ctx context.Context, c *ZendeskConnection, path string, quer
 			}
 			return results[:opts.MaxItems], nil
 		}
+		if nextErr != nil {
+			return nil, llx.MalformedData(fmt.Errorf("zendesk API %s: %w after %d results; the list would be incomplete", path, nextErr, len(results)))
+		}
 		if !hasNext {
 			return results, nil
 		}
 		sig := next.Encode()
 		if seen[sig] {
-			return results, nil
+			return nil, llx.MalformedData(fmt.Errorf("zendesk API %s: the server repeated a page after %d results; the list would be incomplete", path, len(results)))
 		}
 		seen[sig] = true
 		q = next
 	}
 }
 
-// nextQuery returns the query of the following page, or false on the last.
-func nextQuery(pg pageEnvelope, current url.Values) (url.Values, bool) {
+// nextQuery returns the query of the following page, or false on the last. It
+// fails when the answer announces another page but does not say how to reach it.
+func nextQuery(pg pageEnvelope, current url.Values) (url.Values, bool, error) {
 	if pg.Meta != nil {
-		if !pg.Meta.HasMore || pg.Meta.AfterCursor == "" || pg.Meta.AfterCursor == current.Get("page[after]") {
-			return nil, false
+		if !pg.Meta.HasMore {
+			return nil, false, nil
+		}
+		if pg.Meta.AfterCursor == "" || pg.Meta.AfterCursor == current.Get("page[after]") {
+			return nil, false, errors.New("the server announced another page without a new cursor")
 		}
 		next := url.Values{}
 		for k, v := range current {
 			next[k] = append([]string(nil), v...)
 		}
 		next.Set("page[after]", pg.Meta.AfterCursor)
-		return next, true
+		return next, true, nil
 	}
 	if pg.NextPage != nil && *pg.NextPage != "" {
 		u, err := url.Parse(*pg.NextPage)
 		if err != nil {
-			return nil, false
+			return nil, false, fmt.Errorf("cannot read the address of the next page: %w", err)
 		}
-		return u.Query(), true
+		return u.Query(), true, nil
 	}
-	return nil, false
+	return nil, false, nil
 }

@@ -92,7 +92,7 @@ func ClassifyError(err error) error {
 			return plugin.ClassifyHTTPStatus(err, httpErr.Status, nil)
 		}
 	}
-	return err
+	return plugin.ClassifyTransport(err)
 }
 
 // IsObjectNotFound reports whether err is the DomRobot "object does not

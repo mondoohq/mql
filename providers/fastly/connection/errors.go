@@ -1,7 +1,7 @@
 // Copyright Mondoo, Inc. 2024, 2026
 // SPDX-License-Identifier: BUSL-1.1
 
-package resources
+package connection
 
 import (
 	"errors"
@@ -13,24 +13,24 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
 
-// classifyError turns a Fastly API failure into an llx error kind (ADR 046) so
-// a refusal surfaces as a typed error rather than a null or a raw message.
-// Anything that is not an HTTP answer from the API (a transport failure, a
-// timeout, a client-side error) is returned unclassified: a wrong kind is worse
-// than none.
-func classifyError(err error) error {
+// Classify turns a Fastly API failure into an llx error kind (ADR 046) so
+// a refusal surfaces as a typed error rather than a null or a raw message. An
+// API that cannot be reached is unavailable. Anything else that is not an HTTP
+// answer from the API (a timeout, a client-side error) is returned
+// unclassified: a wrong kind is worse than none.
+func Classify(err error) error {
 	if err == nil {
 		return nil
 	}
 	var httpErr *fastly.HTTPError
 	if !errors.As(err, &httpErr) {
-		return err
+		return plugin.ClassifyTransport(err)
 	}
 	switch {
 	case httpErr.StatusCode == http.StatusUnauthorized:
-		// The connection validates the token at connect time, so a 401 here
-		// means it was revoked mid-scan. Every later call fails the same way,
-		// so the whole asset is answered with this error.
+		// The token is wrong at connect, or was revoked mid-scan. Every later
+		// call fails the same way, so the whole asset is answered with this
+		// error.
 		return llx.Unauthenticated(err, llx.WithScope(llx.ErrorScope_ERROR_SCOPE_ASSET, ""))
 	case httpErr.StatusCode == http.StatusForbidden:
 		// The token authenticated but lacks the scope for this call.

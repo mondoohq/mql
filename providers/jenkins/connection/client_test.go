@@ -231,8 +231,8 @@ func TestClientExportConfigurationWithoutCrumbIssuer(t *testing.T) {
 
 // The answers a request without credentials gets. Measured on 2.580.3: 403
 // from a controller where anonymous lacks Overall/Read, 200 with the root
-// object where it has it or security is off. Synthetic: the redirect of a
-// login-page realm, a proxy's HTML login page, and a server error.
+// object where it has it or security is off. Synthetic: the redirects of a
+// login-page realm and of a moved controller, a proxy's HTML login page, and a server error.
 func TestClientAnonymousReadAllowed(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -250,6 +250,20 @@ func TestClientAnonymousReadAllowed(t *testing.T) {
 				return
 			}
 			http.Redirect(w, r, "/login", http.StatusFound)
+		}, false, 0},
+		{"redirect that keeps the API path", func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == "/ci/api/json" {
+				_, _ = w.Write([]byte(`{"_class":"hudson.model.Hudson"}`))
+				return
+			}
+			http.Redirect(w, r, "/ci/api/json?"+r.URL.RawQuery, http.StatusMovedPermanently)
+		}, true, 0},
+		{"redirect to a refusing address", func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == "/ci/api/json" {
+				w.WriteHeader(http.StatusForbidden)
+				return
+			}
+			http.Redirect(w, r, "/ci/api/json", http.StatusMovedPermanently)
 		}, false, 0},
 		{"proxy login page", func(w http.ResponseWriter, r *http.Request) {
 			_, _ = w.Write([]byte(`<html>sign in</html>`))

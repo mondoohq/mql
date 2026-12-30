@@ -56,6 +56,34 @@ Without credentials the provider reads only what a visitor can: the
 addresses, the version if the site announces it, registration, application
 password availability and `expose_php`.
 
+## On the server
+
+Run on the machine the site runs on, `--path` names the WordPress directory,
+and the provider also reads what the API does not serve from the site's
+files:
+
+```shell
+mql shell wordpress https://www.example.com --path /var/www/html
+```
+
+- **`wp-config.php`**, where WordPress looks for it: in that directory, or in
+  the one above when that one holds no WordPress of its own. Only what the
+  file spells out is read. A constant it sets from code, such as
+  `getenv('WP_DEBUG')`, or defines under a condition is an error. So is a
+  constant it does not define when the file also runs `eval()` or includes
+  another file, since that code may define it. A default under
+  `if ( ! defined( 'X' ) )` counts as a value.
+- **The PHP configuration** of the web server: the PHP configurations of
+  Apache, PHP-FPM and CGI, of the version the site runs. A setting has a
+  value only when all of them agree on it. `display_errors` also follows
+  WordPress, which turns it on with `WP_DEBUG` and `WP_DEBUG_DISPLAY`, and off
+  with `WP_DEBUG` and `WP_DEBUG_DISPLAY` set to false. A `.user.ini` or
+  `.htaccess` in the directory that sets it makes it an error. Apache's
+  `php_admin_value` in the server configuration is not read.
+
+The default role and the auto-update choices of plugins and themes live in
+the database, which neither reads.
+
 Counts come from the lists, for example:
 
 ```shell

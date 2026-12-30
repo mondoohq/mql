@@ -18,7 +18,8 @@ import (
 // storageRoutes adds the S3 routes to cloudRoutes. GRA11 and SBG5 are
 // compute regions without object storage and answer 400.
 // Synthetic: from https://eu.api.ovh.com/1.0/cloud.json
-// (cloud.StorageContainerList, cloud.StorageContainer); no target showed this.
+// (cloud.StorageContainerList, cloud.StorageContainer,
+// cloud.storage.LifecycleRule); no target showed this.
 func storageRoutes() map[string]apiRoute {
 	r := cloudRoutes()
 	p := "/cloud/project/" + testProject
@@ -35,9 +36,13 @@ func storageRoutes() map[string]apiRoute {
 		"objectLock":{"status":"enabled","rule":{"mode":"compliance","period":"P30D"}},
 		"replication":{"rules":[{"id":"rep-1","status":"enabled","priority":1,"deleteMarkerReplication":"disabled",
 			"destination":{"name":"logs-copy","region":"SBG","storageClass":"STANDARD"},"filter":{"prefix":"app/"}}]},
+		"lifecycle":{"rules":[
+			{"id":"expire-tmp","status":"enabled","filter":{"prefix":"tmp/"},"expiration":{"days":30}},
+			{"id":"archive","status":"disabled","transitions":[{"days":90,"storageClass":"STANDARD_IA"}],
+			 "abortIncompleteMultipartUpload":{"daysAfterInitiation":7}}]},
 		"tags":{"owner":"platform"}}`)
 	r[p+"/region/GRA/storage/scratch"] = ok(`{"name":"scratch","region":"GRA","encryption":{"sseAlgorithm":"plaintext"},
-		"versioning":null,"objectLock":null,"replication":null,"tags":null}`)
+		"versioning":null,"objectLock":null,"replication":null,"lifecycle":null,"tags":null}`)
 	return r
 }
 
@@ -118,11 +123,19 @@ func TestStorageDetail(t *testing.T) {
 	require.NoError(t, rep.Error)
 	require.Len(t, rep.Data, 1)
 	assert.Equal(t, "rep-1", rep.Data[0].(map[string]any)["id"])
+	life := logs.GetLifecycleRules()
+	require.NoError(t, life.Error)
+	require.Len(t, life.Data, 2)
+	assert.Equal(t, map[string]any{
+		"id": "expire-tmp", "status": "enabled",
+		"filter": map[string]any{"prefix": "tmp/"}, "expiration": map[string]any{"days": float64(30)},
+	}, life.Data[0])
+	assert.Equal(t, "disabled", life.Data[1].(map[string]any)["status"])
 	tags := logs.GetTags()
 	require.NoError(t, tags.Error)
 	assert.Equal(t, map[string]any{"owner": "platform"}, tags.Data)
 
-	// Six fields, one detail read.
+	// Seven fields, one detail read.
 	assert.Equal(t, 1, api.hitCount("/cloud/project/"+testProject+"/region/GRA/storage/logs"))
 }
 
@@ -145,6 +158,10 @@ func TestStorageDetailAbsentSettingsAreNull(t *testing.T) {
 	rep := scratch.GetReplicationRules()
 	require.NoError(t, rep.Error)
 	assert.Empty(t, rep.Data)
+	life := scratch.GetLifecycleRules()
+	require.NoError(t, life.Error)
+	assert.Empty(t, life.Data)
+	assert.False(t, scratch.LifecycleRules.IsNull(), "no lifecycle configuration is no rules, as for replication")
 }
 
 func TestStorageOwner(t *testing.T) {

@@ -16,6 +16,7 @@ import (
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/alicloud/connection"
+	"go.mondoo.com/mql/types"
 )
 
 // rdsParseTime parses an RFC3339 timestamp returned by the RDS API, returning
@@ -96,6 +97,7 @@ type mqlAlicloudRdsInstanceInternal struct {
 	attrLock sync.Mutex
 	attrDone bool
 	attr     *rdsclient.DescribeDBInstanceAttributeResponseBodyItemsDBInstanceAttribute
+	attrErr  error
 
 	sslLock sync.Mutex
 	sslDone bool
@@ -112,9 +114,15 @@ type mqlAlicloudRdsInstanceInternal struct {
 	backupLock   sync.Mutex
 	backupPolicy *rdsBackupPolicy
 
+	crossBackupLock   sync.Mutex
+	crossBackupPolicy *rdsCrossBackupPolicy
+
 	netLock  sync.Mutex
 	netDone  bool
 	netInfos []*rdsclient.DescribeDBInstanceNetInfoResponseBodyDBInstanceNetInfosDBInstanceNetInfo
+
+	storageEncryptionLock sync.Mutex
+	storageEncryption     *rdsStorageEncryption
 }
 
 // rdsOperatorPermission is the access an account has granted Alibaba Cloud
@@ -361,7 +369,11 @@ func (r *mqlAlicloudRdsInstance) fetchAttribute() *rdsclient.DescribeDBInstanceA
 	resp, err := client.DescribeDBInstanceAttribute(&rdsclient.DescribeDBInstanceAttributeRequest{
 		DBInstanceId: new(r.instanceId),
 	})
-	if err != nil || resp == nil || resp.Body == nil || resp.Body.Items == nil {
+	if err != nil {
+		r.attrErr = classifyAlicloudError(err, "rds:DescribeDBInstanceAttribute")
+		return nil
+	}
+	if resp == nil || resp.Body == nil || resp.Body.Items == nil {
 		return nil
 	}
 	attrs := resp.Body.Items.DBInstanceAttribute
@@ -370,6 +382,102 @@ func (r *mqlAlicloudRdsInstance) fetchAttribute() *rdsclient.DescribeDBInstanceA
 	}
 	r.attr = attrs[0]
 	return r.attr
+}
+
+// fetchAttributeChecked is fetchAttribute for the fields that must not read a
+// failed call as a setting: it returns the classified error of the
+// DescribeDBInstanceAttribute call next to the detail. The detail is nil
+// without an error when the API answered with no detail.
+func (r *mqlAlicloudRdsInstance) fetchAttributeChecked() (*rdsclient.DescribeDBInstanceAttributeResponseBodyItemsDBInstanceAttribute, error) {
+	attr := r.fetchAttribute()
+	r.attrLock.Lock()
+	defer r.attrLock.Unlock()
+	return attr, r.attrErr
+}
+
+// rdsMinorVersionAutoUpgrade decodes AutoUpgradeMinorVersion, which the API
+// documents as Auto or Manual. A nil, empty, or unrecognised value is nil, so
+// the field reads null instead of claiming an upgrade method nobody reported.
+func rdsMinorVersionAutoUpgrade(v *string) *bool {
+	if v == nil {
+		return nil
+	}
+	switch strings.ToLower(strings.TrimSpace(*v)) {
+	case "auto":
+		return new(true)
+	case "manual":
+		return new(false)
+	}
+	return nil
+}
+
+// rdsReadOnlyInstanceIds returns the ids of the read-only instances that the
+// DescribeDBInstanceAttribute detail lists for a primary instance, without
+// empty entries and duplicates.
+func rdsReadOnlyInstanceIds(attr *rdsclient.DescribeDBInstanceAttributeResponseBodyItemsDBInstanceAttribute) []string {
+	res := []string{}
+	if attr == nil || attr.ReadOnlyDBInstanceIds == nil {
+		return res
+	}
+	seen := map[string]struct{}{}
+	for _, ro := range attr.ReadOnlyDBInstanceIds.ReadOnlyDBInstanceId {
+		if ro == nil {
+			continue
+		}
+		id := strings.TrimSpace(tea.StringValue(ro.DBInstanceId))
+		if id == "" {
+			continue
+		}
+		if _, ok := seen[id]; ok {
+			continue
+		}
+		seen[id] = struct{}{}
+		res = append(res, id)
+	}
+	return res
+}
+
+func (r *mqlAlicloudRdsInstance) minorVersionAutoUpgradeEnabled() (bool, error) {
+	attr, err := r.fetchAttributeChecked()
+	if err != nil {
+		return false, err
+	}
+	var v *bool
+	if attr != nil {
+		v = rdsMinorVersionAutoUpgrade(attr.AutoUpgradeMinorVersion)
+	}
+	return rdsOptionalBool(&r.MinorVersionAutoUpgradeEnabled, v)
+}
+
+func (r *mqlAlicloudRdsInstance) maintenanceWindow() (string, error) {
+	attr, err := r.fetchAttributeChecked()
+	if err != nil {
+		return "", err
+	}
+	var v *string
+	if attr != nil {
+		v = rdsOptionalString(attr.MaintainTime)
+	}
+	return rdsOptionalStr(&r.MaintenanceWindow, v)
+}
+
+// readOnlyInstances resolves the read-only instances of a primary instance.
+// They live in the primary's region, so each id resolves against the instances
+// already listed there.
+func (r *mqlAlicloudRdsInstance) readOnlyInstances() ([]any, error) {
+	attr, err := r.fetchAttributeChecked()
+	if err != nil {
+		return nil, err
+	}
+	res := []any{}
+	for _, id := range rdsReadOnlyInstanceIds(attr) {
+		inst, err := resolveRdsInstance(r.MqlRuntime, r.region, id)
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, inst)
+	}
+	return res, nil
 }
 
 // The blue-green fields, compute burst, vector support and read-only state all
@@ -1195,6 +1303,112 @@ func (r *mqlAlicloudRdsInstance) fetchBackupPolicy() (*rdsBackupPolicy, error) {
 	return r.backupPolicy, nil
 }
 
+// rdsCrossBackupPolicy is the cross-region backup setting of one RDS instance,
+// decoded from DescribeInstanceCrossBackupPolicy. A nil pointer means the
+// instance did not report the setting, which the fields surface as null.
+type rdsCrossBackupPolicy struct {
+	enabled       *bool
+	logEnabled    *bool
+	region        *string
+	retentionDays *int64
+	enabledAt     *time.Time
+}
+
+// rdsCrossBackupPolicyFrom decodes a DescribeInstanceCrossBackupPolicy
+// response. BackupEnabled and LogBackupEnabled are Enable or Disable.
+func rdsCrossBackupPolicyFrom(body *rdsclient.DescribeInstanceCrossBackupPolicyResponseBody) *rdsCrossBackupPolicy {
+	res := &rdsCrossBackupPolicy{}
+	if body == nil {
+		return res
+	}
+	res.enabled = rdsTwoState(body.BackupEnabled)
+	res.logEnabled = rdsTwoState(body.LogBackupEnabled)
+	res.region = rdsOptionalString(body.CrossBackupRegion)
+	res.retentionDays = rdsInt32(body.Retention)
+	res.enabledAt = rdsParseTime(body.BackupEnabledTime)
+	return res
+}
+
+// fetchCrossBackupPolicy loads the instance's cross-region backup setting with
+// one DescribeInstanceCrossBackupPolicy call shared by every cross-region
+// backup field. A failed call is returned as a classified error and not
+// cached, so an unreadable setting never reads as "no cross-region backup".
+func (r *mqlAlicloudRdsInstance) fetchCrossBackupPolicy() (*rdsCrossBackupPolicy, error) {
+	r.crossBackupLock.Lock()
+	defer r.crossBackupLock.Unlock()
+	if r.crossBackupPolicy != nil {
+		return r.crossBackupPolicy, nil
+	}
+
+	conn := r.MqlRuntime.Connection.(*connection.AlicloudConnection)
+	client, err := conn.RdsClient(r.region)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := client.DescribeInstanceCrossBackupPolicy(&rdsclient.DescribeInstanceCrossBackupPolicyRequest{
+		DBInstanceId: new(r.instanceId),
+		RegionId:     new(r.region),
+	})
+	if err != nil {
+		return nil, classifyAlicloudError(err, "rds:DescribeInstanceCrossBackupPolicy")
+	}
+	var body *rdsclient.DescribeInstanceCrossBackupPolicyResponseBody
+	if resp != nil {
+		body = resp.Body
+	}
+	r.crossBackupPolicy = rdsCrossBackupPolicyFrom(body)
+	return r.crossBackupPolicy, nil
+}
+
+func (r *mqlAlicloudRdsInstance) crossRegionBackupEnabled() (bool, error) {
+	p, err := r.fetchCrossBackupPolicy()
+	if err != nil {
+		return false, err
+	}
+	return rdsOptionalBool(&r.CrossRegionBackupEnabled, p.enabled)
+}
+
+func (r *mqlAlicloudRdsInstance) crossRegionLogBackupEnabled() (bool, error) {
+	p, err := r.fetchCrossBackupPolicy()
+	if err != nil {
+		return false, err
+	}
+	return rdsOptionalBool(&r.CrossRegionLogBackupEnabled, p.logEnabled)
+}
+
+func (r *mqlAlicloudRdsInstance) crossRegionBackupRegion() (string, error) {
+	p, err := r.fetchCrossBackupPolicy()
+	if err != nil {
+		return "", err
+	}
+	return rdsOptionalStr(&r.CrossRegionBackupRegion, p.region)
+}
+
+func (r *mqlAlicloudRdsInstance) crossRegionBackupRetentionDays() (int64, error) {
+	p, err := r.fetchCrossBackupPolicy()
+	if err != nil {
+		return 0, err
+	}
+	return rdsOptionalInt(&r.CrossRegionBackupRetentionDays, p.retentionDays)
+}
+
+func (r *mqlAlicloudRdsInstance) crossRegionBackupEnabledAt() (*time.Time, error) {
+	p, err := r.fetchCrossBackupPolicy()
+	if err != nil {
+		return nil, err
+	}
+	return p.enabledAt, nil
+}
+
+// rdsOptionalStr returns *v, or marks field null when v is nil.
+func rdsOptionalStr(field *plugin.TValue[string], v *string) (string, error) {
+	if v == nil {
+		field.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return *v, nil
+}
+
 // rdsOptionalBool returns *v, or marks field null when v is nil.
 func rdsOptionalBool(field *plugin.TValue[bool], v *bool) (bool, error) {
 	if v == nil {
@@ -1353,4 +1567,286 @@ func (r *mqlAlicloudRdsInstance) clientCaCertificates() ([]any, error) {
 		return []any{}, nil
 	}
 	return certificateList(r.MqlRuntime, tea.StringValue(ssl.ClientCACert))
+}
+
+// ---------------------------------------------------------------------------
+// alicloud.rds.instance.account
+// ---------------------------------------------------------------------------
+
+// rdsAccountsPageSize is the page size of the DescribeAccounts walk, the
+// largest the API accepts.
+const rdsAccountsPageSize = int32(200)
+
+// rdsAccountsMaxPages bounds the DescribeAccounts walk, so a service that
+// keeps answering full pages without a usable total cannot loop forever.
+const rdsAccountsMaxPages = 500
+
+type rdsAccountRecord = rdsclient.DescribeAccountsResponseBodyAccountsDBInstanceAccount
+
+// rdsListAccounts walks the pages of DescribeAccounts through fetch, which is
+// handed the page number to read. The walk ends on a page that is empty or
+// shorter than the page size, or once the pages read cover TotalRecordCount.
+// An error ends it and is returned as is, without the pages read so far.
+func rdsListAccounts(fetch func(page int32) (*rdsclient.DescribeAccountsResponseBody, error)) ([]*rdsAccountRecord, error) {
+	res := []*rdsAccountRecord{}
+	for page := int32(1); page <= rdsAccountsMaxPages; page++ {
+		body, err := fetch(page)
+		if err != nil {
+			return nil, err
+		}
+		if body == nil || body.Accounts == nil {
+			break
+		}
+		items := body.Accounts.DBInstanceAccount
+		res = append(res, items...)
+		if len(items) < int(rdsAccountsPageSize) {
+			break
+		}
+		if body.TotalRecordCount != nil && int(page)*int(rdsAccountsPageSize) >= int(*body.TotalRecordCount) {
+			break
+		}
+	}
+	return res, nil
+}
+
+// rdsAccountPrivileged decodes the account type into the privileged
+// predicate: Super and Sysadmin are the privileged types, Normal is the
+// standard one. Any other value, or none, is nil, so a type nobody recognises
+// is not reported as unprivileged.
+func rdsAccountPrivileged(accountType *string) *bool {
+	if accountType == nil {
+		return nil
+	}
+	switch strings.ToLower(strings.TrimSpace(*accountType)) {
+	case "super", "sysadmin":
+		return new(true)
+	case "normal":
+		return new(false)
+	default:
+		return nil
+	}
+}
+
+// rdsPrivExceeded decodes PrivExceeded, which the API sends as the string 1
+// (the account's privileges exceed its type) or 0. Any other value is nil.
+func rdsPrivExceeded(v *string) *bool {
+	if v == nil {
+		return nil
+	}
+	switch strings.TrimSpace(*v) {
+	case "1":
+		return new(true)
+	case "0":
+		return new(false)
+	default:
+		return nil
+	}
+}
+
+// rdsAccountDatabasePrivileges flattens the per-database grants of an account
+// into dicts with the keys database, privilege and privilegeDetail. Entries
+// that name no database are dropped.
+func rdsAccountDatabasePrivileges(acct *rdsAccountRecord) []any {
+	res := []any{}
+	if acct == nil || acct.DatabasePrivileges == nil {
+		return res
+	}
+	for _, p := range acct.DatabasePrivileges.DatabasePrivilege {
+		if p == nil || tea.StringValue(p.DBName) == "" {
+			continue
+		}
+		res = append(res, map[string]any{
+			"database":        tea.StringValue(p.DBName),
+			"privilege":       tea.StringValue(p.AccountPrivilege),
+			"privilegeDetail": tea.StringValue(p.AccountPrivilegeDetail),
+		})
+	}
+	return res
+}
+
+// rdsAccountID keys an account on its instance.
+func rdsAccountID(instanceID, name string) string {
+	return instanceID + "/account/" + name
+}
+
+// rdsAccountArgs maps one DescribeAccounts record onto the fields of
+// alicloud.rds.instance.account. Only the fields named here are read.
+func rdsAccountArgs(instanceID string, acct *rdsAccountRecord) map[string]*llx.RawData {
+	return map[string]*llx.RawData{
+		"__id":               llx.StringData(rdsAccountID(instanceID, tea.StringValue(acct.AccountName))),
+		"name":               llx.StringDataPtr(acct.AccountName),
+		"type":               llx.StringDataPtr(acct.AccountType),
+		"privileged":         llx.BoolDataPtr(rdsAccountPrivileged(acct.AccountType)),
+		"status":             llx.StringDataPtr(acct.AccountStatus),
+		"description":        llx.StringDataPtr(acct.AccountDescription),
+		"privilegesExceeded": llx.BoolDataPtr(rdsPrivExceeded(acct.PrivExceeded)),
+		"databasePrivileges": llx.ArrayData(rdsAccountDatabasePrivileges(acct), types.Dict),
+	}
+}
+
+// accounts lists the database accounts of the instance through
+// DescribeAccounts. A failed call is returned as a classified error, so an
+// instance whose accounts could not be read never reports an empty list.
+func (r *mqlAlicloudRdsInstance) accounts() ([]any, error) {
+	conn := r.MqlRuntime.Connection.(*connection.AlicloudConnection)
+	client, err := conn.RdsClient(r.region)
+	if err != nil {
+		return nil, err
+	}
+	accounts, err := rdsListAccounts(func(page int32) (*rdsclient.DescribeAccountsResponseBody, error) {
+		resp, err := client.DescribeAccounts(&rdsclient.DescribeAccountsRequest{
+			DBInstanceId: new(r.instanceId),
+			PageNumber:   new(page),
+			PageSize:     new(rdsAccountsPageSize),
+		})
+		if err != nil || resp == nil {
+			return nil, err
+		}
+		return resp.Body, nil
+	})
+	if err != nil {
+		return nil, classifyAlicloudError(err, "rds:DescribeAccounts")
+	}
+
+	res := make([]any, 0, len(accounts))
+	for _, acct := range accounts {
+		if acct == nil || tea.StringValue(acct.AccountName) == "" {
+			continue
+		}
+		resource, err := CreateResource(r.MqlRuntime, "alicloud.rds.instance.account", rdsAccountArgs(r.instanceId, acct))
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, resource)
+	}
+	return res, nil
+}
+
+// ---------------------------------------------------------------------------
+// cloud disk encryption
+// ---------------------------------------------------------------------------
+
+// rdsStorageEncryption is the cloud disk encryption state of one RDS instance,
+// decoded from DescribeDBInstanceEncryptionKey. reported is false when the API
+// answered without a body, which the fields surface as null.
+type rdsStorageEncryption struct {
+	reported bool
+	keyID    string
+}
+
+// rdsStorageEncryptionFrom decodes a DescribeDBInstanceEncryptionKey response.
+// The response can carry a key list whose entries say what each key is used
+// for; when it does, only an entry used for DiskEncryption counts, so a key
+// that serves Transparent Data Encryption is not read as the disk key. A
+// response without such a list is read from its top-level EncryptionKey.
+func rdsStorageEncryptionFrom(body *rdsclient.DescribeDBInstanceEncryptionKeyResponseBody) *rdsStorageEncryption {
+	res := &rdsStorageEncryption{}
+	if body == nil {
+		return res
+	}
+	res.reported = true
+
+	labelled := false
+	for _, k := range body.EncryptionKeyList {
+		if k == nil || tea.StringValue(k.UsedBy) == "" {
+			continue
+		}
+		labelled = true
+		if strings.EqualFold(strings.TrimSpace(*k.UsedBy), "DiskEncryption") && tea.StringValue(k.EncryptionKey) != "" {
+			res.keyID = strings.TrimSpace(*k.EncryptionKey)
+			return res
+		}
+	}
+	if !labelled {
+		res.keyID = strings.TrimSpace(tea.StringValue(body.EncryptionKey))
+	}
+	return res
+}
+
+// encrypted is the storageEncrypted predicate: nil when the API reported
+// nothing, otherwise whether a disk encryption key is named. It does not
+// depend on the key being readable, so a service-managed key keeps it true.
+func (e *rdsStorageEncryption) encrypted() *bool {
+	if e == nil || !e.reported {
+		return nil
+	}
+	return new(e.keyID != "")
+}
+
+// fetchStorageEncryption loads the instance's cloud disk encryption state with
+// one DescribeDBInstanceEncryptionKey call shared by storageEncrypted and
+// storageEncryptionKey. A failed call is returned as a classified error and
+// not cached, so an unreadable state never reads as "not encrypted".
+func (r *mqlAlicloudRdsInstance) fetchStorageEncryption() (*rdsStorageEncryption, error) {
+	r.storageEncryptionLock.Lock()
+	defer r.storageEncryptionLock.Unlock()
+	if r.storageEncryption != nil {
+		return r.storageEncryption, nil
+	}
+
+	conn := r.MqlRuntime.Connection.(*connection.AlicloudConnection)
+	client, err := conn.RdsClient(r.region)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := client.DescribeDBInstanceEncryptionKey(&rdsclient.DescribeDBInstanceEncryptionKeyRequest{
+		DBInstanceId: new(r.instanceId),
+		RegionId:     new(r.region),
+	})
+	if err != nil {
+		return nil, classifyAlicloudError(err, "rds:DescribeDBInstanceEncryptionKey")
+	}
+	var body *rdsclient.DescribeDBInstanceEncryptionKeyResponseBody
+	if resp != nil {
+		body = resp.Body
+	}
+	r.storageEncryption = rdsStorageEncryptionFrom(body)
+	return r.storageEncryption, nil
+}
+
+func (r *mqlAlicloudRdsInstance) storageEncrypted() (bool, error) {
+	enc, err := r.fetchStorageEncryption()
+	if err != nil {
+		return false, err
+	}
+	return rdsOptionalBool(&r.StorageEncrypted, enc.encrypted())
+}
+
+// storageEncryptionKey resolves the KMS key that encrypts the instance's
+// cloud disks. It is null when the disks are not encrypted, and when KMS does
+// not find the key as a key of the account (a service-managed key);
+// storageEncrypted stays true for that one. A refused lookup is an error.
+func (r *mqlAlicloudRdsInstance) storageEncryptionKey() (*mqlAlicloudKmsKey, error) {
+	enc, err := r.fetchStorageEncryption()
+	if err != nil {
+		return nil, err
+	}
+	if enc.keyID == "" {
+		r.StorageEncryptionKey.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	key, err := resolveKmsKey(r.MqlRuntime, r.cacheRegion, enc.keyID)
+	if refused := rdsKmsKeyLookupRefused(err); refused != nil {
+		return nil, refused
+	}
+	if err != nil || key == nil {
+		r.StorageEncryptionKey.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return key, nil
+}
+
+// rdsKmsKeyLookupRefused returns the classified error when KMS refused or
+// could not serve the key lookup (no credential, no permission, throttled,
+// unavailable). It returns nil for every other outcome, among them a key
+// that KMS does not find, which the caller reports as null.
+func rdsKmsKeyLookupRefused(err error) error {
+	if err == nil {
+		return nil
+	}
+	classified := classifyAlicloudError(err, "kms:DescribeKey")
+	if llx.KindOf(classified) == llx.ErrorKind_ERROR_KIND_UNSPECIFIED {
+		return nil
+	}
+	return classified
 }

@@ -30,8 +30,8 @@ import (
 // logs at debug level; stdout carries only the script's JSON.
 const sharepointScriptPrelude = `
 $ErrorActionPreference = "Stop"
-$token = '%s'
-$url = "%s"
+$token = %s
+$url = %s
 $sw = [System.Diagnostics.Stopwatch]::StartNew()
 function Step($name) {
   [Console]::Error.WriteLine("sharepoint-report-step $name $($sw.ElapsedMilliseconds)")
@@ -232,7 +232,7 @@ func (r *mqlMs365Sharepointonline) runSharepointScript(name string, script strin
 		return nil, err
 	}
 
-	fmtScript := fmt.Sprintf(script, spToken.Token, sharepointUrl)
+	fmtScript := renderScript(script, spToken.Token, sharepointUrl)
 	start := time.Now()
 	res, err := conn.CheckAndRunPowershellScript(fmtScript)
 	if err != nil {

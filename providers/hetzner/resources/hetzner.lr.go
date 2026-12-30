@@ -441,6 +441,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"hetzner.server.backupsEnabled": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlHetznerServer).GetBackupsEnabled()).ToDataRes(types.Bool)
 	},
+	"hetzner.server.backups": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHetznerServer).GetBackups()).ToDataRes(types.Array(types.Resource("hetzner.image")))
+	},
+	"hetzner.server.snapshots": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHetznerServer).GetSnapshots()).ToDataRes(types.Array(types.Resource("hetzner.image")))
+	},
+	"hetzner.server.lastBackupAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHetznerServer).GetLastBackupAt()).ToDataRes(types.Time)
+	},
 	"hetzner.server.rescueEnabled": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlHetznerServer).GetRescueEnabled()).ToDataRes(types.Bool)
 	},
@@ -1861,6 +1870,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"hetzner.server.backupsEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlHetznerServer).BackupsEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"hetzner.server.backups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHetznerServer).Backups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"hetzner.server.snapshots": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHetznerServer).Snapshots, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"hetzner.server.lastBackupAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHetznerServer).LastBackupAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
 	"hetzner.server.rescueEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -4086,6 +4107,9 @@ type mqlHetznerServer struct {
 	LoadBalancers     plugin.TValue[[]any]
 	BackupWindow      plugin.TValue[string]
 	BackupsEnabled    plugin.TValue[bool]
+	Backups           plugin.TValue[[]any]
+	Snapshots         plugin.TValue[[]any]
+	LastBackupAt      plugin.TValue[*time.Time]
 	RescueEnabled     plugin.TValue[bool]
 	Locked            plugin.TValue[bool]
 	IncludedTraffic   plugin.TValue[int64]
@@ -4393,6 +4417,44 @@ func (c *mqlHetznerServer) GetBackupWindow() *plugin.TValue[string] {
 
 func (c *mqlHetznerServer) GetBackupsEnabled() *plugin.TValue[bool] {
 	return &c.BackupsEnabled
+}
+
+func (c *mqlHetznerServer) GetBackups() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Backups, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("hetzner.server", c.__id, "backups")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.backups()
+	})
+}
+
+func (c *mqlHetznerServer) GetSnapshots() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Snapshots, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("hetzner.server", c.__id, "snapshots")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.snapshots()
+	})
+}
+
+func (c *mqlHetznerServer) GetLastBackupAt() *plugin.TValue[*time.Time] {
+	return plugin.GetOrCompute[*time.Time](&c.LastBackupAt, func() (*time.Time, error) {
+		return c.lastBackupAt()
+	})
 }
 
 func (c *mqlHetznerServer) GetRescueEnabled() *plugin.TValue[bool] {

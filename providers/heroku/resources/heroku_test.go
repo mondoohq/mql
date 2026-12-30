@@ -4,6 +4,7 @@
 package resources
 
 import (
+	"net/http"
 	"testing"
 	"time"
 
@@ -147,4 +148,19 @@ func TestStackRefOutsideTheList(t *testing.T) {
 	none, err := stackRef(env.Runtime, "", "")
 	require.NoError(t, err)
 	assert.Nil(t, none)
+}
+
+// Synthetic: a key that may not list stacks; no target showed this.
+func TestStackRefListRefused(t *testing.T) {
+	env := setupTestEnv(t)
+	env.serveError("GET /stacks", http.StatusForbidden, "forbidden")
+
+	s, err := stackRef(env.Runtime, "stack-1", "heroku-24")
+	require.NoError(t, err)
+	assert.Equal(t, "heroku-24", s.Name.Data, "what the app says about its stack is kept")
+	require.NoError(t, s.GetName().Error)
+	assert.ErrorIs(t, s.GetState().Error, llx.ErrForbidden)
+	assert.ErrorIs(t, s.GetIsDefault().Error, llx.ErrForbidden)
+	assert.ErrorIs(t, s.GetCreatedAt().Error, llx.ErrForbidden)
+	assert.ErrorIs(t, s.GetUpdatedAt().Error, llx.ErrForbidden)
 }

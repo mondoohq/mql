@@ -147,6 +147,22 @@ func sslCertificateByID(runtime *plugin.Runtime, id string) (*mqlTencentcloudSsl
 	return idx[id], nil
 }
 
+// sslCertificatesByID looks certificates up in the cached list, in the order
+// of the IDs. An ID that is not in the list is left out.
+func sslCertificatesByID(runtime *plugin.Runtime, ids []string) ([]any, error) {
+	res := []any{}
+	for _, id := range ids {
+		c, err := sslCertificateByID(runtime, id)
+		if err != nil {
+			return nil, err
+		}
+		if c != nil {
+			res = append(res, c)
+		}
+	}
+	return res, nil
+}
+
 // initTencentcloudSslCertificate resolves a certificate by certificateId
 // through the cached certificate list.
 func initTencentcloudSslCertificate(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {

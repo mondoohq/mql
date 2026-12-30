@@ -62,7 +62,7 @@ func testOssBucket(t *testing.T, answers map[string]ossAnswer) (*mqlAlicloudOssB
 	calls := map[string]int{}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		answer := ossRefusal(404, "NoSuchConfiguration")
-		for _, name := range []string{"acl", "policyStatus", "policy", "versioning", "encryption", "logging", "tagging", "publicAccessBlock", "bucketInfo"} {
+		for _, name := range []string{"acl", "policyStatus", "policy", "versioning", "encryption", "logging", "tagging", "publicAccessBlock", "bucketInfo", "lifecycle"} {
 			if r.URL.Query().Has(name) {
 				calls[name]++
 				if a, ok := answers[name]; ok {
@@ -201,4 +201,86 @@ func TestOssBucketIsPublic(t *testing.T) {
 			assert.Equal(t, tc.want, got)
 		})
 	}
+}
+
+// testOss returns the service whose account-wide block public access read is
+// answered by answer. The fake records the path and whether the request named
+// the publicAccessBlock sub-resource, so a read sent to a bucket is told apart
+// from the service-level one.
+func testOss(t *testing.T, answer ossAnswer) (*mqlAlicloudOss, *[]string) {
+	t.Helper()
+	paths := &[]string{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !r.URL.Query().Has("publicAccessBlock") {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		*paths = append(*paths, r.URL.Path)
+		w.WriteHeader(answer.status)
+		_, _ = w.Write([]byte(answer.body))
+	}))
+	t.Cleanup(srv.Close)
+
+	client := oss.NewClient(oss.LoadDefaultConfig().
+		WithRegion(connection.DefaultRegion).
+		WithEndpoint(srv.URL).
+		WithUsePathStyle(true).
+		WithRetryer(retry.NopRetryer{}).
+		WithCredentialsProvider(credentials.NewStaticCredentialsProvider("id", "secret")))
+
+	return &mqlAlicloudOss{MqlRuntime: testRuntime(nil, map[string]any{"oss/" + connection.DefaultRegion: client})}, paths
+}
+
+func TestOssBlockPublicAccess(t *testing.T) {
+	const (
+		on      = "on"
+		off     = "off"
+		unknown = "null"
+		failed  = "error"
+	)
+	for _, tc := range []struct {
+		name   string
+		answer ossAnswer
+		want   string
+	}{
+		// Synthetic: the body the GetPublicAccessBlock reference documents.
+		{"enabled", ossAnswer{200, `<PublicAccessBlockConfiguration><BlockPublicAccess>true</BlockPublicAccess></PublicAccessBlockConfiguration>`}, on},
+		// Synthetic: the same body with the setting turned off.
+		{"disabled", ossAnswer{200, `<PublicAccessBlockConfiguration><BlockPublicAccess>false</BlockPublicAccess></PublicAccessBlockConfiguration>`}, off},
+		// Synthetic: a configuration without the element, whose documented default is false.
+		{"element absent", ossAnswer{200, `<PublicAccessBlockConfiguration></PublicAccessBlockConfiguration>`}, off},
+		// Synthetic: a 404, the shape the service uses for a configuration that was never set.
+		{"never configured", ossRefusal(404, "NoSuchPublicAccessBlockConfiguration"), unknown},
+		// Synthetic: a credential without oss:GetPublicAccessBlock.
+		{"refused", ossDenied, unknown},
+		// Synthetic: a service failure, which must not read as a setting.
+		{"failed", ossUnhealthy, failed},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			svc, paths := testOss(t, tc.answer)
+			v := svc.GetBlockPublicAccess()
+			got := off
+			switch {
+			case v.Error != nil:
+				got = failed
+			case v.IsNull():
+				got = unknown
+			case v.Data:
+				got = on
+			}
+			assert.Equal(t, tc.want, got)
+			assert.Equal(t, []string{"/"}, *paths, "the account-wide read names no bucket")
+		})
+	}
+
+	// Synthetic: with structured errors on, a refusal is an error naming the permission.
+	t.Run("refused with structured errors", func(t *testing.T) {
+		enableStructuredErrors(t)
+		svc, _ := testOss(t, ossDenied)
+		err := svc.GetBlockPublicAccess().Error
+		require.ErrorIs(t, err, llx.ErrForbidden)
+		var le *llx.Error
+		require.ErrorAs(t, err, &le)
+		assert.Contains(t, le.Permissions, "oss:GetPublicAccessBlock")
+	})
 }

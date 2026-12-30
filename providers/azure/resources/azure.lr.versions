@@ -209,6 +209,7 @@ azure.subscription.aksService.cluster.publicNetworkAccess 11.4.28
 azure.subscription.aksService.cluster.rbacEnabled 9.0.1
 azure.subscription.aksService.cluster.resourceGroup 14.23.1
 azure.subscription.aksService.cluster.resourceIdentity 13.36.1
+azure.subscription.aksService.cluster.roleAssignments 14.27.3
 azure.subscription.aksService.cluster.securityProfile 9.0.1
 azure.subscription.aksService.cluster.serviceMeshMode 13.1.8
 azure.subscription.aksService.cluster.servicePrincipalClientId 13.22.1
@@ -2071,6 +2072,7 @@ azure.subscription.computeService.vm.requireGuestProvisionSignal 13.36.1
 azure.subscription.computeService.vm.resiliencyProfile 13.8.2
 azure.subscription.computeService.vm.resourceGroup 14.23.1
 azure.subscription.computeService.vm.resourceIdentity 13.36.1
+azure.subscription.computeService.vm.roleAssignments 14.27.3
 azure.subscription.computeService.vm.runCommand 14.1.1
 azure.subscription.computeService.vm.runCommand.asyncExecution 14.1.1
 azure.subscription.computeService.vm.runCommand.commandId 14.1.1
@@ -2579,6 +2581,7 @@ azure.subscription.containerRegistryService.registry.replication.zoneRedundancy 
 azure.subscription.containerRegistryService.registry.replications 13.3.3
 azure.subscription.containerRegistryService.registry.resourceGroup 14.23.1
 azure.subscription.containerRegistryService.registry.roleAssignmentMode 13.5.1
+azure.subscription.containerRegistryService.registry.roleAssignments 14.27.3
 azure.subscription.containerRegistryService.registry.scopeMap 13.3.3
 azure.subscription.containerRegistryService.registry.scopeMap.actions 13.3.3
 azure.subscription.containerRegistryService.registry.scopeMap.creationDate 13.3.3
@@ -3867,9 +3870,11 @@ azure.subscription.keyVaultService.certificate.id 9.0.1
 azure.subscription.keyVaultService.certificate.key 14.21.3
 azure.subscription.keyVaultService.certificate.notBefore 9.0.1
 azure.subscription.keyVaultService.certificate.policy 11.4.26
+azure.subscription.keyVaultService.certificate.policy.autoRenewEnabled 14.27.3
 azure.subscription.keyVaultService.certificate.policy.issuerParameters 11.4.26
 azure.subscription.keyVaultService.certificate.policy.issuerParameters.certificateTransparency 11.4.26
 azure.subscription.keyVaultService.certificate.policy.issuerParameters.certificateType 11.4.26
+azure.subscription.keyVaultService.certificate.policy.issuerParameters.issuer 14.27.3
 azure.subscription.keyVaultService.certificate.policy.issuerParameters.name 11.4.26
 azure.subscription.keyVaultService.certificate.policy.keyProperties 11.4.26
 azure.subscription.keyVaultService.certificate.policy.keyProperties.curve 11.4.26
@@ -3877,6 +3882,11 @@ azure.subscription.keyVaultService.certificate.policy.keyProperties.exportable 1
 azure.subscription.keyVaultService.certificate.policy.keyProperties.keySize 11.4.26
 azure.subscription.keyVaultService.certificate.policy.keyProperties.keyType 11.4.26
 azure.subscription.keyVaultService.certificate.policy.keyProperties.reuseKey 11.4.26
+azure.subscription.keyVaultService.certificate.policy.lifetimeAction 14.27.3
+azure.subscription.keyVaultService.certificate.policy.lifetimeAction.actionType 14.27.3
+azure.subscription.keyVaultService.certificate.policy.lifetimeAction.daysBeforeExpiry 14.27.3
+azure.subscription.keyVaultService.certificate.policy.lifetimeAction.lifetimePercentage 14.27.3
+azure.subscription.keyVaultService.certificate.policy.lifetimeActions 14.27.3
 azure.subscription.keyVaultService.certificate.policy.platformManagedUsage 14.23.1
 azure.subscription.keyVaultService.certificate.policy.x509CertificateProperties 11.4.26
 azure.subscription.keyVaultService.certificate.policy.x509CertificateProperties.ekus 11.4.26
@@ -3895,6 +3905,15 @@ azure.subscription.keyVaultService.certificate.updated 9.0.1
 azure.subscription.keyVaultService.certificate.version 9.0.1
 azure.subscription.keyVaultService.certificate.versions 9.0.1
 azure.subscription.keyVaultService.certificate.x5t 9.0.1
+azure.subscription.keyVaultService.certificateIssuer 14.27.3
+azure.subscription.keyVaultService.certificateIssuer.accountId 14.27.3
+azure.subscription.keyVaultService.certificateIssuer.createdAt 14.27.3
+azure.subscription.keyVaultService.certificateIssuer.enabled 14.27.3
+azure.subscription.keyVaultService.certificateIssuer.id 14.27.3
+azure.subscription.keyVaultService.certificateIssuer.name 14.27.3
+azure.subscription.keyVaultService.certificateIssuer.organizationId 14.27.3
+azure.subscription.keyVaultService.certificateIssuer.provider 14.27.3
+azure.subscription.keyVaultService.certificateIssuer.updatedAt 14.27.3
 azure.subscription.keyVaultService.key 9.0.1
 azure.subscription.keyVaultService.key.autorotation 11.3.1
 azure.subscription.keyVaultService.key.autorotation.enabled 11.3.1
@@ -3998,6 +4017,8 @@ azure.subscription.keyVaultService.vault.accessPolicy.secretPermissions 11.4.28
 azure.subscription.keyVaultService.vault.accessPolicy.storagePermissions 11.4.28
 azure.subscription.keyVaultService.vault.accessPolicy.tenantId 11.4.28
 azure.subscription.keyVaultService.vault.autorotation 11.3.1
+azure.subscription.keyVaultService.vault.certificateContacts 14.27.3
+azure.subscription.keyVaultService.vault.certificateIssuers 14.27.3
 azure.subscription.keyVaultService.vault.certificates 9.0.1
 azure.subscription.keyVaultService.vault.diagnosticSettings 9.0.1
 azure.subscription.keyVaultService.vault.diagnosticSettingsCategories 13.30.1
@@ -6955,8 +6976,19 @@ azure.subscription.postgreSqlService.database.name 9.0.1
 azure.subscription.postgreSqlService.database.type 9.0.1
 azure.subscription.postgreSqlService.flexibleServer 11.0.9
 azure.subscription.postgreSqlService.flexibleServer.activeDirectoryAuth 11.4.28
+azure.subscription.postgreSqlService.flexibleServer.administrator 14.27.3
+azure.subscription.postgreSqlService.flexibleServer.administrator.id 14.27.3
+azure.subscription.postgreSqlService.flexibleServer.administrator.name 14.27.3
+azure.subscription.postgreSqlService.flexibleServer.administrator.objectId 14.27.3
+azure.subscription.postgreSqlService.flexibleServer.administrator.principal 14.27.3
+azure.subscription.postgreSqlService.flexibleServer.administrator.principalName 14.27.3
+azure.subscription.postgreSqlService.flexibleServer.administrator.principalType 14.27.3
+azure.subscription.postgreSqlService.flexibleServer.administrator.systemMetadata 14.27.3
+azure.subscription.postgreSqlService.flexibleServer.administrator.tenantId 14.27.3
+azure.subscription.postgreSqlService.flexibleServer.administrator.type 14.27.3
 azure.subscription.postgreSqlService.flexibleServer.administratorLogin 13.35.1
 azure.subscription.postgreSqlService.flexibleServer.availabilityZone 13.35.1
+azure.subscription.postgreSqlService.flexibleServer.azureAdAdministrators 14.27.3
 azure.subscription.postgreSqlService.flexibleServer.backupRetentionDays 13.1.8
 azure.subscription.postgreSqlService.flexibleServer.configuration 11.0.9
 azure.subscription.postgreSqlService.flexibleServer.dataEncryptionKey 13.1.8
@@ -7166,6 +7198,7 @@ azure.subscription.resource.name 9.0.0
 azure.subscription.resource.plan 9.0.0
 azure.subscription.resource.provisioningState 9.0.0
 azure.subscription.resource.resourceIdentity 13.36.1
+azure.subscription.resource.roleAssignments 14.27.3
 azure.subscription.resource.sku 9.0.0
 azure.subscription.resource.skuData 13.36.1
 azure.subscription.resource.systemMetadata 13.21.2
@@ -7195,6 +7228,7 @@ azure.subscription.resourcegroup.managedBy 9.0.0
 azure.subscription.resourcegroup.name 9.0.0
 azure.subscription.resourcegroup.provisioningState 9.0.0
 azure.subscription.resourcegroup.resources 14.23.1
+azure.subscription.resourcegroup.roleAssignments 14.27.3
 azure.subscription.resourcegroup.tags 9.0.0
 azure.subscription.resourcegroup.type 9.0.0
 azure.subscription.resources 11.4.28
@@ -8037,6 +8071,7 @@ azure.subscription.storageService.account.blobAccessPoint.tlsVerification 14.3.1
 azure.subscription.storageService.account.blobAccessPoint.type 14.3.10
 azure.subscription.storageService.account.blobAccessPoint.uniqueId 14.3.10
 azure.subscription.storageService.account.blobAccessPoints 14.3.10
+azure.subscription.storageService.account.blobDiagnosticSettings 14.27.3
 azure.subscription.storageService.account.blobInventoryPolicy 13.10.2
 azure.subscription.storageService.account.blobInventoryPolicy.enabled 13.10.2
 azure.subscription.storageService.account.blobInventoryPolicy.id 13.10.2
@@ -8072,6 +8107,7 @@ azure.subscription.storageService.account.container.properties 9.0.1
 azure.subscription.storageService.account.container.publicAccess 11.6.1
 azure.subscription.storageService.account.container.remainingRetentionDays 11.6.2
 azure.subscription.storageService.account.container.resourceGroup 14.23.1
+azure.subscription.storageService.account.container.roleAssignments 14.27.3
 azure.subscription.storageService.account.container.storageAccount 14.23.1
 azure.subscription.storageService.account.container.storedAccessPolicies 13.36.1
 azure.subscription.storageService.account.container.systemMetadata 13.28.1
@@ -8125,6 +8161,7 @@ azure.subscription.storageService.account.encryptionScope.state 13.3.3
 azure.subscription.storageService.account.encryptionScope.systemMetadata 13.28.1
 azure.subscription.storageService.account.encryptionScope.type 13.3.3
 azure.subscription.storageService.account.encryptionScopes 13.3.3
+azure.subscription.storageService.account.fileDiagnosticSettings 14.27.3
 azure.subscription.storageService.account.fileProperties 11.4.24
 azure.subscription.storageService.account.fileProperties.protocolSettings.smbConfig 11.4.24
 azure.subscription.storageService.account.fileProperties.protocolSettings.smbConfig.authenticationMethods 11.4.24
@@ -8283,11 +8320,13 @@ azure.subscription.storageService.account.queue.metadata 13.10.2
 azure.subscription.storageService.account.queue.name 13.10.2
 azure.subscription.storageService.account.queue.storedAccessPolicies 13.36.1
 azure.subscription.storageService.account.queue.systemMetadata 13.28.1
+azure.subscription.storageService.account.queueDiagnosticSettings 14.27.3
 azure.subscription.storageService.account.queueProperties 9.0.1
 azure.subscription.storageService.account.queues 13.10.2
 azure.subscription.storageService.account.requireInfrastructureEncryption 13.5.1
 azure.subscription.storageService.account.resourceGroup 14.23.1
 azure.subscription.storageService.account.resourceIdentity 13.36.1
+azure.subscription.storageService.account.roleAssignments 14.27.3
 azure.subscription.storageService.account.routingChoice 13.10.2
 azure.subscription.storageService.account.sasExpirationAction 13.5.1
 azure.subscription.storageService.account.sasExpirationPeriod 13.5.1
@@ -8353,6 +8392,7 @@ azure.subscription.storageService.account.table.name 13.10.2
 azure.subscription.storageService.account.table.signedIdentifiers 13.10.2
 azure.subscription.storageService.account.table.storedAccessPolicies 13.36.1
 azure.subscription.storageService.account.table.systemMetadata 13.28.1
+azure.subscription.storageService.account.tableDiagnosticSettings 14.27.3
 azure.subscription.storageService.account.tableProperties 9.0.1
 azure.subscription.storageService.account.tables 13.10.2
 azure.subscription.storageService.account.tags 9.0.1
@@ -8640,6 +8680,7 @@ azure.subscription.webService.appsite.properties 9.0.1
 azure.subscription.webService.appsite.publicNetworkAccess 13.1.8
 azure.subscription.webService.appsite.redundancyMode 13.1.8
 azure.subscription.webService.appsite.resourceGroup 14.23.1
+azure.subscription.webService.appsite.roleAssignments 14.27.3
 azure.subscription.webService.appsite.scm 11.3.31
 azure.subscription.webService.appsite.siteScopedCertificatesEnabled 14.24.1
 azure.subscription.webService.appsite.slots 11.3.85

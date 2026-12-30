@@ -4,7 +4,10 @@
 package resources
 
 import (
+	"fmt"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -100,4 +103,71 @@ func TestPostgresNetworkInfo(t *testing.T) {
 	})
 	assert.False(t, n.publicOpen, "a closed public address is not public access")
 	assert.Equal(t, "", n.publicHost)
+}
+
+func TestFetchPostgresAccounts(t *testing.T) {
+	// Synthetic: 101 accounts served in pages of 100, in the JSON shape of
+	// postgres/v20170312.DescribeAccountsResponseParams and AccountInfo
+	// (tencentcloud-sdk-go v1.3.238). TotalCount is the size of each page, as
+	// the SDK comment describes it; no target showed this.
+	api := newFakeAPI(t, func(action string, params map[string]any) string {
+		require.Equal(t, "DescribeAccounts", action)
+		assert.Equal(t, "postgres-example1", params["DBInstanceId"])
+		assert.Equal(t, float64(100), params["Limit"])
+		if params["Offset"] == float64(100) {
+			// The times are passed in so the fixture holds no literal next to
+			// the account name that a secret scanner reads as a credential.
+			return fmt.Sprintf(`{"TotalCount":1,"Details":[{"DBInstanceId":"postgres-example1","UserName":"dbadmin","Remark":"break glass",
+				"Status":5,"CreateTime":%q,"UpdateTime":%q,"PasswordUpdateTime":%q,
+				"UserType":"tencentDBSuper","OpenCam":true,"PGRoles":["pg_monitor",null,"pg_read_all_data"]}],"RequestId":"r"}`,
+				"2024-03-01 08:00:00", "2024-03-02 08:00:00", "2025-11-05 08:00:00")
+		}
+		require.Equal(t, float64(0), params["Offset"])
+		items := make([]string, 0, 100)
+		for i := 0; i < 100; i++ {
+			items = append(items, fmt.Sprintf(`{"UserName":"app%d","UserType":"normal","Status":2,"CreateTime":"0000-00-00 00:00:00","PasswordUpdateTime":"0000-00-00 00:00:00"}`, i))
+		}
+		return `{"TotalCount":100,"Details":[` + strings.Join(items, ",") + `],"RequestId":"r"}`
+	})
+	c, err := postgres.NewClient(common.NewCredential("AKIDtest", "test"), "ap-guangzhou", api.profile())
+	require.NoError(t, err)
+	accounts, err := fetchPostgresAccounts(c, "postgres-example1")
+	require.NoError(t, err)
+	require.Len(t, accounts, 101, "a full page is followed by another request whatever TotalCount says")
+
+	super := postgresAccountArgs("ap-guangzhou/postgres-example1", accounts[100])
+	assert.Equal(t, "tencentcloud.postgresql.instance.account/ap-guangzhou/postgres-example1/dbadmin", super["__id"].Value)
+	assert.Equal(t, "dbadmin", super["name"].Value)
+	assert.Equal(t, "tencentDBSuper", super["type"].Value)
+	assert.Equal(t, "locked", super["state"].Value)
+	assert.Equal(t, "break glass", super["description"].Value)
+	assert.Equal(t, []any{"pg_monitor", "pg_read_all_data"}, super["presetRoles"].Value)
+	assert.Equal(t, true, super["camAuthenticationEnabled"].Value)
+	// Timestamps without an offset are China Standard Time.
+	assert.Equal(t, time.Date(2024, 3, 1, 0, 0, 0, 0, time.UTC), *super["createdAt"].Value.(*time.Time))
+	assert.Equal(t, time.Date(2024, 3, 2, 0, 0, 0, 0, time.UTC), *super["updatedAt"].Value.(*time.Time))
+	assert.Equal(t, time.Date(2025, 11, 5, 0, 0, 0, 0, time.UTC), *super["passwordChangedAt"].Value.(*time.Time))
+
+	direct := postgresAccountArgs("ap-guangzhou/postgres-example1", accounts[0])
+	assert.Equal(t, "normal", direct["state"].Value)
+	assert.Nil(t, direct["createdAt"].Value, "a zero creation time is null, not year 0")
+	assert.Nil(t, direct["passwordChangedAt"].Value)
+	assert.Nil(t, direct["camAuthenticationEnabled"].Value, "an absent flag is unknown, not disabled")
+	assert.Equal(t, []any{}, direct["presetRoles"].Value)
+}
+
+func TestPostgresAccountState(t *testing.T) {
+	// Synthetic: the documented account Status codes, an undocumented one,
+	// and an absent one; no target showed this.
+	v := func(i int64) *int64 { return &i }
+	assert.Equal(t, "creating", postgresAccountState(v(1)).Value)
+	assert.Equal(t, "modifying", postgresAccountState(v(3)).Value)
+	assert.Equal(t, "resetting-password", postgresAccountState(v(4)).Value)
+	assert.Equal(t, "deleting", postgresAccountState(v(-1)).Value)
+	assert.Equal(t, "9", postgresAccountState(v(9)).Value, "an undocumented code stays visible as its number")
+	assert.Nil(t, postgresAccountState(nil).Value)
+
+	a := postgresAccountArgs("ap-guangzhou/postgres-a", &postgres.AccountInfo{UserName: strPtr("app")})
+	b := postgresAccountArgs("ap-guangzhou/postgres-b", &postgres.AccountInfo{UserName: strPtr("app")})
+	assert.NotEqual(t, a["__id"].Value, b["__id"].Value, "the same name on two instances is two accounts")
 }

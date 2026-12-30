@@ -39,6 +39,12 @@ func (r *mqlAlicloudEcsKeypair) resourceGroup() (*mqlAlicloudResourceManagerReso
 	return resolveResourceGroup(r.MqlRuntime, r.ResourceGroupId.Data, &r.ResourceGroup)
 }
 
+// A network interface has no resourceGroupId field, so the ID comes from the
+// value its lister kept.
+func (r *mqlAlicloudEcsNetworkInterface) resourceGroup() (*mqlAlicloudResourceManagerResourceGroup, error) {
+	return resolveResourceGroup(r.MqlRuntime, r.cacheResourceGroupID, &r.ResourceGroup)
+}
+
 func (r *mqlAlicloudEcsSecuritygroup) resourceGroup() (*mqlAlicloudResourceManagerResourceGroup, error) {
 	return resolveResourceGroup(r.MqlRuntime, r.ResourceGroupId.Data, &r.ResourceGroup)
 }

@@ -11,6 +11,7 @@ import (
 	"github.com/fastly/go-fastly/v10/fastly"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers/fastly/connection"
 )
 
 type mqlFastlyServiceInternal struct {
@@ -72,7 +73,7 @@ func (r *mqlFastlyService) domains() ([]any, error) {
 		ServiceVersion: version,
 	})
 	if err != nil {
-		return nil, classifyError(err)
+		return nil, connection.Classify(err)
 	}
 
 	out := make([]any, 0, len(domains))
@@ -105,7 +106,7 @@ func (r *mqlFastlyService) backends() ([]any, error) {
 		ServiceVersion: version,
 	})
 	if err != nil {
-		return nil, classifyError(err)
+		return nil, connection.Classify(err)
 	}
 
 	out := make([]any, 0, len(backends))
@@ -154,7 +155,7 @@ func (r *mqlFastlyService) healthChecks() ([]any, error) {
 	// This primes the per-version cache the backend health check accessor reads.
 	hcs, err := conn.HealthChecks(serviceID, version)
 	if err != nil {
-		return nil, classifyError(err)
+		return nil, connection.Classify(err)
 	}
 
 	out := make([]any, 0, len(hcs))
@@ -183,7 +184,7 @@ func (r *mqlFastlyServiceBackend) healthCheck() (*mqlFastlyServiceHealthCheck, e
 
 	hcs, err := conn.HealthChecks(serviceID, version)
 	if err != nil {
-		return nil, classifyError(err)
+		return nil, connection.Classify(err)
 	}
 	for _, hc := range hcs {
 		if hc.Name != nil && *hc.Name == name {

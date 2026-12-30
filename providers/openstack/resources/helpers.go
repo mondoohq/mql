@@ -131,6 +131,17 @@ func timePtr(t time.Time) *time.Time {
 	return &t
 }
 
+// expiredAt reports whether an expiry has passed at now. It returns nil for the
+// zero time, which is how an unset expiry arrives, so that a credential without
+// an expiry reads as unknown instead of "not expired".
+func expiredAt(expiresAt, now time.Time) *bool {
+	if expiresAt.IsZero() {
+		return nil
+	}
+	expired := !expiresAt.After(now)
+	return &expired
+}
+
 // stringArg returns a string argument from an init args map. Returns
 // (zero-value, false) when the arg is missing or the wrong type.
 func stringArg(args map[string]*llx.RawData, key string) (string, bool) {
