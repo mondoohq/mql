@@ -27,6 +27,8 @@ const (
 	ResourceOvhcloudMeApiApplication                       string = "ovhcloud.me.apiApplication"
 	ResourceOvhcloudMeApiCredential                        string = "ovhcloud.me.apiCredential"
 	ResourceOvhcloudMeApiOauth2Client                      string = "ovhcloud.me.apiOauth2Client"
+	ResourceOvhcloudLogKind                                string = "ovhcloud.logKind"
+	ResourceOvhcloudLogSubscription                        string = "ovhcloud.logSubscription"
 	ResourceOvhcloudIam                                    string = "ovhcloud.iam"
 	ResourceOvhcloudIamPolicy                              string = "ovhcloud.iam.policy"
 	ResourceOvhcloudIamResourceGroup                       string = "ovhcloud.iam.resourceGroup"
@@ -119,6 +121,14 @@ func init() {
 		"ovhcloud.me.apiOauth2Client": {
 			// to override args, implement: initOvhcloudMeApiOauth2Client(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createOvhcloudMeApiOauth2Client,
+		},
+		"ovhcloud.logKind": {
+			// to override args, implement: initOvhcloudLogKind(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOvhcloudLogKind,
+		},
+		"ovhcloud.logSubscription": {
+			// to override args, implement: initOvhcloudLogSubscription(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOvhcloudLogSubscription,
 		},
 		"ovhcloud.iam": {
 			// to override args, implement: initOvhcloudIam(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -441,6 +451,24 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"ovhcloud.me.apiOauth2Clients": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOvhcloudMe).GetApiOauth2Clients()).ToDataRes(types.Array(types.Resource("ovhcloud.me.apiOauth2Client")))
 	},
+	"ovhcloud.me.auditLogKinds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudMe).GetAuditLogKinds()).ToDataRes(types.Array(types.Resource("ovhcloud.logKind")))
+	},
+	"ovhcloud.me.auditLogSubscriptions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudMe).GetAuditLogSubscriptions()).ToDataRes(types.Array(types.Resource("ovhcloud.logSubscription")))
+	},
+	"ovhcloud.me.auditLogForwardingEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudMe).GetAuditLogForwardingEnabled()).ToDataRes(types.Bool)
+	},
+	"ovhcloud.me.apiLogKinds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudMe).GetApiLogKinds()).ToDataRes(types.Array(types.Resource("ovhcloud.logKind")))
+	},
+	"ovhcloud.me.apiLogSubscriptions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudMe).GetApiLogSubscriptions()).ToDataRes(types.Array(types.Resource("ovhcloud.logSubscription")))
+	},
+	"ovhcloud.me.apiLogForwardingEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudMe).GetApiLogForwardingEnabled()).ToDataRes(types.Bool)
+	},
 	"ovhcloud.me.twoFactorMethod.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOvhcloudMeTwoFactorMethod).GetId()).ToDataRes(types.String)
 	},
@@ -642,6 +670,60 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"ovhcloud.me.apiOauth2Client.createdAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOvhcloudMeApiOauth2Client).GetCreatedAt()).ToDataRes(types.Time)
 	},
+	"ovhcloud.logKind.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudLogKind).GetId()).ToDataRes(types.String)
+	},
+	"ovhcloud.logKind.source": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudLogKind).GetSource()).ToDataRes(types.String)
+	},
+	"ovhcloud.logKind.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudLogKind).GetName()).ToDataRes(types.String)
+	},
+	"ovhcloud.logKind.displayName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudLogKind).GetDisplayName()).ToDataRes(types.String)
+	},
+	"ovhcloud.logKind.additionalReturnedFields": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudLogKind).GetAdditionalReturnedFields()).ToDataRes(types.Array(types.String))
+	},
+	"ovhcloud.logKind.subscriptions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudLogKind).GetSubscriptions()).ToDataRes(types.Array(types.Resource("ovhcloud.logSubscription")))
+	},
+	"ovhcloud.logKind.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudLogKind).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"ovhcloud.logKind.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudLogKind).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"ovhcloud.logSubscription.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudLogSubscription).GetId()).ToDataRes(types.String)
+	},
+	"ovhcloud.logSubscription.source": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudLogSubscription).GetSource()).ToDataRes(types.String)
+	},
+	"ovhcloud.logSubscription.kind": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudLogSubscription).GetKind()).ToDataRes(types.String)
+	},
+	"ovhcloud.logSubscription.logKind": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudLogSubscription).GetLogKind()).ToDataRes(types.Resource("ovhcloud.logKind"))
+	},
+	"ovhcloud.logSubscription.resourceName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudLogSubscription).GetResourceName()).ToDataRes(types.String)
+	},
+	"ovhcloud.logSubscription.resourceType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudLogSubscription).GetResourceType()).ToDataRes(types.String)
+	},
+	"ovhcloud.logSubscription.serviceName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudLogSubscription).GetServiceName()).ToDataRes(types.String)
+	},
+	"ovhcloud.logSubscription.streamId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudLogSubscription).GetStreamId()).ToDataRes(types.String)
+	},
+	"ovhcloud.logSubscription.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudLogSubscription).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"ovhcloud.logSubscription.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudLogSubscription).GetUpdatedAt()).ToDataRes(types.Time)
+	},
 	"ovhcloud.iam.policies": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOvhcloudIam).GetPolicies()).ToDataRes(types.Array(types.Resource("ovhcloud.iam.policy")))
 	},
@@ -650,6 +732,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"ovhcloud.iam.permissionsGroups": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOvhcloudIam).GetPermissionsGroups()).ToDataRes(types.Array(types.Resource("ovhcloud.iam.permissionsGroup")))
+	},
+	"ovhcloud.iam.logKinds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudIam).GetLogKinds()).ToDataRes(types.Array(types.Resource("ovhcloud.logKind")))
+	},
+	"ovhcloud.iam.logSubscriptions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudIam).GetLogSubscriptions()).ToDataRes(types.Array(types.Resource("ovhcloud.logSubscription")))
+	},
+	"ovhcloud.iam.logForwardingEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudIam).GetLogForwardingEnabled()).ToDataRes(types.Bool)
 	},
 	"ovhcloud.iam.policy.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOvhcloudIamPolicy).GetId()).ToDataRes(types.String)
@@ -2323,6 +2414,30 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOvhcloudMe).ApiOauth2Clients, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"ovhcloud.me.auditLogKinds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudMe).AuditLogKinds, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.me.auditLogSubscriptions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudMe).AuditLogSubscriptions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.me.auditLogForwardingEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudMe).AuditLogForwardingEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.me.apiLogKinds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudMe).ApiLogKinds, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.me.apiLogSubscriptions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudMe).ApiLogSubscriptions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.me.apiLogForwardingEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudMe).ApiLogForwardingEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"ovhcloud.me.twoFactorMethod.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOvhcloudMeTwoFactorMethod).__id, ok = v.Value.(string)
 		return
@@ -2627,6 +2742,86 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOvhcloudMeApiOauth2Client).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
+	"ovhcloud.logKind.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudLogKind).__id, ok = v.Value.(string)
+		return
+	},
+	"ovhcloud.logKind.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudLogKind).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.logKind.source": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudLogKind).Source, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.logKind.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudLogKind).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.logKind.displayName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudLogKind).DisplayName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.logKind.additionalReturnedFields": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudLogKind).AdditionalReturnedFields, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.logKind.subscriptions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudLogKind).Subscriptions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.logKind.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudLogKind).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.logKind.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudLogKind).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.logSubscription.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudLogSubscription).__id, ok = v.Value.(string)
+		return
+	},
+	"ovhcloud.logSubscription.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudLogSubscription).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.logSubscription.source": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudLogSubscription).Source, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.logSubscription.kind": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudLogSubscription).Kind, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.logSubscription.logKind": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudLogSubscription).LogKind, ok = plugin.RawToTValue[*mqlOvhcloudLogKind](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.logSubscription.resourceName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudLogSubscription).ResourceName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.logSubscription.resourceType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudLogSubscription).ResourceType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.logSubscription.serviceName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudLogSubscription).ServiceName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.logSubscription.streamId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudLogSubscription).StreamId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.logSubscription.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudLogSubscription).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.logSubscription.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudLogSubscription).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
 	"ovhcloud.iam.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOvhcloudIam).__id, ok = v.Value.(string)
 		return
@@ -2641,6 +2836,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"ovhcloud.iam.permissionsGroups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOvhcloudIam).PermissionsGroups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.iam.logKinds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudIam).LogKinds, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.iam.logSubscriptions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudIam).LogSubscriptions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.iam.logForwardingEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudIam).LogForwardingEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"ovhcloud.iam.policy.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -5054,6 +5261,12 @@ type mqlOvhcloudMe struct {
 	ApiApplications             plugin.TValue[[]any]
 	ApiCredentials              plugin.TValue[[]any]
 	ApiOauth2Clients            plugin.TValue[[]any]
+	AuditLogKinds               plugin.TValue[[]any]
+	AuditLogSubscriptions       plugin.TValue[[]any]
+	AuditLogForwardingEnabled   plugin.TValue[bool]
+	ApiLogKinds                 plugin.TValue[[]any]
+	ApiLogSubscriptions         plugin.TValue[[]any]
+	ApiLogForwardingEnabled     plugin.TValue[bool]
 }
 
 // createOvhcloudMe creates a new instance of this resource
@@ -5278,6 +5491,82 @@ func (c *mqlOvhcloudMe) GetApiOauth2Clients() *plugin.TValue[[]any] {
 		}
 
 		return c.apiOauth2Clients()
+	})
+}
+
+func (c *mqlOvhcloudMe) GetAuditLogKinds() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AuditLogKinds, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ovhcloud.me", c.__id, "auditLogKinds")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.auditLogKinds()
+	})
+}
+
+func (c *mqlOvhcloudMe) GetAuditLogSubscriptions() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AuditLogSubscriptions, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ovhcloud.me", c.__id, "auditLogSubscriptions")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.auditLogSubscriptions()
+	})
+}
+
+func (c *mqlOvhcloudMe) GetAuditLogForwardingEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.AuditLogForwardingEnabled, func() (bool, error) {
+		return c.auditLogForwardingEnabled()
+	})
+}
+
+func (c *mqlOvhcloudMe) GetApiLogKinds() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ApiLogKinds, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ovhcloud.me", c.__id, "apiLogKinds")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.apiLogKinds()
+	})
+}
+
+func (c *mqlOvhcloudMe) GetApiLogSubscriptions() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ApiLogSubscriptions, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ovhcloud.me", c.__id, "apiLogSubscriptions")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.apiLogSubscriptions()
+	})
+}
+
+func (c *mqlOvhcloudMe) GetApiLogForwardingEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.ApiLogForwardingEnabled, func() (bool, error) {
+		return c.apiLogForwardingEnabled()
 	})
 }
 
@@ -6041,14 +6330,209 @@ func (c *mqlOvhcloudMeApiOauth2Client) GetCreatedAt() *plugin.TValue[*time.Time]
 	return &c.CreatedAt
 }
 
+// mqlOvhcloudLogKind for the ovhcloud.logKind resource
+type mqlOvhcloudLogKind struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlOvhcloudLogKindInternal it will be used here
+	Id                       plugin.TValue[string]
+	Source                   plugin.TValue[string]
+	Name                     plugin.TValue[string]
+	DisplayName              plugin.TValue[string]
+	AdditionalReturnedFields plugin.TValue[[]any]
+	Subscriptions            plugin.TValue[[]any]
+	CreatedAt                plugin.TValue[*time.Time]
+	UpdatedAt                plugin.TValue[*time.Time]
+}
+
+// createOvhcloudLogKind creates a new instance of this resource
+func createOvhcloudLogKind(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOvhcloudLogKind{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("ovhcloud.logKind", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOvhcloudLogKind) MqlName() string {
+	return "ovhcloud.logKind"
+}
+
+func (c *mqlOvhcloudLogKind) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOvhcloudLogKind) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlOvhcloudLogKind) GetSource() *plugin.TValue[string] {
+	return &c.Source
+}
+
+func (c *mqlOvhcloudLogKind) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlOvhcloudLogKind) GetDisplayName() *plugin.TValue[string] {
+	return &c.DisplayName
+}
+
+func (c *mqlOvhcloudLogKind) GetAdditionalReturnedFields() *plugin.TValue[[]any] {
+	return &c.AdditionalReturnedFields
+}
+
+func (c *mqlOvhcloudLogKind) GetSubscriptions() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Subscriptions, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ovhcloud.logKind", c.__id, "subscriptions")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.subscriptions()
+	})
+}
+
+func (c *mqlOvhcloudLogKind) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlOvhcloudLogKind) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+// mqlOvhcloudLogSubscription for the ovhcloud.logSubscription resource
+type mqlOvhcloudLogSubscription struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlOvhcloudLogSubscriptionInternal it will be used here
+	Id           plugin.TValue[string]
+	Source       plugin.TValue[string]
+	Kind         plugin.TValue[string]
+	LogKind      plugin.TValue[*mqlOvhcloudLogKind]
+	ResourceName plugin.TValue[string]
+	ResourceType plugin.TValue[string]
+	ServiceName  plugin.TValue[string]
+	StreamId     plugin.TValue[string]
+	CreatedAt    plugin.TValue[*time.Time]
+	UpdatedAt    plugin.TValue[*time.Time]
+}
+
+// createOvhcloudLogSubscription creates a new instance of this resource
+func createOvhcloudLogSubscription(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOvhcloudLogSubscription{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("ovhcloud.logSubscription", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOvhcloudLogSubscription) MqlName() string {
+	return "ovhcloud.logSubscription"
+}
+
+func (c *mqlOvhcloudLogSubscription) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOvhcloudLogSubscription) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlOvhcloudLogSubscription) GetSource() *plugin.TValue[string] {
+	return &c.Source
+}
+
+func (c *mqlOvhcloudLogSubscription) GetKind() *plugin.TValue[string] {
+	return &c.Kind
+}
+
+func (c *mqlOvhcloudLogSubscription) GetLogKind() *plugin.TValue[*mqlOvhcloudLogKind] {
+	return plugin.GetOrCompute[*mqlOvhcloudLogKind](&c.LogKind, func() (*mqlOvhcloudLogKind, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ovhcloud.logSubscription", c.__id, "logKind")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOvhcloudLogKind), nil
+			}
+		}
+
+		return c.logKind()
+	})
+}
+
+func (c *mqlOvhcloudLogSubscription) GetResourceName() *plugin.TValue[string] {
+	return &c.ResourceName
+}
+
+func (c *mqlOvhcloudLogSubscription) GetResourceType() *plugin.TValue[string] {
+	return &c.ResourceType
+}
+
+func (c *mqlOvhcloudLogSubscription) GetServiceName() *plugin.TValue[string] {
+	return &c.ServiceName
+}
+
+func (c *mqlOvhcloudLogSubscription) GetStreamId() *plugin.TValue[string] {
+	return &c.StreamId
+}
+
+func (c *mqlOvhcloudLogSubscription) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlOvhcloudLogSubscription) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
 // mqlOvhcloudIam for the ovhcloud.iam resource
 type mqlOvhcloudIam struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlOvhcloudIamInternal
-	Policies          plugin.TValue[[]any]
-	ResourceGroups    plugin.TValue[[]any]
-	PermissionsGroups plugin.TValue[[]any]
+	Policies             plugin.TValue[[]any]
+	ResourceGroups       plugin.TValue[[]any]
+	PermissionsGroups    plugin.TValue[[]any]
+	LogKinds             plugin.TValue[[]any]
+	LogSubscriptions     plugin.TValue[[]any]
+	LogForwardingEnabled plugin.TValue[bool]
 }
 
 // createOvhcloudIam creates a new instance of this resource
@@ -6133,6 +6617,44 @@ func (c *mqlOvhcloudIam) GetPermissionsGroups() *plugin.TValue[[]any] {
 		}
 
 		return c.permissionsGroups()
+	})
+}
+
+func (c *mqlOvhcloudIam) GetLogKinds() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.LogKinds, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ovhcloud.iam", c.__id, "logKinds")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.logKinds()
+	})
+}
+
+func (c *mqlOvhcloudIam) GetLogSubscriptions() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.LogSubscriptions, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ovhcloud.iam", c.__id, "logSubscriptions")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.logSubscriptions()
+	})
+}
+
+func (c *mqlOvhcloudIam) GetLogForwardingEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.LogForwardingEnabled, func() (bool, error) {
+		return c.logForwardingEnabled()
 	})
 }
 

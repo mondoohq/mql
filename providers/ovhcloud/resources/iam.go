@@ -145,6 +145,9 @@ func allowsAllActions(allow []string) bool {
 type mqlOvhcloudIamInternal struct {
 	permissionsGroupsByURN lazyIndex[any]
 	resourceGroupsByURN    lazyIndex[any]
+
+	// Subscription ids of the IAM logs, read once (log.go).
+	logSubscriptionIDs lazyIDs
 }
 
 // accountIam returns the cached IAM resource.
