@@ -97,3 +97,29 @@ func TestIotHubNetworkDefaults(t *testing.T) {
 		assert.True(t, *restrict)
 	})
 }
+
+func TestIotHubEventStreamEndpoints(t *testing.T) {
+	// Synthetic: the same endpoint name on two hubs; no target showed this.
+	runtime := azureTestRuntime()
+	hub := func(name, uri string) *mqlAzureSubscriptionIotServiceIotHub {
+		h := &mqlAzureSubscriptionIotServiceIotHub{MqlRuntime: runtime}
+		h.Id.Data = "/subscriptions/s/resourceGroups/rg/providers/Microsoft.Devices/IotHubs/" + name
+		h.cacheEventStreams = []*armiothub.RoutingEventStreamProperties{nil, {
+			Name: new("fabric"), EndpointURI: &uri, EntityPath: new("es_1"),
+			Identity: &armiothub.ManagedIdentity{UserAssignedIdentity: new("/subscriptions/s/resourceGroups/rg/providers/Microsoft.ManagedIdentity/userAssignedIdentities/u")},
+		}}
+		return h
+	}
+	a, err := hub("a", "sb://one.servicebus.windows.net/").eventStreamEndpoints()
+	require.NoError(t, err)
+	b, err := hub("b", "sb://two.servicebus.windows.net").eventStreamEndpoints()
+	require.NoError(t, err)
+	require.Len(t, a, 1)
+	require.Len(t, b, 1)
+	ea := a[0].(*mqlAzureSubscriptionIotServiceIotHubEventStreamEndpoint)
+	eb := b[0].(*mqlAzureSubscriptionIotServiceIotHubEventStreamEndpoint)
+	assert.Equal(t, "one.servicebus.windows.net", ea.EndpointHost.Data)
+	assert.Equal(t, "two.servicebus.windows.net", eb.EndpointHost.Data)
+	assert.Equal(t, "es_1", ea.EntityPath.Data)
+	assert.Contains(t, ea.cacheIdentityId, "userAssignedIdentities/u")
+}

@@ -7,7 +7,7 @@ import (
 	"encoding/json"
 	"testing"
 
-	ml "github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/machinelearning/armmachinelearning/v4"
+	ml "github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/machinelearning/armmachinelearning/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -190,18 +190,26 @@ func TestMlSystemDatastoresAuthMode(t *testing.T) {
 }
 
 func TestMlComputeInstanceSettings(t *testing.T) {
-	// Synthetic: shaped as the 2025-09-01 ComputeInstanceProperties model.
-	body := `{"properties":{"computeType":"ComputeInstance","properties":{
+	// Synthetic: shaped as the ComputeInstanceProperties model; no target showed this.
+	s, err := mlComputeInstanceSettingsFrom(decodeCompute(t, `{"properties":{"computeType":"ComputeInstance","properties":{
 		"idleTimeBeforeShutdown":"PT30M",
+		"enableSSO":false,
+		"osImageMetadata":{"currentImageVersion":"25.1","latestImageVersion":"25.4","isLatestOsImageVersion":false,
+			"osPatchingStatus":{"patchStatus":"CompletedWithWarnings","rebootPending":true}},
+		"dataMounts":[{"mountName":"training"}],
 		"schedules":{"computeStartStop":[
 			{"id":"s1","action":"Stop","status":"Enabled","triggerType":"Cron","provisioningStatus":"Completed",
 			 "cron":{"expression":"0 18 * * 1-5","timeZone":"UTC"},"schedule":{"status":"Enabled"}},
 			null
-		]}}}}`
-	var resp mlComputeInstanceResponse
-	require.NoError(t, json.Unmarshal([]byte(body), &resp))
-	s := resp.settings()
+		]}}}}`))
+	require.NoError(t, err)
 	assert.Equal(t, "PT30M", s.idleTimeBeforeShutdown)
+	assert.Equal(t, new(false), s.ssoEnabled)
+	assert.Equal(t, "25.1", *s.osImage.CurrentImageVersion)
+	assert.Equal(t, "25.4", *s.osImage.LatestImageVersion)
+	assert.Equal(t, new(true), s.osPatching.RebootPending)
+	require.Len(t, s.dataMounts, 1)
+	assert.Equal(t, "training", *s.dataMounts[0].MountName)
 	require.Len(t, s.schedules, 1)
 	sched := s.schedules[0].(map[string]any)
 	assert.Equal(t, "Stop", sched["action"])
@@ -211,14 +219,18 @@ func TestMlComputeInstanceSettings(t *testing.T) {
 
 	// Synthetic: an instance with neither setting has idle shutdown off and no
 	// schedule, an empty list rather than null.
-	var bare mlComputeInstanceResponse
-	require.NoError(t, json.Unmarshal([]byte(`{"properties":{"computeType":"ComputeInstance","properties":{}}}`), &bare))
-	s = bare.settings()
+	s, err = mlComputeInstanceSettingsFrom(decodeCompute(t, `{"properties":{"computeType":"ComputeInstance","properties":{}}}`))
+	require.NoError(t, err)
 	assert.Equal(t, "", s.idleTimeBeforeShutdown)
+	assert.Nil(t, s.ssoEnabled)
+	assert.Nil(t, s.osPatching.RebootPending)
 	assert.NotNil(t, s.schedules)
 	assert.Empty(t, s.schedules)
 
-	assert.Equal(t, "", mlComputeInstanceResponse{}.settings().idleTimeBeforeShutdown)
+	// Synthetic: other compute kinds carry none of these settings.
+	s, err = mlComputeInstanceSettingsFrom(decodeCompute(t, `{"properties":{"computeType":"Kubernetes","properties":{}}}`))
+	require.NoError(t, err)
+	assert.Empty(t, s.schedules)
 }
 
 func TestIso8601DurationMinutes(t *testing.T) {

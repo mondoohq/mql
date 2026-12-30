@@ -4,6 +4,7 @@
 package resources
 
 import (
+	"encoding/json"
 	"testing"
 
 	flexible "github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/postgresql/armpostgresqlflexibleservers/v6"
@@ -107,4 +108,44 @@ func TestPostgresEntraAdministratorArgs(t *testing.T) {
 			assert.Error(t, err)
 		}
 	})
+}
+
+func TestPostgresMaintenanceEventToMql(t *testing.T) {
+	// Synthetic: a rescheduled event; no target showed this.
+	var e flexible.MaintenanceEventResource
+	require.NoError(t, json.Unmarshal([]byte(`{"id": "/subscriptions/s/resourceGroups/rg/providers/Microsoft.DBforPostgreSQL/flexibleServers/pg/maintenanceEvents/e", "name": "e", "properties": {
+		"status": "Rescheduled", "maintenanceType": "PlannedMaintenance", "deferrable": false,
+		"startTime": "2027-01-10T02:00:00Z", "originalStartTime": "2027-01-03T02:00:00Z", "rescheduledFrom": "2027-01-03T02:00:00Z",
+		"estimatedDowntime": "PT60S"}}`), &e))
+	res, err := postgresMaintenanceEventToMql(azureTestRuntime(), &e)
+	require.NoError(t, err)
+	got := res.(*mqlAzureSubscriptionPostgreSqlServiceFlexibleServerMaintenanceEvent)
+	assert.Equal(t, "Rescheduled", got.Status.Data)
+	assert.Equal(t, 10, got.StartsAt.Data.Day())
+	assert.Equal(t, 3, got.OriginallyStartsAt.Data.Day())
+	assert.Equal(t, "PT60S", got.EstimatedDowntime.Data)
+	assert.False(t, got.Deferrable.Data)
+	assert.True(t, got.DeferralDeadline.IsNull())
+}
+
+func TestPostgresUpgradePrecheckToMql(t *testing.T) {
+	// Synthetic: a failed precheck with one failed rule; no target showed this.
+	var c flexible.MajorVersionUpgradePrecheckResource
+	require.NoError(t, json.Unmarshal([]byte(`{"id": "/subscriptions/s/resourceGroups/rg/providers/Microsoft.DBforPostgreSQL/flexibleServers/pg/majorVersionUpgradePrecheck/c", "name": "c", "properties": {
+		"status": "Failed", "targetVersion": "18",
+		"precheckResult": {"upgradeSequence": {"sourceVersion": "14", "targetVersion": "18"}, "errorInfo": [null, {"errorMessage": "extension not supported"}]},
+		"policyDetails": [{"policyName": "extensions", "passed": false, "errorCode": 7}, null, {"policyName": "replicas", "passed": true}]}}`), &c))
+	res, err := postgresUpgradePrecheckToMql(azureTestRuntime(), &c)
+	require.NoError(t, err)
+	got := res.(*mqlAzureSubscriptionPostgreSqlServiceFlexibleServerMajorVersionUpgradePrecheck)
+	assert.Equal(t, "14", got.SourceVersion.Data)
+	assert.Equal(t, "18", got.TargetVersion.Data)
+	assert.Equal(t, []any{"extension not supported"}, got.Errors.Data)
+	require.Len(t, got.Policies.Data, 2)
+	failed := got.Policies.Data[0].(*mqlAzureSubscriptionPostgreSqlServiceFlexibleServerMajorVersionUpgradePrecheckPolicy)
+	passed := got.Policies.Data[1].(*mqlAzureSubscriptionPostgreSqlServiceFlexibleServerMajorVersionUpgradePrecheckPolicy)
+	assert.False(t, failed.Passed.Data)
+	assert.Equal(t, int64(7), failed.ErrorCode.Data)
+	assert.True(t, passed.Passed.Data)
+	assert.True(t, passed.ErrorCode.IsNull())
 }
