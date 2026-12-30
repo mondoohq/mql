@@ -1,14 +1,14 @@
 # Tencent Cloud Provider
 
-The `tencentcloud` provider connects to a Tencent Cloud account and queries its security configuration through read-only API calls. It covers identity and access (Cloud Access Management users and their sign-in protection, access key metadata, groups, roles, policies, the console password policy, and SAML identity providers), compute (CVM instances, custom images, and SSH key pairs), block storage (CBS disks and their encryption, snapshots and the accounts they are shared with, and scheduled snapshot policies), networking (VPCs, subnets, security groups and their rules, network ACLs, elastic IPs, flow logs, route tables and their routes, NAT gateways, VPC peering connections, and VPN gateways), object storage (COS buckets: ACL, bucket policy, versioning, encryption, logging, CORS, static website hosting, hotlink protection, replication, lifecycle rules), load balancers (CLB, listeners with their TLS settings, forwarding rules and redirects, and the backends bound to them), Kubernetes (TKE clusters, their API server endpoints, node pools, and worker nodes), databases (TencentDB for MySQL and PostgreSQL, their database accounts, and MySQL database auditing), keys (KMS), audit logging (CloudAudit), and SSL certificates.
+The `tencentcloud` provider connects to a Tencent Cloud account and queries its security configuration through read-only API calls. It covers identity and access (Cloud Access Management users and their sign-in protection, access key metadata, groups, roles and the identity providers their trust policies name, policies, the console password policy, SAML and OIDC identity providers for role-based single sign-on, and the SAML and OIDC single sign-on settings for users), compute (CVM instances, custom images, and SSH key pairs), block storage (CBS disks and their encryption, snapshots and the accounts they are shared with, and scheduled snapshot policies), networking (VPCs, subnets, security groups and their rules, network ACLs, elastic IPs, flow logs, route tables and their routes, NAT gateways, VPC peering connections, and VPN gateways), object storage (COS buckets: ACL, bucket policy, versioning, encryption, logging, CORS, static website hosting, hotlink protection, replication, lifecycle rules), load balancers (CLB, listeners with their TLS settings, forwarding rules and redirects, and the backends bound to them), Kubernetes (TKE clusters, their API server endpoints, node pools, and worker nodes), databases (TencentDB for MySQL and PostgreSQL, their database accounts, and MySQL database auditing), keys (KMS), audit logging (CloudAudit), and SSL certificates.
 
 ## Prerequisites
 
-A CAM identity with read access. The `ReadOnlyAccess` preset policy covers every resource here; per-service read-only preset policies (for example `QcloudCamReadOnlyAccess`, `QcloudCVMReadOnlyAccess`, `QcloudCOSReadOnlyAccess`) work too, and a service the credential cannot read reports a permission error for its fields only. The account identity is read with `cam:GetUserAppId`, and the region list with `cvm:DescribeRegions`.
+A CAM identity with read access. The `ReadOnlyAccess` preset policy covers every resource here; per-service read-only preset policies (for example `QcloudCamReadOnlyAccess`, `QcloudCVMReadOnlyAccess`, `QcloudCOSReadOnlyAccess`) work too, and a service the credential cannot read reports a permission error for its fields only. The account identity is read with `cam:GetUserAppId`, and the region list with `cvm:DescribeRegions`. The identity provider and single sign-on fields read with `cam:GetSAMLProvider`, `cam:DescribeOIDCConfig`, `cam:DescribeUserSAMLConfig`, and `cam:DescribeUserOIDCConfig`.
 
 Regional resources (CVM, CBS, VPC, CLB, TKE, MySQL, PostgreSQL, KMS) are listed in every region in scope. A region the credential may not read, or whose listing fails, is skipped with a warning and the other regions' results are kept. Only when no region answers does the query fail.
 
-The provider never reads secret values. Access keys are reported by their SecretId, status, creation time, and last use, never by their SecretKey.
+The provider never reads secret values. Access keys are reported by their SecretId, status, creation time, and last use, never by their SecretKey. For an identity provider it reports whether a signing public key and a SAML metadata document are stored, the entity ID of that document, and the host and scheme of its URLs, never the key, the document, or the rest of a URL.
 
 ## Authentication
 
@@ -112,6 +112,20 @@ mql> tencentcloud.cam.users.where(attachedPolicies.length > 0) { name attachedPo
 
 ```shell
 mql> tencentcloud.cam.roles.where(type == "user") { name document attachedPolicies { name } }
+```
+
+**OIDC identity providers that roles trust, and whether their signing key rotates**
+
+```shell
+mql> tencentcloud.cam.roles.where(oidcProviders.length > 0) { name oidcProviders { name enabled issuerUrlHost clientIds signingKeyRotationEnabled } }
+mql> tencentcloud.cam.oidcProvider(name: "github") { enabled issuerUrlHost issuerUrlScheme signingKeyPresent }
+```
+
+**Single sign-on for CAM users**
+
+```shell
+mql> tencentcloud.cam.userSamlSso { enabled auxiliaryDomain entityId }
+mql> tencentcloud.cam.userOidcSso { enabled issuerUrlHost clientId scopes }
 ```
 
 **Security groups that open SSH to the internet**

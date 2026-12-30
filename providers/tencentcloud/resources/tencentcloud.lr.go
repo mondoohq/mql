@@ -26,6 +26,9 @@ const (
 	ResourceTencentcloudCamPolicy                 string = "tencentcloud.cam.policy"
 	ResourceTencentcloudCamConsolePasswordPolicy  string = "tencentcloud.cam.consolePasswordPolicy"
 	ResourceTencentcloudCamSamlProvider           string = "tencentcloud.cam.samlProvider"
+	ResourceTencentcloudCamOidcProvider           string = "tencentcloud.cam.oidcProvider"
+	ResourceTencentcloudCamSamlUserSso            string = "tencentcloud.cam.samlUserSso"
+	ResourceTencentcloudCamOidcUserSso            string = "tencentcloud.cam.oidcUserSso"
 	ResourceTencentcloudCvm                       string = "tencentcloud.cvm"
 	ResourceTencentcloudCvmInstance               string = "tencentcloud.cvm.instance"
 	ResourceTencentcloudCvmKeyPair                string = "tencentcloud.cvm.keyPair"
@@ -118,6 +121,18 @@ func init() {
 		"tencentcloud.cam.samlProvider": {
 			Init:   initTencentcloudCamSamlProvider,
 			Create: createTencentcloudCamSamlProvider,
+		},
+		"tencentcloud.cam.oidcProvider": {
+			Init:   initTencentcloudCamOidcProvider,
+			Create: createTencentcloudCamOidcProvider,
+		},
+		"tencentcloud.cam.samlUserSso": {
+			// to override args, implement: initTencentcloudCamSamlUserSso(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createTencentcloudCamSamlUserSso,
+		},
+		"tencentcloud.cam.oidcUserSso": {
+			// to override args, implement: initTencentcloudCamOidcUserSso(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createTencentcloudCamOidcUserSso,
 		},
 		"tencentcloud.cvm": {
 			// to override args, implement: initTencentcloudCvm(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -408,6 +423,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"tencentcloud.cam.samlProviders": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTencentcloudCam).GetSamlProviders()).ToDataRes(types.Array(types.Resource("tencentcloud.cam.samlProvider")))
 	},
+	"tencentcloud.cam.userSamlSso": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCam).GetUserSamlSso()).ToDataRes(types.Resource("tencentcloud.cam.samlUserSso"))
+	},
+	"tencentcloud.cam.userOidcSso": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCam).GetUserOidcSso()).ToDataRes(types.Resource("tencentcloud.cam.oidcUserSso"))
+	},
 	"tencentcloud.cam.userCount": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTencentcloudCam).GetUserCount()).ToDataRes(types.Int)
 	},
@@ -582,6 +603,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"tencentcloud.cam.role.trustsAnyPrincipal": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTencentcloudCamRole).GetTrustsAnyPrincipal()).ToDataRes(types.Bool)
 	},
+	"tencentcloud.cam.role.samlProviders": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCamRole).GetSamlProviders()).ToDataRes(types.Array(types.Resource("tencentcloud.cam.samlProvider")))
+	},
+	"tencentcloud.cam.role.oidcProviders": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCamRole).GetOidcProviders()).ToDataRes(types.Array(types.Resource("tencentcloud.cam.oidcProvider")))
+	},
 	"tencentcloud.cam.policy.policyId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTencentcloudCamPolicy).GetPolicyId()).ToDataRes(types.Int)
 	},
@@ -659,6 +686,96 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"tencentcloud.cam.samlProvider.updatedAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTencentcloudCamSamlProvider).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"tencentcloud.cam.samlProvider.metadataPresent": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCamSamlProvider).GetMetadataPresent()).ToDataRes(types.Bool)
+	},
+	"tencentcloud.cam.samlProvider.entityId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCamSamlProvider).GetEntityId()).ToDataRes(types.String)
+	},
+	"tencentcloud.cam.oidcProvider.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCamOidcProvider).GetName()).ToDataRes(types.String)
+	},
+	"tencentcloud.cam.oidcProvider.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCamOidcProvider).GetDescription()).ToDataRes(types.String)
+	},
+	"tencentcloud.cam.oidcProvider.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCamOidcProvider).GetStatus()).ToDataRes(types.Int)
+	},
+	"tencentcloud.cam.oidcProvider.enabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCamOidcProvider).GetEnabled()).ToDataRes(types.Bool)
+	},
+	"tencentcloud.cam.oidcProvider.issuerUrlHost": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCamOidcProvider).GetIssuerUrlHost()).ToDataRes(types.String)
+	},
+	"tencentcloud.cam.oidcProvider.issuerUrlScheme": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCamOidcProvider).GetIssuerUrlScheme()).ToDataRes(types.String)
+	},
+	"tencentcloud.cam.oidcProvider.clientIds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCamOidcProvider).GetClientIds()).ToDataRes(types.Array(types.String))
+	},
+	"tencentcloud.cam.oidcProvider.signingKeyPresent": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCamOidcProvider).GetSigningKeyPresent()).ToDataRes(types.Bool)
+	},
+	"tencentcloud.cam.oidcProvider.signingKeyRotationEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCamOidcProvider).GetSigningKeyRotationEnabled()).ToDataRes(types.Bool)
+	},
+	"tencentcloud.cam.samlUserSso.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCamSamlUserSso).GetStatus()).ToDataRes(types.Int)
+	},
+	"tencentcloud.cam.samlUserSso.enabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCamSamlUserSso).GetEnabled()).ToDataRes(types.Bool)
+	},
+	"tencentcloud.cam.samlUserSso.auxiliaryDomain": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCamSamlUserSso).GetAuxiliaryDomain()).ToDataRes(types.String)
+	},
+	"tencentcloud.cam.samlUserSso.metadataPresent": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCamSamlUserSso).GetMetadataPresent()).ToDataRes(types.Bool)
+	},
+	"tencentcloud.cam.samlUserSso.entityId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCamSamlUserSso).GetEntityId()).ToDataRes(types.String)
+	},
+	"tencentcloud.cam.oidcUserSso.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCamOidcUserSso).GetStatus()).ToDataRes(types.Int)
+	},
+	"tencentcloud.cam.oidcUserSso.enabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCamOidcUserSso).GetEnabled()).ToDataRes(types.Bool)
+	},
+	"tencentcloud.cam.oidcUserSso.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCamOidcUserSso).GetDescription()).ToDataRes(types.String)
+	},
+	"tencentcloud.cam.oidcUserSso.issuerUrlHost": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCamOidcUserSso).GetIssuerUrlHost()).ToDataRes(types.String)
+	},
+	"tencentcloud.cam.oidcUserSso.issuerUrlScheme": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCamOidcUserSso).GetIssuerUrlScheme()).ToDataRes(types.String)
+	},
+	"tencentcloud.cam.oidcUserSso.authorizationEndpointHost": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCamOidcUserSso).GetAuthorizationEndpointHost()).ToDataRes(types.String)
+	},
+	"tencentcloud.cam.oidcUserSso.authorizationEndpointScheme": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCamOidcUserSso).GetAuthorizationEndpointScheme()).ToDataRes(types.String)
+	},
+	"tencentcloud.cam.oidcUserSso.clientId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCamOidcUserSso).GetClientId()).ToDataRes(types.String)
+	},
+	"tencentcloud.cam.oidcUserSso.scopes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCamOidcUserSso).GetScopes()).ToDataRes(types.Array(types.String))
+	},
+	"tencentcloud.cam.oidcUserSso.responseType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCamOidcUserSso).GetResponseType()).ToDataRes(types.String)
+	},
+	"tencentcloud.cam.oidcUserSso.responseMode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCamOidcUserSso).GetResponseMode()).ToDataRes(types.String)
+	},
+	"tencentcloud.cam.oidcUserSso.mappingField": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCamOidcUserSso).GetMappingField()).ToDataRes(types.String)
+	},
+	"tencentcloud.cam.oidcUserSso.signingKeyPresent": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCamOidcUserSso).GetSigningKeyPresent()).ToDataRes(types.Bool)
+	},
+	"tencentcloud.cam.oidcUserSso.signingKeyRotationEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCamOidcUserSso).GetSigningKeyRotationEnabled()).ToDataRes(types.Bool)
 	},
 	"tencentcloud.cvm.instances": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTencentcloudCvm).GetInstances()).ToDataRes(types.Array(types.Resource("tencentcloud.cvm.instance")))
@@ -2757,6 +2874,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlTencentcloudCam).SamlProviders, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"tencentcloud.cam.userSamlSso": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCam).UserSamlSso, ok = plugin.RawToTValue[*mqlTencentcloudCamSamlUserSso](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cam.userOidcSso": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCam).UserOidcSso, ok = plugin.RawToTValue[*mqlTencentcloudCamOidcUserSso](v.Value, v.Error)
+		return
+	},
 	"tencentcloud.cam.userCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlTencentcloudCam).UserCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
@@ -3009,6 +3134,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlTencentcloudCamRole).TrustsAnyPrincipal, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
+	"tencentcloud.cam.role.samlProviders": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCamRole).SamlProviders, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cam.role.oidcProviders": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCamRole).OidcProviders, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"tencentcloud.cam.policy.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlTencentcloudCamPolicy).__id, ok = v.Value.(string)
 		return
@@ -3123,6 +3256,138 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"tencentcloud.cam.samlProvider.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlTencentcloudCamSamlProvider).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cam.samlProvider.metadataPresent": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCamSamlProvider).MetadataPresent, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cam.samlProvider.entityId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCamSamlProvider).EntityId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cam.oidcProvider.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCamOidcProvider).__id, ok = v.Value.(string)
+		return
+	},
+	"tencentcloud.cam.oidcProvider.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCamOidcProvider).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cam.oidcProvider.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCamOidcProvider).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cam.oidcProvider.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCamOidcProvider).Status, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cam.oidcProvider.enabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCamOidcProvider).Enabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cam.oidcProvider.issuerUrlHost": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCamOidcProvider).IssuerUrlHost, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cam.oidcProvider.issuerUrlScheme": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCamOidcProvider).IssuerUrlScheme, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cam.oidcProvider.clientIds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCamOidcProvider).ClientIds, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cam.oidcProvider.signingKeyPresent": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCamOidcProvider).SigningKeyPresent, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cam.oidcProvider.signingKeyRotationEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCamOidcProvider).SigningKeyRotationEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cam.samlUserSso.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCamSamlUserSso).__id, ok = v.Value.(string)
+		return
+	},
+	"tencentcloud.cam.samlUserSso.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCamSamlUserSso).Status, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cam.samlUserSso.enabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCamSamlUserSso).Enabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cam.samlUserSso.auxiliaryDomain": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCamSamlUserSso).AuxiliaryDomain, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cam.samlUserSso.metadataPresent": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCamSamlUserSso).MetadataPresent, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cam.samlUserSso.entityId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCamSamlUserSso).EntityId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cam.oidcUserSso.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCamOidcUserSso).__id, ok = v.Value.(string)
+		return
+	},
+	"tencentcloud.cam.oidcUserSso.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCamOidcUserSso).Status, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cam.oidcUserSso.enabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCamOidcUserSso).Enabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cam.oidcUserSso.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCamOidcUserSso).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cam.oidcUserSso.issuerUrlHost": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCamOidcUserSso).IssuerUrlHost, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cam.oidcUserSso.issuerUrlScheme": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCamOidcUserSso).IssuerUrlScheme, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cam.oidcUserSso.authorizationEndpointHost": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCamOidcUserSso).AuthorizationEndpointHost, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cam.oidcUserSso.authorizationEndpointScheme": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCamOidcUserSso).AuthorizationEndpointScheme, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cam.oidcUserSso.clientId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCamOidcUserSso).ClientId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cam.oidcUserSso.scopes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCamOidcUserSso).Scopes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cam.oidcUserSso.responseType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCamOidcUserSso).ResponseType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cam.oidcUserSso.responseMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCamOidcUserSso).ResponseMode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cam.oidcUserSso.mappingField": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCamOidcUserSso).MappingField, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cam.oidcUserSso.signingKeyPresent": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCamOidcUserSso).SigningKeyPresent, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cam.oidcUserSso.signingKeyRotationEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCamOidcUserSso).SigningKeyRotationEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"tencentcloud.cvm.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -6136,6 +6401,8 @@ type mqlTencentcloudCam struct {
 	Policies              plugin.TValue[[]any]
 	PasswordPolicy        plugin.TValue[*mqlTencentcloudCamConsolePasswordPolicy]
 	SamlProviders         plugin.TValue[[]any]
+	UserSamlSso           plugin.TValue[*mqlTencentcloudCamSamlUserSso]
+	UserOidcSso           plugin.TValue[*mqlTencentcloudCamOidcUserSso]
 	UserCount             plugin.TValue[int64]
 	GroupCount            plugin.TValue[int64]
 	RoleCount             plugin.TValue[int64]
@@ -6273,6 +6540,38 @@ func (c *mqlTencentcloudCam) GetSamlProviders() *plugin.TValue[[]any] {
 		}
 
 		return c.samlProviders()
+	})
+}
+
+func (c *mqlTencentcloudCam) GetUserSamlSso() *plugin.TValue[*mqlTencentcloudCamSamlUserSso] {
+	return plugin.GetOrCompute[*mqlTencentcloudCamSamlUserSso](&c.UserSamlSso, func() (*mqlTencentcloudCamSamlUserSso, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.cam", c.__id, "userSamlSso")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlTencentcloudCamSamlUserSso), nil
+			}
+		}
+
+		return c.userSamlSso()
+	})
+}
+
+func (c *mqlTencentcloudCam) GetUserOidcSso() *plugin.TValue[*mqlTencentcloudCamOidcUserSso] {
+	return plugin.GetOrCompute[*mqlTencentcloudCamOidcUserSso](&c.UserOidcSso, func() (*mqlTencentcloudCamOidcUserSso, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.cam", c.__id, "userOidcSso")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlTencentcloudCamOidcUserSso), nil
+			}
+		}
+
+		return c.userOidcSso()
 	})
 }
 
@@ -6773,6 +7072,8 @@ type mqlTencentcloudCamRole struct {
 	TrustedFederatedPrincipals plugin.TValue[[]any]
 	TrustedExternalPrincipals  plugin.TValue[[]any]
 	TrustsAnyPrincipal         plugin.TValue[bool]
+	SamlProviders              plugin.TValue[[]any]
+	OidcProviders              plugin.TValue[[]any]
 }
 
 // createTencentcloudCamRole creates a new instance of this resource
@@ -6916,6 +7217,38 @@ func (c *mqlTencentcloudCamRole) GetTrustedExternalPrincipals() *plugin.TValue[[
 func (c *mqlTencentcloudCamRole) GetTrustsAnyPrincipal() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.TrustsAnyPrincipal, func() (bool, error) {
 		return c.trustsAnyPrincipal()
+	})
+}
+
+func (c *mqlTencentcloudCamRole) GetSamlProviders() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SamlProviders, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.cam.role", c.__id, "samlProviders")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.samlProviders()
+	})
+}
+
+func (c *mqlTencentcloudCamRole) GetOidcProviders() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.OidcProviders, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.cam.role", c.__id, "oidcProviders")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.oidcProviders()
 	})
 }
 
@@ -7149,11 +7482,13 @@ func (c *mqlTencentcloudCamConsolePasswordPolicy) GetUpdatedAt() *plugin.TValue[
 type mqlTencentcloudCamSamlProvider struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlTencentcloudCamSamlProviderInternal it will be used here
-	Name        plugin.TValue[string]
-	Description plugin.TValue[string]
-	CreatedAt   plugin.TValue[*time.Time]
-	UpdatedAt   plugin.TValue[*time.Time]
+	mqlTencentcloudCamSamlProviderInternal
+	Name            plugin.TValue[string]
+	Description     plugin.TValue[string]
+	CreatedAt       plugin.TValue[*time.Time]
+	UpdatedAt       plugin.TValue[*time.Time]
+	MetadataPresent plugin.TValue[bool]
+	EntityId        plugin.TValue[string]
 }
 
 // createTencentcloudCamSamlProvider creates a new instance of this resource
@@ -7202,6 +7537,275 @@ func (c *mqlTencentcloudCamSamlProvider) GetCreatedAt() *plugin.TValue[*time.Tim
 
 func (c *mqlTencentcloudCamSamlProvider) GetUpdatedAt() *plugin.TValue[*time.Time] {
 	return &c.UpdatedAt
+}
+
+func (c *mqlTencentcloudCamSamlProvider) GetMetadataPresent() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.MetadataPresent, func() (bool, error) {
+		return c.metadataPresent()
+	})
+}
+
+func (c *mqlTencentcloudCamSamlProvider) GetEntityId() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.EntityId, func() (string, error) {
+		return c.entityId()
+	})
+}
+
+// mqlTencentcloudCamOidcProvider for the tencentcloud.cam.oidcProvider resource
+type mqlTencentcloudCamOidcProvider struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlTencentcloudCamOidcProviderInternal it will be used here
+	Name                      plugin.TValue[string]
+	Description               plugin.TValue[string]
+	Status                    plugin.TValue[int64]
+	Enabled                   plugin.TValue[bool]
+	IssuerUrlHost             plugin.TValue[string]
+	IssuerUrlScheme           plugin.TValue[string]
+	ClientIds                 plugin.TValue[[]any]
+	SigningKeyPresent         plugin.TValue[bool]
+	SigningKeyRotationEnabled plugin.TValue[bool]
+}
+
+// createTencentcloudCamOidcProvider creates a new instance of this resource
+func createTencentcloudCamOidcProvider(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlTencentcloudCamOidcProvider{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("tencentcloud.cam.oidcProvider", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlTencentcloudCamOidcProvider) MqlName() string {
+	return "tencentcloud.cam.oidcProvider"
+}
+
+func (c *mqlTencentcloudCamOidcProvider) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlTencentcloudCamOidcProvider) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlTencentcloudCamOidcProvider) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlTencentcloudCamOidcProvider) GetStatus() *plugin.TValue[int64] {
+	return &c.Status
+}
+
+func (c *mqlTencentcloudCamOidcProvider) GetEnabled() *plugin.TValue[bool] {
+	return &c.Enabled
+}
+
+func (c *mqlTencentcloudCamOidcProvider) GetIssuerUrlHost() *plugin.TValue[string] {
+	return &c.IssuerUrlHost
+}
+
+func (c *mqlTencentcloudCamOidcProvider) GetIssuerUrlScheme() *plugin.TValue[string] {
+	return &c.IssuerUrlScheme
+}
+
+func (c *mqlTencentcloudCamOidcProvider) GetClientIds() *plugin.TValue[[]any] {
+	return &c.ClientIds
+}
+
+func (c *mqlTencentcloudCamOidcProvider) GetSigningKeyPresent() *plugin.TValue[bool] {
+	return &c.SigningKeyPresent
+}
+
+func (c *mqlTencentcloudCamOidcProvider) GetSigningKeyRotationEnabled() *plugin.TValue[bool] {
+	return &c.SigningKeyRotationEnabled
+}
+
+// mqlTencentcloudCamSamlUserSso for the tencentcloud.cam.samlUserSso resource
+type mqlTencentcloudCamSamlUserSso struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlTencentcloudCamSamlUserSsoInternal it will be used here
+	Status          plugin.TValue[int64]
+	Enabled         plugin.TValue[bool]
+	AuxiliaryDomain plugin.TValue[string]
+	MetadataPresent plugin.TValue[bool]
+	EntityId        plugin.TValue[string]
+}
+
+// createTencentcloudCamSamlUserSso creates a new instance of this resource
+func createTencentcloudCamSamlUserSso(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlTencentcloudCamSamlUserSso{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("tencentcloud.cam.samlUserSso", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlTencentcloudCamSamlUserSso) MqlName() string {
+	return "tencentcloud.cam.samlUserSso"
+}
+
+func (c *mqlTencentcloudCamSamlUserSso) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlTencentcloudCamSamlUserSso) GetStatus() *plugin.TValue[int64] {
+	return &c.Status
+}
+
+func (c *mqlTencentcloudCamSamlUserSso) GetEnabled() *plugin.TValue[bool] {
+	return &c.Enabled
+}
+
+func (c *mqlTencentcloudCamSamlUserSso) GetAuxiliaryDomain() *plugin.TValue[string] {
+	return &c.AuxiliaryDomain
+}
+
+func (c *mqlTencentcloudCamSamlUserSso) GetMetadataPresent() *plugin.TValue[bool] {
+	return &c.MetadataPresent
+}
+
+func (c *mqlTencentcloudCamSamlUserSso) GetEntityId() *plugin.TValue[string] {
+	return &c.EntityId
+}
+
+// mqlTencentcloudCamOidcUserSso for the tencentcloud.cam.oidcUserSso resource
+type mqlTencentcloudCamOidcUserSso struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlTencentcloudCamOidcUserSsoInternal it will be used here
+	Status                      plugin.TValue[int64]
+	Enabled                     plugin.TValue[bool]
+	Description                 plugin.TValue[string]
+	IssuerUrlHost               plugin.TValue[string]
+	IssuerUrlScheme             plugin.TValue[string]
+	AuthorizationEndpointHost   plugin.TValue[string]
+	AuthorizationEndpointScheme plugin.TValue[string]
+	ClientId                    plugin.TValue[string]
+	Scopes                      plugin.TValue[[]any]
+	ResponseType                plugin.TValue[string]
+	ResponseMode                plugin.TValue[string]
+	MappingField                plugin.TValue[string]
+	SigningKeyPresent           plugin.TValue[bool]
+	SigningKeyRotationEnabled   plugin.TValue[bool]
+}
+
+// createTencentcloudCamOidcUserSso creates a new instance of this resource
+func createTencentcloudCamOidcUserSso(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlTencentcloudCamOidcUserSso{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("tencentcloud.cam.oidcUserSso", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlTencentcloudCamOidcUserSso) MqlName() string {
+	return "tencentcloud.cam.oidcUserSso"
+}
+
+func (c *mqlTencentcloudCamOidcUserSso) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlTencentcloudCamOidcUserSso) GetStatus() *plugin.TValue[int64] {
+	return &c.Status
+}
+
+func (c *mqlTencentcloudCamOidcUserSso) GetEnabled() *plugin.TValue[bool] {
+	return &c.Enabled
+}
+
+func (c *mqlTencentcloudCamOidcUserSso) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlTencentcloudCamOidcUserSso) GetIssuerUrlHost() *plugin.TValue[string] {
+	return &c.IssuerUrlHost
+}
+
+func (c *mqlTencentcloudCamOidcUserSso) GetIssuerUrlScheme() *plugin.TValue[string] {
+	return &c.IssuerUrlScheme
+}
+
+func (c *mqlTencentcloudCamOidcUserSso) GetAuthorizationEndpointHost() *plugin.TValue[string] {
+	return &c.AuthorizationEndpointHost
+}
+
+func (c *mqlTencentcloudCamOidcUserSso) GetAuthorizationEndpointScheme() *plugin.TValue[string] {
+	return &c.AuthorizationEndpointScheme
+}
+
+func (c *mqlTencentcloudCamOidcUserSso) GetClientId() *plugin.TValue[string] {
+	return &c.ClientId
+}
+
+func (c *mqlTencentcloudCamOidcUserSso) GetScopes() *plugin.TValue[[]any] {
+	return &c.Scopes
+}
+
+func (c *mqlTencentcloudCamOidcUserSso) GetResponseType() *plugin.TValue[string] {
+	return &c.ResponseType
+}
+
+func (c *mqlTencentcloudCamOidcUserSso) GetResponseMode() *plugin.TValue[string] {
+	return &c.ResponseMode
+}
+
+func (c *mqlTencentcloudCamOidcUserSso) GetMappingField() *plugin.TValue[string] {
+	return &c.MappingField
+}
+
+func (c *mqlTencentcloudCamOidcUserSso) GetSigningKeyPresent() *plugin.TValue[bool] {
+	return &c.SigningKeyPresent
+}
+
+func (c *mqlTencentcloudCamOidcUserSso) GetSigningKeyRotationEnabled() *plugin.TValue[bool] {
+	return &c.SigningKeyRotationEnabled
 }
 
 // mqlTencentcloudCvm for the tencentcloud.cvm resource
