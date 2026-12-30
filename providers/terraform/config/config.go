@@ -218,7 +218,7 @@ func iacFlags() []plugin.Flag {
 			Type: plugin.FlagType_List,
 			Desc: "Experimental: root modules of the configuration, as directories relative to the scanned directory, " +
 				"comma-separated (live/prod,live/staging). They replace the root modules found in the configuration. " +
-				"Ignored for plan and state files",
+				"Refused for plan and state files, which name their one root module with --root-module",
 			ConfigEntry: "-",
 		},
 		{
