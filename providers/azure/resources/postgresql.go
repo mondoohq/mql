@@ -1111,7 +1111,7 @@ func (a *mqlAzureSubscriptionPostgreSqlServiceFlexibleServer) maintenanceEvents(
 		return nil, err
 	}
 	return listPagedWithPermission(a.MqlRuntime, &a.MaintenanceEvents, "PostgreSQL maintenance events",
-		"Microsoft.DBforPostgreSQL/flexibleServers/maintenanceEvents/read",
+		"Microsoft.DBforPostgreSQL/flexibleServers/maintenanceEvents/GetMaintenanceEvent/read",
 		client.NewListPager(resourceID.ResourceGroup, server, nil),
 		func(page flexible.MaintenanceEventsClientListResponse) []*flexible.MaintenanceEventResource {
 			return page.Value

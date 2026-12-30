@@ -1,7 +1,7 @@
 {
   "provider": "azure",
   "version": "14.28.1",
-  "generated_at": "2026-12-30T23:14:38+01:00",
+  "generated_at": "2026-12-30T18:29:42-05:00",
   "permissions": [
     "Microsoft.Advisor/recommendations/read",
     "Microsoft.ApiManagement/service/apis/policies/read",
@@ -94,7 +94,6 @@
     "Microsoft.ContainerInstance/containerGroupProfiles/read",
     "Microsoft.ContainerInstance/containerGroups/read",
     "Microsoft.ContainerInstance/ngroups/read",
-    "Microsoft.ContainerInstance/sandboxGroups/read",
     "Microsoft.ContainerRegistry/registries/cacheRules/read",
     "Microsoft.ContainerRegistry/registries/connectedRegistries/read",
     "Microsoft.ContainerRegistry/registries/credentialSets/read",
@@ -123,7 +122,7 @@
     "Microsoft.DBforPostgreSQL/flexibleServers/configurations/read",
     "Microsoft.DBforPostgreSQL/flexibleServers/databases/read",
     "Microsoft.DBforPostgreSQL/flexibleServers/firewallRules/read",
-    "Microsoft.DBforPostgreSQL/flexibleServers/maintenanceEvents/read",
+    "Microsoft.DBforPostgreSQL/flexibleServers/maintenanceEvents/GetMaintenanceEvent/read",
     "Microsoft.DBforPostgreSQL/flexibleServers/majorVersionUpgradePrecheck/read",
     "Microsoft.DBforPostgreSQL/flexibleServers/privateEndpointConnections/read",
     "Microsoft.DBforPostgreSQL/flexibleServers/read",
@@ -195,7 +194,6 @@
     "Microsoft.MachineLearningServices/registries/read",
     "Microsoft.MachineLearningServices/workspaces/batchEndpoints/deployments/read",
     "Microsoft.MachineLearningServices/workspaces/batchEndpoints/read",
-    "Microsoft.MachineLearningServices/workspaces/capabilityHosts/read",
     "Microsoft.MachineLearningServices/workspaces/computes/read",
     "Microsoft.MachineLearningServices/workspaces/connections/read",
     "Microsoft.MachineLearningServices/workspaces/datastores/read",
@@ -975,12 +973,6 @@
       "source_file": "containerinstance_groups.go"
     },
     {
-      "permission": "Microsoft.ContainerInstance/sandboxGroups/read",
-      "service": "Microsoft.ContainerInstance",
-      "action": "NewListBySubscriptionPager",
-      "source_file": "containerinstance_groups.go"
-    },
-    {
       "permission": "Microsoft.ContainerRegistry/registries/cacheRules/read",
       "service": "Microsoft.ContainerRegistry",
       "action": "NewListPager",
@@ -1149,7 +1141,7 @@
       "source_file": "postgresql.go"
     },
     {
-      "permission": "Microsoft.DBforPostgreSQL/flexibleServers/maintenanceEvents/read",
+      "permission": "Microsoft.DBforPostgreSQL/flexibleServers/maintenanceEvents/GetMaintenanceEvent/read",
       "service": "Microsoft.DBforPostgreSQL",
       "action": "NewListPager",
       "source_file": "postgresql.go"
@@ -1576,12 +1568,6 @@
     },
     {
       "permission": "Microsoft.MachineLearningServices/workspaces/batchEndpoints/read",
-      "service": "Microsoft.MachineLearningServices",
-      "action": "NewListPager",
-      "source_file": "machinelearning_data.go"
-    },
-    {
-      "permission": "Microsoft.MachineLearningServices/workspaces/capabilityHosts/read",
       "service": "Microsoft.MachineLearningServices",
       "action": "NewListPager",
       "source_file": "machinelearning_data.go"
