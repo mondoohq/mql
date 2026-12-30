@@ -90,7 +90,7 @@ func mikrotikOn(t *testing.T, device fakeDevice) *mqlMikrotik {
 	host, port, err := net.SplitHostPort(listener.Addr().String())
 	require.NoError(t, err)
 	conn, err := connection.NewMikrotikConnection(1, &inventory.Asset{}, &inventory.Config{
-		Host:    host,
+		Host: host,
 		// the fake device speaks the RouterOS API without TLS
 		Options: map[string]string{"port": port, connection.OptionPlaintext: "true"},
 	})
