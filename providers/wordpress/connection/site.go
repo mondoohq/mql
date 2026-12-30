@@ -541,15 +541,24 @@ func (c *WordpressConnection) xmlrpc() Field {
 	if err != nil {
 		return Field{Err: fmt.Errorf("cannot reach xmlrpc.php: %w", err)}
 	}
-	if res.status != http.StatusOK {
-		return Field{Err: fmt.Errorf("xmlrpc.php answered HTTP %d, so whether it accepts logins is unknown", res.status)}
-	}
 	code, isFault := xmlrpcFault(res.body)
-	switch {
-	case !isFault:
-		return Field{Value: true}
-	case code == 405:
+	// WordPress answers fault 405 with HTTP 405 when XML-RPC is off: it sets
+	// the status to the fault code (wp_xmlrpc_server::error). A 405 without
+	// that fault is a web server refusing the endpoint, which says nothing
+	// about WordPress's own setting.
+	if isFault && code == http.StatusMethodNotAllowed && (res.status == http.StatusOK || res.status == http.StatusMethodNotAllowed) {
 		return Field{Value: false}
+	}
+	// A wrong user or password is fault 403, sent with HTTP 403 the same way.
+	if isFault && code == http.StatusForbidden && (res.status == http.StatusOK || res.status == http.StatusForbidden) {
+		return Field{Err: llx.Unauthenticated(errors.New("xmlrpc.php refused the user and application password (fault 403)"))}
+	}
+	if res.status != http.StatusOK {
+		err := fmt.Errorf("xmlrpc.php answered HTTP %d, so whether it accepts logins is unknown", res.status)
+		return Field{Err: plugin.ClassifyHTTPStatus(err, res.status, res.header)}
+	}
+	if !isFault {
+		return Field{Value: true}
 	}
 	return Field{Err: fmt.Errorf("xmlrpc.php refused the sign-in with fault %d", code)}
 }
