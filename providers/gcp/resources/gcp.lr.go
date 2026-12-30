@@ -15793,6 +15793,24 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gcp.project.appEngineService.version.runtimeApiVersion": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectAppEngineServiceVersion).GetRuntimeApiVersion()).ToDataRes(types.String)
 	},
+	"gcp.project.appEngineService.version.runtimeChannel": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAppEngineServiceVersion).GetRuntimeChannel()).ToDataRes(types.String)
+	},
+	"gcp.project.appEngineService.version.serviceAccountEmail": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAppEngineServiceVersion).GetServiceAccountEmail()).ToDataRes(types.String)
+	},
+	"gcp.project.appEngineService.version.serviceAccount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAppEngineServiceVersion).GetServiceAccount()).ToDataRes(types.Resource("gcp.project.iamService.serviceAccount"))
+	},
+	"gcp.project.appEngineService.version.environmentVariableNames": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAppEngineServiceVersion).GetEnvironmentVariableNames()).ToDataRes(types.Array(types.String))
+	},
+	"gcp.project.appEngineService.version.buildEnvironmentVariableNames": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAppEngineServiceVersion).GetBuildEnvironmentVariableNames()).ToDataRes(types.Array(types.String))
+	},
+	"gcp.project.appEngineService.version.httpsOnly": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAppEngineServiceVersion).GetHttpsOnly()).ToDataRes(types.Bool)
+	},
 	"gcp.project.appEngineService.version.vpcAccessConnector": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectAppEngineServiceVersion).GetVpcAccessConnector()).ToDataRes(types.Dict)
 	},
@@ -43813,6 +43831,30 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"gcp.project.appEngineService.version.runtimeApiVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectAppEngineServiceVersion).RuntimeApiVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.appEngineService.version.runtimeChannel": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAppEngineServiceVersion).RuntimeChannel, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.appEngineService.version.serviceAccountEmail": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAppEngineServiceVersion).ServiceAccountEmail, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.appEngineService.version.serviceAccount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAppEngineServiceVersion).ServiceAccount, ok = plugin.RawToTValue[*mqlGcpProjectIamServiceServiceAccount](v.Value, v.Error)
+		return
+	},
+	"gcp.project.appEngineService.version.environmentVariableNames": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAppEngineServiceVersion).EnvironmentVariableNames, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.appEngineService.version.buildEnvironmentVariableNames": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAppEngineServiceVersion).BuildEnvironmentVariableNames, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.appEngineService.version.httpsOnly": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAppEngineServiceVersion).HttpsOnly, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"gcp.project.appEngineService.version.vpcAccessConnector": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -102069,22 +102111,28 @@ func (c *mqlGcpProjectAppEngineServiceService) GetVersions() *plugin.TValue[[]an
 type mqlGcpProjectAppEngineServiceVersion struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlGcpProjectAppEngineServiceVersionInternal it will be used here
-	ProjectId                plugin.TValue[string]
-	ServiceId                plugin.TValue[string]
-	Id                       plugin.TValue[string]
-	Name                     plugin.TValue[string]
-	ServingStatus            plugin.TValue[string]
-	Runtime                  plugin.TValue[string]
-	Env                      plugin.TValue[string]
-	CreateTime               plugin.TValue[*time.Time]
-	RuntimeApiVersion        plugin.TValue[string]
-	VpcAccessConnector       plugin.TValue[any]
-	VpcEgress                plugin.TValue[string]
-	NetworkInterfaces        plugin.TValue[[]any]
-	Handlers                 plugin.TValue[[]any]
-	InboundServices          plugin.TValue[[]any]
-	AppEngineBundledServices plugin.TValue[[]any]
+	mqlGcpProjectAppEngineServiceVersionInternal
+	ProjectId                     plugin.TValue[string]
+	ServiceId                     plugin.TValue[string]
+	Id                            plugin.TValue[string]
+	Name                          plugin.TValue[string]
+	ServingStatus                 plugin.TValue[string]
+	Runtime                       plugin.TValue[string]
+	Env                           plugin.TValue[string]
+	CreateTime                    plugin.TValue[*time.Time]
+	RuntimeApiVersion             plugin.TValue[string]
+	RuntimeChannel                plugin.TValue[string]
+	ServiceAccountEmail           plugin.TValue[string]
+	ServiceAccount                plugin.TValue[*mqlGcpProjectIamServiceServiceAccount]
+	EnvironmentVariableNames      plugin.TValue[[]any]
+	BuildEnvironmentVariableNames plugin.TValue[[]any]
+	HttpsOnly                     plugin.TValue[bool]
+	VpcAccessConnector            plugin.TValue[any]
+	VpcEgress                     plugin.TValue[string]
+	NetworkInterfaces             plugin.TValue[[]any]
+	Handlers                      plugin.TValue[[]any]
+	InboundServices               plugin.TValue[[]any]
+	AppEngineBundledServices      plugin.TValue[[]any]
 }
 
 // createGcpProjectAppEngineServiceVersion creates a new instance of this resource
@@ -102158,6 +102206,42 @@ func (c *mqlGcpProjectAppEngineServiceVersion) GetCreateTime() *plugin.TValue[*t
 
 func (c *mqlGcpProjectAppEngineServiceVersion) GetRuntimeApiVersion() *plugin.TValue[string] {
 	return &c.RuntimeApiVersion
+}
+
+func (c *mqlGcpProjectAppEngineServiceVersion) GetRuntimeChannel() *plugin.TValue[string] {
+	return &c.RuntimeChannel
+}
+
+func (c *mqlGcpProjectAppEngineServiceVersion) GetServiceAccountEmail() *plugin.TValue[string] {
+	return &c.ServiceAccountEmail
+}
+
+func (c *mqlGcpProjectAppEngineServiceVersion) GetServiceAccount() *plugin.TValue[*mqlGcpProjectIamServiceServiceAccount] {
+	return plugin.GetOrCompute[*mqlGcpProjectIamServiceServiceAccount](&c.ServiceAccount, func() (*mqlGcpProjectIamServiceServiceAccount, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.appEngineService.version", c.__id, "serviceAccount")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectIamServiceServiceAccount), nil
+			}
+		}
+
+		return c.serviceAccount()
+	})
+}
+
+func (c *mqlGcpProjectAppEngineServiceVersion) GetEnvironmentVariableNames() *plugin.TValue[[]any] {
+	return &c.EnvironmentVariableNames
+}
+
+func (c *mqlGcpProjectAppEngineServiceVersion) GetBuildEnvironmentVariableNames() *plugin.TValue[[]any] {
+	return &c.BuildEnvironmentVariableNames
+}
+
+func (c *mqlGcpProjectAppEngineServiceVersion) GetHttpsOnly() *plugin.TValue[bool] {
+	return &c.HttpsOnly
 }
 
 func (c *mqlGcpProjectAppEngineServiceVersion) GetVpcAccessConnector() *plugin.TValue[any] {
