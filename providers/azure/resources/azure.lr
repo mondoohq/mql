@@ -12615,7 +12615,7 @@ private azure.subscription.keyVaultService.certificate @defaults("id certName") 
   // Certificate last update time
   updated time
   // Certificate recovery level
-  recoveryLevel string
+  recoveryLevel() string
   // Certificate name
   certName() string
   // Certificate version
