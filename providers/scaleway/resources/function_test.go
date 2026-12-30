@@ -6,6 +6,9 @@ package resources
 import (
 	"encoding/json"
 	"errors"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"testing"
 	"time"
 
@@ -320,4 +323,268 @@ func TestFunctionTokenReferences(t *testing.T) {
 	_, err = stray.function()
 	require.NoError(t, err)
 	assert.NotZero(t, stray.Function.State&plugin.StateIsNull, "a function outside the list is null")
+}
+
+// functionTestAPI is a Functions API client against a server that answers
+// every request with the given status and body, and records each request.
+func functionTestAPI(t *testing.T, status int, body string, requests *[]*url.URL) *function.API {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		*requests = append(*requests, r.URL)
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(status)
+		_, _ = w.Write([]byte(body))
+	}))
+	t.Cleanup(srv.Close)
+	client, err := scw.NewClient(
+		scw.WithAuth("SCWXXXXXXXXXXXXXXXXX", "11111111-1111-1111-1111-111111111111"),
+		scw.WithAPIURL(srv.URL),
+		scw.WithHTTPClient(srv.Client()),
+	)
+	require.NoError(t, err)
+	return function.NewAPI(client)
+}
+
+func TestListFunctionCrons(t *testing.T) {
+	// Synthetic: shaped after https://www.scaleway.com/en/developers/api/serverless-functions/#path-crons-list-all-crons
+	// One cron with arguments (carrying a sentinel that must not surface), one
+	// with null arguments, one with an empty object, and one of another
+	// function that an API ignoring the filter would send along.
+	var requests []*url.URL
+	api := functionTestAPI(t, http.StatusOK, `{"crons":[
+		{"id":"c1","function_id":"f1","schedule":"0 3 * * *","args":{"password":"SENTINEL"},"status":"ready","name":"nightly","region":"nl-ams"},
+		{"id":"c2","function_id":"f1","schedule":"*/5 * * * *","args":null,"status":"error","name":"poll"},
+		{"id":"c3","function_id":"f1","schedule":"@hourly","args":{},"status":"","name":"empty"},
+		{"id":"c4","function_id":"f2","schedule":"0 0 * * *","args":null,"status":"ready","name":"other"}
+	],"total_count":4}`, &requests)
+
+	crons, err := listFunctionCrons(api, scw.RegionNlAms, "f1")
+	require.NoError(t, err)
+	require.Len(t, requests, 1)
+	assert.Equal(t, "/functions/v1beta1/regions/nl-ams/crons", requests[0].Path)
+	assert.Equal(t, "f1", requests[0].Query().Get("function_id"))
+	require.Len(t, crons, 3, "a cron of another function is dropped")
+
+	withArgs := functionCronArgs(crons[0], scw.RegionNlAms)
+	assert.Equal(t, "scaleway.functionCron/nl-ams/c1", withArgs["__id"].Value)
+	assert.Equal(t, "nightly", withArgs["name"].Value)
+	assert.Equal(t, "0 3 * * *", withArgs["schedule"].Value)
+	assert.Equal(t, "ready", withArgs["status"].Value)
+	assert.Equal(t, true, withArgs["hasArgs"].Value)
+	assert.Equal(t, "nl-ams", withArgs["region"].Value)
+	assertNoSentinel(t, withArgs)
+	for name := range withArgs {
+		assert.NotEqual(t, "args", name, "the arguments are not a field")
+	}
+
+	// Synthetic: a cron without a region of its own takes its function's.
+	nullArgs := functionCronArgs(crons[1], scw.RegionFrPar)
+	assert.Equal(t, false, nullArgs["hasArgs"].Value)
+	assert.Equal(t, "error", nullArgs["status"].Value)
+	assert.Equal(t, "fr-par", nullArgs["region"].Value)
+	assert.Equal(t, "scaleway.functionCron/fr-par/c2", nullArgs["__id"].Value)
+
+	// Synthetic: an empty arguments object passes nothing; an absent status
+	// is empty, not "unknown".
+	emptyArgs := functionCronArgs(crons[2], scw.RegionNlAms)
+	assert.Equal(t, false, emptyArgs["hasArgs"].Value)
+	assert.Equal(t, "", emptyArgs["status"].Value)
+}
+
+func TestListFunctionCronsWithoutFunction(t *testing.T) {
+	// Synthetic: a function without an id. The filter would be dropped from
+	// the request, so nothing is asked at all.
+	var requests []*url.URL
+	api := functionTestAPI(t, http.StatusOK, `{"crons":[],"total_count":0}`, &requests)
+	_, err := listFunctionCrons(api, scw.RegionFrPar, "")
+	assert.ErrorIs(t, err, errFunctionWithoutID)
+	_, err = listFunctionDomains(api, scw.RegionFrPar, "")
+	assert.ErrorIs(t, err, errFunctionWithoutID)
+	assert.Empty(t, requests)
+}
+
+func TestListFunctionCronsRefused(t *testing.T) {
+	// Synthetic: the key may not read Serverless Functions. The refusal is an
+	// error naming the permission set, never an empty list.
+	var requests []*url.URL
+	api := functionTestAPI(t, http.StatusForbidden, `{"message":"insufficient permissions","type":"permissions_denied"}`, &requests)
+	crons, err := listFunctionCrons(api, scw.RegionFrPar, "f1")
+	require.ErrorIs(t, err, llx.ErrForbidden)
+	assert.Nil(t, crons)
+	var classified *llx.Error
+	require.ErrorAs(t, err, &classified)
+	assert.Contains(t, classified.Error(), "insufficient permissions")
+
+	domains, err := listFunctionDomains(api, scw.RegionFrPar, "f1")
+	require.ErrorIs(t, err, llx.ErrForbidden)
+	assert.Nil(t, domains)
+}
+
+func TestListFunctionDomains(t *testing.T) {
+	// Synthetic: shaped after https://www.scaleway.com/en/developers/api/serverless-functions/#path-domains-list-all-domain-name-bindings
+	// A ready domain, one in error, and one of another function.
+	var requests []*url.URL
+	api := functionTestAPI(t, http.StatusOK, `{"domains":[
+		{"id":"d1","hostname":"api.example.com","function_id":"f1","url":"https://api.example.com","status":"ready","error_message":null},
+		{"id":"d2","hostname":"old.example.com","function_id":"f1","url":"https://old.example.com","status":"error","error_message":"CNAME record not found"},
+		{"id":"d3","hostname":"other.example.com","function_id":"f2","url":"https://other.example.com","status":"ready"}
+	],"total_count":3}`, &requests)
+
+	domains, err := listFunctionDomains(api, scw.RegionFrPar, "f1")
+	require.NoError(t, err)
+	require.Len(t, requests, 1)
+	assert.Equal(t, "/functions/v1beta1/regions/fr-par/domains", requests[0].Path)
+	assert.Equal(t, "f1", requests[0].Query().Get("function_id"))
+	require.Len(t, domains, 2, "a domain of another function is dropped")
+
+	ready := functionDomainArgs(domains[0], scw.RegionFrPar)
+	assert.Equal(t, "scaleway.functionDomain/fr-par/d1", ready["__id"].Value)
+	assert.Equal(t, "api.example.com", ready["hostname"].Value)
+	assert.Equal(t, "ready", ready["status"].Value)
+	assert.Nil(t, ready["errorMessage"].Value, "no error message is null, not empty")
+
+	failed := functionDomainArgs(domains[1], scw.RegionFrPar)
+	assert.Equal(t, "error", failed["status"].Value)
+	assert.Equal(t, "CNAME record not found", failed["errorMessage"].Value)
+}
+
+func TestListNamespaceTriggers(t *testing.T) {
+	// Synthetic: shaped after https://www.scaleway.com/en/developers/api/serverless-functions/#path-triggers-list-all-triggers
+	// A Scaleway SQS trigger, a Scaleway NATS trigger, and a trigger on a queue
+	// outside Scaleway whose access keys carry a sentinel.
+	var requests []*url.URL
+	api := functionTestAPI(t, http.StatusOK, `{"total_count":3,"triggers":[
+		{"id":"t1","name":"orders","description":"new orders","function_id":"f1","input_type":"scw_sqs","status":"ready",
+		 "error_message":null,"region":"fr-par",
+		 "scw_sqs_config":{"queue":"orders-queue","mnq_project_id":"proj-2","mnq_region":"nl-ams","mnq_credential_id":"SENTINEL"}},
+		{"id":"t2","name":"events","description":"","function_id":"f1","input_type":"scw_nats","status":"error",
+		 "error_message":"subject not reachable","region":"fr-par",
+		 "scw_nats_config":{"subject":"events.created","mnq_nats_account_id":"nats-1","mnq_project_id":"proj-1","mnq_region":"fr-par","mnq_credential_id":"SENTINEL"}},
+		{"id":"t3","name":"external","description":"","function_id":"f2","input_type":"sqs","status":"",
+		 "sqs_config":{"endpoint":"SENTINEL","queue_url":"SENTINEL","access_key":"SENTINEL","secret_key":"SENTINEL"}}
+	]}`, &requests)
+
+	triggers, err := listNamespaceTriggers(api, functionNamespaceRef{id: "ns1", region: scw.RegionFrPar})
+	require.NoError(t, err)
+	require.Len(t, requests, 1)
+	assert.Equal(t, "/functions/v1beta1/regions/fr-par/triggers", requests[0].Path)
+	assert.Equal(t, "ns1", requests[0].Query().Get("namespace_id"))
+	assert.False(t, requests[0].Query().Has("project_id"), "the namespace is the only filter")
+	require.Len(t, triggers, 3)
+
+	sqs := functionTriggerArgs(triggers[0])
+	assert.Equal(t, "scaleway.functionTrigger/fr-par/t1", sqs["__id"].Value)
+	assert.Equal(t, "scw_sqs", sqs["inputType"].Value)
+	assert.Equal(t, "ready", sqs["status"].Value)
+	assert.Equal(t, "orders-queue", sqs["queueName"].Value)
+	assert.Equal(t, "nl-ams", sqs["sourceRegion"].Value)
+	assert.Equal(t, "fr-par", sqs["region"].Value)
+	assert.Nil(t, sqs["subjectName"].Value)
+	assert.Nil(t, sqs["natsAccountId"].Value)
+	assert.Nil(t, sqs["errorMessage"].Value)
+	assert.Equal(t, "proj-2", triggerSourceProjectID(triggers[0]))
+	assertNoSentinel(t, sqs)
+
+	nats := functionTriggerArgs(triggers[1])
+	assert.Equal(t, "scw_nats", nats["inputType"].Value)
+	assert.Equal(t, "events.created", nats["subjectName"].Value)
+	assert.Equal(t, "nats-1", nats["natsAccountId"].Value)
+	assert.Equal(t, "fr-par", nats["sourceRegion"].Value)
+	assert.Equal(t, "subject not reachable", nats["errorMessage"].Value)
+	assert.Nil(t, nats["queueName"].Value)
+	assert.Equal(t, "proj-1", triggerSourceProjectID(triggers[1]))
+	assertNoSentinel(t, nats)
+
+	// Synthetic: a source outside Scaleway shows its type only.
+	external := functionTriggerArgs(triggers[2])
+	assert.Equal(t, "sqs", external["inputType"].Value)
+	assert.Equal(t, "", external["status"].Value)
+	assert.Nil(t, external["queueName"].Value)
+	assert.Nil(t, external["subjectName"].Value)
+	assert.Nil(t, external["sourceRegion"].Value)
+	assert.Equal(t, "", triggerSourceProjectID(triggers[2]))
+	assertNoSentinel(t, external)
+}
+
+// testFunctionTrigger creates a trigger resource of a function, reading from
+// a source in the given project.
+func testFunctionTrigger(t *testing.T, runtime *plugin.Runtime, id, functionID, sourceProjectID string) *mqlScalewayFunctionTrigger {
+	t.Helper()
+	res, err := CreateResource(runtime, "scaleway.functionTrigger", map[string]*llx.RawData{
+		"__id": llx.StringData("scaleway.functionTrigger/fr-par/" + id),
+		"id":   llx.StringData(id),
+	})
+	require.NoError(t, err)
+	trigger := res.(*mqlScalewayFunctionTrigger)
+	trigger.cacheFunctionID = functionID
+	trigger.cacheSourceProjectID = sourceProjectID
+	return trigger
+}
+
+func TestFunctionTriggerReferences(t *testing.T) {
+	// Synthetic: function f1 in a namespace of project proj-1, and f2 in a
+	// namespace whose project was not read.
+	runtime := testRuntime()
+	rt, err := root(runtime)
+	require.NoError(t, err)
+
+	namespace := func(id, projectID string) *mqlScalewayFunctionNamespace {
+		res, err := CreateResource(runtime, "scaleway.functionNamespace", map[string]*llx.RawData{
+			"__id": llx.StringData("scaleway.functionNamespace/" + id),
+			"id":   llx.StringData(id),
+		})
+		require.NoError(t, err)
+		ns := res.(*mqlScalewayFunctionNamespace)
+		ns.cacheProjectID = projectID
+		return ns
+	}
+	f1 := testFunction(t, runtime, "f1", "fr-par", "node22")
+	f1.cacheNamespaceID = "ns1"
+	f2 := testFunction(t, runtime, "f2", "fr-par", "node22")
+	f2.cacheNamespaceID = "ns2"
+
+	same := testFunctionTrigger(t, runtime, "same", "f1", "proj-1")
+	other := testFunctionTrigger(t, runtime, "other", "f1", "proj-2")
+	external := testFunctionTrigger(t, runtime, "external", "f1", "")
+	noProject := testFunctionTrigger(t, runtime, "no-project", "f2", "proj-1")
+	stray := testFunctionTrigger(t, runtime, "stray", "f9", "proj-1")
+
+	rt.Projects = plugin.TValue[[]any]{Data: testProjects(t, runtime, "proj-1"), State: plugin.StateIsSet}
+	rt.FunctionNamespaces = plugin.TValue[[]any]{Data: []any{namespace("ns1", "proj-1"), namespace("ns2", "")}, State: plugin.StateIsSet}
+	rt.Functions = plugin.TValue[[]any]{Data: []any{f1, f2}, State: plugin.StateIsSet}
+	rt.FunctionTriggers = plugin.TValue[[]any]{Data: []any{same, other, external, noProject, stray}, State: plugin.StateIsSet}
+
+	got, err := f1.triggers()
+	require.NoError(t, err)
+	assert.Equal(t, []any{same, other, external}, got, "a function lists only its own triggers")
+
+	owner, err := same.function()
+	require.NoError(t, err)
+	assert.Same(t, f1, owner)
+	_, err = stray.function()
+	require.NoError(t, err)
+	assert.NotZero(t, stray.Function.State&plugin.StateIsNull, "a function outside the list is null")
+
+	project, err := same.sourceProject()
+	require.NoError(t, err)
+	require.NotNil(t, project)
+	assert.Equal(t, "proj-1", project.Id.Data)
+	_, err = other.sourceProject()
+	require.NoError(t, err)
+	assert.NotZero(t, other.SourceProject.State&plugin.StateIsNull, "a project outside the organization's list is null")
+
+	crossed, err := same.sourceInOtherProject()
+	require.NoError(t, err)
+	assert.False(t, crossed)
+	assert.Zero(t, same.SourceInOtherProject.State&plugin.StateIsNull)
+	crossed, err = other.sourceInOtherProject()
+	require.NoError(t, err)
+	assert.True(t, crossed)
+
+	// Synthetic: each unknown side answers null, never "same project".
+	for _, tr := range []*mqlScalewayFunctionTrigger{external, noProject, stray} {
+		_, err = tr.sourceInOtherProject()
+		require.NoError(t, err)
+		assert.NotZero(t, tr.SourceInOtherProject.State&plugin.StateIsNull, "trigger %s", tr.Id.Data)
+	}
 }
