@@ -76,19 +76,6 @@ func assetInitCacheCases() []assetInitCacheCase {
 		init: initAwsCognitoUserPool,
 	})
 
-	// aws.codebuild.project keys its __id on the name alone, so the name is the
-	// probe key and the ARN is not usable as one.
-	cases = append(cases, assetInitCacheCase{
-		resource: ResourceAwsCodebuildProject,
-		cacheKey: "my-project",
-		seed:     map[string]*llx.RawData{"name": llx.StringData("my-project")},
-		args: map[string]*llx.RawData{
-			"name":   llx.StringData("my-project"),
-			"region": llx.StringData("us-east-1"),
-		},
-		init: initAwsCodebuildProject,
-	})
-
 	return cases
 }
 

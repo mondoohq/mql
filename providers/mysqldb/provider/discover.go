@@ -31,6 +31,10 @@ func (s *Service) discover(conn *connection.MysqldbConnection) (*inventory.Inven
 	if err != nil {
 		return nil, err
 	}
+	version, err := conn.Version()
+	if err != nil {
+		return nil, err
+	}
 	db, err := conn.Client()
 	if err != nil {
 		return nil, err
@@ -59,7 +63,7 @@ func (s *Service) discover(conn *connection.MysqldbConnection) (*inventory.Inven
 		in.Spec.Assets = append(in.Spec.Assets, &inventory.Asset{
 			PlatformIds: []string{id},
 			Name:        schema,
-			Platform:    connection.NewMysqldbDatabasePlatform(serverID, schema),
+			Platform:    connection.NewMysqldbDatabasePlatform(serverID, schema, version),
 			Labels:      map[string]string{},
 			Connections: []*inventory.Config{dbConf},
 		})

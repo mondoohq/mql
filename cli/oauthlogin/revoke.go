@@ -20,9 +20,7 @@ func Revoke(ctx context.Context, client *http.Client, issuer, token string, inse
 	if token == "" {
 		return errors.New("no login token to revoke")
 	}
-	if client == nil {
-		client = http.DefaultClient
-	}
+	client = checkedClient(client, insecure)
 	md, err := DiscoverIssuer(ctx, client, issuer, insecure)
 	if err != nil {
 		return err
@@ -51,9 +49,9 @@ func Revoke(ctx context.Context, client *http.Client, issuer, token string, inse
 		return nil
 	}
 	if snippet := bodySnippet(body); snippet != "" {
-		return fmt.Errorf("revocation failed: %s: %s", resp.Status, snippet)
+		return fmt.Errorf("revocation failed: %s: %s", DisplayText(resp.Status), snippet)
 	}
-	return fmt.Errorf("revocation failed: %s", resp.Status)
+	return fmt.Errorf("revocation failed: %s", DisplayText(resp.Status))
 }
 
 // bodySnippet returns a short, single-line excerpt of an error response body.

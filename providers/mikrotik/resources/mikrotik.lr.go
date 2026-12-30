@@ -23,6 +23,8 @@ const (
 	ResourceMikrotikSystemNtpClient              string = "mikrotik.system.ntp.client"
 	ResourceMikrotikSnmp                         string = "mikrotik.snmp"
 	ResourceMikrotikInterface                    string = "mikrotik.interface"
+	ResourceMikrotikInterfaceList                string = "mikrotik.interface.list"
+	ResourceMikrotikInterfaceListMember          string = "mikrotik.interface.list.member"
 	ResourceMikrotikInterfaceBridge              string = "mikrotik.interface.bridge"
 	ResourceMikrotikInterfaceVlan                string = "mikrotik.interface.vlan"
 	ResourceMikrotikInterfaceWireguard           string = "mikrotik.interface.wireguard"
@@ -113,6 +115,14 @@ func init() {
 		"mikrotik.interface": {
 			Init:   initMikrotikInterface,
 			Create: createMikrotikInterface,
+		},
+		"mikrotik.interface.list": {
+			// to override args, implement: initMikrotikInterfaceList(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createMikrotikInterfaceList,
+		},
+		"mikrotik.interface.list.member": {
+			// to override args, implement: initMikrotikInterfaceListMember(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createMikrotikInterfaceListMember,
 		},
 		"mikrotik.interface.bridge": {
 			// to override args, implement: initMikrotikInterfaceBridge(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -430,6 +440,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"mikrotik.interfaces": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMikrotik).GetInterfaces()).ToDataRes(types.Array(types.Resource("mikrotik.interface")))
+	},
+	"mikrotik.interfaceLists": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMikrotik).GetInterfaceLists()).ToDataRes(types.Array(types.Resource("mikrotik.interface.list")))
 	},
 	"mikrotik.bridges": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMikrotik).GetBridges()).ToDataRes(types.Array(types.Resource("mikrotik.interface.bridge")))
@@ -835,6 +848,39 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"mikrotik.interface.ipv6Addresses": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMikrotikInterface).GetIpv6Addresses()).ToDataRes(types.Array(types.Resource("mikrotik.ipv6.address")))
+	},
+	"mikrotik.interface.list.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMikrotikInterfaceList).GetName()).ToDataRes(types.String)
+	},
+	"mikrotik.interface.list.builtin": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMikrotikInterfaceList).GetBuiltin()).ToDataRes(types.Bool)
+	},
+	"mikrotik.interface.list.dynamic": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMikrotikInterfaceList).GetDynamic()).ToDataRes(types.Bool)
+	},
+	"mikrotik.interface.list.comment": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMikrotikInterfaceList).GetComment()).ToDataRes(types.String)
+	},
+	"mikrotik.interface.list.includedLists": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMikrotikInterfaceList).GetIncludedLists()).ToDataRes(types.Array(types.Resource("mikrotik.interface.list")))
+	},
+	"mikrotik.interface.list.excludedLists": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMikrotikInterfaceList).GetExcludedLists()).ToDataRes(types.Array(types.Resource("mikrotik.interface.list")))
+	},
+	"mikrotik.interface.list.members": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMikrotikInterfaceList).GetMembers()).ToDataRes(types.Array(types.Resource("mikrotik.interface.list.member")))
+	},
+	"mikrotik.interface.list.member.disabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMikrotikInterfaceListMember).GetDisabled()).ToDataRes(types.Bool)
+	},
+	"mikrotik.interface.list.member.dynamic": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMikrotikInterfaceListMember).GetDynamic()).ToDataRes(types.Bool)
+	},
+	"mikrotik.interface.list.member.comment": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMikrotikInterfaceListMember).GetComment()).ToDataRes(types.String)
+	},
+	"mikrotik.interface.list.member.interface": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMikrotikInterfaceListMember).GetInterface()).ToDataRes(types.Resource("mikrotik.interface"))
 	},
 	"mikrotik.interface.bridge.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMikrotikInterfaceBridge).GetName()).ToDataRes(types.String)
@@ -2784,6 +2830,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlMikrotik).Interfaces, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"mikrotik.interfaceLists": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMikrotik).InterfaceLists, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"mikrotik.bridges": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlMikrotik).Bridges, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -3346,6 +3396,58 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"mikrotik.interface.ipv6Addresses": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlMikrotikInterface).Ipv6Addresses, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"mikrotik.interface.list.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMikrotikInterfaceList).__id, ok = v.Value.(string)
+		return
+	},
+	"mikrotik.interface.list.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMikrotikInterfaceList).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mikrotik.interface.list.builtin": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMikrotikInterfaceList).Builtin, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"mikrotik.interface.list.dynamic": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMikrotikInterfaceList).Dynamic, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"mikrotik.interface.list.comment": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMikrotikInterfaceList).Comment, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mikrotik.interface.list.includedLists": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMikrotikInterfaceList).IncludedLists, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"mikrotik.interface.list.excludedLists": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMikrotikInterfaceList).ExcludedLists, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"mikrotik.interface.list.members": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMikrotikInterfaceList).Members, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"mikrotik.interface.list.member.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMikrotikInterfaceListMember).__id, ok = v.Value.(string)
+		return
+	},
+	"mikrotik.interface.list.member.disabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMikrotikInterfaceListMember).Disabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"mikrotik.interface.list.member.dynamic": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMikrotikInterfaceListMember).Dynamic, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"mikrotik.interface.list.member.comment": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMikrotikInterfaceListMember).Comment, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mikrotik.interface.list.member.interface": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMikrotikInterfaceListMember).Interface, ok = plugin.RawToTValue[*mqlMikrotikInterface](v.Value, v.Error)
 		return
 	},
 	"mikrotik.interface.bridge.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -6155,6 +6257,7 @@ type mqlMikrotik struct {
 	NtpClient            plugin.TValue[*mqlMikrotikSystemNtpClient]
 	Snmp                 plugin.TValue[*mqlMikrotikSnmp]
 	Interfaces           plugin.TValue[[]any]
+	InterfaceLists       plugin.TValue[[]any]
 	Bridges              plugin.TValue[[]any]
 	Vlans                plugin.TValue[[]any]
 	WifiInterfaces       plugin.TValue[[]any]
@@ -6345,6 +6448,22 @@ func (c *mqlMikrotik) GetInterfaces() *plugin.TValue[[]any] {
 		}
 
 		return c.interfaces()
+	})
+}
+
+func (c *mqlMikrotik) GetInterfaceLists() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.InterfaceLists, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("mikrotik", c.__id, "interfaceLists")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.interfaceLists()
 	})
 }
 
@@ -7916,6 +8035,187 @@ func (c *mqlMikrotikInterface) GetIpv6Addresses() *plugin.TValue[[]any] {
 		}
 
 		return c.ipv6Addresses()
+	})
+}
+
+// mqlMikrotikInterfaceList for the mikrotik.interface.list resource
+type mqlMikrotikInterfaceList struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlMikrotikInterfaceListInternal
+	Name          plugin.TValue[string]
+	Builtin       plugin.TValue[bool]
+	Dynamic       plugin.TValue[bool]
+	Comment       plugin.TValue[string]
+	IncludedLists plugin.TValue[[]any]
+	ExcludedLists plugin.TValue[[]any]
+	Members       plugin.TValue[[]any]
+}
+
+// createMikrotikInterfaceList creates a new instance of this resource
+func createMikrotikInterfaceList(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlMikrotikInterfaceList{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("mikrotik.interface.list", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlMikrotikInterfaceList) MqlName() string {
+	return "mikrotik.interface.list"
+}
+
+func (c *mqlMikrotikInterfaceList) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlMikrotikInterfaceList) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlMikrotikInterfaceList) GetBuiltin() *plugin.TValue[bool] {
+	return &c.Builtin
+}
+
+func (c *mqlMikrotikInterfaceList) GetDynamic() *plugin.TValue[bool] {
+	return &c.Dynamic
+}
+
+func (c *mqlMikrotikInterfaceList) GetComment() *plugin.TValue[string] {
+	return &c.Comment
+}
+
+func (c *mqlMikrotikInterfaceList) GetIncludedLists() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.IncludedLists, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("mikrotik.interface.list", c.__id, "includedLists")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.includedLists()
+	})
+}
+
+func (c *mqlMikrotikInterfaceList) GetExcludedLists() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ExcludedLists, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("mikrotik.interface.list", c.__id, "excludedLists")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.excludedLists()
+	})
+}
+
+func (c *mqlMikrotikInterfaceList) GetMembers() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Members, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("mikrotik.interface.list", c.__id, "members")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.members()
+	})
+}
+
+// mqlMikrotikInterfaceListMember for the mikrotik.interface.list.member resource
+type mqlMikrotikInterfaceListMember struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlMikrotikInterfaceListMemberInternal
+	Disabled  plugin.TValue[bool]
+	Dynamic   plugin.TValue[bool]
+	Comment   plugin.TValue[string]
+	Interface plugin.TValue[*mqlMikrotikInterface]
+}
+
+// createMikrotikInterfaceListMember creates a new instance of this resource
+func createMikrotikInterfaceListMember(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlMikrotikInterfaceListMember{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("mikrotik.interface.list.member", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlMikrotikInterfaceListMember) MqlName() string {
+	return "mikrotik.interface.list.member"
+}
+
+func (c *mqlMikrotikInterfaceListMember) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlMikrotikInterfaceListMember) GetDisabled() *plugin.TValue[bool] {
+	return &c.Disabled
+}
+
+func (c *mqlMikrotikInterfaceListMember) GetDynamic() *plugin.TValue[bool] {
+	return &c.Dynamic
+}
+
+func (c *mqlMikrotikInterfaceListMember) GetComment() *plugin.TValue[string] {
+	return &c.Comment
+}
+
+func (c *mqlMikrotikInterfaceListMember) GetInterface() *plugin.TValue[*mqlMikrotikInterface] {
+	return plugin.GetOrCompute[*mqlMikrotikInterface](&c.Interface, func() (*mqlMikrotikInterface, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("mikrotik.interface.list.member", c.__id, "interface")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlMikrotikInterface), nil
+			}
+		}
+
+		return c.compute_interface()
 	})
 }
 

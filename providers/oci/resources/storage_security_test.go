@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/oracle/oci-go-sdk/v65/bastion"
 	"github.com/oracle/oci-go-sdk/v65/cloudguard"
@@ -64,6 +65,76 @@ func TestBastionSessionArgs(t *testing.T) {
 	dyn, _ := bastionSessionArgs(bastion.SessionSummary{Id: new("s3"), TargetResourceDetails: bastion.DynamicPortForwardingSessionTargetResourceDetails{}})
 	assert.Equal(t, "DYNAMIC_PORT_FORWARDING", dyn["sessionType"].Value)
 	assert.Nil(t, dyn["targetPort"].Value)
+
+	// Synthetic: the summary fields added beside the target; no target showed this.
+	created := time.Date(2026, 5, 1, 10, 0, 0, 0, time.UTC)
+	updated := created.Add(time.Minute)
+	full, _ := bastionSessionArgs(bastion.SessionSummary{
+		Id:                  new("s4"),
+		TimeCreated:         &common.SDKTime{Time: created},
+		TimeUpdated:         &common.SDKTime{Time: updated},
+		SessionTtlInSeconds: new(1800),
+		LifecycleState:      bastion.SessionLifecycleStateFailed,
+		LifecycleDetails:    new("target unreachable"),
+		TargetResourceDetails: bastion.PortForwardingSessionTargetResourceDetails{
+			TargetResourceFqdn:        new("db.internal.example.com"),
+			TargetResourceDisplayName: new("db-1"),
+		},
+	})
+	assert.Equal(t, "target unreachable", full["stateDetails"].Value)
+	assert.Equal(t, updated, *full["updatedAt"].Value.(*time.Time))
+	assert.Equal(t, created.Add(30*time.Minute), *full["expiresAt"].Value.(*time.Time))
+	assert.Equal(t, "db.internal.example.com", full["targetFqdn"].Value)
+	assert.Equal(t, "db-1", full["targetDisplayName"].Value)
+
+	// Synthetic: what the summary leaves out reads null, not empty or year 1.
+	for _, name := range []string{"stateDetails", "updatedAt", "expiresAt", "targetFqdn", "targetDisplayName"} {
+		assert.Nil(t, dyn[name].Value, name)
+	}
+	assert.Nil(t, ssh["targetFqdn"].Value, "a managed SSH target has no domain name")
+	assert.Nil(t, ssh["targetDisplayName"].Value, "a target without a display name reads null")
+}
+
+func TestBastionSessionExpiry(t *testing.T) {
+	// Synthetic: expiry needs both the creation time and the time to live.
+	created := &common.SDKTime{Time: time.Date(2026, 5, 1, 10, 0, 0, 0, time.UTC)}
+	assert.Equal(t, time.Date(2026, 5, 1, 13, 0, 0, 0, time.UTC), *bastionSessionExpiry(created, new(10800)))
+	assert.Nil(t, bastionSessionExpiry(nil, new(10800)))
+	assert.Nil(t, bastionSessionExpiry(created, nil))
+}
+
+func TestSshPublicKeyInfo(t *testing.T) {
+	// Synthetic: not a key of a bastion session. It is the Ed25519 host key
+	// GitHub publishes, with the fingerprint GitHub documents for it, so the
+	// expected value does not come from the code under test.
+	const key = "AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl"
+	const fingerprint = "SHA256:+DiY3wvvV6TuJJhbpZisF/zLDA0zPMSvHdkr4UvCOqU"
+
+	keyType, fp, ok := sshPublicKeyInfo("ssh-ed25519 " + key + " user@host\n")
+	assert.True(t, ok)
+	assert.Equal(t, "ssh-ed25519", keyType)
+	assert.Equal(t, fingerprint, fp)
+
+	// Synthetic: a comment does not change the fingerprint, and options in
+	// front of the algorithm are skipped.
+	_, fp, ok = sshPublicKeyInfo("no-pty ssh-ed25519 " + key)
+	assert.True(t, ok)
+	assert.Equal(t, fingerprint, fp)
+
+	// Synthetic: malformed input yields no key rather than a made-up fingerprint.
+	for name, content := range map[string]string{
+		"empty":                    "",
+		"algorithm only":           "ssh-ed25519",
+		"not base64":               "ssh-ed25519 !!!!",
+		"algorithm does not match": "ssh-rsa " + key,
+		"truncated blob":           "ssh-ed25519 AAAA",
+		"length beyond the blob":   "ssh-ed25519 /////w==",
+	} {
+		keyType, fp, ok := sshPublicKeyInfo(content)
+		assert.False(t, ok, name)
+		assert.Empty(t, keyType, name)
+		assert.Empty(t, fp, name)
+	}
 }
 
 func TestTargetRecipeIDs(t *testing.T) {

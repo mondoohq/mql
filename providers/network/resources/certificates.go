@@ -319,6 +319,7 @@ func (s *mqlCertificate) getGoCert() error {
 		} else {
 			s.PublicKeyCurve = plugin.TValue[string]{State: plugin.StateIsSet | plugin.StateIsNull}
 		}
+		s.SpkiSha256 = plugin.TValue[string]{Data: certificates.SPKISha256(cert), State: plugin.StateIsSet}
 		s.IsExpired = plugin.TValue[bool]{Data: time.Now().After(cert.NotAfter), State: plugin.StateIsSet}
 		s.HasSCTs = plugin.TValue[bool]{Data: certificateHasSCTs(cert), State: plugin.StateIsSet}
 		if cert.MaxPathLen > 0 || cert.MaxPathLenZero {
@@ -597,6 +598,10 @@ func (s *mqlCertificate) publicKeyBits() (int64, error) {
 }
 
 func (s *mqlCertificate) publicKeyCurve() (string, error) {
+	return "", s.getGoCert()
+}
+
+func (s *mqlCertificate) spkiSha256() (string, error) {
 	return "", s.getGoCert()
 }
 

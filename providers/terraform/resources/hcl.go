@@ -48,6 +48,12 @@ type mqlTerraformInternal struct {
 
 	blocksByName  map[string]*mqlTerraformBlock
 	relatedBlocks map[string][]*mqlTerraformBlock
+
+	// applicationsByBlock indexes the blocks of every root module by the id
+	// of the terraform.block they apply. Built once by blockApplications.
+	applicationsOnce    sync.Once
+	applicationsByBlock map[string][]any
+	applicationsErr     error
 }
 
 func (t *mqlTerraform) files() ([]any, error) {
@@ -103,13 +109,7 @@ func (t *mqlTerraform) modules() ([]any, error) {
 			continue
 		}
 
-		r, err := CreateResource(t.MqlRuntime, "terraform.module", map[string]*llx.RawData{
-			"__id":    llx.StringData(moduleRecordID(record)),
-			"key":     llx.StringData(record.Key),
-			"source":  llx.StringData(record.SourceAddr),
-			"version": llx.StringData(record.Version),
-			"dir":     llx.StringData(record.Dir),
-		})
+		r, err := newMqlTerraformModule(t.MqlRuntime, record)
 		if err != nil {
 			return nil, err
 		}
@@ -1782,6 +1782,18 @@ func initTerraformSettings(runtime *plugin.Runtime, args map[string]*llx.RawData
 			}
 		}
 	}
+	if err := fillSettingsArgs(runtime, blocks, settingsDir, args); err != nil {
+		return nil, nil, err
+	}
+	return args, nil, nil
+}
+
+// fillSettingsArgs sets the block, backend and requiredProviders arguments of
+// a terraform.settings from the given `terraform {}` blocks. The settings
+// block and the backend come from the blocks in settingsDir; the required
+// providers of every block are listed. block is left out when settingsDir has
+// no terraform block.
+func fillSettingsArgs(runtime *plugin.Runtime, blocks []*mqlTerraformBlock, settingsDir string, args map[string]*llx.RawData) error {
 	for _, b := range blocks {
 		if b.blockDir() == settingsDir {
 			args["block"] = llx.ResourceData(b, "terraform.block")
@@ -1805,7 +1817,7 @@ func initTerraformSettings(runtime *plugin.Runtime, args map[string]*llx.RawData
 				attributes, _ := requireProviderBlock.Body.JustAttributes()
 				dict, err := hclResolvedAttributesToDict(attributes, settingsBlock.settingsEvalContext(requireProviderBlock))
 				if err != nil {
-					return nil, nil, err
+					return err
 				}
 				for name, val := range dict {
 					source := ""
@@ -1842,7 +1854,7 @@ func initTerraformSettings(runtime *plugin.Runtime, args map[string]*llx.RawData
 						},
 					)
 					if err != nil {
-						return nil, nil, err
+						return err
 					}
 					requiredProviders = append(requiredProviders, r)
 				}
@@ -1854,7 +1866,7 @@ func initTerraformSettings(runtime *plugin.Runtime, args map[string]*llx.RawData
 				attributes, _ := backendBlock.Body.JustAttributes()
 				dict, err := hclResolvedAttributesToDict(attributes, settingsBlock.settingsEvalContext(backendBlock))
 				if err != nil {
-					return nil, nil, err
+					return err
 				}
 				if len(backendBlock.Labels) != 0 {
 					dict["type"] = backendBlock.Labels[0]
@@ -1865,7 +1877,7 @@ func initTerraformSettings(runtime *plugin.Runtime, args map[string]*llx.RawData
 	}
 
 	args["requiredProviders"] = llx.ArrayData(requiredProviders, types.Resource("terraform.settings.requiredProvider"))
-	return args, nil, nil
+	return nil
 }
 
 func (r *mqlTerraformSettingsRequiredProvider) id() (string, error) {

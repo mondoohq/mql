@@ -59,6 +59,7 @@ func (r *mqlAlicloudAcr) instances() ([]any, error) {
 	}
 
 	res := []any{}
+	sweep := newRegionSweep("Container Registry", "cr:ListInstance")
 	for _, region := range regions {
 		client, err := conn.CrClient(region)
 		if err != nil {
@@ -67,22 +68,18 @@ func (r *mqlAlicloudAcr) instances() ([]any, error) {
 
 		pageNo := int32(1)
 		pageSize := int32(100)
-		firstPage := true
 		for {
 			resp, err := client.ListInstance(&crclient.ListInstanceRequest{
 				PageNo:   new(pageNo),
 				PageSize: new(pageSize),
 			})
 			if err != nil {
-				// A first-page error means the region has no Container Registry
-				// or the credential lacks access there; skip it. A later-page
-				// error is real, so surface it rather than truncating the list.
-				if firstPage {
-					break
+				if err := sweep.failed(region, err); err != nil {
+					return nil, err
 				}
-				return nil, err
+				break
 			}
-			firstPage = false
+			sweep.answered(region)
 			if resp == nil || resp.Body == nil {
 				break
 			}
@@ -111,7 +108,7 @@ func (r *mqlAlicloudAcr) instances() ([]any, error) {
 			pageNo++
 		}
 	}
-	return res, nil
+	return sweep.result(res, &r.Instances)
 }
 
 // mqlAlicloudAcrInstanceInternal caches the region needed to rebuild a

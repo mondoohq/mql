@@ -742,3 +742,15 @@ func TestJobRunFields(t *testing.T) {
 	assert.Nil(t, fields["terminationCode"].Value)
 	assert.Nil(t, fields["endedAt"].Value)
 }
+
+func TestAcceleratorPoolIdOf(t *testing.T) {
+	// Synthetic: a serverless GPU task and a task without a compute block; no target showed this.
+	var task jobs.Task
+	mustDecode(t, `{"task_key":"train","compute":{"hardware_accelerator":"GPU_1xA10","accelerator_pool_id":"AUTO"}}`, &task)
+	if got := acceleratorPoolIdOf(task); got != "AUTO" {
+		t.Fatalf("acceleratorPoolIdOf() = %q, want AUTO", got)
+	}
+	if got := acceleratorPoolIdOf(jobs.Task{}); got != "" {
+		t.Fatalf("acceleratorPoolIdOf() without compute = %q, want empty", got)
+	}
+}

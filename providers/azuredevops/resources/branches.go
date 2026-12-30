@@ -31,7 +31,7 @@ func newBranch(repo *mqlAzuredevopsRepository, ref connection.Ref) (*mqlAzuredev
 func (r *mqlAzuredevopsRepository) branches() ([]any, error) {
 	refs, err := connectionOf(r.MqlRuntime).Client().Refs(apiContext(), r.ProjectName.Data, r.Id.Data)
 	if err != nil {
-		return nil, classifyForbidden(err)
+		return nil, connection.Classify(err)
 	}
 	out := make([]any, 0, len(refs))
 	for _, ref := range refs {

@@ -4,7 +4,7 @@
 package resources
 
 import (
-	"github.com/google/go-github/v93/github"
+	"github.com/google/go-github/v94/github"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/github/connection"
@@ -48,15 +48,30 @@ func advisoryCWEIDs(a *github.SecurityAdvisory) []any {
 // advisoryCVSS returns the CVSS score and vector, null when the advisory
 // carries no CVSS assessment. A score of 0 without a vector is GitHub's
 // placeholder for "not scored", which is not a measured score of 0.
+//
+// The assessment is the CVSS v3 one. The flat `cvss` object holds the same
+// assessment and is the fallback for a GitHub Enterprise Server that does not
+// send `cvss_severities`; API version 2026-03-10 removes it.
 func advisoryCVSS(a *github.SecurityAdvisory) (*llx.RawData, *llx.RawData) {
-	if a.CVSS == nil || a.CVSS.VectorString == nil || *a.CVSS.VectorString == "" {
+	cvss := a.GetCVSSSeverities().GetCVSSV3()
+	if cvss.GetVectorString() == "" {
+		cvss = a.CVSS
+	}
+	if cvss.GetVectorString() == "" {
 		return llx.NilData, llx.NilData
 	}
-	score := llx.NilData
-	if a.CVSS.Score != nil {
-		score = llx.FloatData(*a.CVSS.Score)
+	return llx.FloatDataPtr(cvss.Score), llx.StringData(cvss.GetVectorString())
+}
+
+// advisoryCVSSV4 returns the CVSS v4 score and vector. GitHub sends the block
+// with a score of 0 and no vector for an advisory that has no v4 assessment,
+// which is null here rather than a score of 0.
+func advisoryCVSSV4(a *github.SecurityAdvisory) (score, vector *llx.RawData) {
+	v4 := a.GetCVSSSeverities().GetCVSSV4()
+	if v4.GetVectorString() == "" {
+		return llx.NilData, llx.NilData
 	}
-	return score, llx.StringData(*a.CVSS.VectorString)
+	return llx.FloatDataPtr(v4.Score), llx.StringDataPtr(v4.VectorString)
 }
 
 func advisoriesToMql(runtime *plugin.Runtime, orgLogin string, advisories []*github.SecurityAdvisory) ([]any, error) {
@@ -66,22 +81,25 @@ func advisoriesToMql(runtime *plugin.Runtime, orgLogin string, advisories []*git
 			continue
 		}
 		score, vector := advisoryCVSS(a)
+		scoreV4, vectorV4 := advisoryCVSSV4(a)
 		r, err := CreateResource(runtime, "github.repositorySecurityAdvisory", map[string]*llx.RawData{
-			"__id":        llx.StringData("github.repositorySecurityAdvisory/" + *a.GHSAID),
-			"ghsaId":      llx.StringDataPtr(a.GHSAID),
-			"cveId":       llx.StringData(a.GetCVEID()),
-			"summary":     llx.StringDataPtr(a.Summary),
-			"description": llx.StringDataPtr(a.Description),
-			"state":       llx.StringDataPtr(a.State),
-			"severity":    llx.StringDataPtr(a.Severity),
-			"cvssScore":   score,
-			"cvssVector":  vector,
-			"cweIds":      llx.ArrayData(advisoryCWEIDs(a), types.String),
-			"createdAt":   llx.TimeDataPtr(githubTime(a.CreatedAt)),
-			"updatedAt":   llx.TimeDataPtr(githubTime(a.UpdatedAt)),
-			"publishedAt": llx.TimeDataPtr(githubTime(a.PublishedAt)),
-			"closedAt":    llx.TimeDataPtr(githubTime(a.ClosedAt)),
-			"withdrawnAt": llx.TimeDataPtr(githubTime(a.WithdrawnAt)),
+			"__id":         llx.StringData("github.repositorySecurityAdvisory/" + *a.GHSAID),
+			"ghsaId":       llx.StringDataPtr(a.GHSAID),
+			"cveId":        llx.StringData(a.GetCVEID()),
+			"summary":      llx.StringDataPtr(a.Summary),
+			"description":  llx.StringDataPtr(a.Description),
+			"state":        llx.StringDataPtr(a.State),
+			"severity":     llx.StringDataPtr(a.Severity),
+			"cvssScore":    score,
+			"cvssVector":   vector,
+			"cvssV4Score":  scoreV4,
+			"cvssV4Vector": vectorV4,
+			"cweIds":       llx.ArrayData(advisoryCWEIDs(a), types.String),
+			"createdAt":    llx.TimeDataPtr(githubTime(a.CreatedAt)),
+			"updatedAt":    llx.TimeDataPtr(githubTime(a.UpdatedAt)),
+			"publishedAt":  llx.TimeDataPtr(githubTime(a.PublishedAt)),
+			"closedAt":     llx.TimeDataPtr(githubTime(a.ClosedAt)),
+			"withdrawnAt":  llx.TimeDataPtr(githubTime(a.WithdrawnAt)),
 		})
 		if err != nil {
 			return nil, err
@@ -164,39 +182,17 @@ func embeddedUser(runtime *plugin.Runtime, user *github.User, field *plugin.TVal
 }
 
 func (g *mqlGithubRepositorySecurityAdvisory) collaboratingUsers() ([]any, error) {
-	res := []any{}
 	if g.cacheAdvisory == nil {
-		return res, nil
+		return []any{}, nil
 	}
-	for _, u := range g.cacheAdvisory.CollaboratingUsers {
-		r, err := githubUserRef(g.MqlRuntime, u)
-		if err != nil {
-			return nil, err
-		}
-		if r != nil {
-			res = append(res, r)
-		}
-	}
-	return res, nil
+	return githubUserRefs(g.MqlRuntime, g.cacheAdvisory.CollaboratingUsers)
 }
 
 func (g *mqlGithubRepositorySecurityAdvisory) collaboratingTeams() ([]any, error) {
-	res := []any{}
-	if g.cacheAdvisory == nil || len(g.cacheAdvisory.CollaboratingTeams) == 0 {
-		return res, nil
+	if g.cacheAdvisory == nil {
+		return []any{}, nil
 	}
-	org := organizationResource(g.MqlRuntime, g.cacheOrgLogin)
-	for _, t := range g.cacheAdvisory.CollaboratingTeams {
-		if t == nil || t.ID == nil {
-			continue
-		}
-		r, err := newMqlGithubTeam(g.MqlRuntime, t, org, false)
-		if err != nil {
-			return nil, err
-		}
-		res = append(res, r)
-	}
-	return res, nil
+	return githubTeamRefs(g.MqlRuntime, g.cacheOrgLogin, g.cacheAdvisory.CollaboratingTeams)
 }
 
 func (g *mqlGithubRepositorySecurityAdvisory) privateFork() (*mqlGithubRepository, error) {

@@ -18,7 +18,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/google/go-github/v93/github"
+	"github.com/google/go-github/v94/github"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/vault"
@@ -108,20 +108,20 @@ func TestGithubAppTokenFromEnterpriseHost(t *testing.T) {
 	require.Equal(t, "/api/v3/app/installations/890/access_tokens", <-paths)
 }
 
-func TestGithubRetryableClientSetsRequestTimeout(t *testing.T) {
+func TestGithubRetryableTransportSetsRequestTimeout(t *testing.T) {
 	hc := &http.Client{}
-	newGithubRetryableClient(hc)
+	newGithubRetryableTransport(hc)
 	require.Equal(t, githubRequestTimeout, hc.Timeout)
 }
 
-func TestGithubRetryableClientKeepsExistingTimeout(t *testing.T) {
+func TestGithubRetryableTransportKeepsExistingTimeout(t *testing.T) {
 	hc := &http.Client{Timeout: time.Second}
-	newGithubRetryableClient(hc)
+	newGithubRetryableTransport(hc)
 	require.Equal(t, time.Second, hc.Timeout)
 }
 
-func TestGithubRetryableClientDoesNotMutateDefaultClient(t *testing.T) {
-	newGithubRetryableClient(nil)
+func TestGithubRetryableTransportDoesNotMutateDefaultClient(t *testing.T) {
+	newGithubRetryableTransport(nil)
 	require.Zero(t, http.DefaultClient.Timeout)
 }
 
@@ -239,4 +239,65 @@ func TestGithubScanRequestWaitsForResetUntilCancelled(t *testing.T) {
 	require.GreaterOrEqual(t, time.Since(start), 500*time.Millisecond)
 	require.Less(t, time.Since(start), 5*time.Second)
 	require.EqualValues(t, 1, requests.Load())
+}
+
+// Synthetic: the credentials go to the API host only, and a redirect reaches
+// the caller of the transport instead of being followed below it.
+func TestGithubTokenStaysOnAPIHost(t *testing.T) {
+	foreign := make(chan string, 1)
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		foreign <- r.Header.Get("Authorization")
+	}))
+	defer other.Close()
+
+	api := make(chan string, 1)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/access_tokens") {
+			w.WriteHeader(http.StatusCreated)
+			_, _ = w.Write([]byte(`{"token":"installation","expires_at":"2099-01-01T00:00:00Z"}`))
+			return
+		}
+		api <- r.Header.Get("Authorization")
+		http.Redirect(w, r, other.URL+"/file", http.StatusFound)
+	}))
+	defer srv.Close()
+
+	privateKey, err := rsa.GenerateKey(rand.Reader, 2048)
+	require.NoError(t, err)
+	pemData := pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(privateKey)})
+
+	for name, tc := range map[string]struct {
+		options map[string]string
+		cred    *vault.Credential
+		want    string
+	}{
+		"personal token": {
+			options: map[string]string{OPTION_ENTERPRISE_URL: srv.URL},
+			cred:    &vault.Credential{Type: vault.CredentialType_password, Secret: []byte("super_secret")},
+			want:    "Bearer super_secret",
+		},
+		"app": {
+			options: map[string]string{OPTION_ENTERPRISE_URL: srv.URL, OPTION_APP_ID: "123", OPTION_APP_INSTALLATION_ID: "890"},
+			cred:    &vault.Credential{Type: vault.CredentialType_private_key, Secret: pemData},
+			want:    "token installation",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			conn, err := NewGithubConnection(0, &inventory.Asset{
+				Connections: []*inventory.Config{{Options: tc.options, Credentials: []*vault.Credential{tc.cred}}},
+			})
+			require.NoError(t, err)
+			_, _, err = conn.Client().Meta.Zen(context.Background())
+			require.NoError(t, err)
+			require.Equal(t, tc.want, <-api)
+			require.Empty(t, <-foreign, "the token must not follow a redirect to another host")
+		})
+	}
+
+	req, err := http.NewRequest(http.MethodGet, srv.URL, nil)
+	require.NoError(t, err)
+	resp, err := newGithubRetryableTransport(nil).RoundTrip(req)
+	require.NoError(t, err)
+	defer resp.Body.Close()
+	require.Equal(t, http.StatusFound, resp.StatusCode)
 }

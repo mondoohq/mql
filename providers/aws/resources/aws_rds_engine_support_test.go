@@ -113,3 +113,23 @@ func TestRdsEngineStandardSupportEndsAt(t *testing.T) {
 		})
 	})
 }
+
+func TestRdsVersionStatus(t *testing.T) {
+	version := func(v, status string) rds_types.DBEngineVersion {
+		return rds_types.DBEngineVersion{EngineVersion: aws.String(v), Status: aws.String(status)}
+	}
+	// Measured: aws rds describe-db-engine-versions --engine mysql --include-all,
+	// eu-west-3, 2026-12-28.
+	versions := []rds_types.DBEngineVersion{
+		version("8.0.45", "deprecated"),
+		version("8.0.46-rds.20260624", "available"),
+		version("8.0.46", "available"),
+		version("8.4.4", "deprecated"),
+	}
+	assert.Equal(t, "deprecated", aws.ToString(rdsVersionStatus(versions, "8.0.45")))
+	assert.Equal(t, "available", aws.ToString(rdsVersionStatus(versions, "8.0.46")))
+	// Synthetic: a version that the catalog does not list has no status, and a
+	// prefix of a listed version is not that version.
+	assert.Nil(t, rdsVersionStatus(versions, "8.0.4"))
+	assert.Nil(t, rdsVersionStatus(nil, "8.0.46"))
+}

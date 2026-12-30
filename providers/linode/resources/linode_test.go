@@ -172,6 +172,96 @@ func TestAccountRefused(t *testing.T) {
 	assert.Equal(t, llx.ErrorKind_ERROR_KIND_FORBIDDEN, llx.KindOf(err))
 }
 
+// Synthetic: the account of TestAccount with firewall settings shaped after
+// https://techdocs.akamai.com/linode-api/reference/get-firewall-settings: a
+// different default per kind, none for NodeBalancers.
+var defaultFirewallRoutes = apiRoutes{
+	"/account":          `{"euuid":"E1AF5EEC-526F-487D-B317EBEB34C87D71","company":"Linode LLC"}`,
+	"/account/settings": `{"backups_enabled":true}`,
+	"/networking/firewalls": page(
+		`{"id":10,"label":"fw10","status":"enabled","rules":{},"entities":[]}`,
+		`{"id":11,"label":"fw11","status":"enabled","rules":{},"entities":[]}`,
+		`{"id":12,"label":"fw12","status":"disabled","rules":{},"entities":[]}`,
+	),
+}
+
+func testAccount(t *testing.T, settings string) (*mqlLinodeAccount, *apiCalls) {
+	t.Helper()
+	routes := apiRoutes{"/networking/firewalls/settings": settings}
+	for k, v := range defaultFirewallRoutes {
+		routes[k] = v
+	}
+	r, calls := testRoot(t, routes)
+	acc := r.GetAccount()
+	require.NoError(t, acc.Error)
+	return acc.Data, calls
+}
+
+func TestAccountDefaultFirewalls(t *testing.T) {
+	a, calls := testAccount(t, `{"default_firewall_ids":{"linode":10,"nodebalancer":null,"public_interface":12,"vpc_interface":11}}`)
+
+	inst := a.GetDefaultInstanceFirewall()
+	require.NoError(t, inst.Error)
+	require.NotNil(t, inst.Data)
+	assert.Equal(t, int64(10), inst.Data.Id.Data)
+
+	nb := a.GetDefaultNodeBalancerFirewall()
+	require.NoError(t, nb.Error)
+	assert.True(t, nb.IsNull(), "no default for NodeBalancers is null")
+
+	pub := a.GetDefaultPublicInterfaceFirewall()
+	require.NoError(t, pub.Error)
+	require.NotNil(t, pub.Data)
+	assert.Equal(t, int64(12), pub.Data.Id.Data)
+	assert.Equal(t, "disabled", pub.Data.Status.Data)
+
+	vpc := a.GetDefaultVpcInterfaceFirewall()
+	require.NoError(t, vpc.Error)
+	require.NotNil(t, vpc.Data)
+	assert.Equal(t, int64(11), vpc.Data.Id.Data)
+
+	assert.Equal(t, 1, calls.get("/networking/firewalls/settings"), "the four defaults share one read")
+	assert.Equal(t, 1, calls.get("/networking/firewalls"))
+}
+
+// Synthetic: settings without any default, with an absent object, and with
+// a default the firewall list does not hold; no target showed these.
+func TestAccountDefaultFirewallsAbsent(t *testing.T) {
+	for name, settings := range map[string]string{
+		"all null":      `{"default_firewall_ids":{"linode":null,"nodebalancer":null,"public_interface":null,"vpc_interface":null}}`,
+		"absent object": `{}`,
+		"not listed":    `{"default_firewall_ids":{"linode":77,"nodebalancer":77,"public_interface":77,"vpc_interface":77}}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			a, _ := testAccount(t, settings)
+			for _, fw := range []*plugin.TValue[*mqlLinodeFirewall]{
+				a.GetDefaultInstanceFirewall(),
+				a.GetDefaultNodeBalancerFirewall(),
+				a.GetDefaultPublicInterfaceFirewall(),
+				a.GetDefaultVpcInterfaceFirewall(),
+			} {
+				require.NoError(t, fw.Error)
+				assert.True(t, fw.IsNull())
+			}
+		})
+	}
+}
+
+// Synthetic: a token without firewall:read_only. The refusal is an error,
+// not a missing default, and the next field asks again.
+func TestAccountDefaultFirewallsRefused(t *testing.T) {
+	a, calls := testAccount(t, `!403 {"errors":[{"reason":"Unauthorized"}]}`)
+	fw := a.GetDefaultInstanceFirewall()
+	require.Error(t, fw.Error)
+	assert.Equal(t, llx.ErrorKind_ERROR_KIND_FORBIDDEN, llx.KindOf(fw.Error))
+	var lerr *llx.Error
+	require.True(t, errors.As(fw.Error, &lerr))
+	assert.Equal(t, []string{"firewall:read_only"}, lerr.Permissions)
+	assert.True(t, errors.Is(a.GetDefaultNodeBalancerFirewall().Error, llx.ErrForbidden))
+	assert.Equal(t, 2, calls.get("/networking/firewalls/settings"), "a failed read is not kept")
+	assert.Equal(t, 0, calls.get("/networking/firewalls"))
+}
+
 // Synthetic: the empty string the SDK decodes a JSON null to.
 func TestOptString(t *testing.T) {
 	assert.Nil(t, optString("").Value)

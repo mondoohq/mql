@@ -10,6 +10,7 @@ import (
 	"github.com/charmbracelet/bubbles/list"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
+	"go.mondoo.com/mql/utils/stringx"
 )
 
 const listHeight = 14
@@ -109,13 +110,13 @@ func NewListModel(title string, entries []string, h func(idx int)) *listModel {
 	items := []list.Item{}
 
 	for i := range entries {
-		items = append(items, item(entries[i]))
+		items = append(items, item(stringx.EscapeControl(entries[i])))
 	}
 
 	const defaultWidth = 20
 
 	l := list.New(items, itemDelegate{}, defaultWidth, listHeight)
-	l.Title = title
+	l.Title = stringx.EscapeControl(title)
 	l.SetShowStatusBar(false)
 	l.SetFilteringEnabled(false)
 	l.Styles.Title = titleStyle

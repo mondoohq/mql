@@ -131,6 +131,10 @@ func TestScheduledTaskInfoScriptEscaping(t *testing.T) {
 	cmd := ScheduledTaskInfoScript("\\Custom\\", "O'Brien's Task")
 	assert.Contains(t, cmd, "-TaskPath '\\Custom\\'")
 	assert.Contains(t, cmd, "-TaskName 'O''Brien''s Task'")
+
+	// Synthetic: PowerShell reads a typographic quote as a single quote too.
+	cmd = ScheduledTaskInfoScript("\\L\u2019outil\\", "Mise \u00e0 jour de l\u2019outil")
+	assert.Contains(t, cmd, "-TaskPath '\\L\u2019\u2019outil\\' -TaskName 'Mise \u00e0 jour de l\u2019\u2019outil' |")
 }
 
 // Task Scheduler reports principal names in the display language of the host,

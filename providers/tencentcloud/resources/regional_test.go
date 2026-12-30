@@ -18,14 +18,13 @@ import (
 func sdkErr(code string) error { return tcerr.NewTencentCloudSDKError(code, "msg", "req") }
 
 func TestForRegionsKeepsPartialResults(t *testing.T) {
-	// Synthetic: four regions answering differently; no target showed this mix.
+	// Synthetic: three regions answering differently; no target showed this mix.
 	answers := map[string]error{
 		"ap-guangzhou": nil,
 		"ap-singapore": sdkErr("UnauthorizedOperation"),
-		"ap-tokyo":     sdkErr("InternalError"),
 		"ap-mumbai":    sdkErr("UnsupportedRegion"),
 	}
-	got, err := forRegions([]string{"ap-guangzhou", "ap-singapore", "ap-tokyo", "ap-mumbai"}, "cvm:DescribeInstances",
+	got, err := forRegions([]string{"ap-guangzhou", "ap-singapore", "ap-mumbai"}, "cvm:DescribeInstances",
 		func(region string) ([]string, error) {
 			if e := answers[region]; e != nil {
 				return nil, e
@@ -48,6 +47,40 @@ func TestForRegionsAllUnreadableFails(t *testing.T) {
 	assert.Equal(t, []string{"cvm:DescribeInstances"}, e.Permissions)
 }
 
+func TestForRegionsFailedRegionFailsList(t *testing.T) {
+	// Synthetic: one region answers, another is throttled or fails; no target showed this.
+	for code, kind := range map[string]llx.ErrorKind{
+		"RequestLimitExceeded":        llx.ErrorKind_ERROR_KIND_TOO_MANY_REQUESTS,
+		"InternalError":               llx.ErrorKind_ERROR_KIND_UNSPECIFIED,
+		"AuthFailure.SignatureExpire": llx.ErrorKind_ERROR_KIND_UNAUTHENTICATED,
+	} {
+		got, err := forRegions([]string{"ap-guangzhou", "ap-tokyo"}, "cvm:DescribeInstances",
+			func(region string) ([]string, error) {
+				if region == "ap-tokyo" {
+					return nil, sdkErr(code)
+				}
+				return []string{region}, nil
+			})
+		require.Error(t, err, "%s: the list would be short without saying so", code)
+		assert.Nil(t, got)
+		assert.Equal(t, kind, llx.KindOf(err), code)
+		assert.Contains(t, err.Error(), "ap-tokyo")
+	}
+}
+
+func TestForRegionsAbsentAndDeniedFails(t *testing.T) {
+	// Synthetic: the only region with the service refuses; no target showed this.
+	got, err := forRegions([]string{"ap-guangzhou", "ap-singapore"}, "cvm:DescribeInstances",
+		func(region string) ([]string, error) {
+			if region == "ap-guangzhou" {
+				return nil, sdkErr("UnsupportedRegion")
+			}
+			return nil, sdkErr("UnauthorizedOperation")
+		})
+	assert.ErrorIs(t, err, llx.ErrForbidden, "no region was read")
+	assert.Nil(t, got)
+}
+
 func TestForRegionsServiceAbsentEverywhereIsEmpty(t *testing.T) {
 	// Synthetic: the service is offered in no region; no target showed this.
 	got, err := forRegions([]string{"ap-guangzhou", "ap-singapore"}, "cvm:DescribeInstances",
@@ -65,8 +98,8 @@ func TestForRegionsRecoversPanic(t *testing.T) {
 			}
 			return []string{region}, nil
 		})
-	require.NoError(t, err)
-	assert.Equal(t, []string{"ap-guangzhou"}, got)
+	require.ErrorContains(t, err, "panic while listing region ap-singapore")
+	assert.Nil(t, got)
 }
 
 func TestForRegionsNoRegions(t *testing.T) {

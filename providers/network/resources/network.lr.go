@@ -292,6 +292,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"socket.address": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlSocket).GetAddress()).ToDataRes(types.String)
 	},
+	"socket.startTls": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSocket).GetStartTls()).ToDataRes(types.String)
+	},
 	"http.get.url": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlHttpGet).GetUrl()).ToDataRes(types.Resource("url"))
 	},
@@ -612,6 +615,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"certificate.publicKeyCurve": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCertificate).GetPublicKeyCurve()).ToDataRes(types.String)
+	},
+	"certificate.spkiSha256": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCertificate).GetSpkiSha256()).ToDataRes(types.String)
 	},
 	"certificate.isExpired": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCertificate).GetIsExpired()).ToDataRes(types.Bool)
@@ -1235,6 +1241,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlSocket).Address, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"socket.startTls": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSocket).StartTls, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"http.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlHttp).__id, ok = v.Value.(string)
 		return
@@ -1713,6 +1723,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"certificate.publicKeyCurve": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlCertificate).PublicKeyCurve, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"certificate.spkiSha256": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCertificate).SpkiSha256, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"certificate.isExpired": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -2635,6 +2649,7 @@ type mqlSocket struct {
 	Protocol plugin.TValue[string]
 	Port     plugin.TValue[int64]
 	Address  plugin.TValue[string]
+	StartTls plugin.TValue[string]
 }
 
 // createSocket creates a new instance of this resource
@@ -2684,6 +2699,12 @@ func (c *mqlSocket) GetPort() *plugin.TValue[int64] {
 
 func (c *mqlSocket) GetAddress() *plugin.TValue[string] {
 	return &c.Address
+}
+
+func (c *mqlSocket) GetStartTls() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.StartTls, func() (string, error) {
+		return c.startTls()
+	})
 }
 
 // mqlHttp for the http resource
@@ -3919,6 +3940,7 @@ type mqlCertificate struct {
 	PublicKeyAlgorithm    plugin.TValue[string]
 	PublicKeyBits         plugin.TValue[int64]
 	PublicKeyCurve        plugin.TValue[string]
+	SpkiSha256            plugin.TValue[string]
 	IsExpired             plugin.TValue[bool]
 	HasSCTs               plugin.TValue[bool]
 	MaxPathLen            plugin.TValue[int64]
@@ -4170,6 +4192,12 @@ func (c *mqlCertificate) GetPublicKeyBits() *plugin.TValue[int64] {
 func (c *mqlCertificate) GetPublicKeyCurve() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.PublicKeyCurve, func() (string, error) {
 		return c.publicKeyCurve()
+	})
+}
+
+func (c *mqlCertificate) GetSpkiSha256() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.SpkiSha256, func() (string, error) {
+		return c.spkiSha256()
 	})
 }
 

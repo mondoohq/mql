@@ -319,3 +319,91 @@ func TestClassifyExchangeError(t *testing.T) {
 	assert.Equal(t, llx.ErrorKind_ERROR_KIND_UNSPECIFIED,
 		llx.KindOf(classifyExchangeError(testProviderName, errors.New("invalid response from exchange token endpoint: dial tcp 10.0.0.1:401: connection refused"))))
 }
+
+func TestGeographyFrom(t *testing.T) {
+	// Synthetic: option and environment combinations; the values are the
+	// geographies hcp-sdk-go v0.176.0 knows.
+	env := func(v string) func(string) string {
+		return func(k string) string {
+			if k == EnvGeography {
+				return v
+			}
+			return ""
+		}
+	}
+	tests := []struct {
+		name    string
+		options map[string]string
+		env     string
+		want    string
+		wantErr string
+	}{
+		{"default", map[string]string{}, "", "", ""},
+		{"option", map[string]string{OptionGeography: "eu"}, "", "eu", ""},
+		{"env", map[string]string{}, "eu", "eu", ""},
+		{"option wins over env", map[string]string{OptionGeography: "us"}, "eu", "us", ""},
+		{"empty option falls back to env", map[string]string{OptionGeography: " "}, "eu", "eu", ""},
+		{"case and spaces", map[string]string{OptionGeography: " EU "}, "", "eu", ""},
+		{"unknown option", map[string]string{OptionGeography: "ap"}, "eu", "", "--geography \"ap\" is not an HCP geography"},
+		{"unknown env", map[string]string{}, "europe", "", "HCP_GEOGRAPHY \"europe\" is not an HCP geography"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := geographyFrom(tt.options, env(tt.env))
+			if tt.wantErr != "" {
+				require.Error(t, err)
+				assert.Contains(t, err.Error(), tt.wantErr)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, got)
+		})
+	}
+}
+
+func TestHcpConfigForGeography(t *testing.T) {
+	// Hosts from hcp-sdk-go v0.176.0 config/geography (NewConfigUS, NewConfigEU).
+	// WithGeography sets the auth, API and portal hosts from one geography
+	// config, so the public API and portal hosts prove which geography was
+	// applied; the auth host is not exposed and is not read here.
+	tests := []struct {
+		geography string
+		api       string
+		portal    string
+	}{
+		{"", "api.cloud.hashicorp.com:443", "portal.cloud.hashicorp.com"},
+		{"us", "api.cloud.hashicorp.com:443", "portal.cloud.hashicorp.com"},
+		{"eu", "api.cloud.eu.hashicorp.com", "portal.cloud.eu.hashicorp.com"},
+	}
+	for _, tt := range tests {
+		t.Run("geography="+tt.geography, func(t *testing.T) {
+			s := authSettings{
+				mode:         authClientCredentials,
+				clientID:     "id",
+				clientSecret: randomToken(t),
+				geography:    tt.geography,
+			}
+			cfg, _, err := hcpConfigFor(s)
+			require.NoError(t, err)
+			assert.Equal(t, tt.api, cfg.APIAddress())
+			assert.Equal(t, tt.portal, cfg.PortalURL().Host)
+		})
+	}
+}
+
+func TestAuthFromConfReadsGeography(t *testing.T) {
+	// Synthetic: the geography option travels into the auth settings, and an
+	// unknown one stops the connection before any request.
+	t.Setenv(EnvGeography, "")
+	s, err := authFromConf(map[string]string{OptionClientID: "id", OptionGeography: "eu"}, randomToken(t))
+	require.NoError(t, err)
+	assert.Equal(t, "eu", s.geography)
+
+	t.Setenv(EnvGeography, "eu")
+	s, err = authFromConf(map[string]string{OptionClientID: "id"}, randomToken(t))
+	require.NoError(t, err)
+	assert.Equal(t, "eu", s.geography)
+
+	_, err = authFromConf(map[string]string{OptionClientID: "id", OptionGeography: "mars"}, randomToken(t))
+	require.Error(t, err)
+}

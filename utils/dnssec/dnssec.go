@@ -107,8 +107,9 @@ func DigestTypeName(digestType int) string { return digestTypeNames[digestType] 
 // The length is derived from the key material rather than assumed from the
 // algorithm, so a truncated or malformed key does not report a confident wrong
 // size. Returns 0 when the length cannot be determined: an unassigned
-// algorithm, a key that does not decode, or an RSA key whose exponent header
-// runs past the end of the buffer. Zero means unknown, never zero-length, so
+// algorithm, a key that does not decode or does not have the length its
+// algorithm defines, or an RSA key whose exponent header runs past the end of
+// the buffer or whose modulus starts with a zero byte. Zero means unknown, never zero-length, so
 // treat it as "no answer" rather than as a very short key.
 func PublicKeyBits(algorithm int, publicKey string) int {
 	raw, err := base64.StdEncoding.DecodeString(strings.Join(strings.Fields(publicKey), ""))
@@ -127,13 +128,23 @@ func PublicKeyBits(algorithm int, publicKey string) int {
 	case 12, 13, 14, 17, 23:
 		// ECDSA and the GOST/SM2 curves publish the uncompressed point as
 		// x||y with no leading format byte, so the field size is half of it.
+		if len(raw) != fixedKeyBytes[algorithm] {
+			return 0
+		}
 		return len(raw) * 8 / 2
 	case 15, 16: // EdDSA publishes the encoded point directly
+		if len(raw) != fixedKeyBytes[algorithm] {
+			return 0
+		}
 		return len(raw) * 8
 	default:
 		return 0
 	}
 }
+
+// fixedKeyBytes is the length of the public key of each algorithm that defines
+// one: RFC 5933, RFC 6605, RFC 8080, RFC 9563 and RFC 9558.
+var fixedKeyBytes = map[int]int{12: 64, 13: 64, 14: 96, 15: 32, 16: 57, 17: 64, 23: 64}
 
 // rsaModulusBits reads an RFC 3110 RSA public key and returns the modulus
 // length in bits. The wire format is a one-byte exponent length, or a zero
@@ -155,6 +166,11 @@ func rsaModulusBits(raw []byte) int {
 	}
 
 	if explen == 0 || offset+explen >= len(raw) {
+		return 0
+	}
+	// RFC 3110 prohibits leading zero bytes, which would make the modulus look
+	// longer than it is.
+	if raw[offset+explen] == 0 {
 		return 0
 	}
 	return (len(raw) - offset - explen) * 8

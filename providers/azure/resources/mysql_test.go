@@ -4,6 +4,7 @@
 package resources
 
 import (
+	"errors"
 	"net/http"
 	"testing"
 
@@ -52,4 +53,38 @@ func TestMysqlTlsVersions(t *testing.T) {
 	_, _, err = read(nil, armError(http.StatusTooManyRequests, `{"error":{"code":"TooManyRequests","message":"slow down"}}`))
 	assert.Error(t, err)
 	assert.NotErrorIs(t, err, llx.ErrForbidden)
+}
+
+// Synthetic: one configuration list per case; the values follow the parameters
+// MySQL flexible servers report.
+func TestListedServerParameter(t *testing.T) {
+	parameter := func(name string, value plugin.TValue[string]) any {
+		return &mqlAzureSubscriptionSqlServiceConfiguration{
+			Name:  plugin.TValue[string]{Data: name, State: plugin.StateIsSet},
+			Value: value,
+		}
+	}
+	list := plugin.TValue[[]any]{State: plugin.StateIsSet, Data: []any{
+		parameter("tls_version", plugin.TValue[string]{Data: "TLSv1.2", State: plugin.StateIsSet}),
+		parameter("require_secure_transport", plugin.TValue[string]{Data: "OFF", State: plugin.StateIsSet}),
+		parameter("init_connect", plugin.TValue[string]{State: plugin.StateIsSet | plugin.StateIsNull}),
+	}}
+
+	value, ok := listedServerParameter(&list, "require_secure_transport")
+	require.True(t, ok)
+	assert.Equal(t, "OFF", *value)
+
+	value, ok = listedServerParameter(&list, "init_connect")
+	assert.True(t, ok)
+	assert.Nil(t, value, "a parameter without a value is null, not empty")
+
+	// The server is asked in each of these cases. Answering would report the
+	// default of a setting that nobody read.
+	_, ok = listedServerParameter(&list, "ssl_min_protocol_version")
+	assert.False(t, ok, "a parameter the list does not name")
+	_, ok = listedServerParameter(&plugin.TValue[[]any]{}, "tls_version")
+	assert.False(t, ok, "a list that was not read")
+	list.Error = errors.New("refused")
+	_, ok = listedServerParameter(&list, "tls_version")
+	assert.False(t, ok, "a list that failed")
 }

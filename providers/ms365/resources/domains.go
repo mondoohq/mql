@@ -39,24 +39,7 @@ func (a *mqlMicrosoft) domains() ([]any, error) {
 
 	res := []any{}
 	for _, domain := range allDomains {
-		supportedServices := []any{}
-		for _, service := range domain.GetSupportedServices() {
-			supportedServices = append(supportedServices, service)
-		}
-		mqlResource, err := CreateResource(a.MqlRuntime, "microsoft.domain",
-			map[string]*llx.RawData{
-				"id":                               llx.StringDataPtr(domain.GetId()),
-				"authenticationType":               llx.StringDataPtr(domain.GetAuthenticationType()),
-				"availabilityStatus":               llx.StringDataPtr(domain.GetAvailabilityStatus()),
-				"isAdminManaged":                   llx.BoolDataPtr(domain.GetIsAdminManaged()),
-				"isDefault":                        llx.BoolDataPtr(domain.GetIsDefault()),
-				"isInitial":                        llx.BoolDataPtr(domain.GetIsInitial()),
-				"isRoot":                           llx.BoolDataPtr(domain.GetIsRoot()),
-				"isVerified":                       llx.BoolDataPtr(domain.GetIsVerified()),
-				"passwordNotificationWindowInDays": llx.IntDataDefault(domain.GetPasswordNotificationWindowInDays(), 0),
-				"passwordValidityPeriodInDays":     llx.IntDataDefault(domain.GetPasswordValidityPeriodInDays(), 0),
-				"supportedServices":                llx.ArrayData(supportedServices, types.String),
-			})
+		mqlResource, err := CreateResource(a.MqlRuntime, "microsoft.domain", domainArgs(domain))
 		if err != nil {
 			return nil, err
 		}
@@ -64,6 +47,29 @@ func (a *mqlMicrosoft) domains() ([]any, error) {
 	}
 
 	return res, nil
+}
+
+// domainArgs builds the microsoft.domain resource fields. The password policy
+// is null when Microsoft Graph leaves it out: a 0 would read as passwords that
+// expire at once, while the domain has no value of its own.
+func domainArgs(domain models.Domainable) map[string]*llx.RawData {
+	supportedServices := []any{}
+	for _, service := range domain.GetSupportedServices() {
+		supportedServices = append(supportedServices, service)
+	}
+	return map[string]*llx.RawData{
+		"id":                               llx.StringDataPtr(domain.GetId()),
+		"authenticationType":               llx.StringDataPtr(domain.GetAuthenticationType()),
+		"availabilityStatus":               llx.StringDataPtr(domain.GetAvailabilityStatus()),
+		"isAdminManaged":                   llx.BoolDataPtr(domain.GetIsAdminManaged()),
+		"isDefault":                        llx.BoolDataPtr(domain.GetIsDefault()),
+		"isInitial":                        llx.BoolDataPtr(domain.GetIsInitial()),
+		"isRoot":                           llx.BoolDataPtr(domain.GetIsRoot()),
+		"isVerified":                       llx.BoolDataPtr(domain.GetIsVerified()),
+		"passwordNotificationWindowInDays": llx.IntDataPtr(domain.GetPasswordNotificationWindowInDays()),
+		"passwordValidityPeriodInDays":     llx.IntDataPtr(domain.GetPasswordValidityPeriodInDays()),
+		"supportedServices":                llx.ArrayData(supportedServices, types.String),
+	}
 }
 
 func (a *mqlMicrosoftDomain) serviceConfigurationRecords() ([]any, error) {

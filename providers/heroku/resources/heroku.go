@@ -313,7 +313,8 @@ func stackIDName(x any) (string, string) {
 }
 
 // stackRef resolves a stack reference through the cached stack list. A stack
-// the list no longer carries is built from the reference itself.
+// the list no longer carries is built from the reference itself. When the list
+// could not be read, the fields only the list has return its error.
 func stackRef(runtime *plugin.Runtime, id, name string) (*mqlHerokuStack, error) {
 	if id == "" && name == "" {
 		return nil, nil
@@ -323,7 +324,10 @@ func stackRef(runtime *plugin.Runtime, id, name string) (*mqlHerokuStack, error)
 		return nil, err
 	}
 	stacks := root.GetStacks()
-	if stacks.Error == nil {
+	unknown := llx.NilData
+	if stacks.Error != nil {
+		unknown = &llx.RawData{Error: stacks.Error}
+	} else {
 		if found := root.findInList("heroku.stack", stacks.Data, id, name, stackIDName); found != nil {
 			return found.(*mqlHerokuStack), nil
 		}
@@ -338,10 +342,10 @@ func stackRef(runtime *plugin.Runtime, id, name string) (*mqlHerokuStack, error)
 		"__id":      llx.StringData(cacheID),
 		"id":        stringData(id),
 		"name":      stringData(name),
-		"state":     llx.NilData,
-		"isDefault": llx.NilData,
-		"createdAt": llx.NilData,
-		"updatedAt": llx.NilData,
+		"state":     unknown,
+		"isDefault": unknown,
+		"createdAt": unknown,
+		"updatedAt": unknown,
 	})
 	if err != nil {
 		return nil, err

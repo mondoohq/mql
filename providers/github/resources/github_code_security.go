@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"sync"
 
-	"github.com/google/go-github/v93/github"
+	"github.com/google/go-github/v94/github"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/github/connection"
@@ -324,9 +324,9 @@ func (g *mqlGithubRepository) codeSecurityConfigurationState() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if data == nil || data.State == nil {
+	if data == nil || data.Status == nil {
 		g.CodeSecurityConfigurationState.State = plugin.StateIsSet | plugin.StateIsNull
 		return "", nil
 	}
-	return *data.State, nil
+	return *data.Status, nil
 }

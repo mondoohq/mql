@@ -54,6 +54,16 @@ func TestCredentialKey(t *testing.T) {
 		b := &rest.Config{Host: "https://proxy", BearerToken: "t", TLSClientConfig: rest.TLSClientConfig{ServerName: "cluster-b"}}
 		assert.NotEqual(t, CredentialKey(a), CredentialKey(b))
 	})
+	// Synthetic: contexts for one server that differ only in how it is trusted.
+	t.Run("how the server is trusted", func(t *testing.T) {
+		with := func(tls rest.TLSClientConfig) string {
+			return CredentialKey(&rest.Config{Host: "https://h", BearerToken: "t", TLSClientConfig: tls})
+		}
+		verified := with(rest.TLSClientConfig{})
+		assert.NotEqual(t, verified, with(rest.TLSClientConfig{Insecure: true}))
+		assert.NotEqual(t, with(rest.TLSClientConfig{CAData: []byte("ca-a")}), with(rest.TLSClientConfig{CAData: []byte("ca-b")}))
+		assert.NotEqual(t, with(rest.TLSClientConfig{CAFile: "/a.crt"}), with(rest.TLSClientConfig{CAFile: "/b.crt"}))
+	})
 	t.Run("options outside the config", func(t *testing.T) {
 		assert.NotEqual(t, CredentialKey(admin, "kubelogin=true"), CredentialKey(admin, "kubelogin=false"))
 	})

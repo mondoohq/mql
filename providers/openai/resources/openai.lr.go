@@ -377,6 +377,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"openai.projects": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenai).GetProjects()).ToDataRes(types.Array(types.Resource("openai.project")))
 	},
+	"openai.archivedProjects": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenai).GetArchivedProjects()).ToDataRes(types.Array(types.Resource("openai.project")))
+	},
 	"openai.users": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenai).GetUsers()).ToDataRes(types.Array(types.Resource("openai.organizationUser")))
 	},
@@ -988,6 +991,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"openai.project.residency": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenaiProject).GetResidency()).ToDataRes(types.String)
+	},
+	"openai.project.cyberAccessProgram": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiProject).GetCyberAccessProgram()).ToDataRes(types.String)
 	},
 	"openai.project.apiKeys": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenaiProject).GetApiKeys()).ToDataRes(types.Array(types.Resource("openai.project.apiKey")))
@@ -2393,6 +2399,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOpenai).Projects, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"openai.archivedProjects": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenai).ArchivedProjects, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"openai.users": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOpenai).Users, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -3275,6 +3285,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"openai.project.residency": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOpenaiProject).Residency, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openai.project.cyberAccessProgram": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiProject).CyberAccessProgram, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"openai.project.apiKeys": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -5258,6 +5272,7 @@ type mqlOpenai struct {
 	FineTuningJobs                            plugin.TValue[[]any]
 	VectorStores                              plugin.TValue[[]any]
 	Projects                                  plugin.TValue[[]any]
+	ArchivedProjects                          plugin.TValue[[]any]
 	Users                                     plugin.TValue[[]any]
 	Invites                                   plugin.TValue[[]any]
 	AuditLogs                                 plugin.TValue[[]any]
@@ -5445,6 +5460,22 @@ func (c *mqlOpenai) GetProjects() *plugin.TValue[[]any] {
 		}
 
 		return c.projects()
+	})
+}
+
+func (c *mqlOpenai) GetArchivedProjects() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ArchivedProjects, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openai", c.__id, "archivedProjects")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.archivedProjects()
 	})
 }
 
@@ -7618,6 +7649,7 @@ type mqlOpenaiProject struct {
 	CreatedAt                       plugin.TValue[*time.Time]
 	ArchivedAt                      plugin.TValue[*time.Time]
 	Residency                       plugin.TValue[string]
+	CyberAccessProgram              plugin.TValue[string]
 	ApiKeys                         plugin.TValue[[]any]
 	ServiceAccounts                 plugin.TValue[[]any]
 	Users                           plugin.TValue[[]any]
@@ -7705,6 +7737,10 @@ func (c *mqlOpenaiProject) GetArchivedAt() *plugin.TValue[*time.Time] {
 
 func (c *mqlOpenaiProject) GetResidency() *plugin.TValue[string] {
 	return &c.Residency
+}
+
+func (c *mqlOpenaiProject) GetCyberAccessProgram() *plugin.TValue[string] {
+	return &c.CyberAccessProgram
 }
 
 func (c *mqlOpenaiProject) GetApiKeys() *plugin.TValue[[]any] {

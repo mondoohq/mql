@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/hex"
 	"fmt"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -16,6 +17,7 @@ import (
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers-sdk/v1/util/convert"
 	"go.mondoo.com/mql/providers/gcp/connection"
 	"go.mondoo.com/mql/types"
 	"golang.org/x/sync/errgroup"
@@ -239,6 +241,7 @@ func (g *mqlGcpProjectCloudBuildService) triggers() ([]any, error) {
 			"includeBuildLogs": llx.StringData(trigger.IncludeBuildLogs.String()),
 			"eventType":        llx.StringData(trigger.EventType.String()),
 		}
+		flattenCloudBuildTriggerDefinition(trigger).addTo(args)
 		if github != nil {
 			args["github"] = llx.ResourceData(github, "gcp.project.cloudBuildService.trigger.githubEventsConfig")
 		}
@@ -303,6 +306,184 @@ func (g *mqlGcpProjectCloudBuildServiceTrigger) id() (string, error) {
 		return "", g.TriggerId.Error
 	}
 	return fmt.Sprintf("gcp.project/%s/cloudBuildService.trigger/%s", g.ProjectId.Data, g.TriggerId.Data), nil
+}
+
+// cloudBuildTriggerDefinition is what a trigger says about the build it
+// starts: the approval gate, the file filters, where the build configuration
+// comes from, and the structure of an inline build. Fields the trigger does
+// not set stay nil so they read as null.
+//
+// An inline build can carry credentials in step environment values, step
+// arguments, scripts and substitution values. None of those are kept here:
+// only step structure and the names of variables and substitutions.
+type cloudBuildTriggerDefinition struct {
+	approvalRequired          bool
+	includedFiles             []any
+	ignoredFiles              []any
+	buildDefinitionType       *string
+	gitFileSource             map[string]any
+	sourceToBuild             map[string]any
+	inlineBuildSteps          []any
+	inlineBuildSubstitutions  []any
+	inlineBuildUsesSecrets    *bool
+	usesDefaultServiceAccount *bool
+}
+
+func flattenCloudBuildTriggerDefinition(trigger *cloudbuildpb.BuildTrigger) cloudBuildTriggerDefinition {
+	d := cloudBuildTriggerDefinition{
+		// A trigger without an approval configuration starts builds without
+		// approval, so the absent message is a measured false.
+		approvalRequired: trigger.GetApprovalConfig().GetApprovalRequired(),
+		includedFiles:    convert.SliceAnyToInterface(trigger.GetIncludedFiles()),
+		ignoredFiles:     convert.SliceAnyToInterface(trigger.GetIgnoredFiles()),
+	}
+
+	var build *cloudbuildpb.Build
+	switch tmpl := trigger.GetBuildTemplate().(type) {
+	case *cloudbuildpb.BuildTrigger_Build:
+		d.buildDefinitionType = new("INLINE")
+		build = tmpl.Build
+	case *cloudbuildpb.BuildTrigger_Filename:
+		d.buildDefinitionType = new("FILENAME")
+	case *cloudbuildpb.BuildTrigger_GitFileSource:
+		d.buildDefinitionType = new("GIT_FILE_SOURCE")
+		d.gitFileSource = cloudBuildGitFileSourceDict(tmpl.GitFileSource)
+	case *cloudbuildpb.BuildTrigger_Autodetect:
+		d.buildDefinitionType = new("AUTODETECT")
+	}
+	d.sourceToBuild = cloudBuildGitRepoSourceDict(trigger.GetSourceToBuild())
+
+	if build != nil {
+		d.inlineBuildSteps = cloudBuildInlineSteps(build.GetSteps())
+		names := make([]string, 0, len(build.GetSubstitutions()))
+		for k := range build.GetSubstitutions() {
+			names = append(names, k)
+		}
+		sort.Strings(names)
+		d.inlineBuildSubstitutions = convert.SliceAnyToInterface(names)
+		d.inlineBuildUsesSecrets = new(cloudBuildUsesSecrets(build))
+	}
+
+	switch {
+	case trigger.GetServiceAccount() != "":
+		d.usesDefaultServiceAccount = new(false)
+	case build.GetServiceAccount() != "":
+		// The inline build names a service account while the trigger names
+		// none. Which of the two the build runs as is not stated by the
+		// trigger record, so this stays null instead of guessing.
+	default:
+		d.usesDefaultServiceAccount = new(true)
+	}
+	return d
+}
+
+func (d cloudBuildTriggerDefinition) addTo(args map[string]*llx.RawData) {
+	args["approvalRequired"] = llx.BoolData(d.approvalRequired)
+	args["includedFiles"] = llx.ArrayData(d.includedFiles, types.String)
+	args["ignoredFiles"] = llx.ArrayData(d.ignoredFiles, types.String)
+	args["buildDefinitionType"] = llx.StringDataPtr(d.buildDefinitionType)
+	args["usesDefaultServiceAccount"] = llx.BoolDataPtr(d.usesDefaultServiceAccount)
+	args["inlineBuildUsesSecrets"] = llx.BoolDataPtr(d.inlineBuildUsesSecrets)
+	args["gitFileSource"] = cloudBuildDictOrNull(d.gitFileSource)
+	args["sourceToBuild"] = cloudBuildDictOrNull(d.sourceToBuild)
+	args["inlineBuildSteps"] = cloudBuildArrayOrNull(d.inlineBuildSteps, types.Dict)
+	args["inlineBuildSubstitutionNames"] = cloudBuildArrayOrNull(d.inlineBuildSubstitutions, types.String)
+}
+
+func cloudBuildDictOrNull(m map[string]any) *llx.RawData {
+	if m == nil {
+		return &llx.RawData{Type: types.Dict}
+	}
+	return llx.DictData(m)
+}
+
+func cloudBuildArrayOrNull(a []any, typ types.Type) *llx.RawData {
+	if a == nil {
+		return &llx.RawData{Type: types.Array(typ)}
+	}
+	return llx.ArrayData(a, typ)
+}
+
+func cloudBuildGitFileSourceDict(src *cloudbuildpb.GitFileSource) map[string]any {
+	if src == nil {
+		return nil
+	}
+	m := map[string]any{"repoType": src.GetRepoType().String()}
+	setIfNotEmpty(m, "path", src.GetPath())
+	setIfNotEmpty(m, "uri", src.GetUri())
+	setIfNotEmpty(m, "revision", src.GetRevision())
+	setIfNotEmpty(m, "repository", src.GetRepository())
+	setIfNotEmpty(m, "githubEnterpriseConfig", src.GetGithubEnterpriseConfig())
+	setIfNotEmpty(m, "bitbucketServerConfig", src.GetBitbucketServerConfig())
+	return m
+}
+
+func cloudBuildGitRepoSourceDict(src *cloudbuildpb.GitRepoSource) map[string]any {
+	if src == nil {
+		return nil
+	}
+	m := map[string]any{"repoType": src.GetRepoType().String()}
+	setIfNotEmpty(m, "uri", src.GetUri())
+	setIfNotEmpty(m, "ref", src.GetRef())
+	setIfNotEmpty(m, "repository", src.GetRepository())
+	setIfNotEmpty(m, "githubEnterpriseConfig", src.GetGithubEnterpriseConfig())
+	setIfNotEmpty(m, "bitbucketServerConfig", src.GetBitbucketServerConfig())
+	return m
+}
+
+// cloudBuildInlineSteps describes the steps of an inline build without their
+// values: environment entries are reduced to the variable name, and the
+// arguments and the script are reported only as present or not.
+func cloudBuildInlineSteps(steps []*cloudbuildpb.BuildStep) []any {
+	res := make([]any, 0, len(steps))
+	for _, step := range steps {
+		if step == nil {
+			continue
+		}
+		m := map[string]any{
+			"name":         step.GetName(),
+			"envNames":     convert.SliceAnyToInterface(cloudBuildEnvNames(step.GetEnv())),
+			"secretEnv":    convert.SliceAnyToInterface(step.GetSecretEnv()),
+			"waitFor":      convert.SliceAnyToInterface(step.GetWaitFor()),
+			"hasArgs":      len(step.GetArgs()) > 0,
+			"hasScript":    step.GetScript() != "",
+			"allowFailure": step.GetAllowFailure(),
+		}
+		setIfNotEmpty(m, "id", step.GetId())
+		setIfNotEmpty(m, "entrypoint", step.GetEntrypoint())
+		setIfNotEmpty(m, "dir", step.GetDir())
+		res = append(res, m)
+	}
+	return res
+}
+
+// cloudBuildEnvNames returns the variable names of KEY=VALUE entries, never
+// the values.
+func cloudBuildEnvNames(env []string) []string {
+	names := make([]string, 0, len(env))
+	for _, entry := range env {
+		name, _, _ := strings.Cut(entry, "=")
+		names = append(names, name)
+	}
+	return names
+}
+
+// cloudBuildUsesSecrets reports whether an inline build is given secrets:
+// Secret Manager or inline KMS secrets, legacy KMS secrets, or a secret
+// environment variable on a step or on all steps.
+func cloudBuildUsesSecrets(build *cloudbuildpb.Build) bool {
+	if len(build.GetSecrets()) > 0 ||
+		len(build.GetAvailableSecrets().GetSecretManager()) > 0 ||
+		len(build.GetAvailableSecrets().GetInline()) > 0 ||
+		len(build.GetOptions().GetSecretEnv()) > 0 {
+		return true
+	}
+	for _, step := range build.GetSteps() {
+		if len(step.GetSecretEnv()) > 0 {
+			return true
+		}
+	}
+	return false
 }
 
 type mqlGcpProjectCloudBuildServiceTriggerInternal struct {

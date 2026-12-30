@@ -4,6 +4,7 @@
 package resources
 
 import (
+	"encoding/json"
 	"net/http"
 	"testing"
 
@@ -134,4 +135,28 @@ func TestEntraOnlyAuthentication(t *testing.T) {
 		_, err := entraOnlyAuthentication(&field, nil, armError(http.StatusTooManyRequests, ""))
 		require.Error(t, err)
 	})
+}
+
+// Measured: an SQL server in centralus, 2026-12-25. Each case is the
+// administrators block of the server list next to what the
+// azureADOnlyAuthentications endpoint said about the same server.
+func TestListedEntraOnlyAuthentication(t *testing.T) {
+	server := func(administrators string) *armsql.Server {
+		var s armsql.Server
+		require.NoError(t, json.Unmarshal([]byte(`{"properties": {`+administrators+`}}`), &s))
+		return &s
+	}
+
+	enabled := listedEntraOnlyAuthentication(server(`"administrators": {"administratorType": "ActiveDirectory", "azureADOnlyAuthentication": true}`))
+	require.NotNil(t, enabled)
+	assert.True(t, *enabled)
+
+	disabled := listedEntraOnlyAuthentication(server(`"administrators": {"administratorType": "ActiveDirectory", "azureADOnlyAuthentication": false}`))
+	require.NotNil(t, disabled)
+	assert.False(t, *disabled)
+
+	assert.Nil(t, listedEntraOnlyAuthentication(server(`"version": "12.0"`)), "a server without an Entra administrator has to be asked")
+
+	// Synthetic: a record without properties; no target showed this.
+	assert.Nil(t, listedEntraOnlyAuthentication(&armsql.Server{}))
 }

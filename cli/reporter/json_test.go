@@ -60,3 +60,23 @@ func TestCodeBundleToJSON_CoverageGaps(t *testing.T) {
 		}}}, got[CoverageGapsKey])
 	})
 }
+
+// A missing result is an error under its own label, next to the results there are.
+func TestCodeBundleToJSON_MissingResult(t *testing.T) {
+	x := testutils.InitTester(testutils.LinuxMock())
+	bundle, err := x.Compile("mondoo.version\nmondoo.build")
+	require.NoError(t, err)
+	eps := bundle.CodeV2.Entrypoints()
+	require.Len(t, eps, 2)
+	version := bundle.CodeV2.Checksums[eps[0]]
+
+	var buf bytes.Buffer
+	results := map[string]*llx.RawResult{version: {CodeID: version, Data: llx.StringData("1.2.3")}}
+	require.NoError(t, CodeBundleToJSON(bundle, results, &iox.IOWriter{Writer: &buf}))
+	var got map[string]any
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &got), buf.String())
+	assert.Equal(t, map[string]any{
+		"mondoo.version": "1.2.3",
+		"mondoo.build":   map[string]any{"error": "cannot find result for this query"},
+	}, got)
+}

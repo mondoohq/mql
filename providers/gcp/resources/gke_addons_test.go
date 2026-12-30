@@ -44,7 +44,10 @@ func TestGkeAddonsConfigChildArgsAbsentAddonsReadFalseNotNull(t *testing.T) {
 
 	for _, field := range disabledAddons {
 		require.Contains(t, children, field)
-		assert.Equal(t, false, children[field]["disabled"].Value, field)
+		// Measured: a GKE cluster created without the Cloud Run addon,
+		// us-central1, 2026-12-30. Its addonsConfig has no cloudRunConfig, and
+		// the addon is not installed: Cloud Run is opt-in, so absent is disabled.
+		assert.Equal(t, field == "cloudRunAddon", children[field]["disabled"].Value, field)
 	}
 	for _, field := range enabledAddons {
 		require.Contains(t, children, field)

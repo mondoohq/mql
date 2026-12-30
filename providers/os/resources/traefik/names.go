@@ -89,7 +89,8 @@ func FlagNames(args []string) []string {
 }
 
 // ParseSeconds reads a Traefik duration, a Go duration ("1m30s") or a bare
-// number of seconds, in whole seconds.
+// number of seconds, in whole seconds. A positive duration under one second is
+// 1, because Traefik enforces it and 0 stands for no limit.
 func ParseSeconds(s string) (int64, bool) {
 	s = strings.TrimSpace(s)
 	if s == "" {
@@ -101,6 +102,9 @@ func ParseSeconds(s string) (int64, bool) {
 	d, err := time.ParseDuration(s)
 	if err != nil {
 		return 0, false
+	}
+	if d > 0 && d < time.Second {
+		return 1, true
 	}
 	return int64(d / time.Second), true
 }

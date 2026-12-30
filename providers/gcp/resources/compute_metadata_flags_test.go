@@ -28,6 +28,23 @@ func TestMetadataBoolFlag(t *testing.T) {
 		{name: "1", md: map[string]any{"serial-port-enable": "1"}, key: "serial-port-enable", want: true},
 		{name: "FALSE", md: map[string]any{"serial-port-enable": "FALSE"}, key: "serial-port-enable"},
 		{name: "0", md: map[string]any{"serial-port-enable": "0"}, key: "serial-port-enable"},
+		// Synthetic: the other spellings Google documents for boolean metadata.
+		{name: "Y", md: map[string]any{"serial-port-enable": "Y"}, key: "serial-port-enable", want: true},
+		{name: "y", md: map[string]any{"serial-port-enable": "y"}, key: "serial-port-enable", want: true},
+		{name: "Yes", md: map[string]any{"serial-port-enable": "Yes"}, key: "serial-port-enable", want: true},
+		{name: "YES", md: map[string]any{"serial-port-enable": "YES"}, key: "serial-port-enable", want: true},
+		{name: "N", md: map[string]any{"serial-port-enable": "N"}, key: "serial-port-enable"},
+		{name: "No", md: map[string]any{"serial-port-enable": "No"}, key: "serial-port-enable"},
+		{name: "unknown word", md: map[string]any{"serial-port-enable": "on"}, key: "serial-port-enable"},
+		// Synthetic: the guest agent parses its keys with strconv.ParseBool,
+		// which rejects "Y" and "Yes", so the setting stays off in the VM.
+		{name: "OS Login Y", md: map[string]any{"enable-oslogin": "Y"}, key: "enable-oslogin"},
+		{name: "OS Login Yes", md: map[string]any{"enable-oslogin": "Yes"}, key: "enable-oslogin"},
+		{name: "OS Login TRUE", md: map[string]any{"enable-oslogin": "TRUE"}, key: "enable-oslogin", want: true},
+		{name: "block project keys Y", md: map[string]any{"block-project-ssh-keys": "Y"}, key: "block-project-ssh-keys"},
+		{name: "OS Login 2FA Yes", md: map[string]any{"enable-oslogin-2fa": "Yes"}, key: "enable-oslogin-2fa"},
+		{name: "OS Login 2FA TRUE", md: map[string]any{"enable-oslogin-2fa": "TRUE"}, key: "enable-oslogin-2fa", want: true},
+		{name: "block project keys 1", md: map[string]any{"block-project-ssh-keys": "1"}, key: "block-project-ssh-keys", want: true},
 		{name: "empty string", md: map[string]any{"serial-port-enable": ""}, key: "serial-port-enable"},
 		{name: "non-string value", md: map[string]any{"serial-port-enable": true}, key: "serial-port-enable"},
 	} {

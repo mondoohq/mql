@@ -3,7 +3,8 @@
 ## Status
 
 Proposed. [ADR 060](060-asset-relationship-kinds.md) extends the edge with
-kinds, an anchor on the carrying asset, evidence and attributes.
+kinds, an anchor on the carrying asset and attributes. The attributes
+field is superseded; an evidence field it once added is removed (ADR 060).
 
 ## Context
 
@@ -94,7 +95,7 @@ setting, not a state we reach overnight.
 Introduce a **first-class, directed asset relationship (edge)** anchored to the
 resource tree, and **deprecate `RelatedAssets` in favor of it** over time.
 
-### Edge shape (illustrative)
+### Edge shape (the first sketch)
 
 ```
 AssetRelationship {
@@ -129,6 +130,160 @@ Key properties:
 - **`RelatedAssets` becomes the degenerate edge** — no `fromResource` anchor, no
   connection. Existing producers (docker, k8s, gcp, os) keep working unchanged and
   migrate onto the new edge opportunistically. No big-bang proto break.
+
+### The edge as built
+
+The shape above was the sketch. This is what was built
+(`providers-sdk/v1/inventory/inventory.proto`), and it is the decision:
+
+```proto
+message Asset {
+  // ...
+  repeated AssetRelationship relationships = 39;
+}
+
+message AssetRelationship {
+  Asset  asset         = 1;  // the other asset, as a stub
+  string resource_type = 2;  // the anchor resource on `asset`
+  string resource_id   = 3;
+}
+```
+
+- **The discovered asset carries the edge.** `relationships` is a field of
+  the asset that hangs (the container, the MCP server), because that asset
+  is discovered on its own and is the one that knows what it came from.
+  Each record names the other asset (the host) and the resource on it that
+  the carrying asset hangs off. For a container `web` on a docker host:
+
+  ```
+  container asset:
+    relationships: [ { asset: <docker host>, resource_type: "docker.container", resource_id: "<id of web>" } ]
+  ```
+
+- **This record is the only place the link is stored.** The forward field
+  (`docker.container.running`) returns a value that holds the anchor
+  `(resource_type, resource_id)` and not the target. The target is found by
+  searching for the asset whose record names that anchor on this asset
+  (`providers/asset_resolver.go`). Forward and reverse are one relationship,
+  not two.
+
+- **It is a record of what discovery found, not a resolver.** The list is
+  written once, by the code that creates the asset, and holds what that
+  discovery pass knew. It is not the set of all relationships the asset has:
+  a reference that only shows in a resource field is not in it, a link from
+  another asset to this one is not in it, and nothing adds to it after
+  discovery.
+
+- **There is no way back in a query.** No MQL field reads `relationships`, so
+  a query on the discovered asset cannot reach the asset it hangs off.
+
+- **Not built from the sketch:** `relation` (every edge means "hangs off the
+  anchor") and `toAsset.connection` (how to reach the target is asked for at
+  connect time, see [ADR 031](031-in-query-cross-asset-traversal.md)). The
+  sketch's `fromResource` is the anchor; it is stored as `resource_type` and
+  `resource_id`, next to the asset that owns it.
+
+### The edge moves to the source asset
+
+Storing the edge on the discovered asset fits only the case where the
+source's own scan creates the target. It does not fit a target that is never
+scanned, or one that is scanned by something that never sees the source: the
+source knows the link and the target does not, and whoever scans the target
+writes its list without it. The source also holds the resource the edge
+starts from, and the edge should go when a rescan of the source no longer
+finds it.
+
+So the edge is stored on the **source** asset: the asset that owns the
+anchor resource. In the one case the old side worked, the same scan creates
+both assets and can write it there as well.
+
+- **Until v15, producers write both.** The discovered asset keeps its record
+  as today, and the source asset carries the same edge.
+- **A reader takes the source's edge when there is one** and falls back to
+  the record on the discovered asset, so recordings and clients from before
+  this change keep working.
+- From v15 on, the record on the discovered asset is no longer written.
+
+On the source asset the edge has a resource at each end. The message holds
+both:
+
+| End | Fields | asset and resource → asset | asset and resource → asset and resource |
+|---|---|---|---|
+| the resource on the source (the carrying asset) | `from_resource_type`, `from_resource_id` | set | set |
+| the target asset | `asset` | set | set |
+| the resource on the target asset | `resource_type`, `resource_id` | empty | set |
+
+`from_resource_type` and `from_resource_id` are part of this edge. On a
+record carried by the discovered asset (the old side, until v15)
+`resource_type` and `resource_id` keep their old meaning: the anchor on the
+other asset, which there is the source.
+
+### Reading the edge: a field typed as the resource on the target
+
+A field typed `asset<root>` ([ADR 031](031-in-query-cross-asset-traversal.md))
+returns the whole target asset, and a query continues at its root. That covers
+asset and resource → asset. When the edge also names a resource on the
+target, the query has to find that resource again:
+
+```
+terraform.state.hclSource.rootModules.where(dir == "live/prod")
+```
+
+although the record stored on the state asset already says
+`terraform.rootModule` with id `terraform.rootModule/live/prod`. The case
+that was missing is asset and resource → asset and resource:
+
+```
+terraform.state.hclRootModule.dir   // "live/prod"
+```
+
+**A field of the resource on the source, typed as the resource on the target,
+returns that resource, and its fields are answered on the target asset.** The
+field is declared with the target resource's type, like any other field:
+
+```
+hclRootModule() @maturity("experimental") terraform.rootModule
+```
+
+No new type syntax, no annotation. Once it is read, the value *is* an ordinary
+`terraform.rootModule`: blocks, `where`, `@defaults` and recording all see a
+resource of that type. What differs is which runtime answers its fields, and
+the engine decides that per value (ADR 031, point 5c). The type system does
+not need to know, because execution reads a field's type from the schema, not
+from where the value lives.
+
+**The provider names the resource; the stored record says where it is.** The
+provider answers the field with a reference to the target resource: its type
+and id, exactly as the edge stores them in `resource_type` and `resource_id`.
+It builds both from the same function (`HclSource.Relationship`), so the field
+and the record name one resource by construction, the same parity rule as for
+the anchor above. The reference is not created in the provider's runtime:
+nothing on this asset can answer for it.
+
+When the connected asset stores a traversable edge that starts from the
+resource the field was read on and points at the type and id of a resource in
+the value, that resource is answered on the asset the edge points at. Anything
+else in the value stays on this asset. **So the edge is stored once, on the
+source asset, and is the only place that says the resource lives elsewhere.**
+A value naming a resource that no edge of this asset points at is an ordinary
+value of this asset. An `asset<root>` value anchored on the resource on the
+source follows the same edge.
+
+**One edge per pair of resource types.** Each pair of resource types, the one
+on the source and the one on the target, carries at most one edge, so the pair
+of types identifies the relationship and nothing needs a relationship name.
+The inverse of a forward field is a field of the target resource, declared by
+hand where it is needed, typed as a list of the source resource
+(`terraform.rootModule.states`), and answered by reading the same stored
+record from the other end: which resources of the source type point at this
+resource. Nothing is stored for it and nothing in the schema ties the two
+fields together. It can be answered only where the records of the source
+assets are reachable; a scan of the configuration asset alone does not hold
+them. It is not built yet.
+
+The value is a type and an id. How to reach the other asset is asked for at
+connect time and never stored, as ADR 031 decided for `asset<root>`. No
+credentials are on the value or the record.
 
 ### Scope of the first implementation slice
 
@@ -185,6 +340,26 @@ home for the deferred connection handle. We adopt the parent-qualified platform 
 the child's **identity**, but carry the anchor as **structured fields** on the edge
 rather than relying on parsing.
 
+### D. Keep `asset<root>` and `where` for a resource on the target
+
+Works today, but every query restates what the record already says.
+
+### E. A type form such as `asset<terraform>.terraform.rootModule`
+
+Rejected: the value is an ordinary resource once it is bound, and routing is
+per value, so a marker in the type adds tooling work (docs, schema diff,
+`.lr.versions`, language server) and says nothing execution needs.
+
+### F. The runtime answers any field whose type matches an edge, without the provider
+
+Rejected for the forward field: the provider already knows the target, and
+the field would change meaning when an edge appears.
+
+### G. The provider answers with an `asset` value in a resource-typed field
+
+Rejected: the generated field types are resources, and the wire type would
+disagree with the schema.
+
 ## Consequences
 
 - One new relationship concept to maintain alongside `RelatedAssets` during a
@@ -201,9 +376,26 @@ rather than relying on parsing.
   platform ID**, not a host-scoped anchor. The edge representation is uniform; the
   key differs by mode (parent-qualified for parented children, target-intrinsic for
   independent assets). The reference-builder must know which mode it is minting.
+- A provider exposes a resource on another asset by storing the edge on the
+  source asset and answering the field with the resource the edge names. For a
+  live target that has not created the resource yet it also needs
+  `plugin.Runtime.FindResource` (ADR 031, point 5c).
+- An engine that predates reading the edge treats the reference as a resource
+  of the carrying asset, and reading a field of it fails with "resource ...
+  doesn't exist". The fields that use it are experimental.
 
 ## Follow-Ups
 
+- **Validation has to follow the source-side edge.**
+  `AssetRelationship.Validate` and `RelationshipKinds`
+  (`providers-sdk/v1/inventory/asset_relationship.go`) still enforce the old
+  rule: an edge with no kind must have `resource_type` and `resource_id` set
+  and no rule covers the from fields. A source-side edge sets the from fields
+  and may leave the target's resource empty, so it fails today. Change the
+  rules with the producers, and keep accepting a record on the discovered
+  asset until v15. Resolving an `asset<root>` value already takes the source's
+  edge first (`runtimeForAnchor` in `providers/asset_resolver.go`, ADR 031
+  point 5c).
 - **Discovery gating** for `mcp-servers`: off by default and under `auto`, on only
   when explicitly targeted or under `all`. In the `os` provider the default set lives
   in `providers/os/config/config.go` and each resolver block gates on

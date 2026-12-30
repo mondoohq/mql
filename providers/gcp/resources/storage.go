@@ -522,7 +522,11 @@ func (g *mqlGcpProjectStorageServiceBucket) id() (string, error) {
 		return "", g.ProjectId.Error
 	}
 	projectId := g.ProjectId.Data
-	return fmt.Sprintf("gcp.project.storageService.bucket/%s/%s", projectId, id), nil
+	return storageBucketId(projectId, id), nil
+}
+
+func storageBucketId(projectId, bucket string) string {
+	return fmt.Sprintf("gcp.project.storageService.bucket/%s/%s", projectId, bucket)
 }
 
 func initGcpProjectStorageServiceBucket(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
@@ -560,6 +564,22 @@ func initGcpProjectStorageServiceBucket(runtime *plugin.Runtime, args map[string
 	if !ok {
 		return nil, nil, errors.New("invalid connection provided, it is not a GCP connection")
 	}
+	// Derive projectId from caller args when supplied; otherwise fall back to
+	// the connection's project. Bucket.ProjectNumber is numeric (not the
+	// human ID) so we can't use it directly as projectId.
+	projectId := conn.ResourceID()
+	if pidRaw, ok := args["projectId"]; ok && pidRaw != nil {
+		if s, ok := pidRaw.Value.(string); ok && s != "" {
+			projectId = s
+		}
+	}
+	// The project's bucket list holds the same record, and a bucket's id is its
+	// name. A discovered bucket asset reads its own bucket once per query, so
+	// without this each query costs a Get.
+	if cached := cachedResource(runtime, ResourceGcpProjectStorageServiceBucket, storageBucketId(projectId, name)); cached != nil {
+		return nil, cached, nil
+	}
+
 	client, err := conn.Client(cloudresourcemanager.CloudPlatformReadOnlyScope, iam.CloudPlatformScope, storage.CloudPlatformScope)
 	if err != nil {
 		return nil, nil, err
@@ -574,15 +594,6 @@ func initGcpProjectStorageServiceBucket(runtime *plugin.Runtime, args map[string
 		return nil, nil, err
 	}
 
-	// Derive projectId from caller args when supplied; otherwise fall back to
-	// the connection's project. Bucket.ProjectNumber is numeric (not the
-	// human ID) so we can't use it directly as projectId.
-	projectId := conn.ResourceID()
-	if pidRaw, ok := args["projectId"]; ok && pidRaw != nil {
-		if s, ok := pidRaw.Value.(string); ok && s != "" {
-			projectId = s
-		}
-	}
 	mqlBucket, err := mqlBucketFromAPI(runtime, projectId, bucket)
 	if err != nil {
 		return nil, nil, err

@@ -5,6 +5,7 @@ package resources
 
 import (
 	"fmt"
+	"net/http"
 
 	waypoint_service "github.com/hashicorp/hcp-sdk-go/clients/cloud-waypoint-service/preview/2024-11-22/client/waypoint_service"
 	waypointmodels "github.com/hashicorp/hcp-sdk-go/clients/cloud-waypoint-service/preview/2024-11-22/models"
@@ -38,12 +39,13 @@ func listMqlHcpWaypointApplications(runtime *plugin.Runtime, orgID, projectID st
 		params.PaginationNextPageToken = nextToken
 		resp, err := client.WaypointServiceListApplications(params, nil)
 		if err != nil {
-			// Waypoint is not activated in every project; degrade to no
-			// applications rather than failing the whole project query.
-			if isServiceUnavailable(err) {
+			// Waypoint is not activated in every project, but the API answers
+			// a refusal the same way. Only without structured errors does
+			// either one read as no applications.
+			if !plugin.StructuredErrors() && isServiceUnavailable(err) {
 				return out, nil
 			}
-			return nil, err
+			return nil, classifyWaypointError(err)
 		}
 		if resp.Payload == nil {
 			break
@@ -62,6 +64,16 @@ func listMqlHcpWaypointApplications(runtime *plugin.Runtime, orgID, projectID st
 		nextToken = &token
 	}
 	return out, nil
+}
+
+// classifyWaypointError is classifyServiceError for Waypoint, which answers 403
+// both for a namespace that is not activated and for a missing permission. A
+// 403 that does not say which one it is stays without a kind.
+func classifyWaypointError(err error) error {
+	if statusCode(err) == http.StatusForbidden && !saysNotActivated(err) {
+		return err
+	}
+	return classifyServiceError(err)
 }
 
 func newMqlHcpWaypointApplication(runtime *plugin.Runtime, projectID string, a *waypointmodels.HashicorpCloudWaypointV20241122Application) (*mqlHcpWaypointApplication, error) {

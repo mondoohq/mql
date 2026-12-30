@@ -5,13 +5,19 @@ package resources
 
 import (
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"testing"
 
 	clustermgmtconfig "github.com/nutanix/ntnx-api-golang-clients/clustermgmt-go-client/v4/models/clustermgmt/v4/config"
 	vmmconfig "github.com/nutanix/ntnx-api-golang-clients/vmm-go-client/v4/models/vmm/v4/ahv/config"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers/nutanix/connection"
 )
 
 // decodeVm decodes a VM record the way the vmm client does, so the tests
@@ -325,7 +331,191 @@ func TestNewMqlClusterPulsePiiScrubbingLevel(t *testing.T) {
 	bare := decodeCluster(t, `{"extId":"aos-no-pulse"}`)
 	mqlBare, err := newMqlCluster(runtime, &bare)
 	require.NoError(t, err)
-	assert.Equal(t, "", mqlBare.PulsePiiScrubbingLevel.Data)
+	assertNullState(t, "cluster.pulsePiiScrubbingLevel", mqlBare.PulsePiiScrubbingLevel.State)
+}
+
+// Synthetic: cluster records that omit every optional setting, with and
+// without a config block; no target showed this. A setting the API leaves out
+// reads as null, not as "off", 0 or an empty string.
+func TestNewMqlClusterAbsentSettingsAreNull(t *testing.T) {
+	for name, body := range map[string]string{
+		"no config":       `{"extId":"bare"}`,
+		"empty config":    `{"extId":"bare","config":{"buildInfo":{},"pulseStatus":{}},"nodes":{}}`,
+		"unknown setting": `{"extId":"bare","config":{"clusterFunction":["AOS"]}}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			c := decodeCluster(t, body)
+			cluster, err := newMqlCluster(newTestRuntime(), &c)
+			require.NoError(t, err)
+			for field, state := range map[string]plugin.State{
+				"isPasswordRemoteLoginEnabled": cluster.IsPasswordRemoteLoginEnabled.State,
+				"isRemoteSupportEnabled":       cluster.IsRemoteSupportEnabled.State,
+				"pulseEnabled":                 cluster.PulseEnabled.State,
+				"pulsePiiScrubbingLevel":       cluster.PulsePiiScrubbingLevel.State,
+				"isLts":                        cluster.IsLts.State,
+				"isAvailable":                  cluster.IsAvailable.State,
+				"version":                      cluster.Version.State,
+				"fullVersion":                  cluster.FullVersion.State,
+				"arch":                         cluster.Arch.State,
+				"operationMode":                cluster.OperationMode.State,
+				"encryptionInTransitStatus":    cluster.EncryptionInTransitStatus.State,
+				"redundancyFactor":             cluster.RedundancyFactor.State,
+				"incarnationId":                cluster.IncarnationId.State,
+				"timezone":                     cluster.Timezone.State,
+				"nodeCount":                    cluster.NodeCount.State,
+				"vmCount":                      cluster.VmCount.State,
+				"inefficientVmCount":           cluster.InefficientVmCount.State,
+				"backupEligibilityScore":       cluster.BackupEligibilityScore.State,
+				"upgradeStatus":                cluster.UpgradeStatus.State,
+			} {
+				assertNullState(t, "cluster."+field, state)
+			}
+		})
+	}
+}
+
+// Synthetic: reported cluster settings pass through, including an explicit
+// false and 0.
+func TestNewMqlClusterSettingValues(t *testing.T) {
+	c := decodeCluster(t, `{"extId":"set","vmCount":0,"nodes":{"numberOfNodes":3},"upgradeStatus":"SUCCEEDED","config":{`+
+		`"isPasswordRemoteLoginEnabled":true,"isRemoteSupportEnabled":false,"pulseStatus":{"isEnabled":false},`+
+		`"isLts":false,"isAvailable":true,"redundancyFactor":2,"timezone":"UTC","operationMode":"NORMAL",`+
+		`"encryptionInTransitStatus":"DISABLED","buildInfo":{"version":"7.3.1","fullVersion":"el8.5-release-7.3.1"}}}`)
+	cluster, err := newMqlCluster(newTestRuntime(), &c)
+	require.NoError(t, err)
+	assertBoolValue(t, "isPasswordRemoteLoginEnabled", cluster.IsPasswordRemoteLoginEnabled, true)
+	assertBoolValue(t, "isRemoteSupportEnabled", cluster.IsRemoteSupportEnabled, false)
+	assertBoolValue(t, "pulseEnabled", cluster.PulseEnabled, false)
+	assertBoolValue(t, "isLts", cluster.IsLts, false)
+	assertBoolValue(t, "isAvailable", cluster.IsAvailable, true)
+	assert.False(t, cluster.VmCount.IsNull())
+	assert.Equal(t, int64(0), cluster.VmCount.Data)
+	assert.Equal(t, int64(3), cluster.NodeCount.Data)
+	assert.Equal(t, int64(2), cluster.RedundancyFactor.Data)
+	assert.Equal(t, "7.3.1", cluster.Version.Data)
+	assert.Equal(t, "el8.5-release-7.3.1", cluster.FullVersion.Data)
+	assert.Equal(t, "UTC", cluster.Timezone.Data)
+	assert.Equal(t, "NORMAL", cluster.OperationMode.Data)
+	assert.Equal(t, "DISABLED", cluster.EncryptionInTransitStatus.Data)
+	assert.Equal(t, "SUCCEEDED", cluster.UpgradeStatus.Data)
+}
+
+// Synthetic: a fault-tolerance block with and without its values.
+func TestClusterFaultToleranceAbsentIsNull(t *testing.T) {
+	c := decodeCluster(t, `{"extId":"ft-bare","config":{"faultToleranceState":{"currentMaxFaultTolerance":0}}}`)
+	cluster, err := newMqlCluster(newTestRuntime(), &c)
+	require.NoError(t, err)
+	ft, err := cluster.faultTolerance()
+	require.NoError(t, err)
+	assert.False(t, ft.CurrentMaxFaultTolerance.IsNull())
+	assertNullState(t, "desiredMaxFaultTolerance", ft.DesiredMaxFaultTolerance.State)
+	assertNullState(t, "currentClusterFaultTolerance", ft.CurrentClusterFaultTolerance.State)
+	assertNullState(t, "desiredClusterFaultTolerance", ft.DesiredClusterFaultTolerance.State)
+	assertNullState(t, "domainAwarenessLevel", ft.DomainAwarenessLevel.State)
+	assertNullState(t, "cassandraPreparationDone", ft.CassandraPreparationDone.State)
+	assertNullState(t, "zookeeperPreparationDone", ft.ZookeeperPreparationDone.State)
+
+	c = decodeCluster(t, `{"extId":"ft-set","config":{"faultToleranceState":{"currentClusterFaultTolerance":"CFT_1N_OR_1D",`+
+		`"domainAwarenessLevel":"NODE","redundancyStatus":{"isCassandraPreparationDone":true,"isZookeeperPreparationDone":false}}}}`)
+	cluster, err = newMqlCluster(newTestRuntime(), &c)
+	require.NoError(t, err)
+	ft, err = cluster.faultTolerance()
+	require.NoError(t, err)
+	assert.Equal(t, "CFT_1N_OR_1D", ft.CurrentClusterFaultTolerance.Data)
+	assert.Equal(t, "NODE", ft.DomainAwarenessLevel.Data)
+	assertBoolValue(t, "cassandraPreparationDone", ft.CassandraPreparationDone, true)
+	assertBoolValue(t, "zookeeperPreparationDone", ft.ZookeeperPreparationDone, false)
+}
+
+// apiRuntime returns a runtime connected to a Prism Central that answers with
+// handler.
+func apiRuntime(t *testing.T, handler http.HandlerFunc, discover ...string) *plugin.Runtime {
+	t.Helper()
+	srv := httptest.NewTLSServer(handler)
+	t.Cleanup(srv.Close)
+	u, err := url.Parse(srv.URL)
+	require.NoError(t, err)
+	conf := &inventory.Config{
+		Host:     u.Hostname(),
+		Insecure: true,
+		Options:  map[string]string{"port": u.Port(), "api-key": "test"},
+		Discover: &inventory.Discovery{Targets: discover},
+	}
+	conn, err := connection.NewNutanixConnection(1, &inventory.Asset{Connections: []*inventory.Config{conf}}, conf)
+	require.NoError(t, err)
+	runtime := newTestRuntime()
+	runtime.Connection = conn
+	return runtime
+}
+
+func TestClusterRsyslogServers(t *testing.T) {
+	servers := func(t *testing.T, status int, body string) (*mqlNutanixCluster, *plugin.TValue[[]any]) {
+		runtime := apiRuntime(t, func(w http.ResponseWriter, r *http.Request) {
+			assert.Equal(t, "/api/clustermgmt/v4.0/config/clusters/aos-1/rsyslog-servers", r.URL.Path)
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(status)
+			_, _ = w.Write([]byte(body))
+		})
+		c := decodeCluster(t, aosClusterJSON)
+		cluster, err := newMqlCluster(runtime, &c)
+		require.NoError(t, err)
+		return cluster, cluster.GetRsyslogServers()
+	}
+
+	// Synthetic: two servers shaped after the v4.0 RsyslogServer schema, the
+	// second with nothing but a name; no target showed this.
+	t.Run("servers", func(t *testing.T) {
+		_, got := servers(t, 200, `{"$objectType":"clustermgmt.v4.config.ListRsyslogServersByClusterIdApiResponse","metadata":{"totalAvailableResults":2},"data":[`+
+			`{"$objectType":"clustermgmt.v4.config.RsyslogServer","extId":"log-1","serverName":"siem","ipAddress":{"ipv4":{"value":"203.0.113.9"}},"port":6514,"networkProtocol":"TCP",`+
+			`"modules":[{"name":"AUDIT","logSeverityLevel":"INFO","shouldLogMonitorFiles":false},{"name":"API_AUDIT"}]},`+
+			`{"$objectType":"clustermgmt.v4.config.RsyslogServer","serverName":"bare"}],"$dataItemDiscriminator":"List<clustermgmt.v4.config.RsyslogServer>"}`)
+		require.NoError(t, got.Error)
+		require.Len(t, got.Data, 2)
+
+		siem := got.Data[0].(*mqlNutanixClusterRsyslogServer)
+		assert.Equal(t, "log-1", siem.Id.Data)
+		assert.Equal(t, "siem", siem.Name.Data)
+		assert.Equal(t, "203.0.113.9", siem.Address.Data)
+		assert.Equal(t, int64(6514), siem.Port.Data)
+		assert.Equal(t, "TCP", siem.Protocol.Data)
+		assert.Equal(t, []any{
+			map[string]any{"name": "AUDIT", "logSeverityLevel": "INFO", "monitorFiles": false},
+			map[string]any{"name": "API_AUDIT"},
+		}, siem.Modules.Data)
+
+		bare := got.Data[1].(*mqlNutanixClusterRsyslogServer)
+		assert.Equal(t, "bare", bare.Name.Data)
+		assertNullState(t, "address", bare.Address.State)
+		assertNullState(t, "port", bare.Port.State)
+		assertNullState(t, "protocol", bare.Protocol.State)
+	})
+
+	// Synthetic: an answer without a list.
+	t.Run("no servers", func(t *testing.T) {
+		_, got := servers(t, 200, `{"metadata":{"totalAvailableResults":0}}`)
+		require.NoError(t, got.Error)
+		assert.False(t, got.IsNull())
+		assert.Empty(t, got.Data)
+	})
+
+	// Synthetic: a body the client library can't read.
+	t.Run("unreadable answer is null", func(t *testing.T) {
+		_, got := servers(t, 200, `{}`)
+		require.NoError(t, got.Error)
+		assert.True(t, got.IsNull())
+	})
+
+	t.Run("refused", func(t *testing.T) {
+		_, got := servers(t, 403, `{"data":{"error":"access denied"}}`)
+		assert.ErrorIs(t, got.Error, llx.ErrForbidden)
+	})
+
+	// Synthetic: a cluster or release that doesn't serve the endpoint.
+	t.Run("not served", func(t *testing.T) {
+		_, got := servers(t, 404, `{"data":{"error":"not found"}}`)
+		require.Error(t, got.Error)
+		assert.NotErrorIs(t, got.Error, llx.ErrForbidden)
+	})
 }
 
 // Synthetic: cluster network block with backplane segmentation, a vCenter
@@ -372,6 +562,9 @@ func TestClusterNetworkExposureFieldsAbsent(t *testing.T) {
 	assertNullState(t, "network.backplaneVlanTag", n.BackplaneVlanTag.State)
 	assertNullState(t, "network.managementServerRegistered", n.ManagementServerRegistered.State)
 	assertNullState(t, "network.smtpServerPort", n.SmtpServerPort.State)
+	assertNullState(t, "network.smtpType", n.SmtpType.State)
+	assertNullState(t, "network.keyManagementServerType", n.KeyManagementServerType.State)
+	assertNullState(t, "network.masqueradingPort", n.MasqueradingPort.State)
 	assert.Equal(t, "", n.ManagementServerType.Data)
 	assert.Empty(t, n.HttpProxyExemptions.Data)
 }

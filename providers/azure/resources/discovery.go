@@ -10,6 +10,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore/arm"
 	armresources "github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/resources/armresources/v4"
@@ -22,6 +23,7 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/util/convert"
 	"go.mondoo.com/mql/providers/azure/connection"
 	"go.mondoo.com/mql/utils/stringx"
+	"golang.org/x/sync/errgroup"
 )
 
 const (
@@ -606,46 +608,79 @@ func fetchSubscriptionRecord(conn *connection.AzureConnection, subId string) (su
 // active discovery target. Shared by the legacy single-pass path, which passes
 // every subscription in the tenant, and by stage 2 of staged discovery, which
 // passes exactly one.
+//
+// The targets read different APIs, so they are listed at the same time. The
+// assets keep the order of the targets.
 func discoverResources(runtime *plugin.Runtime, conn *connection.AzureConnection, subsWithConfigs []subWithConfig, targets []string) []*inventory.Asset {
-	assets := []*inventory.Asset{}
+	var groups [][]discoveryTask
 
-	// A failure in one discovery target must not zero the whole inventory. The
-	// compute path in particular has no access-denied degrade of its own, so a
-	// subscription the caller cannot read VMs in would otherwise take down
-	// discovery of every other resource type with it.
-	discover := func(target string, fn func() ([]*inventory.Asset, error)) {
-		found, err := fn()
-		if err != nil {
-			log.Warn().Err(err).Str("target", target).Msg("could not discover azure assets for target, skipping")
-			return
-		}
-		assets = append(assets, found...)
-	}
-
+	// Both VM targets read the same VM list, so they share a group: the second
+	// one finds the list in the resource cache.
+	//
 	// FIXME: do not discover instances as OSes right now, only discover as API representations.
+	var vms []discoveryTask
 	if stringx.ContainsAnyOf(targets, DiscoveryInstances) {
-		discover(DiscoveryInstances, func() ([]*inventory.Asset, error) {
+		vms = append(vms, discoveryTask{DiscoveryInstances, func() ([]*inventory.Asset, error) {
 			return discoverInstances(runtime, subsWithConfigs, conn.Filters.General)
-		})
+		}})
 	}
 	if stringx.ContainsAnyOf(targets, DiscoveryInstancesApi) {
-		discover(DiscoveryInstancesApi, func() ([]*inventory.Asset, error) {
+		vms = append(vms, discoveryTask{DiscoveryInstancesApi, func() ([]*inventory.Asset, error) {
 			return discoverInstancesApi(runtime, subsWithConfigs, conn.Filters.General)
-		})
+		}})
 	}
+	groups = append(groups, vms)
+
 	// FIXME: bring back the storage containers as as part of FF scanning once we can do parallel scanning
 	if stringx.ContainsAnyOf(targets, DiscoveryStorageContainers) {
-		discover(DiscoveryStorageContainers, func() ([]*inventory.Asset, error) {
+		groups = append(groups, []discoveryTask{{DiscoveryStorageContainers, func() ([]*inventory.Asset, error) {
 			return discoverStorageAccountsContainers(runtime, subsWithConfigs, conn.Filters.General)
-		})
+		}}})
 	}
 
 	// Discover all other resource types via a single ARM generic list call per
 	// subscription, replacing 13 individual service-specific API calls.
-	discover("generic", func() ([]*inventory.Asset, error) {
+	groups = append(groups, []discoveryTask{{"generic", func() ([]*inventory.Asset, error) {
 		return discoverGeneric(conn, subsWithConfigs, targets)
-	})
+	}}})
 
+	return runDiscoveryTasks(groups)
+}
+
+// discoveryTask lists the assets of one discovery target.
+type discoveryTask struct {
+	target string
+	run    func() ([]*inventory.Asset, error)
+}
+
+// runDiscoveryTasks runs the groups at the same time, and the tasks of a group
+// one after the other. The assets are returned in the order of the tasks.
+//
+// A failure in one discovery target must not zero the whole inventory. The
+// compute path in particular has no access-denied degrade of its own, so a
+// subscription the caller cannot read VMs in would otherwise take down
+// discovery of every other resource type with it.
+func runDiscoveryTasks(groups [][]discoveryTask) []*inventory.Asset {
+	found := make([][]*inventory.Asset, len(groups))
+	var wg sync.WaitGroup
+	for i, tasks := range groups {
+		wg.Go(func() {
+			for _, task := range tasks {
+				assets, err := task.run()
+				if err != nil {
+					log.Warn().Err(err).Str("target", task.target).Msg("could not discover azure assets for target, skipping")
+					continue
+				}
+				found[i] = append(found[i], assets...)
+			}
+		})
+	}
+	wg.Wait()
+
+	assets := []*inventory.Asset{}
+	for i := range found {
+		assets = append(assets, found[i]...)
+	}
 	return assets
 }
 
@@ -873,6 +908,30 @@ func derefStr(s *string) string {
 	return *s
 }
 
+// containerFanOutLimit bounds how many storage accounts are asked for their
+// containers at a time. The storage resource provider throttles list calls per
+// subscription, so it stays small.
+const containerFanOutLimit = 10
+
+// fetchStorageContainers reads the containers of the accounts the tag filter
+// keeps, several accounts at a time, onto the account resources. Failures stay on
+// the account's field, where the caller finds them.
+func fetchStorageContainers(accounts []any, filters connection.GeneralDiscoveryFilters) {
+	var grp errgroup.Group
+	grp.SetLimit(containerFanOutLimit)
+	for _, account := range accounts {
+		a := account.(*mqlAzureSubscriptionStorageServiceAccount)
+		if filters.IsFilteredOutByTags(interfaceMapToStr(a.Tags.Data)) {
+			continue
+		}
+		grp.Go(func() error {
+			a.GetContainers()
+			return nil
+		})
+	}
+	_ = grp.Wait()
+}
+
 func discoverStorageAccountsContainers(runtime *plugin.Runtime, subsWithConfig []subWithConfig, filters connection.GeneralDiscoveryFilters) ([]*inventory.Asset, error) {
 	assets := []*inventory.Asset{}
 	for _, subWithConfig := range subsWithConfig {
@@ -887,6 +946,7 @@ func discoverStorageAccountsContainers(runtime *plugin.Runtime, subsWithConfig [
 		if accounts.Error != nil {
 			return nil, accounts.Error
 		}
+		fetchStorageContainers(accounts.Data, filters)
 		for _, account := range accounts.Data {
 			a := account.(*mqlAzureSubscriptionStorageServiceAccount)
 			// Blob containers carry no ARM tags of their own, so the tag filter

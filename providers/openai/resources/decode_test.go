@@ -418,6 +418,19 @@ func TestMapProjectResidency(t *testing.T) {
 		"a project pinned to a region must report that region, not the SDK's typed wrapper")
 }
 
+func TestMapProjectCyberAccessProgram(t *testing.T) {
+	decode := func(t *testing.T, payload string) any {
+		t.Helper()
+		var p openai.Project
+		require.NoError(t, json.Unmarshal([]byte(payload), &p))
+		return mapProject(p)["cyberAccessProgram"].Value
+	}
+	// Synthetic: value from the API reference; no target showed this.
+	assert.Equal(t, "daybreak_red", decode(t, `{"id":"proj_0001","access_programs":{"cyber":"daybreak_red"}}`))
+	// Synthetic: a response without the block; no target showed this.
+	assert.Nil(t, decode(t, `{"id":"proj_0001"}`), "an unreported access program must not read as an empty one")
+}
+
 // A project with no residency configuration must read as null. The SDK types
 // Residency as a bare string, so a mapping that skips the empty check reports
 // "" -- which a policy comparing against a region name cannot distinguish from

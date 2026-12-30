@@ -226,6 +226,13 @@ func initAwsBedrockImportedModel(runtime *plugin.Runtime, args map[string]*llx.R
 		return nil, nil, err
 	}
 
+	// Checked before the API call: discovery and earlier references have
+	// usually built the resource already, and NewResource would discard this one
+	// in favour of it.
+	if cached := cachedByArn(runtime, ResourceAwsBedrockImportedModel, arnVal); cached != nil {
+		return args, cached, nil
+	}
+
 	conn := runtime.Connection.(*connection.AwsConnection)
 	svc := conn.Bedrock(region)
 	detail, err := svc.GetImportedModel(context.Background(), &bedrock.GetImportedModelInput{ModelIdentifier: &arnVal})
@@ -533,6 +540,17 @@ type mqlAwsBedrockInferenceProfileInternal struct {
 
 type mqlAwsBedrockPromptInternal struct {
 	lazyTags
+}
+
+func (a *mqlAwsBedrockPrompt) customerEncryptionKey() (*mqlAwsKmsKey, error) {
+	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
+	resp, err := conn.BedrockAgent(a.Region.Data).GetPrompt(context.Background(), &bedrockagent.GetPromptInput{
+		PromptIdentifier: &a.Id.Data,
+	})
+	if err != nil {
+		return readError(err, "bedrock:GetPrompt", &a.CustomerEncryptionKey)
+	}
+	return kmsKeyFromRef(a.MqlRuntime, a.Region.Data, convert.ToValue(resp.CustomerEncryptionKeyArn), &a.CustomerEncryptionKey.State)
 }
 
 type mqlAwsBedrockAgentAliasInternal struct {

@@ -163,3 +163,79 @@ func TestRedisEnterpriseDatabaseArgs_NoProperties(t *testing.T) {
 		assert.Nil(t, args[k].Value, k)
 	}
 }
+
+func redisEnterpriseClusterResourceOf(t *testing.T, raw string) *mqlAzureSubscriptionCacheServiceRedisEnterpriseCluster {
+	t.Helper()
+	cluster, err := newRedisEnterpriseCluster(cacheIDTestRuntime(), decodeRedisEnterpriseCluster(t, raw))
+	require.NoError(t, err)
+	return cluster
+}
+
+func TestRedisEnterpriseClusterPrivateEndpointConnections(t *testing.T) {
+	// Synthetic: the first connection is the one in Azure's RedisEnterpriseGet
+	// example (API version 2026-09-01), which carries no name; the second adds
+	// the pending state. No live cluster was read.
+	cluster := redisEnterpriseClusterResourceOf(t, `{
+  "id": "/subscriptions/sub1/resourceGroups/rg1/providers/Microsoft.Cache/redisEnterprise/cache1",
+  "name": "cache1",
+  "kind": "v1",
+  "properties": {
+    "privateEndpointConnections": [
+      {
+        "id": "/subscriptions/sub1/resourceGroups/rg1/providers/Microsoft.Cache/redisEnterprise/cache1/privateEndpointConnections/cachePec",
+        "properties": {
+          "privateEndpoint": {"id": "/subscriptions/sub1/resourceGroups/rg1/providers/Microsoft.Network/privateEndpoints/cachePe"},
+          "privateLinkServiceConnectionState": {"status": "Approved", "description": "Please approve my connection", "actionsRequired": "None"}
+        }
+      },
+      {
+        "id": "/subscriptions/sub1/resourceGroups/rg1/providers/Microsoft.Cache/redisEnterprise/cache1/privateEndpointConnections/pec2",
+        "name": "pec2",
+        "type": "Microsoft.Cache/redisEnterprise/privateEndpointConnections",
+        "properties": {
+          "privateLinkServiceConnectionState": {"status": "Pending"},
+          "provisioningState": "Succeeded"
+        }
+      }
+    ]
+  }
+}`)
+	conns := cluster.GetPrivateEndpointConnections()
+	require.NoError(t, conns.Error)
+	require.Len(t, conns.Data, 2)
+
+	first := conns.Data[0].(*mqlAzureSubscriptionPrivateEndpointConnection)
+	assert.Equal(t, "cachePec", first.Name.Data)
+	assert.Equal(t, "Approved", first.PrivateLinkServiceConnectionState.Data.Status.Data)
+	assert.Equal(t, "/subscriptions/sub1/resourceGroups/rg1/providers/Microsoft.Network/privateEndpoints/cachePe", first.cachePrivateEndpointId)
+	assert.True(t, first.ProvisioningState.IsNull())
+
+	second := conns.Data[1].(*mqlAzureSubscriptionPrivateEndpointConnection)
+	assert.Equal(t, "pec2", second.Name.Data)
+	assert.Equal(t, "Pending", second.PrivateLinkServiceConnectionState.Data.Status.Data)
+	assert.Equal(t, "Succeeded", second.ProvisioningState.Data)
+	assert.Empty(t, second.cachePrivateEndpointId)
+}
+
+func TestRedisEnterpriseClusterPrivateEndpointConnections_NoneAndUnknown(t *testing.T) {
+	// Synthetic: no target showed these. An empty list is an answer; a response
+	// without the list, or without properties, is not.
+	const id = `"id": "/subscriptions/sub1/resourceGroups/rg1/providers/Microsoft.Cache/redisEnterprise/cache1"`
+
+	none := redisEnterpriseClusterResourceOf(t, `{`+id+`, "properties": {"privateEndpointConnections": []}}`).GetPrivateEndpointConnections()
+	require.NoError(t, none.Error)
+	assert.False(t, none.IsNull())
+	assert.Empty(t, none.Data)
+
+	for name, raw := range map[string]string{
+		"list left out": `{` + id + `, "properties": {"hostName": "cache1.westus.redis.azure.net"}}`,
+		"list is null":  `{` + id + `, "properties": {"privateEndpointConnections": null}}`,
+		"no properties": `{` + id + `}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			unknown := redisEnterpriseClusterResourceOf(t, raw).GetPrivateEndpointConnections()
+			require.NoError(t, unknown.Error)
+			assert.True(t, unknown.IsNull())
+		})
+	}
+}

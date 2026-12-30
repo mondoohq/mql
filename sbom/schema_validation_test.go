@@ -22,13 +22,15 @@ import (
 	"go.mondoo.com/mql/sbom/generator"
 )
 
-// The tests download the official schemas. The CycloneDX schemas come from
-// cyclonedx.org, where the project publishes them, so the tests follow each
-// update. So do the SPDX license and exception lists, from spdx.org. SPDX
-// publishes the 2.3 schema in its specification repository only, so that URL
-// names the v2.3 release.
+// The tests download the official schemas. The CycloneDX schemas come from the
+// main branch of the project's specification repository, the files that
+// cyclonedx.org serves, so the tests follow each update. They don't come from
+// cyclonedx.org itself, which has answered with an HTML error page and a 200
+// status for hours at a time. The SPDX license and exception lists come from
+// spdx.org and follow its updates too. SPDX publishes the 2.3 schema in its
+// specification repository only, so that URL names the v2.3 release.
 const (
-	cycloneDXSchemaURL   = "https://cyclonedx.org/schema/"
+	cycloneDXSchemaURL   = "https://raw.githubusercontent.com/CycloneDX/specification/master/schema/"
 	spdxLicenseListURL   = "https://spdx.org/licenses/licenses.json"
 	spdxExceptionListURL = "https://spdx.org/licenses/exceptions.json"
 	spdxSchemaURL        = "https://raw.githubusercontent.com/spdx/spdx-spec/v2.3/schemas/spdx-schema.json"
@@ -51,6 +53,7 @@ func downloadSchema(t *testing.T, url string) []byte {
 	require.Equal(t, http.StatusOK, resp.StatusCode, "download %s", url)
 	raw, err := io.ReadAll(resp.Body)
 	require.NoError(t, err)
+	require.True(t, json.Valid(raw), "download %s: the answer is not JSON, so the server sent an error page: %.200s", url, raw)
 	schemaDownloads.Store(url, raw)
 	return raw
 }

@@ -143,6 +143,20 @@ type mqlFileInternal struct {
 	hashErr    error
 }
 
+// initFile refuses a file that names no path. A query that says `file` with no
+// argument, also by accident inside a block of a resource that has no field
+// of that name, otherwise gets a resource with no id whose fields all read
+// null. A resource addressed by its id alone carries no path and passes.
+func initFile(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
+	if _, ok := args["path"]; ok {
+		return args, nil, nil
+	}
+	if _, ok := args["__id"]; ok {
+		return args, nil, nil
+	}
+	return nil, nil, errors.New(`file needs a path, for example file("/etc/hosts")`)
+}
+
 func (s *mqlFile) id() (string, error) {
 	return s.Path.Data, nil
 }

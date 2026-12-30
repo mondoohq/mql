@@ -86,3 +86,32 @@ func TestConfigRetentionDays(t *testing.T) {
 		{Name: aws.String("default")},
 	}))
 }
+
+func TestLastFailedConfigDelivery(t *testing.T) {
+	attempt := time.Date(2026, 3, 2, 8, 0, 0, 0, time.UTC)
+	success := time.Date(2026, 3, 1, 8, 0, 0, 0, time.UTC)
+
+	// Synthetic: one case per documented status, and the absent ones.
+	tests := []struct {
+		name string
+		info *cstypes.ConfigExportDeliveryInfo
+		want *time.Time
+	}{
+		{name: "no delivery info"},
+		{name: "failed", info: &cstypes.ConfigExportDeliveryInfo{
+			LastStatus: cstypes.DeliveryStatusFailure, LastAttemptTime: &attempt, LastSuccessfulTime: &success,
+		}, want: &attempt},
+		{name: "succeeded", info: &cstypes.ConfigExportDeliveryInfo{
+			LastStatus: cstypes.DeliveryStatusSuccess, LastAttemptTime: &attempt, LastSuccessfulTime: &attempt,
+		}},
+		{name: "not applicable", info: &cstypes.ConfigExportDeliveryInfo{
+			LastStatus: cstypes.DeliveryStatusNotApplicable, LastAttemptTime: &attempt,
+		}},
+		{name: "no status", info: &cstypes.ConfigExportDeliveryInfo{LastAttemptTime: &attempt}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, lastFailedConfigDelivery(tt.info))
+		})
+	}
+}

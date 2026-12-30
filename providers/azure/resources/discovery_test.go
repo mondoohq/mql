@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	subscriptions "github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/resources/armsubscriptions/v2"
 	"github.com/rs/zerolog"
@@ -550,4 +551,54 @@ func TestMatchSpecSqlServerKind(t *testing.T) {
 			}
 		})
 	}
+}
+
+// Synthetic: no target showed these failures.
+func TestRunDiscoveryTasks(t *testing.T) {
+	list := func(names ...string) func() ([]*inventory.Asset, error) {
+		return func() ([]*inventory.Asset, error) {
+			assets := []*inventory.Asset{}
+			for _, name := range names {
+				assets = append(assets, &inventory.Asset{Name: name})
+			}
+			return assets, nil
+		}
+	}
+	names := func(assets []*inventory.Asset) []string {
+		res := []string{}
+		for _, a := range assets {
+			res = append(res, a.Name)
+		}
+		return res
+	}
+
+	t.Run("a failed target loses only its own assets", func(t *testing.T) {
+		fail := func() ([]*inventory.Asset, error) { return nil, errors.New("refused") }
+		got := runDiscoveryTasks([][]discoveryTask{
+			{{"a", fail}, {"b", list("vm")}},
+			{{"c", fail}},
+			{{"d", list("vault")}},
+		})
+		require.Equal(t, []string{"vm", "vault"}, names(got))
+	})
+
+	t.Run("groups run at the same time and keep their order", func(t *testing.T) {
+		secondRan := make(chan struct{})
+		got := runDiscoveryTasks([][]discoveryTask{
+			// finishes only when the second group runs next to it
+			{{"a", func() ([]*inventory.Asset, error) {
+				select {
+				case <-secondRan:
+					return list("first")()
+				case <-time.After(10 * time.Second):
+					return nil, errors.New("the second group did not start")
+				}
+			}}},
+			{{"b", func() ([]*inventory.Asset, error) {
+				close(secondRan)
+				return list("second")()
+			}}},
+		})
+		require.Equal(t, []string{"first", "second"}, names(got))
+	})
 }

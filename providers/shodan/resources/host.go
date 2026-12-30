@@ -7,9 +7,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/shadowscatcher/shodan/models"
@@ -24,8 +26,15 @@ import (
 // mqlShodanHostInternal caches state derived from the Shodan host fetch so we
 // can populate computed flag fields (isCloud, isVpn, etc.) without re-deriving
 // from the runtime tag list each time.
+//
+// It also keeps the outcome of the one lookup that fills most fields, so a
+// refused lookup is an error on each of them and is not repeated.
 type mqlShodanHostInternal struct {
 	cachedTags map[string]bool
+
+	lock     sync.Mutex
+	fetched  bool
+	fetchErr error
 }
 
 func initShodanHost(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
@@ -91,10 +100,35 @@ func (r *mqlShodanHost) hasTagFromSet(set map[string]bool) bool {
 }
 
 func (r *mqlShodanHost) fetchBaseInformation() error {
+	r.lock.Lock()
+	defer r.lock.Unlock()
+	if !r.fetched {
+		r.fetchErr = r.lookup()
+		r.fetched = true
+	}
+	return r.fetchErr
+}
+
+// isNoInformation recognizes the answer Shodan gives for an address it has no
+// data on. It is an answer, not a failure.
+func isNoInformation(err error) bool {
+	return err != nil && strings.Contains(strings.ToLower(err.Error()), "no information available")
+}
+
+func (r *mqlShodanHost) lookup() error {
 	conn := r.MqlRuntime.Connection.(*connection.ShodanConnection)
 	client := conn.Client()
 	if client == nil {
 		return errors.New("cannot retrieve new data while using a mock connection")
+	}
+
+	ctx, status := connection.WithStatus(context.Background())
+	host, err := client.Host(ctx, search.HostParams{
+		IP: r.Ip.Data,
+	})
+	noInformation := isNoInformation(err)
+	if err != nil && !noInformation {
+		return connection.APIError(*status, err)
 	}
 
 	// set default information
@@ -117,16 +151,9 @@ func (r *mqlShodanHost) fetchBaseInformation() error {
 	r.Vulns = plugin.TValue[[]any]{Data: nil, Error: nil, State: plugin.StateIsSet | plugin.StateIsNull}
 	r.Services = plugin.TValue[[]any]{Data: nil, Error: nil, State: plugin.StateIsSet | plugin.StateIsNull}
 
-	ctx := context.Background()
-	host, err := client.Host(ctx, search.HostParams{
-		IP: r.Ip.Data,
-	})
-
-	// ignore no information available error since it is not an error
-	if err != nil && strings.Contains(strings.ToLower(err.Error()), "no information available") {
+	r.Indexed = plugin.TValue[bool]{Data: !noInformation, Error: nil, State: plugin.StateIsSet}
+	if noInformation {
 		return nil
-	} else if err != nil {
-		return err
 	}
 
 	if host.OS != nil {
@@ -258,62 +285,66 @@ func (r *mqlShodanHost) longitude() (float64, error)     { return 0, r.fetchBase
 func (r *mqlShodanHost) lastUpdate() (*time.Time, error) { return nil, r.fetchBaseInformation() }
 func (r *mqlShodanHost) services() ([]any, error)        { return nil, r.fetchBaseInformation() }
 
-func (r *mqlShodanHost) isCloud() (bool, error) {
-	if !r.Tags.IsSet() {
-		if err := r.fetchBaseInformation(); err != nil {
-			return false, err
-		}
-	}
-	return r.hasTagFromSet(shodanCloudTags), nil
-}
+func (r *mqlShodanHost) isCloud() (bool, error) { return r.hasTag(shodanCloudTags) }
 
-func (r *mqlShodanHost) isCdn() (bool, error) {
-	if !r.Tags.IsSet() {
-		if err := r.fetchBaseInformation(); err != nil {
-			return false, err
-		}
-	}
-	return r.hasTagFromSet(shodanCdnTags), nil
-}
+func (r *mqlShodanHost) isCdn() (bool, error) { return r.hasTag(shodanCdnTags) }
 
-func (r *mqlShodanHost) isVpn() (bool, error) {
-	if !r.Tags.IsSet() {
-		if err := r.fetchBaseInformation(); err != nil {
-			return false, err
-		}
-	}
-	return r.hasTagFromSet(shodanVpnTags), nil
-}
+func (r *mqlShodanHost) isVpn() (bool, error) { return r.hasTag(shodanVpnTags) }
 
-func (r *mqlShodanHost) isTor() (bool, error) {
-	if !r.Tags.IsSet() {
-		if err := r.fetchBaseInformation(); err != nil {
-			return false, err
-		}
-	}
-	return r.hasTagFromSet(shodanTorTags), nil
-}
+func (r *mqlShodanHost) isTor() (bool, error) { return r.hasTag(shodanTorTags) }
 
-func (r *mqlShodanHost) isProxy() (bool, error) {
-	if !r.Tags.IsSet() {
-		if err := r.fetchBaseInformation(); err != nil {
-			return false, err
-		}
-	}
-	return r.hasTagFromSet(shodanProxyTags), nil
-}
+func (r *mqlShodanHost) isProxy() (bool, error) { return r.hasTag(shodanProxyTags) }
 
 func (r *mqlShodanHost) isInfrastructure() (bool, error) {
-	if !r.Tags.IsSet() {
-		if err := r.fetchBaseInformation(); err != nil {
-			return false, err
-		}
+	return r.hasTag(shodanCloudTags, shodanCdnTags, shodanVpnTags, shodanProxyTags, shodanTorTags)
+}
+
+// hasTag reports whether Shodan tags the host with a tag of any of the sets.
+func (r *mqlShodanHost) hasTag(sets ...map[string]bool) (bool, error) {
+	if tags := r.GetTags(); tags.Error != nil {
+		return false, tags.Error
 	}
-	return r.hasTagFromSet(shodanCloudTags) ||
-		r.hasTagFromSet(shodanCdnTags) ||
-		r.hasTagFromSet(shodanVpnTags) ||
-		r.hasTagFromSet(shodanProxyTags) ||
-		r.hasTagFromSet(shodanTorTags), nil
+	return slices.ContainsFunc(sets, r.hasTagFromSet), nil
+}
+
+func (r *mqlShodanHost) indexed() (bool, error) { return false, r.fetchBaseInformation() }
+
+func (r *mqlShodanHost) history() ([]any, error) {
+	conn := r.MqlRuntime.Connection.(*connection.ShodanConnection)
+	client := conn.Client()
+	if client == nil {
+		return nil, errors.New("cannot retrieve new data while using a mock connection")
+	}
+
+	ctx, status := connection.WithStatus(context.Background())
+	host, err := client.Host(ctx, search.HostParams{IP: r.Ip.Data, History: true})
+	if isNoInformation(err) {
+		return []any{}, nil
+	}
+	if err != nil {
+		return nil, connection.APIError(*status, err)
+	}
+
+	// Past banners can hold page contents and credentials, so only the port,
+	// the product and the time are kept.
+	res := make([]any, 0, len(host.Services))
+	for i, svc := range host.Services {
+		if svc == nil {
+			continue
+		}
+		observation, err := CreateResource(r.MqlRuntime, "shodan.host.observation", map[string]*llx.RawData{
+			"__id":       llx.StringData(fmt.Sprintf("shodan.host.observation/%s/%d/%s/%s/%d", r.Ip.Data, svc.Port, svc.Transport, svc.Timestamp, i)),
+			"port":       llx.IntData(int64(svc.Port)),
+			"transport":  llx.StringData(svc.Transport),
+			"product":    llx.StringData(svc.ProductString()),
+			"observedAt": optionalShodanTime(svc.Timestamp),
+		})
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, observation)
+	}
+	return res, nil
 }
 
 // buildServiceResources walks the per-port banner array Shodan returns and

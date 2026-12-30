@@ -4,17 +4,22 @@
 package plugin
 
 import (
+	"bytes"
 	"cmp"
+	"io"
 	"net/url"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/go-git/go-git/v5"
 	"github.com/pkg/errors"
 	"github.com/rs/zerolog/log"
 	inventory "go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/vault"
+	"go.mondoo.com/mql/utils/stringx"
 )
 
 const GitUrlOptionKey = "git-http-url" // used for tracking the link to the git repo for later reference
@@ -61,11 +66,15 @@ func NewGitClone(asset *inventory.Asset) (string, func(), error) {
 	// gitlab: git clone https://oauth2:ACCESS_TOKEN@somegitlab.com/vendor/package.git
 	// if sshUrl := cc.Options["ssh-url"]; sshUrl != "" { ... not doing ssh url right now
 	if httpUrl := cc.Options["http-url"]; httpUrl != "" {
-		cc.Options[GitUrlOptionKey] = httpUrl // stick this on the asset connection options so we can reference it later
+		// The URL can carry a credential, so neither the error nor the option below
+		// repeats it as it is.
 		u, err := url.Parse(httpUrl)
 		if err != nil {
-			return "", nil, errors.New("failed to parse url for git repo: " + httpUrl)
+			return "", nil, errors.New("failed to parse url for git repo " + asset.Name)
 		}
+		reference := *u
+		reference.User = nil
+		cc.Options[GitUrlOptionKey] = reference.String() // stick this on the asset connection options so we can reference it later
 
 		if user != "" && token != "" {
 			u.User = url.UserPassword(user, token)
@@ -97,6 +106,35 @@ func gitServerOption(opts map[string]string) (string, error) {
 	default:
 		return "", errors.Errorf("unknown %s %q", GitServerOptionKey, server)
 	}
+}
+
+// progressWriter writes the progress text of a git server with its control
+// characters escaped. Newlines and tabs stay, and so does a carriage return,
+// which git servers use to redraw the current line.
+type progressWriter struct {
+	out io.Writer
+	// rest is the start of a character that the last Write ended in.
+	rest []byte
+}
+
+func (w *progressWriter) Write(p []byte) (int, error) {
+	data := slices.Concat(w.rest, p)
+	end := len(data)
+	for i := max(0, end-utf8.UTFMax+1); i < end; i++ {
+		if utf8.RuneStart(data[i]) && !utf8.FullRune(data[i:]) {
+			end = i
+		}
+	}
+	w.rest = bytes.Clone(data[end:])
+
+	lines := strings.Split(string(data[:end]), "\r")
+	for i := range lines {
+		lines[i] = stringx.EscapeControlBlock(lines[i])
+	}
+	if _, err := io.WriteString(w.out, strings.Join(lines, "\r")); err != nil {
+		return 0, err
+	}
+	return len(p), nil
 }
 
 // gitCloneOption adjusts one clone. Without options a clone does exactly what
@@ -150,7 +188,7 @@ func gitClone(gitUrl string, opts ...gitCloneOption) (string, func(), error) {
 	repo, err := git.PlainCloneContext(ctx, cloneDir, false, &git.CloneOptions{
 		URL:               gitUrl,
 		Auth:              gitServerAuthFor(cfg.server),
-		Progress:          os.Stderr,
+		Progress:          &progressWriter{out: os.Stderr},
 		Depth:             1,
 		RecurseSubmodules: git.DefaultSubmoduleRecursionDepth,
 	})
@@ -165,9 +203,45 @@ func gitClone(gitUrl string, opts ...gitCloneOption) (string, func(), error) {
 		return "", nil, errors.Wrap(redactSecrets(err, secrets, userinfoNames), "failed to get head of git repo "+infoUrl)
 	}
 
+	if err := removeOutsideLinks(cloneDir); err != nil {
+		closer()
+		return "", nil, errors.Wrap(err, "failed to prepare git repo "+infoUrl)
+	}
+
 	log.Info().Str("url", infoUrl).Str("path", cloneDir).Str("head", ref.Hash().String()).Msg("finished git clone")
 
 	return cloneDir, closer, nil
+}
+
+// removeOutsideLinks removes the symbolic links below dir that lead out of it.
+// What they point to is not part of the repository. Links that point to nothing
+// stay.
+func removeOutsideLinks(dir string) error {
+	root, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		return err
+	}
+	return filepath.WalkDir(root, func(path string, entry os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if entry.Type()&os.ModeSymlink == 0 {
+			return nil
+		}
+		target, err := filepath.EvalSymlinks(path)
+		if err != nil {
+			if os.IsNotExist(err) {
+				return nil
+			}
+			// For example a link loop: nothing can be read through it.
+			return os.Remove(path)
+		}
+		if rel, err := filepath.Rel(root, target); err == nil && filepath.IsLocal(rel) {
+			return nil
+		}
+		log.Debug().Str("path", path).Msg("ignoring a link that leaves the git repository")
+		return os.Remove(path)
+	})
 }
 
 // redactedError reports its cause's text with secrets replaced, and keeps the

@@ -115,8 +115,8 @@ func listAcrossDiscoveryEngineLocations(kind string, locations []string, fn func
 		firstErr error
 		failed   int
 	)
-	for _, location := range locations {
-		locationItems, err := fn(location)
+	for i, r := range fanOut(locations, fn) {
+		location, locationItems, err := locations[i], r.items, r.err
 		if err != nil {
 			failed++
 			if firstErr == nil {
@@ -563,6 +563,9 @@ func initGcpProjectDiscoveryEngineServiceEngine(runtime *plugin.Runtime, args ma
 	name, scope, err := discoveryEngineInitName(runtime, args, "gcp.project.discoveryEngineService.engine", "engines")
 	if err != nil {
 		return nil, nil, err
+	}
+	if cached := cachedByResourceName(runtime, ResourceGcpProjectDiscoveryEngineServiceEngine, name); cached != nil {
+		return nil, cached, nil
 	}
 	ctx := context.Background()
 	opts, err := discoveryEngineClientOptions(runtime, discoveryEngineLocationFromName(name))

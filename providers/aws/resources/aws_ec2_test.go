@@ -6,6 +6,7 @@ package resources
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"testing"
 	"time"
 
@@ -723,6 +724,97 @@ func TestNetworkAclEntryOpenToInternet(t *testing.T) {
 		old, err := e.isPublic()
 		require.NoError(t, err)
 		assert.Equal(t, got, old, "isPublic must match openToInternet")
+	}
+}
+
+// TestNetworkInterfaceIpv6 reads the IPv6 fields through every path that builds
+// a network interface: the interfaces of a security group, the interfaces of an
+// instance, and the lookup by id with and without a region.
+func TestNetworkInterfaceIpv6(t *testing.T) {
+	// Synthetic: interfaces with two addresses and a nil entry, with internet
+	// gateway traffic dropped, and with IPv4 only; no target showed these.
+	enis := []ec2types.NetworkInterface{
+		{
+			NetworkInterfaceId: aws.String("eni-1"),
+			Ipv6Addresses: []ec2types.NetworkInterfaceIpv6Address{
+				{Ipv6Address: aws.String("2001:db8::1"), IsPrimaryIpv6: aws.Bool(true)},
+				{Ipv6Address: nil},
+				{Ipv6Address: aws.String("2001:db8::2")},
+			},
+			DenyAllIgwTraffic: aws.Bool(false),
+		},
+		{
+			NetworkInterfaceId: aws.String("eni-2"),
+			Ipv6Addresses:      []ec2types.NetworkInterfaceIpv6Address{{Ipv6Address: aws.String("2001:db8::3")}},
+			DenyAllIgwTraffic:  aws.Bool(true),
+		},
+		{
+			NetworkInterfaceId: aws.String("eni-3"),
+			PrivateIpAddress:   aws.String("10.0.0.3"),
+		},
+	}
+	newRuntime := func(t *testing.T) *plugin.Runtime {
+		rt := testRuntime()
+		conn := stubAwsConn(t, func(params any) (any, error) {
+			in, ok := params.(*ec2.DescribeNetworkInterfacesInput)
+			if !ok {
+				return nil, fmt.Errorf("unexpected operation %T", params)
+			}
+			if len(in.NetworkInterfaceIds) == 0 {
+				return &ec2.DescribeNetworkInterfacesOutput{NetworkInterfaces: enis}, nil
+			}
+			for _, eni := range enis {
+				if *eni.NetworkInterfaceId == in.NetworkInterfaceIds[0] {
+					return &ec2.DescribeNetworkInterfacesOutput{NetworkInterfaces: []ec2types.NetworkInterface{eni}}, nil
+				}
+			}
+			return &ec2.DescribeNetworkInterfacesOutput{}, nil
+		})
+		conn.Filters = connection.DiscoveryFilters{General: connection.GeneralDiscoveryFilters{Regions: []string{"us-east-1"}}}
+		rt.Connection = conn
+		return rt
+	}
+	byId := func(args map[string]*llx.RawData) func(*plugin.Runtime) ([]any, error) {
+		return func(rt *plugin.Runtime) ([]any, error) {
+			res := []any{}
+			for _, eni := range enis {
+				lookup := map[string]*llx.RawData{"id": llx.StringDataPtr(eni.NetworkInterfaceId)}
+				maps.Copy(lookup, args)
+				r, err := NewResource(rt, ResourceAwsEc2Networkinterface, lookup)
+				if err != nil {
+					return nil, err
+				}
+				res = append(res, r)
+			}
+			return res, nil
+		}
+	}
+
+	for name, list := range map[string]func(*plugin.Runtime) ([]any, error){
+		"security group": func(rt *plugin.Runtime) ([]any, error) {
+			return networkInterfacesByFilter(rt, "us-east-1", "group-id", "sg-1")
+		},
+		"instance": func(rt *plugin.Runtime) ([]any, error) {
+			return (&mqlAwsEc2Instance{MqlRuntime: rt, Region: setString("us-east-1"), InstanceId: setString("i-1")}).networkInterfaces()
+		},
+		"id and region": byId(map[string]*llx.RawData{"region": llx.StringData("us-east-1")}),
+		"id only":       byId(nil),
+	} {
+		t.Run(name, func(t *testing.T) {
+			got, err := list(newRuntime(t))
+			require.NoError(t, err)
+			require.Len(t, got, 3)
+			dual, denied, ipv4 := got[0].(*mqlAwsEc2Networkinterface), got[1].(*mqlAwsEc2Networkinterface), got[2].(*mqlAwsEc2Networkinterface)
+
+			assert.Equal(t, plugin.TValue[[]any]{Data: []any{"2001:db8::1", "2001:db8::2"}, State: plugin.StateIsSet}, dual.Ipv6Addresses)
+			assert.Equal(t, plugin.TValue[bool]{Data: false, State: plugin.StateIsSet}, dual.InternetGatewayTrafficDenied)
+
+			assert.Equal(t, []any{"2001:db8::3"}, denied.Ipv6Addresses.Data)
+			assert.True(t, denied.InternetGatewayTrafficDenied.Data)
+
+			assert.Equal(t, plugin.TValue[[]any]{Data: []any{}, State: plugin.StateIsSet}, ipv4.Ipv6Addresses, "no address is an empty list")
+			assert.True(t, ipv4.InternetGatewayTrafficDenied.IsNull(), "an unreported setting is null")
+		})
 	}
 }
 

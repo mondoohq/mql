@@ -497,7 +497,7 @@ func TestErrorClassification(t *testing.T) {
 		{http.StatusForbidden, "", llx.ErrorKind_ERROR_KIND_FORBIDDEN, 0},
 		{http.StatusNotFound, "", llx.ErrorKind_ERROR_KIND_NOT_FOUND, 0},
 		{http.StatusTooManyRequests, "7", llx.ErrorKind_ERROR_KIND_TOO_MANY_REQUESTS, 7 * time.Second},
-		{http.StatusInternalServerError, "", llx.ErrorKind_ERROR_KIND_UNAVAILABLE, 0},
+		{http.StatusInternalServerError, "", llx.ErrorKind_ERROR_KIND_UNSPECIFIED, 0},
 		{http.StatusServiceUnavailable, "", llx.ErrorKind_ERROR_KIND_UNAVAILABLE, 0},
 		{http.StatusBadRequest, "", llx.ErrorKind_ERROR_KIND_UNSPECIFIED, 0},
 	}
@@ -645,7 +645,7 @@ func TestGetGatewayRetriesGiveUp(t *testing.T) {
 	c, calls, _ := retryServer(t, "", http.StatusGatewayTimeout, http.StatusGatewayTimeout, http.StatusGatewayTimeout, http.StatusGatewayTimeout)
 	_, err := c.ListOrganizations(context.Background())
 	require.Error(t, err)
-	assert.Equal(t, llx.ErrorKind_ERROR_KIND_UNAVAILABLE, llx.KindOf(err))
+	assert.Equal(t, llx.ErrorKind_ERROR_KIND_UNSPECIFIED, llx.KindOf(err))
 	assert.Equal(t, 1+maxGatewayRetries, *calls)
 }
 

@@ -282,6 +282,10 @@ func (s *Service) connect(req *plugin.ConnectReq, callback plugin.ProviderCallba
 	asset := req.Asset
 	conf := asset.Connections[0]
 
+	// Looked up before AddRuntime, which can hold the runtimes lock while it
+	// runs the callback.
+	parent := s.parentConnection(conf)
+
 	runtime, err := s.AddRuntime(conf, func(connId uint32) (*plugin.Runtime, error) {
 		var conn shared.GcpConnection
 		var err error
@@ -293,7 +297,12 @@ func (s *Service) connect(req *plugin.ConnectReq, callback plugin.ProviderCallba
 			conf.Type = "filesystem"
 			conn, err = gcpinstancesnapshot.NewGcpSnapshotConnection(connId, conf, asset)
 		default:
-			conn, err = connection.NewGcpConnection(connId, asset, conf)
+			var gcpConn *connection.GcpConnection
+			gcpConn, err = connection.NewGcpConnection(connId, asset, conf)
+			if err == nil {
+				gcpConn.ShareAuth(parent)
+				conn = gcpConn
+			}
 		}
 
 		if err != nil {
@@ -337,6 +346,20 @@ func (s *Service) connect(req *plugin.ConnectReq, callback plugin.ProviderCallba
 	}
 
 	return runtime.Connection.(shared.GcpConnection), nil
+}
+
+// parentConnection returns the GCP API connection the asset was discovered
+// from, or nil.
+func (s *Service) parentConnection(conf *inventory.Config) *connection.GcpConnection {
+	if conf.ParentConnectionId == 0 {
+		return nil
+	}
+	runtime, err := s.GetRuntime(conf.ParentConnectionId)
+	if err != nil {
+		return nil
+	}
+	conn, _ := runtime.Connection.(*connection.GcpConnection)
+	return conn
 }
 
 func (s *Service) discover(conn shared.GcpConnection) (*inventory.Inventory, error) {

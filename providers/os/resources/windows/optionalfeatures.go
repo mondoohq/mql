@@ -7,7 +7,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"io"
-	"strings"
+
+	"go.mondoo.com/mql/providers/os/resources/powershell"
 )
 
 // QUERY_OPTIONAL_FEATURES lists every optional feature with its state. Without
@@ -30,8 +31,7 @@ const QUERY_OPTIONAL_FEATURE_DETAILS = "Get-WindowsOptionalFeature -Online -Feat
 // still treat `*` and `?` in the name as wildcards, so the caller must match
 // the returned feature name exactly (see initWindowsOptionalFeature).
 func OptionalFeatureQuery(name string) string {
-	escaped := strings.ReplaceAll(name, "'", "''")
-	return "Get-WindowsOptionalFeature -Online -FeatureName '" + escaped + "' | Select-Object -Property FeatureName,DisplayName,Description,State | ConvertTo-Json"
+	return "Get-WindowsOptionalFeature -Online -FeatureName " + powershell.SingleQuote(name) + " | Select-Object -Property FeatureName,DisplayName,Description,State | ConvertTo-Json"
 }
 
 type WindowsOptionalFeature struct {

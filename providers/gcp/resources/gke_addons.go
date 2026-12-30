@@ -25,9 +25,14 @@ func gkeAddonsConfigChildArgs(id string, cfg *containerpb.AddonsConfig) map[stri
 	// The load balancer type stays empty when the cluster carries no Cloud Run
 	// configuration at all, which is a different claim from the explicit
 	// LOAD_BALANCER_TYPE_UNSPECIFIED the API sends for a configured addon.
+	//
+	// Cloud Run is also the one "disabled" addon that is off by default: a
+	// cluster without the message does not have the addon, so it is disabled.
 	cloudRunLoadBalancerType := ""
+	cloudRunDisabled := true
 	if c := cfg.GetCloudRunConfig(); c != nil {
 		cloudRunLoadBalancerType = c.LoadBalancerType.String()
+		cloudRunDisabled = c.GetDisabled()
 	}
 
 	return map[string]map[string]*llx.RawData{
@@ -49,7 +54,7 @@ func gkeAddonsConfigChildArgs(id string, cfg *containerpb.AddonsConfig) map[stri
 		},
 		"cloudRunAddon": {
 			"__id":             llx.StringData(id + "/cloudRunConfig"),
-			"disabled":         llx.BoolData(cfg.GetCloudRunConfig().GetDisabled()),
+			"disabled":         llx.BoolData(cloudRunDisabled),
 			"loadBalancerType": llx.StringData(cloudRunLoadBalancerType),
 		},
 		"dnsCacheAddon": {

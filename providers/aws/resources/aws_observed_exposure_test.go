@@ -72,6 +72,36 @@ func TestEdgeCoverageStrict(t *testing.T) {
 	}
 }
 
+// Synthetic: a secret's edge matches on the secret's ARN, which ends in the
+// six characters Secrets Manager appends; a region without an analyzer is
+// NotApplicable, not an empty list that reads as "shared with no one".
+func TestSecretEdge(t *testing.T) {
+	const secretArn = "arn:aws:secretsmanager:eu-west-1:111122223333:secret:prod/db-AbCdEf"
+	stub := &accessAnalyzerStub{v2Findings: map[string][]aatypes.FindingSummaryV2{
+		testEuAnalyzerArn: {
+			v2Finding("f-secret", "ExternalAccess", secretArn),
+			v2Finding("f-other", "ExternalAccess", "arn:aws:secretsmanager:eu-west-1:111122223333:secret:prod/db-GhIjKl"),
+		},
+	}}
+	rt := stub.runtime(t)
+	rootWithAnalyzers(t, rt, testAnalyzer(testEuAnalyzerArn, "ACCOUNT", "ACTIVE", "eu-west-1"))
+
+	covered := &mqlAwsSecretsmanagerSecret{MqlRuntime: rt, Arn: setString(secretArn), Region: setString("eu-west-1")}
+	edge := covered.GetExternalAccessFindings()
+	require.NoError(t, edge.Error)
+	assert.Equal(t, []string{"f-secret"}, findingIDs(t, edge.Data))
+
+	uncovered := &mqlAwsSecretsmanagerSecret{
+		MqlRuntime: rt,
+		Arn:        setString("arn:aws:secretsmanager:us-east-1:111122223333:secret:prod/db-AbCdEf"),
+		Region:     setString("us-east-1"),
+	}
+	err := uncovered.GetExternalAccessFindings().Error
+	require.Error(t, err)
+	assert.ErrorIs(t, err, llx.ErrNotApplicable)
+	assert.Contains(t, err.Error(), "us-east-1")
+}
+
 // Synthetic: an existing edge in a region without an analyzer is NotApplicable
 // with structured errors and an empty list without them; a refused list is
 // likewise an error only with structured errors.

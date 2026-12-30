@@ -1,7 +1,7 @@
 {
   "provider": "azure",
-  "version": "14.26.0",
-  "generated_at": "2026-12-21T22:10:33-08:00",
+  "version": "14.27.2",
+  "generated_at": "2026-12-29T14:37:23-05:00",
   "permissions": [
     "Microsoft.Advisor/recommendations/read",
     "Microsoft.ApiManagement/service/apis/policies/read",
@@ -114,6 +114,7 @@
     "Microsoft.DBforMySQL/servers/databases/read",
     "Microsoft.DBforMySQL/servers/firewallRules/read",
     "Microsoft.DBforMySQL/servers/read",
+    "Microsoft.DBforPostgreSQL/flexibleServers/administrators/read",
     "Microsoft.DBforPostgreSQL/flexibleServers/advancedThreatProtectionSettings/read",
     "Microsoft.DBforPostgreSQL/flexibleServers/configurations/read",
     "Microsoft.DBforPostgreSQL/flexibleServers/databases/read",
@@ -399,6 +400,7 @@
     "Microsoft.Web/certificates/read",
     "Microsoft.Web/hostingEnvironments/read",
     "Microsoft.Web/serverfarms/read",
+    "Microsoft.Web/sites/basicPublishingCredentialsPolicies/read",
     "Microsoft.Web/sites/functions/read",
     "Microsoft.Web/sites/hostNameBindings/read",
     "Microsoft.Web/sites/networkSecurityPerimeterConfigurations/read",
@@ -1078,6 +1080,12 @@
       "service": "Microsoft.DBforMySQL",
       "action": "NewListPager",
       "source_file": "mysql.go"
+    },
+    {
+      "permission": "Microsoft.DBforPostgreSQL/flexibleServers/administrators/read",
+      "service": "Microsoft.DBforPostgreSQL",
+      "action": "NewListByServerPager",
+      "source_file": "postgresql.go"
     },
     {
       "permission": "Microsoft.DBforPostgreSQL/flexibleServers/advancedThreatProtectionSettings/read",
@@ -2841,6 +2849,12 @@
       "permission": "Microsoft.Web/serverfarms/read",
       "service": "Microsoft.Web",
       "action": "NewListPager",
+      "source_file": "web.go"
+    },
+    {
+      "permission": "Microsoft.Web/sites/basicPublishingCredentialsPolicies/read",
+      "service": "Microsoft.Web",
+      "action": "NewListBasicPublishingCredentialsPoliciesPager",
       "source_file": "web.go"
     },
     {

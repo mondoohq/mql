@@ -6,7 +6,10 @@ package azauth
 import (
 	"context"
 	"errors"
+	"fmt"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore"
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore/policy"
@@ -275,6 +278,101 @@ func TestWithSubscriptionCliCredentials(t *testing.T) {
 
 	cred, err = withSubscriptionCliCredentials(&azidentity.AzureCLICredentialOptions{TenantID: "00000000-0000-0000-0000-000000000001"})()
 	require.NoError(t, err)
-	_, ok = cred.(*azidentity.AzureCLICredential)
-	assert.True(t, ok, "without a subscription the CLI credential is used as is")
+	_, ok = cred.(*cachedCliCredential)
+	assert.True(t, ok, "without a subscription nothing rewrites the token request")
+}
+
+// countingCredential stands in for the Azure CLI and numbers the tokens it
+// returns.
+type countingCredential struct {
+	calls    int
+	lifetime time.Duration
+	err      error
+}
+
+func (c *countingCredential) GetToken(context.Context, policy.TokenRequestOptions) (azcore.AccessToken, error) {
+	c.calls++
+	if c.err != nil {
+		return azcore.AccessToken{}, c.err
+	}
+	return azcore.AccessToken{
+		Token:     fmt.Sprintf("token-%d", c.calls),
+		ExpiresOn: time.Now().Add(c.lifetime),
+	}, nil
+}
+
+func TestCachedCliCredential(t *testing.T) {
+	ctx := context.Background()
+	arm := policy.TokenRequestOptions{Scopes: []string{"https://management.azure.com/.default"}}
+	vault := policy.TokenRequestOptions{Scopes: []string{"https://vault.azure.net/.default"}}
+
+	get := func(t *testing.T, cred azcore.TokenCredential, opts policy.TokenRequestOptions) string {
+		t.Helper()
+		tk, err := cred.GetToken(ctx, opts)
+		require.NoError(t, err)
+		return tk.Token
+	}
+
+	t.Run("a token is reused", func(t *testing.T) {
+		inner := &countingCredential{lifetime: time.Hour}
+		cred := &cachedCliCredential{inner: inner}
+		assert.Equal(t, "token-1", get(t, cred, arm))
+		assert.Equal(t, "token-1", get(t, cred, arm))
+		assert.Equal(t, 1, inner.calls)
+	})
+
+	t.Run("each scope and tenant has its own token", func(t *testing.T) {
+		cred := &cachedCliCredential{inner: &countingCredential{lifetime: time.Hour}}
+		otherTenant := arm
+		otherTenant.TenantID = "00000000-0000-0000-0000-000000000001"
+		assert.Equal(t, "token-1", get(t, cred, arm))
+		assert.Equal(t, "token-2", get(t, cred, vault))
+		assert.Equal(t, "token-3", get(t, cred, otherTenant))
+		assert.Equal(t, "token-1", get(t, cred, arm))
+	})
+
+	t.Run("a token about to expire is replaced", func(t *testing.T) {
+		cred := &cachedCliCredential{inner: &countingCredential{lifetime: cliTokenExpiryMargin - time.Second}}
+		assert.Equal(t, "token-1", get(t, cred, arm))
+		assert.Equal(t, "token-2", get(t, cred, arm))
+	})
+
+	t.Run("a claims challenge drops the refused token", func(t *testing.T) {
+		inner := &countingCredential{lifetime: time.Hour}
+		cred := &cachedCliCredential{inner: inner}
+		assert.Equal(t, "token-1", get(t, cred, arm))
+		assert.Equal(t, "token-2", get(t, cred, vault))
+
+		// the Azure CLI credential answers every challenge with an error that
+		// asks for a new `az login`
+		inner.err = errors.New("az login")
+		challenged := arm
+		challenged.Claims = `{"access_token":{}}`
+		_, err := cred.GetToken(ctx, challenged)
+		require.Error(t, err)
+
+		inner.err = nil
+		assert.Equal(t, "token-4", get(t, cred, arm), "the refused token must not come back")
+		assert.Equal(t, "token-2", get(t, cred, vault), "tokens of other scopes stay")
+	})
+
+	t.Run("a failure is not remembered", func(t *testing.T) {
+		inner := &countingCredential{lifetime: time.Hour, err: errors.New("boom")}
+		cred := &cachedCliCredential{inner: inner}
+		_, err := cred.GetToken(ctx, arm)
+		require.Error(t, err)
+		inner.err = nil
+		assert.Equal(t, "token-2", get(t, cred, arm))
+	})
+
+	t.Run("clients that start together share one token", func(t *testing.T) {
+		inner := &countingCredential{lifetime: time.Hour}
+		cred := &cachedCliCredential{inner: inner}
+		var wg sync.WaitGroup
+		for range 20 {
+			wg.Go(func() { _, _ = cred.GetToken(ctx, arm) })
+		}
+		wg.Wait()
+		assert.Equal(t, 1, inner.calls)
+	})
 }

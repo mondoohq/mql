@@ -10,7 +10,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/google/go-github/v93/github"
+	"github.com/google/go-github/v94/github"
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
@@ -177,7 +177,11 @@ func (g *mqlGithubWorkflow) lastScheduledRun() (*mqlGithubWorkflowRun, error) {
 		g.LastScheduledRun.State = plugin.StateIsSet | plugin.StateIsNull
 		return nil, nil
 	}
-	r, err := CreateResource(g.MqlRuntime, "github.workflow.run", workflowRunArgs(run))
+	return newMqlGithubWorkflowRun(g.MqlRuntime, run)
+}
+
+func newMqlGithubWorkflowRun(runtime *plugin.Runtime, run *github.WorkflowRun) (*mqlGithubWorkflowRun, error) {
+	r, err := CreateResource(runtime, "github.workflow.run", workflowRunArgs(run))
 	if err != nil {
 		return nil, err
 	}

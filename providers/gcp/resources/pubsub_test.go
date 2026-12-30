@@ -9,7 +9,10 @@ import (
 
 	"cloud.google.com/go/pubsub/v2/apiv1/pubsubpb"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/utils/syncx"
 	"google.golang.org/protobuf/types/known/durationpb"
 )
 
@@ -177,4 +180,50 @@ func TestSubscriptionRef(t *testing.T) {
 		assert.Equal(t, "topic-project", p)
 		assert.Equal(t, "orders", n)
 	})
+}
+
+// Synthetic: the runtime has no connection, so config() panics if it asks the
+// API for a topic or subscription that the list already returned.
+func TestPubsubConfigUsesTheListedRecord(t *testing.T) {
+	runtime := &plugin.Runtime{Resources: &syncx.Map[plugin.Resource]{}, Callback: &testCallbacks{}}
+
+	res, err := CreateResource(runtime, "gcp.project.pubsubService.topic", map[string]*llx.RawData{
+		"projectId": llx.StringData(testProjectId), "name": llx.StringData("t1"),
+	})
+	require.NoError(t, err)
+	topic := res.(*mqlGcpProjectPubsubServiceTopic)
+	topic.listed.Store(&pubsubpb.Topic{
+		Name:                 topicPath(testProjectId, "t1"),
+		KmsKeyName:           "projects/p/locations/l/keyRings/r/cryptoKeys/k",
+		MessageStoragePolicy: &pubsubpb.MessageStoragePolicy{AllowedPersistenceRegions: []string{"us-central1"}},
+	})
+	topicCfg, err := topic.config()
+	require.NoError(t, err)
+	assert.Equal(t, "t1", topicCfg.TopicName.Data)
+	assert.Equal(t, "projects/p/locations/l/keyRings/r/cryptoKeys/k", topicCfg.cacheKmsKeyName)
+	assert.Equal(t, []any{"us-central1"}, topicCfg.MessageStoragePolicy.Data.AllowedPersistenceRegions.Data)
+
+	res, err = newPubsubSubscription(runtime, testProjectId, "s1")
+	require.NoError(t, err)
+	sub := res.(*mqlGcpProjectPubsubServiceSubscription)
+	sub.recordListed(&pubsubpb.Subscription{
+		Name:                  subscriptionPath(testProjectId, "s1"),
+		Topic:                 "projects/other-project/topics/t2",
+		EnableMessageOrdering: true,
+	})
+	subCfg, err := sub.config()
+	require.NoError(t, err)
+	assert.True(t, subCfg.EnableMessageOrdering.Data)
+	assert.Equal(t, "other-project", subCfg.Topic.Data.ProjectId.Data)
+}
+
+// Measured: subscriptions.list and subscriptions.get for one push
+// subscription, 2026-12-24. Only the list carried x-goog-version.
+func TestPubsubPushSubscriptionIsNotTakenFromTheList(t *testing.T) {
+	sub := &mqlGcpProjectPubsubServiceSubscription{}
+	sub.recordListed(&pubsubpb.Subscription{PushConfig: &pubsubpb.PushConfig{
+		PushEndpoint: "https://example.com/push",
+		Attributes:   map[string]string{"x-goog-version": "v1"},
+	}})
+	assert.Nil(t, sub.listed.Load())
 }

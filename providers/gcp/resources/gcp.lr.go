@@ -5104,6 +5104,24 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gcp.project.computeService.projectSerialPortEnabled": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectComputeService).GetProjectSerialPortEnabled()).ToDataRes(types.Bool)
 	},
+	"gcp.project.computeService.projectOsLoginTwoFactorEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectComputeService).GetProjectOsLoginTwoFactorEnabled()).ToDataRes(types.Bool)
+	},
+	"gcp.project.computeService.defaultServiceAccount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectComputeService).GetDefaultServiceAccount()).ToDataRes(types.Resource("gcp.project.iamService.serviceAccount"))
+	},
+	"gcp.project.computeService.defaultNetworkTier": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectComputeService).GetDefaultNetworkTier()).ToDataRes(types.String)
+	},
+	"gcp.project.computeService.vmDnsSetting": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectComputeService).GetVmDnsSetting()).ToDataRes(types.String)
+	},
+	"gcp.project.computeService.cloudArmorTier": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectComputeService).GetCloudArmorTier()).ToDataRes(types.String)
+	},
+	"gcp.project.computeService.usageExportBucket": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectComputeService).GetUsageExportBucket()).ToDataRes(types.Resource("gcp.project.storageService.bucket"))
+	},
 	"gcp.project.computeService.isSharedVpcHost": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectComputeService).GetIsSharedVpcHost()).ToDataRes(types.Bool)
 	},
@@ -8794,6 +8812,18 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gcp.project.gkeService.cluster.masterAuthorizedNetworksAllowed": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectGkeServiceCluster).GetMasterAuthorizedNetworksAllowed()).ToDataRes(types.Bool)
 	},
+	"gcp.project.gkeService.cluster.masterAuthorizedNetworksGcpPublicCidrsAccessEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectGkeServiceCluster).GetMasterAuthorizedNetworksGcpPublicCidrsAccessEnabled()).ToDataRes(types.Bool)
+	},
+	"gcp.project.gkeService.cluster.masterAuthorizedNetworksPrivateEndpointEnforcementEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectGkeServiceCluster).GetMasterAuthorizedNetworksPrivateEndpointEnforcementEnabled()).ToDataRes(types.Bool)
+	},
+	"gcp.project.gkeService.cluster.privateNodesEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectGkeServiceCluster).GetPrivateNodesEnabled()).ToDataRes(types.Bool)
+	},
+	"gcp.project.gkeService.cluster.nodePoolDefaultsInsecureKubeletReadonlyPortEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectGkeServiceCluster).GetNodePoolDefaultsInsecureKubeletReadonlyPortEnabled()).ToDataRes(types.Bool)
+	},
 	"gcp.project.gkeService.cluster.controlPlaneInternetReachable": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectGkeServiceCluster).GetControlPlaneInternetReachable()).ToDataRes(types.Bool)
 	},
@@ -9454,6 +9484,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gcp.project.gkeService.cluster.nodepool.networkConfig.podIpv4CidrBlock": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectGkeServiceClusterNodepoolNetworkConfig).GetPodIpv4CidrBlock()).ToDataRes(types.String)
 	},
+	"gcp.project.gkeService.cluster.nodepool.networkConfig.privateNodesEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectGkeServiceClusterNodepoolNetworkConfig).GetPrivateNodesEnabled()).ToDataRes(types.Bool)
+	},
 	"gcp.project.gkeService.cluster.nodepool.networkConfig.performanceConfig": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectGkeServiceClusterNodepoolNetworkConfig).GetPerformanceConfig()).ToDataRes(types.Resource("gcp.project.gkeService.cluster.nodepool.networkConfig.performanceConfig"))
 	},
@@ -9654,6 +9687,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"gcp.project.gkeService.cluster.nodepool.config.kubeletConfig.podPidsLimit": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectGkeServiceClusterNodepoolConfigKubeletConfig).GetPodPidsLimit()).ToDataRes(types.Int)
+	},
+	"gcp.project.gkeService.cluster.nodepool.config.kubeletConfig.insecureKubeletReadonlyPortEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectGkeServiceClusterNodepoolConfigKubeletConfig).GetInsecureKubeletReadonlyPortEnabled()).ToDataRes(types.Bool)
 	},
 	"gcp.project.gkeService.cluster.nodepool.config.gcfsConfig.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectGkeServiceClusterNodepoolConfigGcfsConfig).GetId()).ToDataRes(types.String)
@@ -13909,6 +13945,24 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gcp.project.alloydbService.instance.outboundPublicIpAddresses": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectAlloydbServiceInstance).GetOutboundPublicIpAddresses()).ToDataRes(types.Array(types.String))
 	},
+	"gcp.project.alloydbService.instance.outboundPublicIpEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAlloydbServiceInstance).GetOutboundPublicIpEnabled()).ToDataRes(types.Bool)
+	},
+	"gcp.project.alloydbService.instance.authorizedExternalNetworks": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAlloydbServiceInstance).GetAuthorizedExternalNetworks()).ToDataRes(types.Array(types.String))
+	},
+	"gcp.project.alloydbService.instance.hasOpenAuthorizedNetworks": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAlloydbServiceInstance).GetHasOpenAuthorizedNetworks()).ToDataRes(types.Bool)
+	},
+	"gcp.project.alloydbService.instance.internetReachable": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAlloydbServiceInstance).GetInternetReachable()).ToDataRes(types.Bool)
+	},
+	"gcp.project.alloydbService.instance.sslMode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAlloydbServiceInstance).GetSslMode()).ToDataRes(types.String)
+	},
+	"gcp.project.alloydbService.instance.connectorsRequired": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAlloydbServiceInstance).GetConnectorsRequired()).ToDataRes(types.Bool)
+	},
 	"gcp.project.alloydbService.instance.databaseFlags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectAlloydbServiceInstance).GetDatabaseFlags()).ToDataRes(types.Map(types.String, types.String))
 	},
@@ -15379,6 +15433,36 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gcp.project.computeService.firewallPolicy.rule.targetSecureTags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectComputeServiceFirewallPolicyRule).GetTargetSecureTags()).ToDataRes(types.Map(types.String, types.String))
 	},
+	"gcp.project.computeService.firewallPolicy.rule.srcFqdns": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectComputeServiceFirewallPolicyRule).GetSrcFqdns()).ToDataRes(types.Array(types.String))
+	},
+	"gcp.project.computeService.firewallPolicy.rule.destFqdns": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectComputeServiceFirewallPolicyRule).GetDestFqdns()).ToDataRes(types.Array(types.String))
+	},
+	"gcp.project.computeService.firewallPolicy.rule.srcRegionCodes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectComputeServiceFirewallPolicyRule).GetSrcRegionCodes()).ToDataRes(types.Array(types.String))
+	},
+	"gcp.project.computeService.firewallPolicy.rule.destRegionCodes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectComputeServiceFirewallPolicyRule).GetDestRegionCodes()).ToDataRes(types.Array(types.String))
+	},
+	"gcp.project.computeService.firewallPolicy.rule.srcThreatIntelligences": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectComputeServiceFirewallPolicyRule).GetSrcThreatIntelligences()).ToDataRes(types.Array(types.String))
+	},
+	"gcp.project.computeService.firewallPolicy.rule.destThreatIntelligences": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectComputeServiceFirewallPolicyRule).GetDestThreatIntelligences()).ToDataRes(types.Array(types.String))
+	},
+	"gcp.project.computeService.firewallPolicy.rule.tlsInspectionEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectComputeServiceFirewallPolicyRule).GetTlsInspectionEnabled()).ToDataRes(types.Bool)
+	},
+	"gcp.project.computeService.firewallPolicy.rule.openToInternet": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectComputeServiceFirewallPolicyRule).GetOpenToInternet()).ToDataRes(types.Bool)
+	},
+	"gcp.project.computeService.firewallPolicy.rule.allowsSshFromInternet": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectComputeServiceFirewallPolicyRule).GetAllowsSshFromInternet()).ToDataRes(types.Bool)
+	},
+	"gcp.project.computeService.firewallPolicy.rule.allowsRdpFromInternet": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectComputeServiceFirewallPolicyRule).GetAllowsRdpFromInternet()).ToDataRes(types.Bool)
+	},
 	"gcp.retryConfig.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpRetryConfig).GetId()).ToDataRes(types.String)
 	},
@@ -15709,6 +15793,24 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gcp.project.appEngineService.version.runtimeApiVersion": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectAppEngineServiceVersion).GetRuntimeApiVersion()).ToDataRes(types.String)
 	},
+	"gcp.project.appEngineService.version.runtimeChannel": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAppEngineServiceVersion).GetRuntimeChannel()).ToDataRes(types.String)
+	},
+	"gcp.project.appEngineService.version.serviceAccountEmail": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAppEngineServiceVersion).GetServiceAccountEmail()).ToDataRes(types.String)
+	},
+	"gcp.project.appEngineService.version.serviceAccount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAppEngineServiceVersion).GetServiceAccount()).ToDataRes(types.Resource("gcp.project.iamService.serviceAccount"))
+	},
+	"gcp.project.appEngineService.version.environmentVariableNames": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAppEngineServiceVersion).GetEnvironmentVariableNames()).ToDataRes(types.Array(types.String))
+	},
+	"gcp.project.appEngineService.version.buildEnvironmentVariableNames": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAppEngineServiceVersion).GetBuildEnvironmentVariableNames()).ToDataRes(types.Array(types.String))
+	},
+	"gcp.project.appEngineService.version.httpsOnly": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAppEngineServiceVersion).GetHttpsOnly()).ToDataRes(types.Bool)
+	},
 	"gcp.project.appEngineService.version.vpcAccessConnector": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectAppEngineServiceVersion).GetVpcAccessConnector()).ToDataRes(types.Dict)
 	},
@@ -15939,6 +16041,42 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"gcp.project.workbenchService.instance.subnetworks": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectWorkbenchServiceInstance).GetSubnetworks()).ToDataRes(types.Array(types.Resource("gcp.project.computeService.subnetwork")))
+	},
+	"gcp.project.workbenchService.instance.serviceAccountScopes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectWorkbenchServiceInstance).GetServiceAccountScopes()).ToDataRes(types.Array(types.String))
+	},
+	"gcp.project.workbenchService.instance.networkTags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectWorkbenchServiceInstance).GetNetworkTags()).ToDataRes(types.Array(types.String))
+	},
+	"gcp.project.workbenchService.instance.secureBootEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectWorkbenchServiceInstance).GetSecureBootEnabled()).ToDataRes(types.Bool)
+	},
+	"gcp.project.workbenchService.instance.vtpmEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectWorkbenchServiceInstance).GetVtpmEnabled()).ToDataRes(types.Bool)
+	},
+	"gcp.project.workbenchService.instance.integrityMonitoringEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectWorkbenchServiceInstance).GetIntegrityMonitoringEnabled()).ToDataRes(types.Bool)
+	},
+	"gcp.project.workbenchService.instance.confidentialInstanceType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectWorkbenchServiceInstance).GetConfidentialInstanceType()).ToDataRes(types.String)
+	},
+	"gcp.project.workbenchService.instance.kmsKeys": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectWorkbenchServiceInstance).GetKmsKeys()).ToDataRes(types.Array(types.Resource("gcp.project.kmsService.keyring.cryptokey")))
+	},
+	"gcp.project.workbenchService.instance.rootAccessDisabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectWorkbenchServiceInstance).GetRootAccessDisabled()).ToDataRes(types.Bool)
+	},
+	"gcp.project.workbenchService.instance.terminalDisabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectWorkbenchServiceInstance).GetTerminalDisabled()).ToDataRes(types.Bool)
+	},
+	"gcp.project.workbenchService.instance.fileDownloadsDisabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectWorkbenchServiceInstance).GetFileDownloadsDisabled()).ToDataRes(types.Bool)
+	},
+	"gcp.project.workbenchService.instance.nbconvertDisabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectWorkbenchServiceInstance).GetNbconvertDisabled()).ToDataRes(types.Bool)
+	},
+	"gcp.project.workbenchService.instance.idleTimeoutSeconds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectWorkbenchServiceInstance).GetIdleTimeoutSeconds()).ToDataRes(types.Int)
 	},
 	"gcp.project.workbenchService.instance.createTime": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectWorkbenchServiceInstance).GetCreateTime()).ToDataRes(types.Time)
@@ -16998,6 +17136,33 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"gcp.project.computeService.instanceTemplate.instanceProperties.accelerators": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectComputeServiceInstanceTemplateInstanceProperties).GetAccelerators()).ToDataRes(types.Array(types.Resource("gcp.project.computeService.instance.accelerator")))
+	},
+	"gcp.project.computeService.instanceTemplate.instanceProperties.nics": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectComputeServiceInstanceTemplateInstanceProperties).GetNics()).ToDataRes(types.Array(types.Resource("gcp.project.computeService.instance.networkInterface")))
+	},
+	"gcp.project.computeService.instanceTemplate.instanceProperties.networks": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectComputeServiceInstanceTemplateInstanceProperties).GetNetworks()).ToDataRes(types.Array(types.Resource("gcp.project.computeService.network")))
+	},
+	"gcp.project.computeService.instanceTemplate.instanceProperties.subnetworks": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectComputeServiceInstanceTemplateInstanceProperties).GetSubnetworks()).ToDataRes(types.Array(types.Resource("gcp.project.computeService.subnetwork")))
+	},
+	"gcp.project.computeService.instanceTemplate.instanceProperties.hasPublicIp": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectComputeServiceInstanceTemplateInstanceProperties).GetHasPublicIp()).ToDataRes(types.Bool)
+	},
+	"gcp.project.computeService.instanceTemplate.instanceProperties.usesDefaultServiceAccount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectComputeServiceInstanceTemplateInstanceProperties).GetUsesDefaultServiceAccount()).ToDataRes(types.Bool)
+	},
+	"gcp.project.computeService.instanceTemplate.instanceProperties.hasFullCloudPlatformScope": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectComputeServiceInstanceTemplateInstanceProperties).GetHasFullCloudPlatformScope()).ToDataRes(types.Bool)
+	},
+	"gcp.project.computeService.instanceTemplate.instanceProperties.blockProjectSshKeysEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectComputeServiceInstanceTemplateInstanceProperties).GetBlockProjectSshKeysEnabled()).ToDataRes(types.Bool)
+	},
+	"gcp.project.computeService.instanceTemplate.instanceProperties.osLoginEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectComputeServiceInstanceTemplateInstanceProperties).GetOsLoginEnabled()).ToDataRes(types.Bool)
+	},
+	"gcp.project.computeService.instanceTemplate.instanceProperties.serialPortEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectComputeServiceInstanceTemplateInstanceProperties).GetSerialPortEnabled()).ToDataRes(types.Bool)
 	},
 	"gcp.project.cloudDeployService.projectId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectCloudDeployService).GetProjectId()).ToDataRes(types.String)
@@ -23872,6 +24037,36 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gcp.project.cloudBuildService.trigger.developerConnect": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectCloudBuildServiceTrigger).GetDeveloperConnect()).ToDataRes(types.Resource("gcp.project.cloudBuildService.trigger.developerConnectEventConfig"))
 	},
+	"gcp.project.cloudBuildService.trigger.approvalRequired": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCloudBuildServiceTrigger).GetApprovalRequired()).ToDataRes(types.Bool)
+	},
+	"gcp.project.cloudBuildService.trigger.includedFiles": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCloudBuildServiceTrigger).GetIncludedFiles()).ToDataRes(types.Array(types.String))
+	},
+	"gcp.project.cloudBuildService.trigger.ignoredFiles": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCloudBuildServiceTrigger).GetIgnoredFiles()).ToDataRes(types.Array(types.String))
+	},
+	"gcp.project.cloudBuildService.trigger.buildDefinitionType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCloudBuildServiceTrigger).GetBuildDefinitionType()).ToDataRes(types.String)
+	},
+	"gcp.project.cloudBuildService.trigger.gitFileSource": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCloudBuildServiceTrigger).GetGitFileSource()).ToDataRes(types.Dict)
+	},
+	"gcp.project.cloudBuildService.trigger.sourceToBuild": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCloudBuildServiceTrigger).GetSourceToBuild()).ToDataRes(types.Dict)
+	},
+	"gcp.project.cloudBuildService.trigger.inlineBuildSteps": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCloudBuildServiceTrigger).GetInlineBuildSteps()).ToDataRes(types.Array(types.Dict))
+	},
+	"gcp.project.cloudBuildService.trigger.inlineBuildSubstitutionNames": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCloudBuildServiceTrigger).GetInlineBuildSubstitutionNames()).ToDataRes(types.Array(types.String))
+	},
+	"gcp.project.cloudBuildService.trigger.inlineBuildUsesSecrets": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCloudBuildServiceTrigger).GetInlineBuildUsesSecrets()).ToDataRes(types.Bool)
+	},
+	"gcp.project.cloudBuildService.trigger.usesDefaultServiceAccount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCloudBuildServiceTrigger).GetUsesDefaultServiceAccount()).ToDataRes(types.Bool)
+	},
 	"gcp.project.cloudBuildService.trigger.bitbucketServerEventsConfig.projectKey": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectCloudBuildServiceTriggerBitbucketServerEventsConfig).GetProjectKey()).ToDataRes(types.String)
 	},
@@ -28156,6 +28351,30 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"gcp.project.computeService.projectSerialPortEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectComputeService).ProjectSerialPortEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.computeService.projectOsLoginTwoFactorEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectComputeService).ProjectOsLoginTwoFactorEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.computeService.defaultServiceAccount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectComputeService).DefaultServiceAccount, ok = plugin.RawToTValue[*mqlGcpProjectIamServiceServiceAccount](v.Value, v.Error)
+		return
+	},
+	"gcp.project.computeService.defaultNetworkTier": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectComputeService).DefaultNetworkTier, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.computeService.vmDnsSetting": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectComputeService).VmDnsSetting, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.computeService.cloudArmorTier": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectComputeService).CloudArmorTier, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.computeService.usageExportBucket": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectComputeService).UsageExportBucket, ok = plugin.RawToTValue[*mqlGcpProjectStorageServiceBucket](v.Value, v.Error)
 		return
 	},
 	"gcp.project.computeService.isSharedVpcHost": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -33390,6 +33609,22 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGcpProjectGkeServiceCluster).MasterAuthorizedNetworksAllowed, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
+	"gcp.project.gkeService.cluster.masterAuthorizedNetworksGcpPublicCidrsAccessEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectGkeServiceCluster).MasterAuthorizedNetworksGcpPublicCidrsAccessEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.gkeService.cluster.masterAuthorizedNetworksPrivateEndpointEnforcementEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectGkeServiceCluster).MasterAuthorizedNetworksPrivateEndpointEnforcementEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.gkeService.cluster.privateNodesEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectGkeServiceCluster).PrivateNodesEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.gkeService.cluster.nodePoolDefaultsInsecureKubeletReadonlyPortEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectGkeServiceCluster).NodePoolDefaultsInsecureKubeletReadonlyPortEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"gcp.project.gkeService.cluster.controlPlaneInternetReachable": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectGkeServiceCluster).ControlPlaneInternetReachable, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
@@ -34374,6 +34609,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGcpProjectGkeServiceClusterNodepoolNetworkConfig).PodIpv4CidrBlock, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"gcp.project.gkeService.cluster.nodepool.networkConfig.privateNodesEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectGkeServiceClusterNodepoolNetworkConfig).PrivateNodesEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"gcp.project.gkeService.cluster.nodepool.networkConfig.performanceConfig": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectGkeServiceClusterNodepoolNetworkConfig).PerformanceConfig, ok = plugin.RawToTValue[*mqlGcpProjectGkeServiceClusterNodepoolNetworkConfigPerformanceConfig](v.Value, v.Error)
 		return
@@ -34684,6 +34923,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"gcp.project.gkeService.cluster.nodepool.config.kubeletConfig.podPidsLimit": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectGkeServiceClusterNodepoolConfigKubeletConfig).PodPidsLimit, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"gcp.project.gkeService.cluster.nodepool.config.kubeletConfig.insecureKubeletReadonlyPortEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectGkeServiceClusterNodepoolConfigKubeletConfig).InsecureKubeletReadonlyPortEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"gcp.project.gkeService.cluster.nodepool.config.gcfsConfig.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -40906,6 +41149,30 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGcpProjectAlloydbServiceInstance).OutboundPublicIpAddresses, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"gcp.project.alloydbService.instance.outboundPublicIpEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAlloydbServiceInstance).OutboundPublicIpEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.alloydbService.instance.authorizedExternalNetworks": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAlloydbServiceInstance).AuthorizedExternalNetworks, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.alloydbService.instance.hasOpenAuthorizedNetworks": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAlloydbServiceInstance).HasOpenAuthorizedNetworks, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.alloydbService.instance.internetReachable": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAlloydbServiceInstance).InternetReachable, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.alloydbService.instance.sslMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAlloydbServiceInstance).SslMode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.alloydbService.instance.connectorsRequired": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAlloydbServiceInstance).ConnectorsRequired, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"gcp.project.alloydbService.instance.databaseFlags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectAlloydbServiceInstance).DatabaseFlags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
 		return
@@ -43026,6 +43293,46 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGcpProjectComputeServiceFirewallPolicyRule).TargetSecureTags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
 		return
 	},
+	"gcp.project.computeService.firewallPolicy.rule.srcFqdns": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectComputeServiceFirewallPolicyRule).SrcFqdns, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.computeService.firewallPolicy.rule.destFqdns": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectComputeServiceFirewallPolicyRule).DestFqdns, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.computeService.firewallPolicy.rule.srcRegionCodes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectComputeServiceFirewallPolicyRule).SrcRegionCodes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.computeService.firewallPolicy.rule.destRegionCodes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectComputeServiceFirewallPolicyRule).DestRegionCodes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.computeService.firewallPolicy.rule.srcThreatIntelligences": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectComputeServiceFirewallPolicyRule).SrcThreatIntelligences, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.computeService.firewallPolicy.rule.destThreatIntelligences": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectComputeServiceFirewallPolicyRule).DestThreatIntelligences, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.computeService.firewallPolicy.rule.tlsInspectionEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectComputeServiceFirewallPolicyRule).TlsInspectionEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.computeService.firewallPolicy.rule.openToInternet": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectComputeServiceFirewallPolicyRule).OpenToInternet, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.computeService.firewallPolicy.rule.allowsSshFromInternet": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectComputeServiceFirewallPolicyRule).AllowsSshFromInternet, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.computeService.firewallPolicy.rule.allowsRdpFromInternet": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectComputeServiceFirewallPolicyRule).AllowsRdpFromInternet, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"gcp.retryConfig.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpRetryConfig).__id, ok = v.Value.(string)
 		return
@@ -43526,6 +43833,30 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGcpProjectAppEngineServiceVersion).RuntimeApiVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"gcp.project.appEngineService.version.runtimeChannel": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAppEngineServiceVersion).RuntimeChannel, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.appEngineService.version.serviceAccountEmail": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAppEngineServiceVersion).ServiceAccountEmail, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.appEngineService.version.serviceAccount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAppEngineServiceVersion).ServiceAccount, ok = plugin.RawToTValue[*mqlGcpProjectIamServiceServiceAccount](v.Value, v.Error)
+		return
+	},
+	"gcp.project.appEngineService.version.environmentVariableNames": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAppEngineServiceVersion).EnvironmentVariableNames, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.appEngineService.version.buildEnvironmentVariableNames": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAppEngineServiceVersion).BuildEnvironmentVariableNames, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.appEngineService.version.httpsOnly": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAppEngineServiceVersion).HttpsOnly, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"gcp.project.appEngineService.version.vpcAccessConnector": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectAppEngineServiceVersion).VpcAccessConnector, ok = plugin.RawToTValue[any](v.Value, v.Error)
 		return
@@ -43868,6 +44199,54 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"gcp.project.workbenchService.instance.subnetworks": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectWorkbenchServiceInstance).Subnetworks, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.workbenchService.instance.serviceAccountScopes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectWorkbenchServiceInstance).ServiceAccountScopes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.workbenchService.instance.networkTags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectWorkbenchServiceInstance).NetworkTags, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.workbenchService.instance.secureBootEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectWorkbenchServiceInstance).SecureBootEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.workbenchService.instance.vtpmEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectWorkbenchServiceInstance).VtpmEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.workbenchService.instance.integrityMonitoringEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectWorkbenchServiceInstance).IntegrityMonitoringEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.workbenchService.instance.confidentialInstanceType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectWorkbenchServiceInstance).ConfidentialInstanceType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.workbenchService.instance.kmsKeys": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectWorkbenchServiceInstance).KmsKeys, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.workbenchService.instance.rootAccessDisabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectWorkbenchServiceInstance).RootAccessDisabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.workbenchService.instance.terminalDisabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectWorkbenchServiceInstance).TerminalDisabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.workbenchService.instance.fileDownloadsDisabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectWorkbenchServiceInstance).FileDownloadsDisabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.workbenchService.instance.nbconvertDisabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectWorkbenchServiceInstance).NbconvertDisabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.workbenchService.instance.idleTimeoutSeconds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectWorkbenchServiceInstance).IdleTimeoutSeconds, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
 	},
 	"gcp.project.workbenchService.instance.createTime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -45396,6 +45775,42 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"gcp.project.computeService.instanceTemplate.instanceProperties.accelerators": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectComputeServiceInstanceTemplateInstanceProperties).Accelerators, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.computeService.instanceTemplate.instanceProperties.nics": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectComputeServiceInstanceTemplateInstanceProperties).Nics, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.computeService.instanceTemplate.instanceProperties.networks": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectComputeServiceInstanceTemplateInstanceProperties).Networks, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.computeService.instanceTemplate.instanceProperties.subnetworks": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectComputeServiceInstanceTemplateInstanceProperties).Subnetworks, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.computeService.instanceTemplate.instanceProperties.hasPublicIp": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectComputeServiceInstanceTemplateInstanceProperties).HasPublicIp, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.computeService.instanceTemplate.instanceProperties.usesDefaultServiceAccount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectComputeServiceInstanceTemplateInstanceProperties).UsesDefaultServiceAccount, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.computeService.instanceTemplate.instanceProperties.hasFullCloudPlatformScope": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectComputeServiceInstanceTemplateInstanceProperties).HasFullCloudPlatformScope, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.computeService.instanceTemplate.instanceProperties.blockProjectSshKeysEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectComputeServiceInstanceTemplateInstanceProperties).BlockProjectSshKeysEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.computeService.instanceTemplate.instanceProperties.osLoginEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectComputeServiceInstanceTemplateInstanceProperties).OsLoginEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.computeService.instanceTemplate.instanceProperties.serialPortEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectComputeServiceInstanceTemplateInstanceProperties).SerialPortEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"gcp.project.cloudDeployService.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -55358,6 +55773,46 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGcpProjectCloudBuildServiceTrigger).DeveloperConnect, ok = plugin.RawToTValue[*mqlGcpProjectCloudBuildServiceTriggerDeveloperConnectEventConfig](v.Value, v.Error)
 		return
 	},
+	"gcp.project.cloudBuildService.trigger.approvalRequired": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCloudBuildServiceTrigger).ApprovalRequired, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cloudBuildService.trigger.includedFiles": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCloudBuildServiceTrigger).IncludedFiles, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cloudBuildService.trigger.ignoredFiles": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCloudBuildServiceTrigger).IgnoredFiles, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cloudBuildService.trigger.buildDefinitionType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCloudBuildServiceTrigger).BuildDefinitionType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cloudBuildService.trigger.gitFileSource": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCloudBuildServiceTrigger).GitFileSource, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cloudBuildService.trigger.sourceToBuild": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCloudBuildServiceTrigger).SourceToBuild, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cloudBuildService.trigger.inlineBuildSteps": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCloudBuildServiceTrigger).InlineBuildSteps, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cloudBuildService.trigger.inlineBuildSubstitutionNames": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCloudBuildServiceTrigger).InlineBuildSubstitutionNames, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cloudBuildService.trigger.inlineBuildUsesSecrets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCloudBuildServiceTrigger).InlineBuildUsesSecrets, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cloudBuildService.trigger.usesDefaultServiceAccount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCloudBuildServiceTrigger).UsesDefaultServiceAccount, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"gcp.project.cloudBuildService.trigger.bitbucketServerEventsConfig.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectCloudBuildServiceTriggerBitbucketServerEventsConfig).__id, ok = v.Value.(string)
 		return
@@ -64573,59 +65028,65 @@ type mqlGcpProjectComputeService struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlGcpProjectComputeServiceInternal
-	ProjectId                  plugin.TValue[string]
-	Enabled                    plugin.TValue[bool]
-	Instances                  plugin.TValue[[]any]
-	Snapshots                  plugin.TValue[[]any]
-	Disks                      plugin.TValue[[]any]
-	Images                     plugin.TValue[[]any]
-	MachineImages              plugin.TValue[[]any]
-	Firewalls                  plugin.TValue[[]any]
-	Networks                   plugin.TValue[[]any]
-	HasDefaultNetwork          plugin.TValue[bool]
-	Subnetworks                plugin.TValue[[]any]
-	Routers                    plugin.TValue[[]any]
-	MachineTypes               plugin.TValue[[]any]
-	Regions                    plugin.TValue[[]any]
-	Zones                      plugin.TValue[[]any]
-	BackendServices            plugin.TValue[[]any]
-	Addresses                  plugin.TValue[[]any]
-	ForwardingRules            plugin.TValue[[]any]
-	SecurityPolicies           plugin.TValue[[]any]
-	WafExpressionSets          plugin.TValue[[]any]
-	SslPolicies                plugin.TValue[[]any]
-	SslCertificates            plugin.TValue[[]any]
-	VpnGateways                plugin.TValue[[]any]
-	VpnTunnels                 plugin.TValue[[]any]
-	StoragePools               plugin.TValue[[]any]
-	InstanceGroups             plugin.TValue[[]any]
-	InstanceGroupManagers      plugin.TValue[[]any]
-	FirewallPolicies           plugin.TValue[[]any]
-	HealthChecks               plugin.TValue[[]any]
-	UrlMaps                    plugin.TValue[[]any]
-	TargetHttpProxies          plugin.TValue[[]any]
-	TargetHttpsProxies         plugin.TValue[[]any]
-	Routes                     plugin.TValue[[]any]
-	ServiceAttachments         plugin.TValue[[]any]
-	NetworkEndpointGroups      plugin.TValue[[]any]
-	Interconnects              plugin.TValue[[]any]
-	InterconnectAttachments    plugin.TValue[[]any]
-	ExternalVpnGateways        plugin.TValue[[]any]
-	TargetTcpProxies           plugin.TValue[[]any]
-	TargetSslProxies           plugin.TValue[[]any]
-	PacketMirrorings           plugin.TValue[[]any]
-	BackendBuckets             plugin.TValue[[]any]
-	TargetPools                plugin.TValue[[]any]
-	PublicAdvertisedPrefixes   plugin.TValue[[]any]
-	InstanceTemplates          plugin.TValue[[]any]
-	ProjectOsLoginEnabled      plugin.TValue[bool]
-	ProjectBlockProjectSshKeys plugin.TValue[bool]
-	ProjectSshKeys             plugin.TValue[[]any]
-	ProjectSerialPortEnabled   plugin.TValue[bool]
-	IsSharedVpcHost            plugin.TValue[bool]
-	IsSharedVpcServiceProject  plugin.TValue[bool]
-	SharedVpcHost              plugin.TValue[*mqlGcpProject]
-	SharedVpcServiceProjects   plugin.TValue[[]any]
+	ProjectId                      plugin.TValue[string]
+	Enabled                        plugin.TValue[bool]
+	Instances                      plugin.TValue[[]any]
+	Snapshots                      plugin.TValue[[]any]
+	Disks                          plugin.TValue[[]any]
+	Images                         plugin.TValue[[]any]
+	MachineImages                  plugin.TValue[[]any]
+	Firewalls                      plugin.TValue[[]any]
+	Networks                       plugin.TValue[[]any]
+	HasDefaultNetwork              plugin.TValue[bool]
+	Subnetworks                    plugin.TValue[[]any]
+	Routers                        plugin.TValue[[]any]
+	MachineTypes                   plugin.TValue[[]any]
+	Regions                        plugin.TValue[[]any]
+	Zones                          plugin.TValue[[]any]
+	BackendServices                plugin.TValue[[]any]
+	Addresses                      plugin.TValue[[]any]
+	ForwardingRules                plugin.TValue[[]any]
+	SecurityPolicies               plugin.TValue[[]any]
+	WafExpressionSets              plugin.TValue[[]any]
+	SslPolicies                    plugin.TValue[[]any]
+	SslCertificates                plugin.TValue[[]any]
+	VpnGateways                    plugin.TValue[[]any]
+	VpnTunnels                     plugin.TValue[[]any]
+	StoragePools                   plugin.TValue[[]any]
+	InstanceGroups                 plugin.TValue[[]any]
+	InstanceGroupManagers          plugin.TValue[[]any]
+	FirewallPolicies               plugin.TValue[[]any]
+	HealthChecks                   plugin.TValue[[]any]
+	UrlMaps                        plugin.TValue[[]any]
+	TargetHttpProxies              plugin.TValue[[]any]
+	TargetHttpsProxies             plugin.TValue[[]any]
+	Routes                         plugin.TValue[[]any]
+	ServiceAttachments             plugin.TValue[[]any]
+	NetworkEndpointGroups          plugin.TValue[[]any]
+	Interconnects                  plugin.TValue[[]any]
+	InterconnectAttachments        plugin.TValue[[]any]
+	ExternalVpnGateways            plugin.TValue[[]any]
+	TargetTcpProxies               plugin.TValue[[]any]
+	TargetSslProxies               plugin.TValue[[]any]
+	PacketMirrorings               plugin.TValue[[]any]
+	BackendBuckets                 plugin.TValue[[]any]
+	TargetPools                    plugin.TValue[[]any]
+	PublicAdvertisedPrefixes       plugin.TValue[[]any]
+	InstanceTemplates              plugin.TValue[[]any]
+	ProjectOsLoginEnabled          plugin.TValue[bool]
+	ProjectBlockProjectSshKeys     plugin.TValue[bool]
+	ProjectSshKeys                 plugin.TValue[[]any]
+	ProjectSerialPortEnabled       plugin.TValue[bool]
+	ProjectOsLoginTwoFactorEnabled plugin.TValue[bool]
+	DefaultServiceAccount          plugin.TValue[*mqlGcpProjectIamServiceServiceAccount]
+	DefaultNetworkTier             plugin.TValue[string]
+	VmDnsSetting                   plugin.TValue[string]
+	CloudArmorTier                 plugin.TValue[string]
+	UsageExportBucket              plugin.TValue[*mqlGcpProjectStorageServiceBucket]
+	IsSharedVpcHost                plugin.TValue[bool]
+	IsSharedVpcServiceProject      plugin.TValue[bool]
+	SharedVpcHost                  plugin.TValue[*mqlGcpProject]
+	SharedVpcServiceProjects       plugin.TValue[[]any]
 }
 
 // createGcpProjectComputeService creates a new instance of this resource
@@ -65374,6 +65835,62 @@ func (c *mqlGcpProjectComputeService) GetProjectSshKeys() *plugin.TValue[[]any] 
 func (c *mqlGcpProjectComputeService) GetProjectSerialPortEnabled() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.ProjectSerialPortEnabled, func() (bool, error) {
 		return c.projectSerialPortEnabled()
+	})
+}
+
+func (c *mqlGcpProjectComputeService) GetProjectOsLoginTwoFactorEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.ProjectOsLoginTwoFactorEnabled, func() (bool, error) {
+		return c.projectOsLoginTwoFactorEnabled()
+	})
+}
+
+func (c *mqlGcpProjectComputeService) GetDefaultServiceAccount() *plugin.TValue[*mqlGcpProjectIamServiceServiceAccount] {
+	return plugin.GetOrCompute[*mqlGcpProjectIamServiceServiceAccount](&c.DefaultServiceAccount, func() (*mqlGcpProjectIamServiceServiceAccount, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.computeService", c.__id, "defaultServiceAccount")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectIamServiceServiceAccount), nil
+			}
+		}
+
+		return c.defaultServiceAccount()
+	})
+}
+
+func (c *mqlGcpProjectComputeService) GetDefaultNetworkTier() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.DefaultNetworkTier, func() (string, error) {
+		return c.defaultNetworkTier()
+	})
+}
+
+func (c *mqlGcpProjectComputeService) GetVmDnsSetting() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.VmDnsSetting, func() (string, error) {
+		return c.vmDnsSetting()
+	})
+}
+
+func (c *mqlGcpProjectComputeService) GetCloudArmorTier() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.CloudArmorTier, func() (string, error) {
+		return c.cloudArmorTier()
+	})
+}
+
+func (c *mqlGcpProjectComputeService) GetUsageExportBucket() *plugin.TValue[*mqlGcpProjectStorageServiceBucket] {
+	return plugin.GetOrCompute[*mqlGcpProjectStorageServiceBucket](&c.UsageExportBucket, func() (*mqlGcpProjectStorageServiceBucket, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.computeService", c.__id, "usageExportBucket")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectStorageServiceBucket), nil
+			}
+		}
+
+		return c.usageExportBucket()
 	})
 }
 
@@ -76545,121 +77062,125 @@ type mqlGcpProjectGkeServiceCluster struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlGcpProjectGkeServiceClusterInternal
-	ProjectId                                plugin.TValue[string]
-	Project                                  plugin.TValue[*mqlGcpProject]
-	Id                                       plugin.TValue[string]
-	Name                                     plugin.TValue[string]
-	Description                              plugin.TValue[string]
-	LoggingEnabled                           plugin.TValue[bool]
-	MonitoringEnabled                        plugin.TValue[bool]
-	Network                                  plugin.TValue[string]
-	ClusterIpv4Cidr                          plugin.TValue[string]
-	Subnetwork                               plugin.TValue[string]
-	NodePools                                plugin.TValue[[]any]
-	Locations                                plugin.TValue[[]any]
-	EnableKubernetesAlpha                    plugin.TValue[bool]
-	AutopilotEnabled                         plugin.TValue[bool]
-	AutopilotWorkloadPolicyAllowNetAdmin     plugin.TValue[bool]
-	VerticalPodAutoscalingEnabled            plugin.TValue[bool]
-	IntraNodeVisibilityEnabled               plugin.TValue[bool]
-	DefaultMaxPodsPerNode                    plugin.TValue[int64]
-	ResourceUsageExportConfig                plugin.TValue[any]
-	Location                                 plugin.TValue[string]
-	Endpoint                                 plugin.TValue[string]
-	InitialClusterVersion                    plugin.TValue[string]
-	CurrentMasterVersion                     plugin.TValue[string]
-	Status                                   plugin.TValue[string]
-	ResourceLabels                           plugin.TValue[map[string]any]
-	Created                                  plugin.TValue[*time.Time]
-	ExpirationTime                           plugin.TValue[*time.Time]
-	AddonsConfig                             plugin.TValue[*mqlGcpProjectGkeServiceClusterAddonsConfig]
-	WorkloadIdentityConfig                   plugin.TValue[any]
-	WorkloadIdentityEnabled                  plugin.TValue[bool]
-	IpAllocationPolicy                       plugin.TValue[*mqlGcpProjectGkeServiceClusterIpAllocationPolicy]
-	NetworkConfig                            plugin.TValue[*mqlGcpProjectGkeServiceClusterNetworkConfig]
-	BinaryAuthorizationEvaluationMode        plugin.TValue[string]
-	LegacyAbac                               plugin.TValue[any]
-	LegacyAbacEnabled                        plugin.TValue[bool]
-	MasterAuth                               plugin.TValue[any]
-	ClientCertificateEnabled                 plugin.TValue[bool]
-	BasicAuthEnabled                         plugin.TValue[bool]
-	PrivateClusterConfig                     plugin.TValue[any]
-	ControlPlaneEndpointsConfig              plugin.TValue[any]
-	ControlPlaneEndpoints                    plugin.TValue[*mqlGcpProjectGkeServiceClusterControlPlaneEndpoints]
-	ControlPlanePublicEndpointEnabled        plugin.TValue[bool]
-	MasterAuthorizedNetworksCidrs            plugin.TValue[[]any]
-	MasterAuthorizedNetworksAllowed          plugin.TValue[bool]
-	ControlPlaneInternetReachable            plugin.TValue[bool]
-	ControlPlaneLoggingComponents            plugin.TValue[[]any]
-	ControlPlaneMonitoringComponents         plugin.TValue[[]any]
-	LoggingConfig                            plugin.TValue[any]
-	MonitoringConfig                         plugin.TValue[any]
-	SecretManagerConfig                      plugin.TValue[any]
-	UserManagedKeysConfig                    plugin.TValue[any]
-	ClusterCaCertificate                     plugin.TValue[plugin.Resource]
-	ClusterCaPool                            plugin.TValue[*mqlGcpProjectCertificateAuthorityServiceCaPool]
-	EtcdApiCaPool                            plugin.TValue[*mqlGcpProjectCertificateAuthorityServiceCaPool]
-	EtcdPeerCaPool                           plugin.TValue[*mqlGcpProjectCertificateAuthorityServiceCaPool]
-	AggregationCaPool                        plugin.TValue[*mqlGcpProjectCertificateAuthorityServiceCaPool]
-	ServiceAccountSigningKeyVersions         plugin.TValue[[]any]
-	ServiceAccountVerificationKeyVersions    plugin.TValue[[]any]
-	ControlPlaneDiskEncryptionKey            plugin.TValue[*mqlGcpProjectKmsServiceKeyringCryptokey]
-	EtcdBackupEncryptionKey                  plugin.TValue[*mqlGcpProjectKmsServiceKeyringCryptokey]
-	AnonymousAuthenticationConfig            plugin.TValue[any]
-	Fleet                                    plugin.TValue[any]
-	RbacBindingConfig                        plugin.TValue[any]
-	RbacBindingInsecureSystemUnauthenticated plugin.TValue[bool]
-	RbacBindingInsecureSystemAuthenticated   plugin.TValue[bool]
-	Conditions                               plugin.TValue[[]any]
-	SatisfiesPzi                             plugin.TValue[bool]
-	SatisfiesPzs                             plugin.TValue[bool]
-	DatabaseEncryption                       plugin.TValue[any]
-	DatabaseEncryptionState                  plugin.TValue[string]
-	DatabaseEncryptionCurrentState           plugin.TValue[string]
-	DatabaseEncryptionKey                    plugin.TValue[*mqlGcpProjectKmsServiceKeyringCryptokey]
-	ManagedBy                                plugin.TValue[string]
-	ShieldedNodesConfig                      plugin.TValue[any]
-	ShieldedNodesEnabled                     plugin.TValue[bool]
-	CostManagementConfig                     plugin.TValue[any]
-	ConfidentialNodesConfig                  plugin.TValue[any]
-	ConfidentialNodesEnabled                 plugin.TValue[bool]
-	IdentityServiceConfig                    plugin.TValue[any]
-	NetworkPolicy                            plugin.TValue[*mqlGcpProjectGkeServiceClusterNetworkPolicy]
-	ReleaseChannel                           plugin.TValue[string]
-	ReleaseChannelManaged                    plugin.TValue[bool]
-	EnableTpu                                plugin.TValue[bool]
-	CurrentNodeCount                         plugin.TValue[int64]
-	SecurityPostureConfig                    plugin.TValue[*mqlGcpProjectGkeServiceClusterSecurityPostureConfig]
-	AuthenticatorGroupsEnabled               plugin.TValue[bool]
-	AuthenticatorGroupsSecurityGroup         plugin.TValue[string]
-	CompliancePostureMode                    plugin.TValue[string]
-	ComplianceStandards                      plugin.TValue[[]any]
-	MaintenancePolicy                        plugin.TValue[*mqlGcpProjectGkeServiceClusterMaintenancePolicy]
-	MeshCertificates                         plugin.TValue[any]
-	NotificationConfig                       plugin.TValue[*mqlGcpProjectGkeServiceClusterNotificationConfig]
-	Etag                                     plugin.TValue[string]
-	InitialNodeCount                         plugin.TValue[int64]
-	ServicesIpv4Cidr                         plugin.TValue[string]
-	NodeIpv4CidrSize                         plugin.TValue[int64]
-	TpuIpv4CidrBlock                         plugin.TValue[string]
-	EnabledK8sBetaApis                       plugin.TValue[[]any]
-	EnterpriseClusterTier                    plugin.TValue[string]
-	EnterpriseDesiredTier                    plugin.TValue[string]
-	AutoUpgradePatchMode                     plugin.TValue[string]
-	SecretSyncEnabled                        plugin.TValue[bool]
-	SecretSyncRotationEnabled                plugin.TValue[bool]
-	SecretSyncRotationIntervalSeconds        plugin.TValue[int64]
-	PodAutoscalingHpaProfile                 plugin.TValue[string]
-	CurrentNodeVersion                       plugin.TValue[string]
-	StatusMessage                            plugin.TValue[string]
-	NodePoolAutoConfig                       plugin.TValue[any]
-	NodeAutoprovisioning                     plugin.TValue[*mqlGcpProjectGkeServiceClusterNodeAutoprovisioningConfig]
-	EndOfStandardSupport                     plugin.TValue[*time.Time]
-	EndOfExtendedSupport                     plugin.TValue[*time.Time]
-	AutoUpgradeStatus                        plugin.TValue[[]any]
-	AutoUpgradePausedReasons                 plugin.TValue[[]any]
-	MinorTargetVersion                       plugin.TValue[string]
-	PatchTargetVersion                       plugin.TValue[string]
+	ProjectId                                                 plugin.TValue[string]
+	Project                                                   plugin.TValue[*mqlGcpProject]
+	Id                                                        plugin.TValue[string]
+	Name                                                      plugin.TValue[string]
+	Description                                               plugin.TValue[string]
+	LoggingEnabled                                            plugin.TValue[bool]
+	MonitoringEnabled                                         plugin.TValue[bool]
+	Network                                                   plugin.TValue[string]
+	ClusterIpv4Cidr                                           plugin.TValue[string]
+	Subnetwork                                                plugin.TValue[string]
+	NodePools                                                 plugin.TValue[[]any]
+	Locations                                                 plugin.TValue[[]any]
+	EnableKubernetesAlpha                                     plugin.TValue[bool]
+	AutopilotEnabled                                          plugin.TValue[bool]
+	AutopilotWorkloadPolicyAllowNetAdmin                      plugin.TValue[bool]
+	VerticalPodAutoscalingEnabled                             plugin.TValue[bool]
+	IntraNodeVisibilityEnabled                                plugin.TValue[bool]
+	DefaultMaxPodsPerNode                                     plugin.TValue[int64]
+	ResourceUsageExportConfig                                 plugin.TValue[any]
+	Location                                                  plugin.TValue[string]
+	Endpoint                                                  plugin.TValue[string]
+	InitialClusterVersion                                     plugin.TValue[string]
+	CurrentMasterVersion                                      plugin.TValue[string]
+	Status                                                    plugin.TValue[string]
+	ResourceLabels                                            plugin.TValue[map[string]any]
+	Created                                                   plugin.TValue[*time.Time]
+	ExpirationTime                                            plugin.TValue[*time.Time]
+	AddonsConfig                                              plugin.TValue[*mqlGcpProjectGkeServiceClusterAddonsConfig]
+	WorkloadIdentityConfig                                    plugin.TValue[any]
+	WorkloadIdentityEnabled                                   plugin.TValue[bool]
+	IpAllocationPolicy                                        plugin.TValue[*mqlGcpProjectGkeServiceClusterIpAllocationPolicy]
+	NetworkConfig                                             plugin.TValue[*mqlGcpProjectGkeServiceClusterNetworkConfig]
+	BinaryAuthorizationEvaluationMode                         plugin.TValue[string]
+	LegacyAbac                                                plugin.TValue[any]
+	LegacyAbacEnabled                                         plugin.TValue[bool]
+	MasterAuth                                                plugin.TValue[any]
+	ClientCertificateEnabled                                  plugin.TValue[bool]
+	BasicAuthEnabled                                          plugin.TValue[bool]
+	PrivateClusterConfig                                      plugin.TValue[any]
+	ControlPlaneEndpointsConfig                               plugin.TValue[any]
+	ControlPlaneEndpoints                                     plugin.TValue[*mqlGcpProjectGkeServiceClusterControlPlaneEndpoints]
+	ControlPlanePublicEndpointEnabled                         plugin.TValue[bool]
+	MasterAuthorizedNetworksCidrs                             plugin.TValue[[]any]
+	MasterAuthorizedNetworksAllowed                           plugin.TValue[bool]
+	MasterAuthorizedNetworksGcpPublicCidrsAccessEnabled       plugin.TValue[bool]
+	MasterAuthorizedNetworksPrivateEndpointEnforcementEnabled plugin.TValue[bool]
+	PrivateNodesEnabled                                       plugin.TValue[bool]
+	NodePoolDefaultsInsecureKubeletReadonlyPortEnabled        plugin.TValue[bool]
+	ControlPlaneInternetReachable                             plugin.TValue[bool]
+	ControlPlaneLoggingComponents                             plugin.TValue[[]any]
+	ControlPlaneMonitoringComponents                          plugin.TValue[[]any]
+	LoggingConfig                                             plugin.TValue[any]
+	MonitoringConfig                                          plugin.TValue[any]
+	SecretManagerConfig                                       plugin.TValue[any]
+	UserManagedKeysConfig                                     plugin.TValue[any]
+	ClusterCaCertificate                                      plugin.TValue[plugin.Resource]
+	ClusterCaPool                                             plugin.TValue[*mqlGcpProjectCertificateAuthorityServiceCaPool]
+	EtcdApiCaPool                                             plugin.TValue[*mqlGcpProjectCertificateAuthorityServiceCaPool]
+	EtcdPeerCaPool                                            plugin.TValue[*mqlGcpProjectCertificateAuthorityServiceCaPool]
+	AggregationCaPool                                         plugin.TValue[*mqlGcpProjectCertificateAuthorityServiceCaPool]
+	ServiceAccountSigningKeyVersions                          plugin.TValue[[]any]
+	ServiceAccountVerificationKeyVersions                     plugin.TValue[[]any]
+	ControlPlaneDiskEncryptionKey                             plugin.TValue[*mqlGcpProjectKmsServiceKeyringCryptokey]
+	EtcdBackupEncryptionKey                                   plugin.TValue[*mqlGcpProjectKmsServiceKeyringCryptokey]
+	AnonymousAuthenticationConfig                             plugin.TValue[any]
+	Fleet                                                     plugin.TValue[any]
+	RbacBindingConfig                                         plugin.TValue[any]
+	RbacBindingInsecureSystemUnauthenticated                  plugin.TValue[bool]
+	RbacBindingInsecureSystemAuthenticated                    plugin.TValue[bool]
+	Conditions                                                plugin.TValue[[]any]
+	SatisfiesPzi                                              plugin.TValue[bool]
+	SatisfiesPzs                                              plugin.TValue[bool]
+	DatabaseEncryption                                        plugin.TValue[any]
+	DatabaseEncryptionState                                   plugin.TValue[string]
+	DatabaseEncryptionCurrentState                            plugin.TValue[string]
+	DatabaseEncryptionKey                                     plugin.TValue[*mqlGcpProjectKmsServiceKeyringCryptokey]
+	ManagedBy                                                 plugin.TValue[string]
+	ShieldedNodesConfig                                       plugin.TValue[any]
+	ShieldedNodesEnabled                                      plugin.TValue[bool]
+	CostManagementConfig                                      plugin.TValue[any]
+	ConfidentialNodesConfig                                   plugin.TValue[any]
+	ConfidentialNodesEnabled                                  plugin.TValue[bool]
+	IdentityServiceConfig                                     plugin.TValue[any]
+	NetworkPolicy                                             plugin.TValue[*mqlGcpProjectGkeServiceClusterNetworkPolicy]
+	ReleaseChannel                                            plugin.TValue[string]
+	ReleaseChannelManaged                                     plugin.TValue[bool]
+	EnableTpu                                                 plugin.TValue[bool]
+	CurrentNodeCount                                          plugin.TValue[int64]
+	SecurityPostureConfig                                     plugin.TValue[*mqlGcpProjectGkeServiceClusterSecurityPostureConfig]
+	AuthenticatorGroupsEnabled                                plugin.TValue[bool]
+	AuthenticatorGroupsSecurityGroup                          plugin.TValue[string]
+	CompliancePostureMode                                     plugin.TValue[string]
+	ComplianceStandards                                       plugin.TValue[[]any]
+	MaintenancePolicy                                         plugin.TValue[*mqlGcpProjectGkeServiceClusterMaintenancePolicy]
+	MeshCertificates                                          plugin.TValue[any]
+	NotificationConfig                                        plugin.TValue[*mqlGcpProjectGkeServiceClusterNotificationConfig]
+	Etag                                                      plugin.TValue[string]
+	InitialNodeCount                                          plugin.TValue[int64]
+	ServicesIpv4Cidr                                          plugin.TValue[string]
+	NodeIpv4CidrSize                                          plugin.TValue[int64]
+	TpuIpv4CidrBlock                                          plugin.TValue[string]
+	EnabledK8sBetaApis                                        plugin.TValue[[]any]
+	EnterpriseClusterTier                                     plugin.TValue[string]
+	EnterpriseDesiredTier                                     plugin.TValue[string]
+	AutoUpgradePatchMode                                      plugin.TValue[string]
+	SecretSyncEnabled                                         plugin.TValue[bool]
+	SecretSyncRotationEnabled                                 plugin.TValue[bool]
+	SecretSyncRotationIntervalSeconds                         plugin.TValue[int64]
+	PodAutoscalingHpaProfile                                  plugin.TValue[string]
+	CurrentNodeVersion                                        plugin.TValue[string]
+	StatusMessage                                             plugin.TValue[string]
+	NodePoolAutoConfig                                        plugin.TValue[any]
+	NodeAutoprovisioning                                      plugin.TValue[*mqlGcpProjectGkeServiceClusterNodeAutoprovisioningConfig]
+	EndOfStandardSupport                                      plugin.TValue[*time.Time]
+	EndOfExtendedSupport                                      plugin.TValue[*time.Time]
+	AutoUpgradeStatus                                         plugin.TValue[[]any]
+	AutoUpgradePausedReasons                                  plugin.TValue[[]any]
+	MinorTargetVersion                                        plugin.TValue[string]
+	PatchTargetVersion                                        plugin.TValue[string]
 }
 
 // createGcpProjectGkeServiceCluster creates a new instance of this resource
@@ -76889,6 +77410,22 @@ func (c *mqlGcpProjectGkeServiceCluster) GetMasterAuthorizedNetworksCidrs() *plu
 
 func (c *mqlGcpProjectGkeServiceCluster) GetMasterAuthorizedNetworksAllowed() *plugin.TValue[bool] {
 	return &c.MasterAuthorizedNetworksAllowed
+}
+
+func (c *mqlGcpProjectGkeServiceCluster) GetMasterAuthorizedNetworksGcpPublicCidrsAccessEnabled() *plugin.TValue[bool] {
+	return &c.MasterAuthorizedNetworksGcpPublicCidrsAccessEnabled
+}
+
+func (c *mqlGcpProjectGkeServiceCluster) GetMasterAuthorizedNetworksPrivateEndpointEnforcementEnabled() *plugin.TValue[bool] {
+	return &c.MasterAuthorizedNetworksPrivateEndpointEnforcementEnabled
+}
+
+func (c *mqlGcpProjectGkeServiceCluster) GetPrivateNodesEnabled() *plugin.TValue[bool] {
+	return &c.PrivateNodesEnabled
+}
+
+func (c *mqlGcpProjectGkeServiceCluster) GetNodePoolDefaultsInsecureKubeletReadonlyPortEnabled() *plugin.TValue[bool] {
+	return &c.NodePoolDefaultsInsecureKubeletReadonlyPortEnabled
 }
 
 func (c *mqlGcpProjectGkeServiceCluster) GetControlPlaneInternetReachable() *plugin.TValue[bool] {
@@ -79151,10 +79688,11 @@ type mqlGcpProjectGkeServiceClusterNodepoolNetworkConfig struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlGcpProjectGkeServiceClusterNodepoolNetworkConfigInternal it will be used here
-	Id                plugin.TValue[string]
-	PodRange          plugin.TValue[string]
-	PodIpv4CidrBlock  plugin.TValue[string]
-	PerformanceConfig plugin.TValue[*mqlGcpProjectGkeServiceClusterNodepoolNetworkConfigPerformanceConfig]
+	Id                  plugin.TValue[string]
+	PodRange            plugin.TValue[string]
+	PodIpv4CidrBlock    plugin.TValue[string]
+	PrivateNodesEnabled plugin.TValue[bool]
+	PerformanceConfig   plugin.TValue[*mqlGcpProjectGkeServiceClusterNodepoolNetworkConfigPerformanceConfig]
 }
 
 // createGcpProjectGkeServiceClusterNodepoolNetworkConfig creates a new instance of this resource
@@ -79204,6 +79742,10 @@ func (c *mqlGcpProjectGkeServiceClusterNodepoolNetworkConfig) GetPodRange() *plu
 
 func (c *mqlGcpProjectGkeServiceClusterNodepoolNetworkConfig) GetPodIpv4CidrBlock() *plugin.TValue[string] {
 	return &c.PodIpv4CidrBlock
+}
+
+func (c *mqlGcpProjectGkeServiceClusterNodepoolNetworkConfig) GetPrivateNodesEnabled() *plugin.TValue[bool] {
+	return &c.PrivateNodesEnabled
 }
 
 func (c *mqlGcpProjectGkeServiceClusterNodepoolNetworkConfig) GetPerformanceConfig() *plugin.TValue[*mqlGcpProjectGkeServiceClusterNodepoolNetworkConfigPerformanceConfig] {
@@ -79983,10 +80525,11 @@ type mqlGcpProjectGkeServiceClusterNodepoolConfigKubeletConfig struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlGcpProjectGkeServiceClusterNodepoolConfigKubeletConfigInternal it will be used here
-	Id                plugin.TValue[string]
-	CpuManagerPolicy  plugin.TValue[string]
-	CpuCfsQuotaPeriod plugin.TValue[string]
-	PodPidsLimit      plugin.TValue[int64]
+	Id                                 plugin.TValue[string]
+	CpuManagerPolicy                   plugin.TValue[string]
+	CpuCfsQuotaPeriod                  plugin.TValue[string]
+	PodPidsLimit                       plugin.TValue[int64]
+	InsecureKubeletReadonlyPortEnabled plugin.TValue[bool]
 }
 
 // createGcpProjectGkeServiceClusterNodepoolConfigKubeletConfig creates a new instance of this resource
@@ -80040,6 +80583,10 @@ func (c *mqlGcpProjectGkeServiceClusterNodepoolConfigKubeletConfig) GetCpuCfsQuo
 
 func (c *mqlGcpProjectGkeServiceClusterNodepoolConfigKubeletConfig) GetPodPidsLimit() *plugin.TValue[int64] {
 	return &c.PodPidsLimit
+}
+
+func (c *mqlGcpProjectGkeServiceClusterNodepoolConfigKubeletConfig) GetInsecureKubeletReadonlyPortEnabled() *plugin.TValue[bool] {
+	return &c.InsecureKubeletReadonlyPortEnabled
 }
 
 // mqlGcpProjectGkeServiceClusterNodepoolConfigGcfsConfig for the gcp.project.gkeService.cluster.nodepool.config.gcfsConfig resource
@@ -80379,7 +80926,7 @@ func (c *mqlGcpProjectPubsubService) GetSchemas() *plugin.TValue[[]any] {
 type mqlGcpProjectPubsubServiceTopic struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlGcpProjectPubsubServiceTopicInternal it will be used here
+	mqlGcpProjectPubsubServiceTopicInternal
 	ProjectId     plugin.TValue[string]
 	Project       plugin.TValue[*mqlGcpProject]
 	Name          plugin.TValue[string]
@@ -80771,7 +81318,7 @@ func (c *mqlGcpProjectPubsubServiceTopicConfigMessagestoragepolicy) GetEnforceIn
 type mqlGcpProjectPubsubServiceSubscription struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlGcpProjectPubsubServiceSubscriptionInternal it will be used here
+	mqlGcpProjectPubsubServiceSubscriptionInternal
 	ProjectId plugin.TValue[string]
 	Project   plugin.TValue[*mqlGcpProject]
 	Name      plugin.TValue[string]
@@ -95291,6 +95838,12 @@ type mqlGcpProjectAlloydbServiceInstance struct {
 	NetworkConfig                  plugin.TValue[any]
 	EnablePublicIp                 plugin.TValue[bool]
 	OutboundPublicIpAddresses      plugin.TValue[[]any]
+	OutboundPublicIpEnabled        plugin.TValue[bool]
+	AuthorizedExternalNetworks     plugin.TValue[[]any]
+	HasOpenAuthorizedNetworks      plugin.TValue[bool]
+	InternetReachable              plugin.TValue[bool]
+	SslMode                        plugin.TValue[string]
+	ConnectorsRequired             plugin.TValue[bool]
 	DatabaseFlags                  plugin.TValue[map[string]any]
 	Labels                         plugin.TValue[map[string]any]
 	QueryInsightsConfig            plugin.TValue[any]
@@ -95409,6 +95962,34 @@ func (c *mqlGcpProjectAlloydbServiceInstance) GetEnablePublicIp() *plugin.TValue
 
 func (c *mqlGcpProjectAlloydbServiceInstance) GetOutboundPublicIpAddresses() *plugin.TValue[[]any] {
 	return &c.OutboundPublicIpAddresses
+}
+
+func (c *mqlGcpProjectAlloydbServiceInstance) GetOutboundPublicIpEnabled() *plugin.TValue[bool] {
+	return &c.OutboundPublicIpEnabled
+}
+
+func (c *mqlGcpProjectAlloydbServiceInstance) GetAuthorizedExternalNetworks() *plugin.TValue[[]any] {
+	return &c.AuthorizedExternalNetworks
+}
+
+func (c *mqlGcpProjectAlloydbServiceInstance) GetHasOpenAuthorizedNetworks() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.HasOpenAuthorizedNetworks, func() (bool, error) {
+		return c.hasOpenAuthorizedNetworks()
+	})
+}
+
+func (c *mqlGcpProjectAlloydbServiceInstance) GetInternetReachable() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.InternetReachable, func() (bool, error) {
+		return c.internetReachable()
+	})
+}
+
+func (c *mqlGcpProjectAlloydbServiceInstance) GetSslMode() *plugin.TValue[string] {
+	return &c.SslMode
+}
+
+func (c *mqlGcpProjectAlloydbServiceInstance) GetConnectorsRequired() *plugin.TValue[bool] {
+	return &c.ConnectorsRequired
 }
 
 func (c *mqlGcpProjectAlloydbServiceInstance) GetDatabaseFlags() *plugin.TValue[map[string]any] {
@@ -100052,26 +100633,36 @@ type mqlGcpProjectComputeServiceFirewallPolicyRule struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlGcpProjectComputeServiceFirewallPolicyRuleInternal it will be used here
-	Id                    plugin.TValue[string]
-	Priority              plugin.TValue[int64]
-	Action                plugin.TValue[string]
-	Direction             plugin.TValue[string]
-	Description           plugin.TValue[string]
-	Disabled              plugin.TValue[bool]
-	EnableLogging         plugin.TValue[bool]
-	Match                 plugin.TValue[any]
-	TargetResources       plugin.TValue[[]any]
-	TargetServiceAccounts plugin.TValue[[]any]
-	RuleName              plugin.TValue[string]
-	SecurityProfileGroup  plugin.TValue[string]
-	SrcIpRanges           plugin.TValue[[]any]
-	DestIpRanges          plugin.TValue[[]any]
-	Layer4Configs         plugin.TValue[[]any]
-	Layer4Protocols       plugin.TValue[map[string]any]
-	SrcSecureTags         plugin.TValue[map[string]any]
-	SrcAddressGroups      plugin.TValue[[]any]
-	DestAddressGroups     plugin.TValue[[]any]
-	TargetSecureTags      plugin.TValue[map[string]any]
+	Id                      plugin.TValue[string]
+	Priority                plugin.TValue[int64]
+	Action                  plugin.TValue[string]
+	Direction               plugin.TValue[string]
+	Description             plugin.TValue[string]
+	Disabled                plugin.TValue[bool]
+	EnableLogging           plugin.TValue[bool]
+	Match                   plugin.TValue[any]
+	TargetResources         plugin.TValue[[]any]
+	TargetServiceAccounts   plugin.TValue[[]any]
+	RuleName                plugin.TValue[string]
+	SecurityProfileGroup    plugin.TValue[string]
+	SrcIpRanges             plugin.TValue[[]any]
+	DestIpRanges            plugin.TValue[[]any]
+	Layer4Configs           plugin.TValue[[]any]
+	Layer4Protocols         plugin.TValue[map[string]any]
+	SrcSecureTags           plugin.TValue[map[string]any]
+	SrcAddressGroups        plugin.TValue[[]any]
+	DestAddressGroups       plugin.TValue[[]any]
+	TargetSecureTags        plugin.TValue[map[string]any]
+	SrcFqdns                plugin.TValue[[]any]
+	DestFqdns               plugin.TValue[[]any]
+	SrcRegionCodes          plugin.TValue[[]any]
+	DestRegionCodes         plugin.TValue[[]any]
+	SrcThreatIntelligences  plugin.TValue[[]any]
+	DestThreatIntelligences plugin.TValue[[]any]
+	TlsInspectionEnabled    plugin.TValue[bool]
+	OpenToInternet          plugin.TValue[bool]
+	AllowsSshFromInternet   plugin.TValue[bool]
+	AllowsRdpFromInternet   plugin.TValue[bool]
 }
 
 // createGcpProjectComputeServiceFirewallPolicyRule creates a new instance of this resource
@@ -100189,6 +100780,52 @@ func (c *mqlGcpProjectComputeServiceFirewallPolicyRule) GetDestAddressGroups() *
 
 func (c *mqlGcpProjectComputeServiceFirewallPolicyRule) GetTargetSecureTags() *plugin.TValue[map[string]any] {
 	return &c.TargetSecureTags
+}
+
+func (c *mqlGcpProjectComputeServiceFirewallPolicyRule) GetSrcFqdns() *plugin.TValue[[]any] {
+	return &c.SrcFqdns
+}
+
+func (c *mqlGcpProjectComputeServiceFirewallPolicyRule) GetDestFqdns() *plugin.TValue[[]any] {
+	return &c.DestFqdns
+}
+
+func (c *mqlGcpProjectComputeServiceFirewallPolicyRule) GetSrcRegionCodes() *plugin.TValue[[]any] {
+	return &c.SrcRegionCodes
+}
+
+func (c *mqlGcpProjectComputeServiceFirewallPolicyRule) GetDestRegionCodes() *plugin.TValue[[]any] {
+	return &c.DestRegionCodes
+}
+
+func (c *mqlGcpProjectComputeServiceFirewallPolicyRule) GetSrcThreatIntelligences() *plugin.TValue[[]any] {
+	return &c.SrcThreatIntelligences
+}
+
+func (c *mqlGcpProjectComputeServiceFirewallPolicyRule) GetDestThreatIntelligences() *plugin.TValue[[]any] {
+	return &c.DestThreatIntelligences
+}
+
+func (c *mqlGcpProjectComputeServiceFirewallPolicyRule) GetTlsInspectionEnabled() *plugin.TValue[bool] {
+	return &c.TlsInspectionEnabled
+}
+
+func (c *mqlGcpProjectComputeServiceFirewallPolicyRule) GetOpenToInternet() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.OpenToInternet, func() (bool, error) {
+		return c.openToInternet()
+	})
+}
+
+func (c *mqlGcpProjectComputeServiceFirewallPolicyRule) GetAllowsSshFromInternet() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.AllowsSshFromInternet, func() (bool, error) {
+		return c.allowsSshFromInternet()
+	})
+}
+
+func (c *mqlGcpProjectComputeServiceFirewallPolicyRule) GetAllowsRdpFromInternet() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.AllowsRdpFromInternet, func() (bool, error) {
+		return c.allowsRdpFromInternet()
+	})
 }
 
 // mqlGcpRetryConfig for the gcp.retryConfig resource
@@ -101474,22 +102111,28 @@ func (c *mqlGcpProjectAppEngineServiceService) GetVersions() *plugin.TValue[[]an
 type mqlGcpProjectAppEngineServiceVersion struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlGcpProjectAppEngineServiceVersionInternal it will be used here
-	ProjectId                plugin.TValue[string]
-	ServiceId                plugin.TValue[string]
-	Id                       plugin.TValue[string]
-	Name                     plugin.TValue[string]
-	ServingStatus            plugin.TValue[string]
-	Runtime                  plugin.TValue[string]
-	Env                      plugin.TValue[string]
-	CreateTime               plugin.TValue[*time.Time]
-	RuntimeApiVersion        plugin.TValue[string]
-	VpcAccessConnector       plugin.TValue[any]
-	VpcEgress                plugin.TValue[string]
-	NetworkInterfaces        plugin.TValue[[]any]
-	Handlers                 plugin.TValue[[]any]
-	InboundServices          plugin.TValue[[]any]
-	AppEngineBundledServices plugin.TValue[[]any]
+	mqlGcpProjectAppEngineServiceVersionInternal
+	ProjectId                     plugin.TValue[string]
+	ServiceId                     plugin.TValue[string]
+	Id                            plugin.TValue[string]
+	Name                          plugin.TValue[string]
+	ServingStatus                 plugin.TValue[string]
+	Runtime                       plugin.TValue[string]
+	Env                           plugin.TValue[string]
+	CreateTime                    plugin.TValue[*time.Time]
+	RuntimeApiVersion             plugin.TValue[string]
+	RuntimeChannel                plugin.TValue[string]
+	ServiceAccountEmail           plugin.TValue[string]
+	ServiceAccount                plugin.TValue[*mqlGcpProjectIamServiceServiceAccount]
+	EnvironmentVariableNames      plugin.TValue[[]any]
+	BuildEnvironmentVariableNames plugin.TValue[[]any]
+	HttpsOnly                     plugin.TValue[bool]
+	VpcAccessConnector            plugin.TValue[any]
+	VpcEgress                     plugin.TValue[string]
+	NetworkInterfaces             plugin.TValue[[]any]
+	Handlers                      plugin.TValue[[]any]
+	InboundServices               plugin.TValue[[]any]
+	AppEngineBundledServices      plugin.TValue[[]any]
 }
 
 // createGcpProjectAppEngineServiceVersion creates a new instance of this resource
@@ -101563,6 +102206,42 @@ func (c *mqlGcpProjectAppEngineServiceVersion) GetCreateTime() *plugin.TValue[*t
 
 func (c *mqlGcpProjectAppEngineServiceVersion) GetRuntimeApiVersion() *plugin.TValue[string] {
 	return &c.RuntimeApiVersion
+}
+
+func (c *mqlGcpProjectAppEngineServiceVersion) GetRuntimeChannel() *plugin.TValue[string] {
+	return &c.RuntimeChannel
+}
+
+func (c *mqlGcpProjectAppEngineServiceVersion) GetServiceAccountEmail() *plugin.TValue[string] {
+	return &c.ServiceAccountEmail
+}
+
+func (c *mqlGcpProjectAppEngineServiceVersion) GetServiceAccount() *plugin.TValue[*mqlGcpProjectIamServiceServiceAccount] {
+	return plugin.GetOrCompute[*mqlGcpProjectIamServiceServiceAccount](&c.ServiceAccount, func() (*mqlGcpProjectIamServiceServiceAccount, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.appEngineService.version", c.__id, "serviceAccount")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectIamServiceServiceAccount), nil
+			}
+		}
+
+		return c.serviceAccount()
+	})
+}
+
+func (c *mqlGcpProjectAppEngineServiceVersion) GetEnvironmentVariableNames() *plugin.TValue[[]any] {
+	return &c.EnvironmentVariableNames
+}
+
+func (c *mqlGcpProjectAppEngineServiceVersion) GetBuildEnvironmentVariableNames() *plugin.TValue[[]any] {
+	return &c.BuildEnvironmentVariableNames
+}
+
+func (c *mqlGcpProjectAppEngineServiceVersion) GetHttpsOnly() *plugin.TValue[bool] {
+	return &c.HttpsOnly
 }
 
 func (c *mqlGcpProjectAppEngineServiceVersion) GetVpcAccessConnector() *plugin.TValue[any] {
@@ -102316,6 +102995,18 @@ type mqlGcpProjectWorkbenchServiceInstance struct {
 	ServiceAccounts                  plugin.TValue[[]any]
 	Networks                         plugin.TValue[[]any]
 	Subnetworks                      plugin.TValue[[]any]
+	ServiceAccountScopes             plugin.TValue[[]any]
+	NetworkTags                      plugin.TValue[[]any]
+	SecureBootEnabled                plugin.TValue[bool]
+	VtpmEnabled                      plugin.TValue[bool]
+	IntegrityMonitoringEnabled       plugin.TValue[bool]
+	ConfidentialInstanceType         plugin.TValue[string]
+	KmsKeys                          plugin.TValue[[]any]
+	RootAccessDisabled               plugin.TValue[bool]
+	TerminalDisabled                 plugin.TValue[bool]
+	FileDownloadsDisabled            plugin.TValue[bool]
+	NbconvertDisabled                plugin.TValue[bool]
+	IdleTimeoutSeconds               plugin.TValue[int64]
 	CreateTime                       plugin.TValue[*time.Time]
 	UpdateTime                       plugin.TValue[*time.Time]
 	UpgradeHistory                   plugin.TValue[[]any]
@@ -102482,6 +103173,66 @@ func (c *mqlGcpProjectWorkbenchServiceInstance) GetSubnetworks() *plugin.TValue[
 
 		return c.subnetworks()
 	})
+}
+
+func (c *mqlGcpProjectWorkbenchServiceInstance) GetServiceAccountScopes() *plugin.TValue[[]any] {
+	return &c.ServiceAccountScopes
+}
+
+func (c *mqlGcpProjectWorkbenchServiceInstance) GetNetworkTags() *plugin.TValue[[]any] {
+	return &c.NetworkTags
+}
+
+func (c *mqlGcpProjectWorkbenchServiceInstance) GetSecureBootEnabled() *plugin.TValue[bool] {
+	return &c.SecureBootEnabled
+}
+
+func (c *mqlGcpProjectWorkbenchServiceInstance) GetVtpmEnabled() *plugin.TValue[bool] {
+	return &c.VtpmEnabled
+}
+
+func (c *mqlGcpProjectWorkbenchServiceInstance) GetIntegrityMonitoringEnabled() *plugin.TValue[bool] {
+	return &c.IntegrityMonitoringEnabled
+}
+
+func (c *mqlGcpProjectWorkbenchServiceInstance) GetConfidentialInstanceType() *plugin.TValue[string] {
+	return &c.ConfidentialInstanceType
+}
+
+func (c *mqlGcpProjectWorkbenchServiceInstance) GetKmsKeys() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.KmsKeys, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.workbenchService.instance", c.__id, "kmsKeys")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.kmsKeys()
+	})
+}
+
+func (c *mqlGcpProjectWorkbenchServiceInstance) GetRootAccessDisabled() *plugin.TValue[bool] {
+	return &c.RootAccessDisabled
+}
+
+func (c *mqlGcpProjectWorkbenchServiceInstance) GetTerminalDisabled() *plugin.TValue[bool] {
+	return &c.TerminalDisabled
+}
+
+func (c *mqlGcpProjectWorkbenchServiceInstance) GetFileDownloadsDisabled() *plugin.TValue[bool] {
+	return &c.FileDownloadsDisabled
+}
+
+func (c *mqlGcpProjectWorkbenchServiceInstance) GetNbconvertDisabled() *plugin.TValue[bool] {
+	return &c.NbconvertDisabled
+}
+
+func (c *mqlGcpProjectWorkbenchServiceInstance) GetIdleTimeoutSeconds() *plugin.TValue[int64] {
+	return &c.IdleTimeoutSeconds
 }
 
 func (c *mqlGcpProjectWorkbenchServiceInstance) GetCreateTime() *plugin.TValue[*time.Time] {
@@ -105953,7 +106704,7 @@ func (c *mqlGcpProjectComputeServiceInstanceTemplate) GetCreationTimestamp() *pl
 type mqlGcpProjectComputeServiceInstanceTemplateInstanceProperties struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlGcpProjectComputeServiceInstanceTemplateInstancePropertiesInternal it will be used here
+	mqlGcpProjectComputeServiceInstanceTemplateInstancePropertiesInternal
 	MachineType                 plugin.TValue[string]
 	CanIpForward                plugin.TValue[bool]
 	MinCpuPlatform              plugin.TValue[string]
@@ -105974,6 +106725,15 @@ type mqlGcpProjectComputeServiceInstanceTemplateInstanceProperties struct {
 	Disks                       plugin.TValue[[]any]
 	NetworkInterfaces           plugin.TValue[[]any]
 	Accelerators                plugin.TValue[[]any]
+	Nics                        plugin.TValue[[]any]
+	Networks                    plugin.TValue[[]any]
+	Subnetworks                 plugin.TValue[[]any]
+	HasPublicIp                 plugin.TValue[bool]
+	UsesDefaultServiceAccount   plugin.TValue[bool]
+	HasFullCloudPlatformScope   plugin.TValue[bool]
+	BlockProjectSshKeysEnabled  plugin.TValue[bool]
+	OsLoginEnabled              plugin.TValue[bool]
+	SerialPortEnabled           plugin.TValue[bool]
 }
 
 // createGcpProjectComputeServiceInstanceTemplateInstanceProperties creates a new instance of this resource
@@ -106086,6 +106846,78 @@ func (c *mqlGcpProjectComputeServiceInstanceTemplateInstanceProperties) GetNetwo
 
 func (c *mqlGcpProjectComputeServiceInstanceTemplateInstanceProperties) GetAccelerators() *plugin.TValue[[]any] {
 	return &c.Accelerators
+}
+
+func (c *mqlGcpProjectComputeServiceInstanceTemplateInstanceProperties) GetNics() *plugin.TValue[[]any] {
+	return &c.Nics
+}
+
+func (c *mqlGcpProjectComputeServiceInstanceTemplateInstanceProperties) GetNetworks() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Networks, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.computeService.instanceTemplate.instanceProperties", c.__id, "networks")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.networks()
+	})
+}
+
+func (c *mqlGcpProjectComputeServiceInstanceTemplateInstanceProperties) GetSubnetworks() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Subnetworks, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.computeService.instanceTemplate.instanceProperties", c.__id, "subnetworks")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.subnetworks()
+	})
+}
+
+func (c *mqlGcpProjectComputeServiceInstanceTemplateInstanceProperties) GetHasPublicIp() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.HasPublicIp, func() (bool, error) {
+		return c.hasPublicIp()
+	})
+}
+
+func (c *mqlGcpProjectComputeServiceInstanceTemplateInstanceProperties) GetUsesDefaultServiceAccount() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.UsesDefaultServiceAccount, func() (bool, error) {
+		return c.usesDefaultServiceAccount()
+	})
+}
+
+func (c *mqlGcpProjectComputeServiceInstanceTemplateInstanceProperties) GetHasFullCloudPlatformScope() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.HasFullCloudPlatformScope, func() (bool, error) {
+		return c.hasFullCloudPlatformScope()
+	})
+}
+
+func (c *mqlGcpProjectComputeServiceInstanceTemplateInstanceProperties) GetBlockProjectSshKeysEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.BlockProjectSshKeysEnabled, func() (bool, error) {
+		return c.blockProjectSshKeysEnabled()
+	})
+}
+
+func (c *mqlGcpProjectComputeServiceInstanceTemplateInstanceProperties) GetOsLoginEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.OsLoginEnabled, func() (bool, error) {
+		return c.osLoginEnabled()
+	})
+}
+
+func (c *mqlGcpProjectComputeServiceInstanceTemplateInstanceProperties) GetSerialPortEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.SerialPortEnabled, func() (bool, error) {
+		return c.serialPortEnabled()
+	})
 }
 
 // mqlGcpProjectCloudDeployService for the gcp.project.cloudDeployService resource
@@ -130500,25 +131332,35 @@ type mqlGcpProjectCloudBuildServiceTrigger struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlGcpProjectCloudBuildServiceTriggerInternal
-	ProjectId             plugin.TValue[string]
-	Name                  plugin.TValue[string]
-	TriggerId             plugin.TValue[string]
-	Description           plugin.TValue[string]
-	Disabled              plugin.TValue[bool]
-	Tags                  plugin.TValue[[]any]
-	Filename              plugin.TValue[string]
-	Filter                plugin.TValue[string]
-	Substitutions         plugin.TValue[map[string]any]
-	IamServiceAccount     plugin.TValue[*mqlGcpProjectIamServiceServiceAccount]
-	Github                plugin.TValue[*mqlGcpProjectCloudBuildServiceTriggerGithubEventsConfig]
-	PubsubConfig          plugin.TValue[*mqlGcpProjectCloudBuildServiceTriggerPubsubConfig]
-	WebhookConfig         plugin.TValue[*mqlGcpProjectCloudBuildServiceTriggerWebhookConfig]
-	RepositoryEventConfig plugin.TValue[*mqlGcpProjectCloudBuildServiceTriggerRepositoryEventConfig]
-	CreateTime            plugin.TValue[*time.Time]
-	IncludeBuildLogs      plugin.TValue[string]
-	EventType             plugin.TValue[string]
-	BitbucketServer       plugin.TValue[*mqlGcpProjectCloudBuildServiceTriggerBitbucketServerEventsConfig]
-	DeveloperConnect      plugin.TValue[*mqlGcpProjectCloudBuildServiceTriggerDeveloperConnectEventConfig]
+	ProjectId                    plugin.TValue[string]
+	Name                         plugin.TValue[string]
+	TriggerId                    plugin.TValue[string]
+	Description                  plugin.TValue[string]
+	Disabled                     plugin.TValue[bool]
+	Tags                         plugin.TValue[[]any]
+	Filename                     plugin.TValue[string]
+	Filter                       plugin.TValue[string]
+	Substitutions                plugin.TValue[map[string]any]
+	IamServiceAccount            plugin.TValue[*mqlGcpProjectIamServiceServiceAccount]
+	Github                       plugin.TValue[*mqlGcpProjectCloudBuildServiceTriggerGithubEventsConfig]
+	PubsubConfig                 plugin.TValue[*mqlGcpProjectCloudBuildServiceTriggerPubsubConfig]
+	WebhookConfig                plugin.TValue[*mqlGcpProjectCloudBuildServiceTriggerWebhookConfig]
+	RepositoryEventConfig        plugin.TValue[*mqlGcpProjectCloudBuildServiceTriggerRepositoryEventConfig]
+	CreateTime                   plugin.TValue[*time.Time]
+	IncludeBuildLogs             plugin.TValue[string]
+	EventType                    plugin.TValue[string]
+	BitbucketServer              plugin.TValue[*mqlGcpProjectCloudBuildServiceTriggerBitbucketServerEventsConfig]
+	DeveloperConnect             plugin.TValue[*mqlGcpProjectCloudBuildServiceTriggerDeveloperConnectEventConfig]
+	ApprovalRequired             plugin.TValue[bool]
+	IncludedFiles                plugin.TValue[[]any]
+	IgnoredFiles                 plugin.TValue[[]any]
+	BuildDefinitionType          plugin.TValue[string]
+	GitFileSource                plugin.TValue[any]
+	SourceToBuild                plugin.TValue[any]
+	InlineBuildSteps             plugin.TValue[[]any]
+	InlineBuildSubstitutionNames plugin.TValue[[]any]
+	InlineBuildUsesSecrets       plugin.TValue[bool]
+	UsesDefaultServiceAccount    plugin.TValue[bool]
 }
 
 // createGcpProjectCloudBuildServiceTrigger creates a new instance of this resource
@@ -130644,6 +131486,46 @@ func (c *mqlGcpProjectCloudBuildServiceTrigger) GetBitbucketServer() *plugin.TVa
 
 func (c *mqlGcpProjectCloudBuildServiceTrigger) GetDeveloperConnect() *plugin.TValue[*mqlGcpProjectCloudBuildServiceTriggerDeveloperConnectEventConfig] {
 	return &c.DeveloperConnect
+}
+
+func (c *mqlGcpProjectCloudBuildServiceTrigger) GetApprovalRequired() *plugin.TValue[bool] {
+	return &c.ApprovalRequired
+}
+
+func (c *mqlGcpProjectCloudBuildServiceTrigger) GetIncludedFiles() *plugin.TValue[[]any] {
+	return &c.IncludedFiles
+}
+
+func (c *mqlGcpProjectCloudBuildServiceTrigger) GetIgnoredFiles() *plugin.TValue[[]any] {
+	return &c.IgnoredFiles
+}
+
+func (c *mqlGcpProjectCloudBuildServiceTrigger) GetBuildDefinitionType() *plugin.TValue[string] {
+	return &c.BuildDefinitionType
+}
+
+func (c *mqlGcpProjectCloudBuildServiceTrigger) GetGitFileSource() *plugin.TValue[any] {
+	return &c.GitFileSource
+}
+
+func (c *mqlGcpProjectCloudBuildServiceTrigger) GetSourceToBuild() *plugin.TValue[any] {
+	return &c.SourceToBuild
+}
+
+func (c *mqlGcpProjectCloudBuildServiceTrigger) GetInlineBuildSteps() *plugin.TValue[[]any] {
+	return &c.InlineBuildSteps
+}
+
+func (c *mqlGcpProjectCloudBuildServiceTrigger) GetInlineBuildSubstitutionNames() *plugin.TValue[[]any] {
+	return &c.InlineBuildSubstitutionNames
+}
+
+func (c *mqlGcpProjectCloudBuildServiceTrigger) GetInlineBuildUsesSecrets() *plugin.TValue[bool] {
+	return &c.InlineBuildUsesSecrets
+}
+
+func (c *mqlGcpProjectCloudBuildServiceTrigger) GetUsesDefaultServiceAccount() *plugin.TValue[bool] {
+	return &c.UsesDefaultServiceAccount
 }
 
 // mqlGcpProjectCloudBuildServiceTriggerBitbucketServerEventsConfig for the gcp.project.cloudBuildService.trigger.bitbucketServerEventsConfig resource

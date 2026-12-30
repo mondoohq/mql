@@ -136,8 +136,13 @@ func (s AddressSet) AdmitsInternetIPv4() bool {
 // applies the same two tests as AdmitsInternetIPv4 to 2000::/3, the space
 // routed on the internet, with an aligned /11 as the block. Unique local
 // addresses (fc00::/7) lie outside that space and never qualify.
+//
+// Most of 2000::/3 is unallocated, so internet hosts share about one percent
+// of it. A set that covers at least half of the blocks in
+// ipv6RegistryBlocks admits the IPv6 internet as well.
 func (s AddressSet) AdmitsInternetIPv6() bool {
-	return ipv6InternetSpace.admittedBy(s.v6)
+	return ipv6InternetSpace.admittedBy(s.v6) ||
+		2*spanTotal(s.Intersect(ipv6RegistryBlocks).v6) >= spanTotal(ipv6RegistryBlocks.v6)
 }
 
 // ContainsAllAddresses reports whether the set holds every address of either
@@ -310,6 +315,24 @@ var (
 	// IPv6 2000::/3 in /64 units; the block is a /11.
 	ipv6InternetSpace = internetSpace{lo: 0x2000 << 48, hi: 0x3fff_ffff_ffff_ffff, block: 1 << 53}
 )
+
+// ipv6RegistryBlocks are the large blocks IANA has allocated to the regional
+// registries, from the IPv6 Global Unicast Address Assignments registry.
+// Blocks allocated since 2019, such as 2a10::/12, are left out: counting them
+// would raise the threshold.
+var ipv6RegistryBlocks, _ = ParseAddressSet([]string{
+	"2001::/16", "2003::/18", "2400::/12", "2600::/12", "2800::/12", "2a00::/12", "2c00::/12",
+}, ParseOptions{})
+
+// spanTotal is the number of units disjoint spans hold. The spans must not
+// hold all 2^64 units.
+func spanTotal(spans []span) uint64 {
+	var total uint64
+	for _, sp := range spans {
+		total += sp.hi - sp.lo + 1
+	}
+	return total
+}
 
 // admittedBy reports whether merged spans open this space: they contain an
 // aligned block, or cover at least half the space.

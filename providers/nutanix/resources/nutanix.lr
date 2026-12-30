@@ -68,7 +68,8 @@ nutanix @root {
 // and fault-tolerance configuration, encryption posture, network settings,
 // and support status. The `id` field is the cluster's external UUID. Drill
 // into `network` for IP and DNS settings, `faultTolerance` for resiliency
-// state, and `nodes` for cluster membership.
+// state, `rsyslogServers` for remote log servers, and `nodes` for cluster
+// membership. A setting that the API doesn't report is null.
 private nutanix.cluster @defaults("name version nodeCount") {
   // External UUID of the cluster
   id string
@@ -126,10 +127,16 @@ private nutanix.cluster @defaults("name version nodeCount") {
   // Whether the cluster is reachable from Prism Central
   isAvailable bool
   // Whether password SSH login to the cluster is enabled
+  //
+  // Null when the API doesn't report the setting.
   isPasswordRemoteLoginEnabled bool
   // Whether remote support is enabled
+  //
+  // Null when the API doesn't report the setting.
   isRemoteSupportEnabled bool
   // Whether Pulse telemetry is enabled
+  //
+  // Null when the API doesn't report the setting.
   pulseEnabled bool
   // Pulse PII scrubbing level
   //
@@ -176,6 +183,31 @@ private nutanix.cluster @defaults("name version nodeCount") {
   // Each entry carries username, authType (MD5 or SHA), and privType (DES or
   // AES). Authentication and privacy keys are not included.
   snmpUsers() []dict
+  // Remote syslog servers the cluster sends its logs to
+  rsyslogServers() []nutanix.cluster.rsyslogServer
+}
+
+// Remote syslog server of a Nutanix cluster
+private nutanix.cluster.rsyslogServer @defaults("name address port protocol") {
+  // External UUID of the syslog server configuration
+  id string
+  // Server name
+  name string
+  // Server IP address
+  address string
+  // Server port
+  port int
+  // Network protocol
+  //
+  // One of UDP, TCP, or RELP.
+  protocol string
+  // Modules whose logs are sent to the server
+  //
+  // Each entry carries name (for example AUDIT, API_AUDIT, or SYSLOG_MODULE),
+  // logSeverityLevel (EMERGENCY, ALERT, CRITICAL, ERROR, WARNING, NOTICE, INFO,
+  // or DEBUG), and monitorFiles, whether the module's monitor files are sent
+  // too.
+  modules []dict
 }
 
 // Nutanix cluster network configuration

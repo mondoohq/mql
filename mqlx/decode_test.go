@@ -175,3 +175,13 @@ func TestDecodeTargetErrors(t *testing.T) {
 	var i int
 	require.ErrorContains(t, decode("hello", &i), "cannot decode")
 }
+
+func TestDecodeStructPrefersExactKey(t *testing.T) {
+	for range 50 { // map order is random
+		var dst struct {
+			Name string `json:"name"`
+		}
+		require.NoError(t, decode(map[string]any{"name": "exact", "NAME": "other", "Name": "other"}, &dst))
+		require.Equal(t, "exact", dst.Name)
+	}
+}

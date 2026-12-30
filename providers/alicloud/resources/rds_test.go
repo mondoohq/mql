@@ -5,12 +5,15 @@ package resources
 
 import (
 	"encoding/json"
+	"errors"
+	"strconv"
 	"testing"
 	"time"
 
 	rdsclient "github.com/alibabacloud-go/rds-20140815/v17/client"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
 )
 
 // TestRdsStatusEnabled covers the on/off classifier shared by the TDE and SQL
@@ -542,4 +545,392 @@ func TestRdsBackupPolicySparseRetentionDecode(t *testing.T) {
 		assert.Nil(t, p.incrementalBackupRetentionDays)
 		assert.Nil(t, p.publicDownloadDisabled)
 	})
+}
+
+// TestRdsCrossBackupPolicyFromDecode pins the DescribeInstanceCrossBackupPolicy
+// field names and the null-when-unreported contract: an instance that reports
+// nothing must not read as "cross-region backup off", and still less as on.
+func TestRdsCrossBackupPolicyFromDecode(t *testing.T) {
+	t.Run("enabled", func(t *testing.T) {
+		// Synthetic: field names and example values from the
+		// DescribeInstanceCrossBackupPolicy API reference; no live instance
+		// was available.
+		body := `{"BackupEnabled":"Enable","BackupEnabledTime":"2019-06-12T05:44:21Z","CrossBackupRegion":"cn-shanghai","CrossBackupType":"1","DBInstanceId":"rm-example","LogBackupEnabled":"Disable","RegionId":"cn-hangzhou","RetentType":1,"Retention":15}`
+		var resp rdsclient.DescribeInstanceCrossBackupPolicyResponseBody
+		require.NoError(t, json.Unmarshal([]byte(body), &resp))
+		p := rdsCrossBackupPolicyFrom(&resp)
+
+		assert.Equal(t, new(true), p.enabled)
+		assert.Equal(t, new(false), p.logEnabled)
+		assert.Equal(t, new("cn-shanghai"), p.region)
+		assert.Equal(t, new(int64(15)), p.retentionDays)
+		require.NotNil(t, p.enabledAt)
+		assert.Equal(t, time.Date(2019, 6, 12, 5, 44, 21, 0, time.UTC), p.enabledAt.UTC())
+	})
+
+	t.Run("disabled without destination", func(t *testing.T) {
+		// Synthetic: a policy that is off, with the destination sent empty and
+		// no retention or enable time; the empty values must read as null.
+		body := `{"BackupEnabled":"Disable","LogBackupEnabled":"Disable","CrossBackupRegion":"","BackupEnabledTime":""}`
+		var resp rdsclient.DescribeInstanceCrossBackupPolicyResponseBody
+		require.NoError(t, json.Unmarshal([]byte(body), &resp))
+		p := rdsCrossBackupPolicyFrom(&resp)
+
+		assert.Equal(t, new(false), p.enabled)
+		assert.Equal(t, new(false), p.logEnabled)
+		assert.Nil(t, p.region)
+		assert.Nil(t, p.retentionDays)
+		assert.Nil(t, p.enabledAt)
+	})
+
+	t.Run("nothing reported", func(t *testing.T) {
+		// Synthetic: a response that carries only the request id, and an
+		// absent body. Neither may claim a state.
+		var resp rdsclient.DescribeInstanceCrossBackupPolicyResponseBody
+		require.NoError(t, json.Unmarshal([]byte(`{"RequestId":"example"}`), &resp))
+		for _, p := range []*rdsCrossBackupPolicy{rdsCrossBackupPolicyFrom(&resp), rdsCrossBackupPolicyFrom(nil)} {
+			assert.Nil(t, p.enabled)
+			assert.Nil(t, p.logEnabled)
+			assert.Nil(t, p.region)
+			assert.Nil(t, p.retentionDays)
+			assert.Nil(t, p.enabledAt)
+		}
+	})
+}
+
+// TestRdsMinorVersionAutoUpgrade covers the Auto/Manual decoder. An absent or
+// unrecognised value must stay nil: reading it as true would report automatic
+// engine fixes on an instance that never said so.
+func TestRdsMinorVersionAutoUpgrade(t *testing.T) {
+	// Synthetic: Auto and Manual are the two values the RDS API reference
+	// documents; the rest are edge cases no instance showed.
+	assert.Equal(t, new(true), rdsMinorVersionAutoUpgrade(new("Auto")))
+	assert.Equal(t, new(false), rdsMinorVersionAutoUpgrade(new("Manual")))
+	assert.Equal(t, new(true), rdsMinorVersionAutoUpgrade(new(" auto ")))
+	assert.Nil(t, rdsMinorVersionAutoUpgrade(nil))
+	assert.Nil(t, rdsMinorVersionAutoUpgrade(new("")))
+	assert.Nil(t, rdsMinorVersionAutoUpgrade(new("Scheduled")))
+}
+
+// TestRdsInstanceAttributeMaintenanceDecode checks that the struct tags of the
+// upgrade method, maintenance window and read-only instance list match the
+// documented response field names, so a renamed tag cannot silently turn the
+// fields null or the list empty.
+func TestRdsInstanceAttributeMaintenanceDecode(t *testing.T) {
+	t.Run("primary with read-only instances", func(t *testing.T) {
+		// Synthetic: response shape from the DescribeDBInstanceAttribute API
+		// reference, with invented ids. One id repeats and one is empty.
+		body := `{"Items":{"DBInstanceAttribute":[{"DBInstanceId":"rm-primary","AutoUpgradeMinorVersion":"Manual","MaintainTime":"18:00Z-22:00Z","ReadOnlyDBInstanceIds":{"ReadOnlyDBInstanceId":[{"DBInstanceId":"rr-one"},{"DBInstanceId":"rr-two"},{"DBInstanceId":"rr-one"},{"DBInstanceId":""}]}}]}}`
+		var resp rdsclient.DescribeDBInstanceAttributeResponseBody
+		require.NoError(t, json.Unmarshal([]byte(body), &resp))
+		require.Len(t, resp.Items.DBInstanceAttribute, 1)
+		attr := resp.Items.DBInstanceAttribute[0]
+
+		assert.Equal(t, new(false), rdsMinorVersionAutoUpgrade(attr.AutoUpgradeMinorVersion))
+		assert.Equal(t, new("18:00Z-22:00Z"), rdsOptionalString(attr.MaintainTime))
+		assert.Equal(t, []string{"rr-one", "rr-two"}, rdsReadOnlyInstanceIds(attr))
+	})
+
+	t.Run("nothing reported", func(t *testing.T) {
+		// Synthetic: an instance without read-only instances, and no detail.
+		var resp rdsclient.DescribeDBInstanceAttributeResponseBody
+		require.NoError(t, json.Unmarshal([]byte(`{"Items":{"DBInstanceAttribute":[{"DBInstanceId":"rm-primary","ReadOnlyDBInstanceIds":{"ReadOnlyDBInstanceId":[]}}]}}`), &resp))
+		attr := resp.Items.DBInstanceAttribute[0]
+
+		assert.Nil(t, rdsMinorVersionAutoUpgrade(attr.AutoUpgradeMinorVersion))
+		assert.Nil(t, rdsOptionalString(attr.MaintainTime))
+		assert.Empty(t, rdsReadOnlyInstanceIds(attr))
+		assert.Empty(t, rdsReadOnlyInstanceIds(nil))
+	})
+}
+
+// rdsAccountsPage builds one DescribeAccounts page of n accounts named
+// prefix-0 to prefix-(n-1), with the given total.
+func rdsAccountsPage(prefix string, n int, total *int32) *rdsclient.DescribeAccountsResponseBody {
+	items := make([]*rdsclient.DescribeAccountsResponseBodyAccountsDBInstanceAccount, 0, n)
+	for i := range n {
+		items = append(items, &rdsclient.DescribeAccountsResponseBodyAccountsDBInstanceAccount{
+			AccountName: new(prefix + "-" + strconv.Itoa(i)),
+		})
+	}
+	return &rdsclient.DescribeAccountsResponseBody{
+		Accounts:         &rdsclient.DescribeAccountsResponseBodyAccounts{DBInstanceAccount: items},
+		TotalRecordCount: total,
+	}
+}
+
+// TestRdsListAccounts covers the DescribeAccounts page walk: it has to read
+// every page, stop without an extra call once the total is covered, and end on
+// a service that never reports a usable total.
+func TestRdsListAccounts(t *testing.T) {
+	size := int(rdsAccountsPageSize)
+
+	t.Run("single short page", func(t *testing.T) {
+		// Synthetic: an instance with three accounts; no live instance was
+		// available.
+		var pages []int32
+		got, err := rdsListAccounts(func(page int32) (*rdsclient.DescribeAccountsResponseBody, error) {
+			pages = append(pages, page)
+			return rdsAccountsPage("a", 3, new(int32(3))), nil
+		})
+		require.NoError(t, err)
+		assert.Len(t, got, 3)
+		assert.Equal(t, []int32{1}, pages)
+	})
+
+	t.Run("second page is read", func(t *testing.T) {
+		// Synthetic: one full page followed by a page of five.
+		var pages []int32
+		got, err := rdsListAccounts(func(page int32) (*rdsclient.DescribeAccountsResponseBody, error) {
+			pages = append(pages, page)
+			if page == 1 {
+				return rdsAccountsPage("p1", size, new(int32(size+5))), nil
+			}
+			return rdsAccountsPage("p2", 5, new(int32(size+5))), nil
+		})
+		require.NoError(t, err)
+		require.Len(t, got, size+5)
+		assert.Equal(t, []int32{1, 2}, pages)
+		assert.Equal(t, "p2-4", *got[size+4].AccountName)
+	})
+
+	t.Run("total equal to one full page ends the walk", func(t *testing.T) {
+		// Synthetic: exactly one full page; the total says there is no second.
+		calls := 0
+		got, err := rdsListAccounts(func(page int32) (*rdsclient.DescribeAccountsResponseBody, error) {
+			calls++
+			return rdsAccountsPage("a", size, new(int32(size))), nil
+		})
+		require.NoError(t, err)
+		assert.Len(t, got, size)
+		assert.Equal(t, 1, calls)
+	})
+
+	t.Run("full page without a total reads on until an empty page", func(t *testing.T) {
+		// Synthetic: a response that omits TotalRecordCount.
+		calls := 0
+		got, err := rdsListAccounts(func(page int32) (*rdsclient.DescribeAccountsResponseBody, error) {
+			calls++
+			if page == 1 {
+				return rdsAccountsPage("a", size, nil), nil
+			}
+			return rdsAccountsPage("b", 0, nil), nil
+		})
+		require.NoError(t, err)
+		assert.Len(t, got, size)
+		assert.Equal(t, 2, calls)
+	})
+
+	t.Run("a service that always answers a full page is bounded", func(t *testing.T) {
+		// Synthetic: a stuck listing that repeats the same full page with a
+		// total it never reaches.
+		calls := 0
+		_, err := rdsListAccounts(func(page int32) (*rdsclient.DescribeAccountsResponseBody, error) {
+			calls++
+			return rdsAccountsPage("a", size, new(int32(1<<30))), nil
+		})
+		require.NoError(t, err)
+		assert.Equal(t, rdsAccountsMaxPages, calls)
+	})
+
+	t.Run("an error on a later page fails the list", func(t *testing.T) {
+		// Synthetic: the second page is refused; a partial list must not be
+		// returned as the instance's accounts.
+		refused := errors.New("refused")
+		got, err := rdsListAccounts(func(page int32) (*rdsclient.DescribeAccountsResponseBody, error) {
+			if page == 1 {
+				return rdsAccountsPage("a", size, new(int32(size*2))), nil
+			}
+			return nil, refused
+		})
+		assert.ErrorIs(t, err, refused)
+		assert.Nil(t, got)
+	})
+
+	t.Run("absent body", func(t *testing.T) {
+		// Synthetic: a response without a body or without an account list.
+		got, err := rdsListAccounts(func(page int32) (*rdsclient.DescribeAccountsResponseBody, error) {
+			return nil, nil
+		})
+		require.NoError(t, err)
+		assert.Empty(t, got)
+	})
+}
+
+// TestRdsAccountPrivileged covers the privileged predicate. An unknown type
+// has to stay nil: reading it as false would hide an account with rights
+// nobody classified.
+func TestRdsAccountPrivileged(t *testing.T) {
+	// Synthetic: the three account types named by the DescribeAccounts API
+	// reference, plus values no reference names; no live instance was
+	// available.
+	assert.Equal(t, new(true), rdsAccountPrivileged(new("Super")))
+	assert.Equal(t, new(true), rdsAccountPrivileged(new("Sysadmin")))
+	assert.Equal(t, new(true), rdsAccountPrivileged(new(" super ")))
+	assert.Equal(t, new(false), rdsAccountPrivileged(new("Normal")))
+	assert.Nil(t, rdsAccountPrivileged(new("Global")))
+	assert.Nil(t, rdsAccountPrivileged(new("")))
+	assert.Nil(t, rdsAccountPrivileged(nil))
+}
+
+func TestRdsPrivExceeded(t *testing.T) {
+	// Synthetic: PrivExceeded is documented as 1 or 0; other values and an
+	// absent value must not claim a state.
+	assert.Equal(t, new(true), rdsPrivExceeded(new("1")))
+	assert.Equal(t, new(false), rdsPrivExceeded(new("0")))
+	assert.Nil(t, rdsPrivExceeded(new("")))
+	assert.Nil(t, rdsPrivExceeded(new("true")))
+	assert.Nil(t, rdsPrivExceeded(nil))
+}
+
+// TestRdsAccountArgsDecode decodes DescribeAccounts records through the SDK's
+// JSON tags and maps them the way the accounts accessor does, so a mistyped
+// tag or key shows up as a wrong field value.
+func TestRdsAccountArgsDecode(t *testing.T) {
+	decode := func(t *testing.T, raw string) *rdsclient.DescribeAccountsResponseBodyAccountsDBInstanceAccount {
+		var body rdsclient.DescribeAccountsResponseBody
+		require.NoError(t, json.Unmarshal([]byte(raw), &body))
+		require.NotNil(t, body.Accounts)
+		require.Len(t, body.Accounts.DBInstanceAccount, 1)
+		return body.Accounts.DBInstanceAccount[0]
+	}
+
+	t.Run("standard account with database grants", func(t *testing.T) {
+		// Synthetic: field names from the DescribeAccounts response model; no
+		// live instance was available.
+		acct := decode(t, `{"Accounts":{"DBInstanceAccount":[{"AccountName":"app_user",
+			"AccountType":"Normal","AccountStatus":"Available","AccountDescription":"application",
+			"PrivExceeded":"0","DBInstanceId":"rm-example",
+			"DatabasePrivileges":{"DatabasePrivilege":[
+				{"DBName":"orders","AccountPrivilege":"ReadWrite","AccountPrivilegeDetail":"SELECT,INSERT,UPDATE,DELETE"},
+				{"DBName":"reports","AccountPrivilege":"ReadOnly","AccountPrivilegeDetail":"SELECT"},
+				{"DBName":"","AccountPrivilege":"ReadOnly"}]}}]}}`)
+		args := rdsAccountArgs("rm-example", acct)
+
+		assert.Equal(t, "rm-example/account/app_user", args["__id"].Value)
+		assert.Equal(t, "app_user", args["name"].Value)
+		assert.Equal(t, "Normal", args["type"].Value)
+		assert.Equal(t, false, args["privileged"].Value)
+		assert.Equal(t, "Available", args["status"].Value)
+		assert.Equal(t, "application", args["description"].Value)
+		assert.Equal(t, false, args["privilegesExceeded"].Value)
+		assert.Equal(t, []any{
+			map[string]any{"database": "orders", "privilege": "ReadWrite", "privilegeDetail": "SELECT,INSERT,UPDATE,DELETE"},
+			map[string]any{"database": "reports", "privilege": "ReadOnly", "privilegeDetail": "SELECT"},
+		}, args["databasePrivileges"].Value)
+		_, hasID := args["id"]
+		assert.False(t, hasID)
+	})
+
+	t.Run("privileged account that exceeds its privileges", func(t *testing.T) {
+		// Synthetic: a Super account flagged by PrivExceeded, with no
+		// per-database grants.
+		acct := decode(t, `{"Accounts":{"DBInstanceAccount":[{"AccountName":"dba",
+			"AccountType":"Super","AccountStatus":"Available","PrivExceeded":"1"}]}}`)
+		args := rdsAccountArgs("rm-example", acct)
+
+		assert.Equal(t, true, args["privileged"].Value)
+		assert.Equal(t, true, args["privilegesExceeded"].Value)
+		assert.Empty(t, args["databasePrivileges"].Value)
+		assert.Nil(t, args["description"].Value)
+	})
+
+	t.Run("unreported type and privilege state are null", func(t *testing.T) {
+		// Synthetic: a record that carries only the name and status.
+		acct := decode(t, `{"Accounts":{"DBInstanceAccount":[{"AccountName":"svc","AccountStatus":"Unavailable"}]}}`)
+		args := rdsAccountArgs("rm-example", acct)
+
+		assert.Nil(t, args["privileged"].Value)
+		assert.Nil(t, args["privilegesExceeded"].Value)
+		assert.Nil(t, args["type"].Value)
+		assert.Equal(t, "Unavailable", args["status"].Value)
+	})
+
+	t.Run("same account name on two instances has two ids", func(t *testing.T) {
+		// Synthetic: the id must carry the instance, or the second instance's
+		// account would read the first one's values from the cache.
+		assert.NotEqual(t, rdsAccountID("rm-one", "root"), rdsAccountID("rm-two", "root"))
+	})
+}
+
+// TestRdsStorageEncryptionFromDecode pins how a DescribeDBInstanceEncryptionKey
+// response becomes the disk encryption key and the storageEncrypted predicate.
+func TestRdsStorageEncryptionFromDecode(t *testing.T) {
+	decode := func(t *testing.T, raw string) *rdsStorageEncryption {
+		var body rdsclient.DescribeDBInstanceEncryptionKeyResponseBody
+		require.NoError(t, json.Unmarshal([]byte(raw), &body))
+		return rdsStorageEncryptionFrom(&body)
+	}
+
+	t.Run("key reported at the top level", func(t *testing.T) {
+		// Synthetic: field names from the DescribeDBInstanceEncryptionKey
+		// response model, placeholder key id; no live instance was available.
+		enc := decode(t, `{"EncryptionKey":"key-example-0001","EncryptionKeyStatus":"Enabled","Origin":"Aliyun_KMS","KeyUsage":"ENCRYPT/DECRYPT"}`)
+		assert.Equal(t, "key-example-0001", enc.keyID)
+		assert.Equal(t, new(true), enc.encrypted())
+	})
+
+	t.Run("no key reported means not encrypted", func(t *testing.T) {
+		// Synthetic: an answer that names no key, once absent and once empty.
+		for _, raw := range []string{`{"RequestId":"example"}`, `{"EncryptionKey":"  "}`} {
+			enc := decode(t, raw)
+			assert.Empty(t, enc.keyID)
+			assert.Equal(t, new(false), enc.encrypted())
+		}
+	})
+
+	t.Run("key list picks the disk encryption key over the TDE key", func(t *testing.T) {
+		// Synthetic: an instance with both TDE and disk encryption, the TDE
+		// key listed first and echoed at the top level.
+		enc := decode(t, `{"EncryptionKey":"key-example-tde","EncryptionKeyList":[
+			{"EncryptionKey":"key-example-tde","UsedBy":"TDE","KeyType":"CMK"},
+			{"EncryptionKey":"key-example-disk","UsedBy":"DiskEncryption","KeyType":"CMK"}]}`)
+		assert.Equal(t, "key-example-disk", enc.keyID)
+		assert.Equal(t, new(true), enc.encrypted())
+	})
+
+	t.Run("key list with only a TDE key is not disk encryption", func(t *testing.T) {
+		// Synthetic: TDE on, disks not encrypted. The top-level key is the TDE
+		// key and must not be read as the disk key.
+		enc := decode(t, `{"EncryptionKey":"key-example-tde","EncryptionKeyList":[
+			{"EncryptionKey":"key-example-tde","UsedBy":"TDE","KeyType":"CMK"}]}`)
+		assert.Empty(t, enc.keyID)
+		assert.Equal(t, new(false), enc.encrypted())
+	})
+
+	t.Run("service-managed disk key still counts as encrypted", func(t *testing.T) {
+		// Synthetic: a ServiceKey entry. Whether the key can be read from KMS
+		// does not enter the predicate.
+		enc := decode(t, `{"EncryptionKeyList":[{"EncryptionKey":"key-example-service","UsedBy":"DiskEncryption","KeyType":"ServiceKey"}]}`)
+		assert.Equal(t, "key-example-service", enc.keyID)
+		assert.Equal(t, new(true), enc.encrypted())
+	})
+
+	t.Run("key list without usage labels falls back to the top level", func(t *testing.T) {
+		// Synthetic: list entries that carry no UsedBy.
+		enc := decode(t, `{"EncryptionKey":"key-example-0001","EncryptionKeyList":[{"EncryptionKey":"key-example-0002"}]}`)
+		assert.Equal(t, "key-example-0001", enc.keyID)
+	})
+
+	t.Run("absent body is null, not false", func(t *testing.T) {
+		// Synthetic: a response without a body, and a state never fetched.
+		enc := rdsStorageEncryptionFrom(nil)
+		assert.Nil(t, enc.encrypted())
+		var none *rdsStorageEncryption
+		assert.Nil(t, none.encrypted())
+	})
+}
+
+func TestRdsKmsKeyLookupRefused(t *testing.T) {
+	// Synthetic: KMS refuses DescribeKey for lack of permission; the accessor
+	// must return the error and not report "no key".
+	assert.ErrorIs(t, rdsKmsKeyLookupRefused(teaErr(403, "Forbidden.NoPermission")), llx.ErrForbidden)
+	// Synthetic: throttled and unavailable lookups are errors too.
+	assert.Equal(t, llx.ErrorKind_ERROR_KIND_TOO_MANY_REQUESTS, llx.KindOf(rdsKmsKeyLookupRefused(teaErr(429, "Throttling"))))
+	assert.Equal(t, llx.ErrorKind_ERROR_KIND_UNAVAILABLE, llx.KindOf(rdsKmsKeyLookupRefused(teaErr(503, "ServiceUnavailable"))))
+	// Synthetic: a key KMS does not find is not a refusal, so the field is null.
+	assert.NoError(t, rdsKmsKeyLookupRefused(teaErr(404, "Forbidden.KeyNotFound")))
+	// Synthetic: the not-found error the key init returns, and no error at all.
+	assert.NoError(t, rdsKmsKeyLookupRefused(errors.New(`alicloud.kms.key "k" not found in region "r"`)))
+	assert.NoError(t, rdsKmsKeyLookupRefused(nil))
 }

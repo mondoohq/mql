@@ -100,6 +100,12 @@ mql> openai.vectorStores { id name status usageBytes fileCounts }
 mql> openai.projects { id name status createdAt }
 ```
 
+`openai.projects` leaves out archived projects. List them with `openai.archivedProjects`, for example to find keys that outlived their project:
+
+```shell
+mql> openai.archivedProjects { name archivedAt apiKeys { name ownerName lastUsedAt } }
+```
+
 ### List organization users and their roles (requires admin key)
 
 ```shell

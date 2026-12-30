@@ -45,7 +45,8 @@ func TestClassify(t *testing.T) {
 		{"acl disabled", 400, "ACL support disabled", llx.ErrNotApplicable},
 		{"enterprise only", 501, "Nomad Enterprise only endpoint", llx.ErrNotApplicable},
 		{"rate limited", 429, "rate limit exceeded", llx.ErrTooManyRequests},
-		{"server error", 500, "No cluster leader", llx.ErrTargetUnavailable},
+		{"no leader", 500, "No cluster leader", llx.ErrTargetUnavailable},
+		{"unavailable", 503, "", llx.ErrTargetUnavailable},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -83,4 +84,10 @@ func TestIsEnterpriseOnly(t *testing.T) {
 	assert.True(t, IsEnterpriseOnly(apiError(t, 501, "Nomad Enterprise only endpoint")))
 	assert.False(t, IsEnterpriseOnly(apiError(t, 501, "not implemented")))
 	assert.True(t, IsNotFound(apiError(t, 404, "ACL policy not found")))
+}
+
+// Synthetic: a 500 for any other reason gives the user nothing to act on.
+func TestClassifyServerError(t *testing.T) {
+	err := Classify(apiError(t, 500, "rpc error: EOF"))
+	assert.Equal(t, llx.ErrorKind_ERROR_KIND_UNSPECIFIED, llx.KindOf(err))
 }

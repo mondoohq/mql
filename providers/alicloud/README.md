@@ -122,7 +122,7 @@ Some services answer only in the region or partition that owns them. WAF, Cloud 
 
 RAM, ActionTrail, Resource Management, and Cloud Enterprise Network are global and carry no region in their endpoint at all.
 
-Platform for AI (`alicloud.pai`) runs in a subset of regions. Its resources are read only in the scanned regions that offer PAI, and need the `paiworkspace:List*`, `eas:List*`/`eas:Describe*`, and `paidsw:ListInstances` actions. Model Studio (`alicloud.modelStudio`) is read in cn-beijing, cn-hongkong, ap-southeast-1, us-east-1, and eu-central-1, and needs `modelstudio:ListWorkspaces` and `modelstudio:ListApiKeys`.
+Platform for AI (`alicloud.pai`) runs in a subset of regions. Its resources are read only in the scanned regions that offer PAI, and need the `paiworkspace:List*`, `eas:List*`/`eas:Describe*`, and `paidsw:ListInstances` actions. Model Studio (`alicloud.modelStudio`) is read in cn-beijing, cn-hongkong, ap-southeast-1, us-east-1, and eu-central-1, and needs `modelstudio:ListWorkspaces`, `modelstudio:ListApiKeys`, and `modelstudio:GetTelemetrySettings`.
 
 ## Regions
 
@@ -218,6 +218,16 @@ alicloud.alb.serverGroups {
   servers { serverType port ecsInstance { instanceName publicNetworkAccess } }
 }
 
+# which clients a public load balancer's listeners serve: the access control
+# mode, and the lists behind it that cover every address anyway
+alicloud.alb.loadBalancers.where(publicNetworkAccess) {
+  loadBalancerId
+  listeners { protocol port aclType acls { name entries allowsAllAddresses } }
+}
+
+# access control lists that no listener uses
+alicloud.alb.acls.where(listeners == []) { name entryCount }
+
 # the same for a classic load balancer, both directly attached backends and
 # those reached through a vServer group
 alicloud.slb.loadBalancers.where(publicNetworkAccess) {
@@ -246,6 +256,11 @@ alicloud.vpc.routeTables {
 
 # OSS buckets without block-public-access
 alicloud.oss.buckets.where(blockPublicAccess == false) { name acl policy }
+
+# bucket policies that grant every caller access with no limit on where
+# requests come from, and the principals outside the account a policy names
+alicloud.oss.buckets.where(hasWildcardPolicy) { name policyStatements { effect action resource condition } }
+alicloud.oss.buckets.where(policy != "") { name hasWildcardPolicy externalPrincipals }
 
 # buckets a browser on any site can read, and buckets with no TLS floor
 alicloud.oss.buckets { name corsRules.where(allowedOrigins.contains("*")) { allowedMethods } }

@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/google/go-github/v93/github"
+	"github.com/google/go-github/v94/github"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql"
@@ -80,7 +80,7 @@ func TestGithubTimeKeepsAbsentTimestampsNull(t *testing.T) {
 // perfectly able to sign commits. Reading only the primary key reports every
 // such member as unable to satisfy a signed-commits rule.
 func TestGpgKeyCanSignCommits(t *testing.T) {
-	yes, no := github.Ptr(true), github.Ptr(false)
+	yes, no := new(true), new(false)
 
 	tests := []struct {
 		name string
@@ -143,10 +143,10 @@ func TestGpgKeyExpired(t *testing.T) {
 // one of the verified ones, so the verified flag has to survive per address.
 func TestGpgKeyEmails(t *testing.T) {
 	key := &github.GPGKey{Emails: []*github.GPGEmail{
-		{Email: github.Ptr("verified@example.com"), Verified: github.Ptr(true)},
-		{Email: github.Ptr("unverified@example.com"), Verified: github.Ptr(false)},
-		{Email: github.Ptr("unreported@example.com")},
-		{Email: github.Ptr("")},
+		{Email: new("verified@example.com"), Verified: new(true)},
+		{Email: new("unverified@example.com"), Verified: new(false)},
+		{Email: new("unreported@example.com")},
+		{Email: new("")},
 		nil,
 	}}
 	assert.Equal(t, map[string]any{
@@ -447,13 +447,13 @@ func TestAllowlistBool(t *testing.T) {
 		"an unreported switch must render null; a fabricated false passes a check nobody answered")
 
 	var on plugin.TValue[bool]
-	got, err = allowlistBool(github.Ptr(true), &on)
+	got, err = allowlistBool(new(true), &on)
 	require.NoError(t, err)
 	assert.True(t, got)
 	assert.Zero(t, on.State)
 
 	var off plugin.TValue[bool]
-	got, err = allowlistBool(github.Ptr(false), &off)
+	got, err = allowlistBool(new(false), &off)
 	require.NoError(t, err)
 	assert.False(t, got)
 	assert.Zero(t, off.State, "a reported false is a real answer, not an unread one")

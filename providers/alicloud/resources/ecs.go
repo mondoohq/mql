@@ -102,6 +102,19 @@ type mqlAlicloudEcsDiskInternal struct {
 	cacheInstanceID           string
 	cacheKmsKeyID             string
 	cacheAutoSnapshotPolicyID string
+
+	// cacheAttachedInstanceIDs holds every instance the disk is attached to,
+	// which the disks edge on an instance matches against. A disk with
+	// multi-attach enabled is attached to several instances and reports them
+	// in its attachment list while leaving its own instance ID empty.
+	cacheAttachedInstanceIDs []string
+}
+
+// mqlAlicloudEcsSecuritygroupInternal keeps what DescribeSecurityGroupAttribute
+// says about the group itself. The call is made by permissions, so
+// innerAccessPolicy reads it from here instead of calling again.
+type mqlAlicloudEcsSecuritygroupInternal struct {
+	cacheInnerAccessPolicy *string
 }
 
 // mqlAlicloudEcsSecuritygroupPermissionInternal caches the identifiers needed
@@ -151,15 +164,19 @@ func (r *mqlAlicloudEcs) instances() ([]any, error) {
 	}
 
 	res := []any{}
+	sweep := newRegionSweep("ECS instance", "ecs:DescribeInstances")
 	for _, region := range regions {
 		instances, err := ecsInstancesInRegion(r.MqlRuntime, conn, region)
 		if err != nil {
-			// a region may be un-activated or access-denied; skip it rather than failing the whole scan
+			if err := sweep.failed(region, err); err != nil {
+				return nil, err
+			}
 			continue
 		}
+		sweep.answered(region)
 		res = append(res, instances...)
 	}
-	return res, nil
+	return sweep.result(res, &r.Instances)
 }
 
 // ecsInstancesInRegion lists every instance in one region and maps each to an
@@ -178,7 +195,7 @@ func ecsInstancesInRegion(runtime *plugin.Runtime, conn *connection.AlicloudConn
 	for {
 		resp, err := client.DescribeInstances(req)
 		if err != nil {
-			return nil, err
+			return nil, pageError(req.NextToken == nil, err)
 		}
 		if resp == nil || resp.Body == nil || resp.Body.Instances == nil {
 			break
@@ -334,6 +351,96 @@ func ecsSecureBootEnabled(opts *ecsclient.DescribeInstancesResponseBodyInstances
 	return opts.EnableSecureBoot
 }
 
+// ecsNonRootLoginEnabled reads LoginAsNonRoot from an instance's image
+// options. Nil when the instance reports no image options or leaves the flag
+// out, so the field reads null rather than claiming the instance logs in as
+// root.
+func ecsNonRootLoginEnabled(opts *ecsclient.DescribeInstancesResponseBodyInstancesInstanceImageOptions) *bool {
+	if opts == nil {
+		return nil
+	}
+	return opts.LoginAsNonRoot
+}
+
+// ecsMetadataTokensRequired maps the optional/required HttpTokens string to a
+// bool. Nil when the instance reports no metadata options, leaves the value
+// out, or returns a value that is neither, so the field reads null rather than
+// claiming that plain requests are accepted.
+func ecsMetadataTokensRequired(opts *ecsclient.DescribeInstancesResponseBodyInstancesInstanceMetadataOptions) *bool {
+	if opts == nil || opts.HttpTokens == nil {
+		return nil
+	}
+	switch *opts.HttpTokens {
+	case "required":
+		return new(true)
+	case "optional":
+		return new(false)
+	default:
+		return nil
+	}
+}
+
+// ecsMetadataTagsEnabled reads InstanceMetadataTags, which uses the same
+// enabled/disabled strings as HttpEndpoint. Nil when the instance reports no
+// metadata options or leaves the value out.
+func ecsMetadataTagsEnabled(opts *ecsclient.DescribeInstancesResponseBodyInstancesInstanceMetadataOptions) *bool {
+	if opts == nil {
+		return nil
+	}
+	return ecsMetadataEndpointEnabled(opts.InstanceMetadataTags)
+}
+
+// ecsOperationLockReasons collects the reasons an instance is locked, in the
+// order the API lists them and without repeats or empty entries.
+func ecsOperationLockReasons(locks *ecsclient.DescribeInstancesResponseBodyInstancesInstanceOperationLocks) []string {
+	res := []string{}
+	if locks == nil {
+		return res
+	}
+	for _, lock := range locks.LockReason {
+		if lock == nil || lock.LockReason == nil || *lock.LockReason == "" {
+			continue
+		}
+		if !slices.Contains(res, *lock.LockReason) {
+			res = append(res, *lock.LockReason)
+		}
+	}
+	return res
+}
+
+// ecsCpuThreadsPerCore reads ThreadsPerCore from an instance's CPU options.
+// Nil when the instance reports no CPU options or leaves the value out.
+func ecsCpuThreadsPerCore(opts *ecsclient.DescribeInstancesResponseBodyInstancesInstanceCpuOptions) *int32 {
+	if opts == nil {
+		return nil
+	}
+	return opts.ThreadsPerCore
+}
+
+// ecsInstanceIpv6Addresses collects the IPv6 addresses assigned to the
+// instance's network interfaces, in the order the API lists them and without
+// repeats.
+func ecsInstanceIpv6Addresses(nics *ecsclient.DescribeInstancesResponseBodyInstancesInstanceNetworkInterfaces) []string {
+	res := []string{}
+	if nics == nil {
+		return res
+	}
+	for _, nic := range nics.NetworkInterface {
+		if nic == nil || nic.Ipv6Sets == nil {
+			continue
+		}
+		for _, set := range nic.Ipv6Sets.Ipv6Set {
+			if set == nil || set.Ipv6Address == nil || *set.Ipv6Address == "" {
+				continue
+			}
+			if !slices.Contains(res, *set.Ipv6Address) {
+				res = append(res, *set.Ipv6Address)
+			}
+		}
+	}
+	return res
+}
+
 // newMqlEcsInstance maps one DescribeInstances item to a resource.
 func newMqlEcsInstance(runtime *plugin.Runtime, region string, inst *ecsclient.DescribeInstancesResponseBodyInstancesInstance) (*mqlAlicloudEcsInstance, error) {
 	var vpcId, vswitchId *string
@@ -389,55 +496,72 @@ func newMqlEcsInstance(runtime *plugin.Runtime, region string, inst *ecsclient.D
 
 	secureBootEnabled := ecsSecureBootEnabled(inst.SecurityOptions)
 
+	var dedicatedHostId, tenancy *string
+	if inst.DedicatedHostAttribute != nil {
+		dedicatedHostId = inst.DedicatedHostAttribute.DedicatedHostId
+	}
+	if inst.DedicatedInstanceAttribute != nil {
+		tenancy = inst.DedicatedInstanceAttribute.Tenancy
+	}
+
 	args := map[string]*llx.RawData{
-		"__id":                    llx.StringData(region + "/" + instanceId),
-		"instanceId":              llx.StringDataPtr(inst.InstanceId),
-		"instanceName":            llx.StringDataPtr(inst.InstanceName),
-		"description":             llx.StringDataPtr(inst.Description),
-		"status":                  llx.StringDataPtr(inst.Status),
-		"instanceType":            llx.StringDataPtr(inst.InstanceType),
-		"instanceTypeFamily":      llx.StringDataPtr(inst.InstanceTypeFamily),
-		"regionId":                llx.StringData(region),
-		"zoneId":                  llx.StringDataPtr(inst.ZoneId),
-		"cpu":                     llx.IntDataPtr(inst.Cpu),
-		"memory":                  llx.IntDataPtr(inst.Memory),
-		"osName":                  llx.StringDataPtr(inst.OSName),
-		"osNameEn":                llx.StringDataPtr(inst.OSNameEn),
-		"osType":                  llx.StringDataPtr(inst.OSType),
-		"hostName":                llx.StringDataPtr(inst.HostName),
-		"serialNumber":            llx.StringDataPtr(inst.SerialNumber),
-		"instanceChargeType":      llx.StringDataPtr(inst.InstanceChargeType),
-		"spotStrategy":            llx.StringDataPtr(inst.SpotStrategy),
-		"spotPriceLimit":          spotPriceLimit,
-		"spotDuration":            llx.IntDataPtr(inst.SpotDuration),
-		"internetChargeType":      llx.StringDataPtr(inst.InternetChargeType),
-		"internetMaxBandwidthIn":  llx.IntDataPtr(inst.InternetMaxBandwidthIn),
-		"internetMaxBandwidthOut": llx.IntDataPtr(inst.InternetMaxBandwidthOut),
-		"creationTime":            llx.TimeDataPtr(parseEcsTime(inst.CreationTime)),
-		"startTime":               llx.TimeDataPtr(parseEcsTime(inst.StartTime)),
-		"expiredTime":             llx.TimeDataPtr(parseEcsTime(inst.ExpiredTime)),
-		"autoReleaseTime":         llx.TimeDataPtr(parseEcsTime(inst.AutoReleaseTime)),
-		"stoppedMode":             llx.StringDataPtr(inst.StoppedMode),
-		"deploymentSetId":         llx.StringDataPtr(inst.DeploymentSetId),
-		"keyPairName":             llx.StringDataPtr(inst.KeyPairName),
-		"deletionProtection":      llx.BoolDataPtr(inst.DeletionProtection),
-		"ioOptimized":             llx.BoolDataPtr(inst.IoOptimized),
-		"gpuAmount":               llx.IntDataPtr(inst.GPUAmount),
-		"gpuSpec":                 llx.StringDataPtr(inst.GPUSpec),
-		"creditSpecification":     llx.StringDataPtr(inst.CreditSpecification),
-		"deviceAvailable":         llx.BoolDataPtr(inst.DeviceAvailable),
-		"localStorageAmount":      llx.IntDataPtr(inst.LocalStorageAmount),
-		"localStorageCapacity":    llx.IntDataPtr(inst.LocalStorageCapacity),
-		"resourceGroupId":         llx.StringDataPtr(inst.ResourceGroupId),
-		"networkType":             llx.StringDataPtr(inst.InstanceNetworkType),
-		"privateIpAddresses":      llx.ArrayData(llx.TArr2Raw(privateIps), types.String),
-		"publicIpAddresses":       llx.ArrayData(llx.TArr2Raw(publicIps), types.String),
-		"eipAddress":              llx.StringDataPtr(eip),
-		"tags":                    llx.MapData(ecsTagsToMap(tags), types.String),
-		"metadataEndpointEnabled": llx.BoolDataPtr(metadataEndpointEnabled),
-		"metadataHttpTokens":      llx.StringDataPtr(metadataHttpTokens),
-		"metadataHopLimit":        llx.IntDataPtr(metadataHopLimit),
-		"secureBootEnabled":       llx.BoolDataPtr(secureBootEnabled),
+		"__id":                     llx.StringData(region + "/" + instanceId),
+		"instanceId":               llx.StringDataPtr(inst.InstanceId),
+		"instanceName":             llx.StringDataPtr(inst.InstanceName),
+		"description":              llx.StringDataPtr(inst.Description),
+		"status":                   llx.StringDataPtr(inst.Status),
+		"instanceType":             llx.StringDataPtr(inst.InstanceType),
+		"instanceTypeFamily":       llx.StringDataPtr(inst.InstanceTypeFamily),
+		"regionId":                 llx.StringData(region),
+		"zoneId":                   llx.StringDataPtr(inst.ZoneId),
+		"cpu":                      llx.IntDataPtr(inst.Cpu),
+		"memory":                   llx.IntDataPtr(inst.Memory),
+		"osName":                   llx.StringDataPtr(inst.OSName),
+		"osNameEn":                 llx.StringDataPtr(inst.OSNameEn),
+		"osType":                   llx.StringDataPtr(inst.OSType),
+		"hostName":                 llx.StringDataPtr(inst.HostName),
+		"serialNumber":             llx.StringDataPtr(inst.SerialNumber),
+		"instanceChargeType":       llx.StringDataPtr(inst.InstanceChargeType),
+		"spotStrategy":             llx.StringDataPtr(inst.SpotStrategy),
+		"spotPriceLimit":           spotPriceLimit,
+		"spotDuration":             llx.IntDataPtr(inst.SpotDuration),
+		"internetChargeType":       llx.StringDataPtr(inst.InternetChargeType),
+		"internetMaxBandwidthIn":   llx.IntDataPtr(inst.InternetMaxBandwidthIn),
+		"internetMaxBandwidthOut":  llx.IntDataPtr(inst.InternetMaxBandwidthOut),
+		"creationTime":             llx.TimeDataPtr(parseEcsTime(inst.CreationTime)),
+		"startTime":                llx.TimeDataPtr(parseEcsTime(inst.StartTime)),
+		"expiredTime":              llx.TimeDataPtr(parseEcsTime(inst.ExpiredTime)),
+		"autoReleaseTime":          llx.TimeDataPtr(parseEcsTime(inst.AutoReleaseTime)),
+		"stoppedMode":              llx.StringDataPtr(inst.StoppedMode),
+		"deploymentSetId":          llx.StringDataPtr(inst.DeploymentSetId),
+		"keyPairName":              llx.StringDataPtr(inst.KeyPairName),
+		"deletionProtection":       llx.BoolDataPtr(inst.DeletionProtection),
+		"ioOptimized":              llx.BoolDataPtr(inst.IoOptimized),
+		"gpuAmount":                llx.IntDataPtr(inst.GPUAmount),
+		"gpuSpec":                  llx.StringDataPtr(inst.GPUSpec),
+		"creditSpecification":      llx.StringDataPtr(inst.CreditSpecification),
+		"deviceAvailable":          llx.BoolDataPtr(inst.DeviceAvailable),
+		"localStorageAmount":       llx.IntDataPtr(inst.LocalStorageAmount),
+		"localStorageCapacity":     llx.IntDataPtr(inst.LocalStorageCapacity),
+		"resourceGroupId":          llx.StringDataPtr(inst.ResourceGroupId),
+		"networkType":              llx.StringDataPtr(inst.InstanceNetworkType),
+		"privateIpAddresses":       llx.ArrayData(llx.TArr2Raw(privateIps), types.String),
+		"publicIpAddresses":        llx.ArrayData(llx.TArr2Raw(publicIps), types.String),
+		"eipAddress":               llx.StringDataPtr(eip),
+		"tags":                     llx.MapData(ecsTagsToMap(tags), types.String),
+		"metadataEndpointEnabled":  llx.BoolDataPtr(metadataEndpointEnabled),
+		"metadataHttpTokens":       llx.StringDataPtr(metadataHttpTokens),
+		"metadataHopLimit":         llx.IntDataPtr(metadataHopLimit),
+		"secureBootEnabled":        llx.BoolDataPtr(secureBootEnabled),
+		"nonRootLoginEnabled":      llx.BoolDataPtr(ecsNonRootLoginEnabled(inst.ImageOptions)),
+		"dedicatedHostId":          llx.StringDataPtr(dedicatedHostId),
+		"tenancy":                  llx.StringDataPtr(tenancy),
+		"ipv6Addresses":            llx.ArrayData(llx.TArr2Raw(ecsInstanceIpv6Addresses(inst.NetworkInterfaces)), types.String),
+		"metadataTokensRequired":   llx.BoolDataPtr(ecsMetadataTokensRequired(inst.MetadataOptions)),
+		"metadataTagsEnabled":      llx.BoolDataPtr(ecsMetadataTagsEnabled(inst.MetadataOptions)),
+		"operationLockReasons":     llx.ArrayData(llx.TArr2Raw(ecsOperationLockReasons(inst.OperationLocks)), types.String),
+		"cpuThreadsPerCore":        llx.IntDataPtr(ecsCpuThreadsPerCore(inst.CpuOptions)),
+		"spotInterruptionBehavior": llx.StringDataPtr(inst.SpotInterruptionBehavior),
 	}
 
 	resource, err := CreateResource(runtime, "alicloud.ecs.instance", args)
@@ -535,6 +659,99 @@ func (r *mqlAlicloudEcsInstance) securityGroups() ([]any, error) {
 	return res, nil
 }
 
+// disks lists the disks attached to this instance, resolved out of the
+// account-wide disk listing so a query over every instance costs one walk
+// rather than one call per instance.
+func (r *mqlAlicloudEcsInstance) disks() ([]any, error) {
+	disks, err := ecsDiskList(r.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	return ecsDisksAttachedTo(disks, r.RegionId.Data, r.InstanceId.Data), nil
+}
+
+// ecsDisksAttachedTo picks the disks of one region that are attached to the
+// given instance.
+func ecsDisksAttachedTo(disks []any, region, instanceID string) []any {
+	res := []any{}
+	if instanceID == "" {
+		return res
+	}
+	for _, entry := range disks {
+		disk, ok := entry.(*mqlAlicloudEcsDisk)
+		if !ok {
+			continue
+		}
+		if disk.cacheRegion == region && slices.Contains(disk.cacheAttachedInstanceIDs, instanceID) {
+			res = append(res, disk)
+		}
+	}
+	return res
+}
+
+// allDisksEncrypted reports whether every disk attached to the instance is
+// encrypted, or null when that cannot be said.
+func (r *mqlAlicloudEcsInstance) allDisksEncrypted() (bool, error) {
+	disks := r.GetDisks()
+	if disks.Error != nil {
+		return false, disks.Error
+	}
+	encrypted := ecsAllDisksEncrypted(disks.Data)
+	if encrypted == nil {
+		r.AllDisksEncrypted.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	return *encrypted, nil
+}
+
+// ecsAllDisksEncrypted folds the encryption state of an instance's disks. One
+// disk known to be unencrypted makes it false. It is true only when there is at
+// least one disk and every disk is known to be encrypted. Nil otherwise: an
+// instance with no visible disk, or a disk whose encryption state the API left
+// out, must not read as fully encrypted.
+func ecsAllDisksEncrypted(disks []any) *bool {
+	known := 0
+	for _, entry := range disks {
+		disk, ok := entry.(*mqlAlicloudEcsDisk)
+		if !ok {
+			continue
+		}
+		if disk.Encrypted.State&plugin.StateIsSet == 0 || disk.Encrypted.State&plugin.StateIsNull != 0 {
+			continue
+		}
+		if !disk.Encrypted.Data {
+			return new(false)
+		}
+		known++
+	}
+	if known == 0 || known != len(disks) {
+		return nil
+	}
+	return new(true)
+}
+
+// ecsDiskAttachedInstanceIDs returns every instance a disk is attached to: the
+// disk's own instance ID plus the instances in its attachment list, which is
+// where a multi-attach disk reports them.
+func ecsDiskAttachedInstanceIDs(disk *ecsclient.DescribeDisksResponseBodyDisksDisk) []string {
+	res := []string{}
+	if id := strDeref(disk.InstanceId); id != "" {
+		res = append(res, id)
+	}
+	if disk.Attachments == nil {
+		return res
+	}
+	for _, a := range disk.Attachments.Attachment {
+		if a == nil {
+			continue
+		}
+		if id := strDeref(a.InstanceId); id != "" && !slices.Contains(res, id) {
+			res = append(res, id)
+		}
+	}
+	return res
+}
+
 // ---------------------------------------------------------------------------
 // alicloud.ecs.disk
 // ---------------------------------------------------------------------------
@@ -562,6 +779,7 @@ func (r *mqlAlicloudEcs) disks() ([]any, error) {
 	}
 
 	res := []any{}
+	sweep := newRegionSweep("ECS disk", "ecs:DescribeDisks")
 	for _, region := range regions {
 		client, err := conn.EcsClient(region)
 		if err != nil {
@@ -575,9 +793,12 @@ func (r *mqlAlicloudEcs) disks() ([]any, error) {
 		for {
 			resp, err := client.DescribeDisks(req)
 			if err != nil {
-				// a region may be un-activated or access-denied; skip it rather than failing the whole scan
+				if err := sweep.failed(region, err); err != nil {
+					return nil, err
+				}
 				break
 			}
+			sweep.answered(region)
 			if resp == nil || resp.Body == nil || resp.Body.Disks == nil {
 				break
 			}
@@ -624,6 +845,7 @@ func (r *mqlAlicloudEcs) disks() ([]any, error) {
 				mqlDisk := resource.(*mqlAlicloudEcsDisk)
 				mqlDisk.cacheRegion = region
 				mqlDisk.cacheInstanceID = strDeref(disk.InstanceId)
+				mqlDisk.cacheAttachedInstanceIDs = ecsDiskAttachedInstanceIDs(disk)
 				mqlDisk.cacheKmsKeyID = strDeref(disk.KMSKeyId)
 				mqlDisk.cacheAutoSnapshotPolicyID = strDeref(disk.AutoSnapshotPolicyId)
 				res = append(res, mqlDisk)
@@ -635,7 +857,7 @@ func (r *mqlAlicloudEcs) disks() ([]any, error) {
 			req.NextToken = resp.Body.NextToken
 		}
 	}
-	return res, nil
+	return sweep.result(res, &r.Disks)
 }
 
 func (r *mqlAlicloudEcsDisk) id() (string, error) {
@@ -678,6 +900,7 @@ func (r *mqlAlicloudEcs) images() ([]any, error) {
 	}
 
 	res := []any{}
+	sweep := newRegionSweep("ECS image", "ecs:DescribeImages")
 	for _, region := range regions {
 		client, err := conn.EcsClient(region)
 		if err != nil {
@@ -694,9 +917,12 @@ func (r *mqlAlicloudEcs) images() ([]any, error) {
 			}
 			resp, err := client.DescribeImages(req)
 			if err != nil {
-				// a region may be un-activated or access-denied; skip it rather than failing the whole scan
+				if err := sweep.failed(region, err); err != nil {
+					return nil, err
+				}
 				break
 			}
+			sweep.answered(region)
 			if resp == nil || resp.Body == nil || resp.Body.Images == nil {
 				break
 			}
@@ -724,7 +950,7 @@ func (r *mqlAlicloudEcs) images() ([]any, error) {
 			pageNumber++
 		}
 	}
-	return res, nil
+	return sweep.result(res, &r.Images)
 }
 
 // newEcsImage maps one DescribeImages item to a resource.
@@ -825,6 +1051,7 @@ func (r *mqlAlicloudEcs) keyPairs() ([]any, error) {
 	}
 
 	res := []any{}
+	sweep := newRegionSweep("ECS key pair", "ecs:DescribeKeyPairs")
 	for _, region := range regions {
 		client, err := conn.EcsClient(region)
 		if err != nil {
@@ -842,9 +1069,12 @@ func (r *mqlAlicloudEcs) keyPairs() ([]any, error) {
 			}
 			resp, err := client.DescribeKeyPairs(req)
 			if err != nil {
-				// a region may be un-activated or access-denied; skip it rather than failing the whole scan
+				if err := sweep.failed(region, err); err != nil {
+					return nil, err
+				}
 				break
 			}
+			sweep.answered(region)
 			if resp == nil || resp.Body == nil || resp.Body.KeyPairs == nil {
 				break
 			}
@@ -872,7 +1102,7 @@ func (r *mqlAlicloudEcs) keyPairs() ([]any, error) {
 			pageNumber++
 		}
 	}
-	return res, nil
+	return sweep.result(res, &r.KeyPairs)
 }
 
 func (r *mqlAlicloudEcsKeypair) id() (string, error) {
@@ -1015,15 +1245,19 @@ func (r *mqlAlicloudEcs) securityGroups() ([]any, error) {
 	}
 
 	res := []any{}
+	sweep := newRegionSweep("ECS security group", "ecs:DescribeSecurityGroups")
 	for _, region := range regions {
 		groups, err := ecsSecurityGroupsInRegion(r.MqlRuntime, conn, region)
 		if err != nil {
-			// a region may be un-activated or access-denied; skip it rather than failing the whole scan
+			if err := sweep.failed(region, err); err != nil {
+				return nil, err
+			}
 			continue
 		}
+		sweep.answered(region)
 		res = append(res, groups...)
 	}
-	return res, nil
+	return sweep.result(res, &r.SecurityGroups)
 }
 
 // ecsSecurityGroupsInRegion lists every security group in one region and maps
@@ -1042,7 +1276,7 @@ func ecsSecurityGroupsInRegion(runtime *plugin.Runtime, conn *connection.Aliclou
 	for {
 		resp, err := client.DescribeSecurityGroups(req)
 		if err != nil {
-			return nil, err
+			return nil, pageError(req.NextToken == nil, err)
 		}
 		if resp == nil || resp.Body == nil || resp.Body.SecurityGroups == nil {
 			break
@@ -1156,7 +1390,14 @@ func (r *mqlAlicloudEcsSecuritygroup) permissions() ([]any, error) {
 		if err != nil {
 			return nil, err
 		}
-		if resp == nil || resp.Body == nil || resp.Body.Permissions == nil {
+		if resp == nil || resp.Body == nil {
+			break
+		}
+		// every page repeats the group's own attributes
+		if resp.Body.InnerAccessPolicy != nil {
+			r.cacheInnerAccessPolicy = resp.Body.InnerAccessPolicy
+		}
+		if resp.Body.Permissions == nil {
 			break
 		}
 
@@ -1214,6 +1455,20 @@ func (r *mqlAlicloudEcsSecuritygroup) permissions() ([]any, error) {
 		req.NextToken = resp.Body.NextToken
 	}
 	return res, nil
+}
+
+// innerAccessPolicy is part of the DescribeSecurityGroupAttribute answer that
+// permissions reads, so it goes through that field rather than calling again.
+// Null when the answer carried no policy.
+func (r *mqlAlicloudEcsSecuritygroup) innerAccessPolicy() (string, error) {
+	if perms := r.GetPermissions(); perms.Error != nil {
+		return "", perms.Error
+	}
+	if r.cacheInnerAccessPolicy == nil || *r.cacheInnerAccessPolicy == "" {
+		r.InnerAccessPolicy.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return *r.cacheInnerAccessPolicy, nil
 }
 
 func (r *mqlAlicloudEcsSecuritygroupPermission) id() (string, error) {

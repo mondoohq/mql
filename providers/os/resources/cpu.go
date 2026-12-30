@@ -24,9 +24,10 @@ import (
 )
 
 type cpuInfo struct {
-	Cores          int64
-	Manufacturer   string
-	Model          string
+	Cores        int64
+	Manufacturer string
+	Model        string
+	// ProcessorCount is the number of sockets; 0 means unknown.
 	ProcessorCount int64
 	// MaxClockSpeed is in MHz; 0 means unknown.
 	MaxClockSpeed int64
@@ -74,11 +75,16 @@ func initMachineCpu(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[
 		maxClockSpeed = llx.IntData(info.MaxClockSpeed)
 	}
 
+	processorCount := llx.NilData
+	if info.ProcessorCount > 0 {
+		processorCount = llx.IntData(info.ProcessorCount)
+	}
+
 	return map[string]*llx.RawData{
 		"coreCount":      llx.IntData(info.Cores),
 		"manufacturer":   llx.StringData(info.Manufacturer),
 		"model":          llx.StringData(info.Model),
-		"processorCount": llx.IntData(info.ProcessorCount),
+		"processorCount": processorCount,
 		"maxClockSpeed":  maxClockSpeed,
 	}, nil, nil
 }
@@ -332,9 +338,12 @@ func getCpuInfoAIX(conn shared.Connection) (*cpuInfo, error) {
 		return nil, err
 	}
 
+	// ProcessorCount stays unknown. A partition sees the processors assigned to
+	// it, not the sockets they sit in. lparstat -i counts the physical
+	// processors (cores) of the whole server and lssrad groups processors by
+	// proximity; neither is documented to count sockets.
 	info := &cpuInfo{
-		Manufacturer:   "IBM",
-		ProcessorCount: 1,
+		Manufacturer: "IBM",
 	}
 
 	for line := range strings.SplitSeq(string(data), "\n") {

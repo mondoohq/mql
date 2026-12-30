@@ -3,6 +3,7 @@
 
 terraform 9.0.0
 terraform.block 9.0.0
+terraform.block.applications 14.2.2
 terraform.block.argumentReferences 13.2.4
 terraform.block.arguments 9.0.0
 terraform.block.attributes 9.0.0
@@ -14,6 +15,7 @@ terraform.block.nameLabel 9.0.0
 terraform.block.related 9.0.12
 terraform.block.resourceName 13.0.15
 terraform.block.resourceType 13.0.15
+terraform.block.rootModules 14.2.2
 terraform.block.snippet 9.0.0
 terraform.block.start 9.0.0
 terraform.block.type 9.0.0
@@ -48,6 +50,18 @@ terraform.module.dir 9.0.0
 terraform.module.key 9.0.0
 terraform.module.source 9.0.0
 terraform.module.version 9.0.0
+terraform.moduleCall 14.2.2
+terraform.moduleCall.address 14.2.2
+terraform.moduleCall.block 14.2.2
+terraform.moduleCall.dir 14.2.2
+terraform.moduleCall.module 14.2.2
+terraform.moduleCall.moduleCalls 14.2.2
+terraform.moduleCall.name 14.2.2
+terraform.moduleCall.repeated 14.2.2
+terraform.moduleCall.resolution 14.2.2
+terraform.moduleCall.rootModule 14.2.2
+terraform.moduleCall.source 14.2.2
+terraform.moduleCall.version 14.2.2
 terraform.modules 9.0.0
 terraform.outputs 9.0.0
 terraform.plan 9.0.0
@@ -77,6 +91,8 @@ terraform.plan.deferredChange.resourceChange 14.0.20
 terraform.plan.deferredChanges 14.0.20
 terraform.plan.errored 11.1.0
 terraform.plan.formatVersion 9.0.0
+terraform.plan.hclRootModule 14.3.1
+terraform.plan.hclSource 14.2.2
 terraform.plan.outputChange 14.0.20
 terraform.plan.outputChange.actions 14.0.20
 terraform.plan.outputChange.after 14.0.20
@@ -115,9 +131,21 @@ terraform.plan.variable 11.1.0
 terraform.plan.variable.name 11.1.0
 terraform.plan.variable.value 11.1.0
 terraform.plan.variables 11.1.0
+terraform.plan.workspace 14.2.2
 terraform.providers 9.0.0
 terraform.resources 11.1.50
 terraform.resources.list 11.1.50
+terraform.rootModule 14.2.2
+terraform.rootModule.block 14.2.2
+terraform.rootModule.block.address 14.2.2
+terraform.rootModule.block.block 14.2.2
+terraform.rootModule.block.moduleCall 14.2.2
+terraform.rootModule.block.rootModule 14.2.2
+terraform.rootModule.blocks 14.2.2
+terraform.rootModule.dir 14.2.2
+terraform.rootModule.moduleCalls 14.2.2
+terraform.rootModule.settings 14.2.2
+terraform.rootModules 14.2.2
 terraform.settings 9.0.0
 terraform.settings.backend 9.0.5
 terraform.settings.block 9.0.0
@@ -129,6 +157,9 @@ terraform.settings.requiredProvider.version 11.1.92
 terraform.settings.requiredProviders 9.0.0
 terraform.state 9.0.0
 terraform.state.formatVersion 9.0.0
+terraform.state.hclRootModule 14.3.1
+terraform.state.hclSource 14.2.2
+terraform.state.lineage 14.2.2
 terraform.state.module 9.0.0
 terraform.state.module.address 9.0.0
 terraform.state.module.childModules 9.0.0
@@ -144,6 +175,8 @@ terraform.state.resource 9.0.0
 terraform.state.resource.address 9.0.0
 terraform.state.resource.dependsOn 9.0.0
 terraform.state.resource.deposedKey 9.0.0
+terraform.state.resource.identity 14.3.1
+terraform.state.resource.identitySchemaVersion 14.3.1
 terraform.state.resource.mode 9.0.0
 terraform.state.resource.name 9.0.0
 terraform.state.resource.providerName 9.0.0
@@ -153,6 +186,8 @@ terraform.state.resource.type 9.0.0
 terraform.state.resource.values 9.0.0
 terraform.state.resources 9.0.0
 terraform.state.rootModule 9.0.0
+terraform.state.serial 14.2.2
 terraform.state.terraformVersion 9.0.0
+terraform.state.workspace 14.2.2
 terraform.tfvars 9.0.0
 terraform.variables 9.0.0

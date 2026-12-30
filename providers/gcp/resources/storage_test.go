@@ -16,7 +16,11 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql"
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers-sdk/v1/vault"
+	"go.mondoo.com/mql/providers/gcp/connection"
+	"go.mondoo.com/mql/utils/syncx"
 	"google.golang.org/api/cloudresourcemanager/v3"
 	"google.golang.org/api/iam/v1"
 	"google.golang.org/api/option"
@@ -422,4 +426,34 @@ func TestBucketPublic(t *testing.T) {
 			}
 		}
 	}
+}
+
+// Synthetic: a discovered bucket asset reads its own bucket. The connection
+// has no credentials, so an init that asks the API fails here.
+func TestInitStorageBucketUsesTheListedBucket(t *testing.T) {
+	conn, err := connection.NewGcpConnection(1, &inventory.Asset{
+		PlatformIds: []string{connection.NewResourcePlatformID("cloud-storage", testProjectId, "us-central1", "bucket", "listed")},
+	}, &inventory.Config{
+		Type:        "gcp",
+		Options:     map[string]string{"project-id": testProjectId},
+		Credentials: []*vault.Credential{{Type: vault.CredentialType_json, Secret: []byte("not a key")}},
+	})
+	require.NoError(t, err)
+	runtime := &plugin.Runtime{Resources: &syncx.Map[plugin.Resource]{}, Connection: conn, Callback: &testCallbacks{}}
+	listed, err := mqlBucketFromAPI(runtime, testProjectId, &storage.Bucket{Id: "listed", Name: "listed", Location: "US-CENTRAL1"})
+	require.NoError(t, err)
+	// NewResource stores what the listers build; this test calls the builder.
+	runtime.Resources.Set(ResourceGcpProjectStorageServiceBucket+"\x00"+listed.MqlID(), listed)
+
+	_, got, err := initGcpProjectStorageServiceBucket(runtime, map[string]*llx.RawData{})
+	require.NoError(t, err)
+	assert.Same(t, listed, got)
+
+	// A reference that only knows the name resolves in the connection's project.
+	_, got, err = initGcpProjectStorageServiceBucket(runtime, map[string]*llx.RawData{"name": llx.StringData("listed")})
+	require.NoError(t, err)
+	assert.Same(t, listed, got)
+
+	_, _, err = initGcpProjectStorageServiceBucket(runtime, map[string]*llx.RawData{"name": llx.StringData("elsewhere")})
+	assert.Error(t, err, "a bucket that was not listed is still fetched")
 }

@@ -34,12 +34,6 @@ func NewMockConnection(id uint32, asset *inventory.Asset, conf *inventory.Config
 }
 
 func NewSlackConnection(id uint32, asset *inventory.Asset, conf *inventory.Config) (*SlackConnection, error) {
-	sc := &SlackConnection{
-		Connection: plugin.NewConnection(id, asset),
-		Conf:       conf,
-		asset:      asset,
-	}
-
 	// if a secret was provided, it always overrides the env variable since it has precedence
 	token := os.Getenv("SLACK_TOKEN")
 	if len(conf.Credentials) > 0 {
@@ -81,10 +75,20 @@ func NewSlackConnection(id uint32, asset *inventory.Asset, conf *inventory.Confi
 		return nil, errors.New("could not retrieve team info")
 	}
 
-	sc.client = client
-	sc.teamInfo = teamInfo
-	sc.asset.Name = "Slack team " + teamInfo.Name
-	return sc, nil
+	asset.Name = "Slack team " + teamInfo.Name
+	return NewSlackConnectionWithClient(id, asset, conf, client, teamInfo), nil
+}
+
+// NewSlackConnectionWithClient returns a connection to the given team that uses
+// an existing client.
+func NewSlackConnectionWithClient(id uint32, asset *inventory.Asset, conf *inventory.Config, client *slack.Client, teamInfo *slack.TeamInfo) *SlackConnection {
+	return &SlackConnection{
+		Connection: plugin.NewConnection(id, asset),
+		Conf:       conf,
+		asset:      asset,
+		client:     client,
+		teamInfo:   teamInfo,
+	}
 }
 
 func (s *SlackConnection) Name() string {

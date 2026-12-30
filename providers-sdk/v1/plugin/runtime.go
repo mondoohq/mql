@@ -22,6 +22,13 @@ type Runtime struct {
 	GetData        GetData
 	SetData        SetData
 	Upstream       *upstream.UpstreamClient
+	// FindResource, when set, finds a resource of this runtime by its type
+	// and id when it has not been created yet. A provider sets it for a
+	// resource that another asset can name by id: a relationship stored on
+	// another asset names the resource it points at by type and id, and a
+	// query that follows it asks for that resource by id alone. Nil means
+	// no resource can be found that way.
+	FindResource FindResource
 }
 
 func NewRuntime(
@@ -52,6 +59,9 @@ type (
 	NewResource         func(runtime *Runtime, name string, args map[string]*llx.RawData) (Resource, error)
 	GetData             func(resource Resource, field string, args map[string]*llx.RawData) *DataRes
 	SetData             func(resource Resource, field string, val *llx.RawData) error
+	// FindResource returns the resource of the given type and id, or nil
+	// and no error when this runtime has no such resource.
+	FindResource func(runtime *Runtime, name string, id string) (Resource, error)
 )
 
 type Resource interface {

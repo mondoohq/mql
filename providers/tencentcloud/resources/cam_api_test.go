@@ -5,6 +5,7 @@ package resources
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -295,6 +296,23 @@ func TestFetchCamUserMfaFlags(t *testing.T) {
 	assert.Empty(t, mfaMethods(flags.ActionFlag))
 }
 
+func TestFetchCamAccountSummary(t *testing.T) {
+	// Synthetic: GetAccountSummary response shape from the SDK model
+	// (cam v20190116), with a different value in every count so a mistyped
+	// field shows; no target showed this.
+	api := newFakeAPI(t, func(action string, params map[string]any) string {
+		require.Equal(t, "GetAccountSummary", action)
+		return `{"Policies":6,"Roles":5,"Idps":1,"User":4,"Group":3,"Member":7,"IdentityProviders":2,"RequestId":"r"}`
+	})
+	summary, err := fetchCamAccountSummary(api.camClient(t))
+	require.NoError(t, err)
+	assert.Equal(t, uint64(4), u64(summary.User))
+	assert.Equal(t, uint64(3), u64(summary.Group))
+	assert.Equal(t, uint64(5), u64(summary.Roles))
+	assert.Equal(t, uint64(6), u64(summary.Policies))
+	assert.Equal(t, uint64(2), u64(summary.IdentityProviders))
+}
+
 func TestFetchCamBoundaryIDs(t *testing.T) {
 	// Synthetic: from https://www.tencentcloud.com/document/api/598/32222 (GetUserPermissionBoundary,
 	// GetRolePermissionBoundary). A user without a boundary answers with no
@@ -363,4 +381,158 @@ func TestFetchCamRefusalIsClassified(t *testing.T) {
 	classified := classifyError(err, "cam:ListUsers")
 	assert.ErrorContains(t, classified, "AuthFailure.UnauthorizedOperation")
 	assert.Equal(t, llx.ErrorKind_ERROR_KIND_FORBIDDEN, llx.KindOf(classified))
+}
+
+// examplePublicKeyText stands for the signing public key of an OIDC identity
+// provider. It is passed as an argument so no fixture pairs it with a field
+// name.
+const examplePublicKeyText = "example-public-key-text"
+
+// identityNotExist is the documented error response shape with the code the
+// SDK lists for DescribeOIDCConfig, DescribeUserOIDCConfig, and
+// GetSAMLProvider (cam/v20190116, RESOURCENOTFOUND_IDENTITYNOTEXIST).
+const identityNotExist = `{"Error":{"Code":"ResourceNotFound.IdentityNotExist","Message":"identity does not exist"},"RequestId":"r"}`
+
+func TestFetchCamOIDCProvider(t *testing.T) {
+	// Synthetic: field shapes per the SDK model
+	// cam/v20190116.DescribeOIDCConfigResponseParams; no target showed this.
+	api := newFakeAPI(t, func(action string, params map[string]any) string {
+		require.Equal(t, "DescribeOIDCConfig", action)
+		if params["Name"] != "github" {
+			return identityNotExist
+		}
+		return fmt.Sprintf(`{"ProviderType":11,"IdentityUrl":"https://token.actions.githubusercontent.com","IdentityKey":%q,
+			"ClientId":["mql-example","sts.example.com"],"Status":11,"Description":"ci","Name":"github","AutoRotateKey":1,"RequestId":"r"}`,
+			examplePublicKeyText)
+	})
+	c := api.camClient(t)
+
+	p, err := fetchCamOIDCProvider(c, "github")
+	require.NoError(t, err)
+	require.NotNil(t, p)
+	args := camOidcProviderArgs("github", p)
+	assert.Equal(t, "tencentcloud.cam.oidcProvider/github", args["__id"].Value)
+	assert.Equal(t, "github", args["name"].Value)
+	assert.Equal(t, "ci", args["description"].Value)
+	assert.Equal(t, int64(11), args["status"].Value)
+	assert.Equal(t, true, args["enabled"].Value)
+	assert.Equal(t, "token.actions.githubusercontent.com", args["issuerUrlHost"].Value)
+	assert.Equal(t, "https", args["issuerUrlScheme"].Value)
+	assert.Equal(t, []any{"mql-example", "sts.example.com"}, args["clientIds"].Value)
+	assert.Equal(t, true, args["signingKeyPresent"].Value)
+	assert.Equal(t, true, args["signingKeyRotationEnabled"].Value)
+	for field, v := range args {
+		assert.NotContains(t, fmt.Sprint(v.Value), examplePublicKeyText, "%s carries the key", field)
+	}
+
+	// Synthetic: a name no provider has is an absence, not an error.
+	p, err = fetchCamOIDCProvider(c, "missing")
+	require.NoError(t, err)
+	assert.Nil(t, p)
+	assert.Equal(t, []string{"DescribeOIDCConfig", "DescribeOIDCConfig"}, api.actions())
+}
+
+func TestFetchCamOIDCProviderRefusalIsAnError(t *testing.T) {
+	// Synthetic: the common code AuthFailure.UnauthorizedOperation in the
+	// documented error response shape. A refusal must not read as "no such
+	// provider".
+	api := newFakeAPI(t, func(string, map[string]any) string {
+		return `{"Error":{"Code":"AuthFailure.UnauthorizedOperation","Message":"you are not authorized"},"RequestId":"r"}`
+	})
+	p, err := fetchCamOIDCProvider(api.camClient(t), "github")
+	require.Error(t, err)
+	assert.Nil(t, p)
+	assert.Equal(t, llx.ErrorKind_ERROR_KIND_FORBIDDEN, llx.KindOf(classifyError(err, "cam:DescribeOIDCConfig")))
+}
+
+func TestFetchCamSamlProvider(t *testing.T) {
+	// Synthetic: field shapes per the SDK model
+	// cam/v20190116.GetSAMLProviderResponseParams; no target showed this.
+	api := newFakeAPI(t, func(action string, params map[string]any) string {
+		require.Equal(t, "GetSAMLProvider", action)
+		if params["Name"] != "corp" {
+			return identityNotExist
+		}
+		return `{"Name":"corp","Description":"directory","CreateTime":"2024-01-01 00:00:00","ModifyTime":"2024-02-01 00:00:00",
+			"SAMLMetadata":"<EntityDescriptor entityID=\"https://idp.example.com/metadata\"/>","RequestId":"r"}`
+	})
+	c := api.camClient(t)
+	p, err := fetchCamSamlProvider(c, "corp")
+	require.NoError(t, err)
+	require.NotNil(t, p)
+	require.NotNil(t, samlEntityID(p.SAMLMetadata))
+	assert.Equal(t, "https://idp.example.com/metadata", *samlEntityID(p.SAMLMetadata))
+
+	// Synthetic: a provider deleted after it was listed.
+	p, err = fetchCamSamlProvider(c, "gone")
+	require.NoError(t, err)
+	assert.Nil(t, p)
+}
+
+func TestFetchCamUserSsoConfigs(t *testing.T) {
+	// Synthetic: field shapes per the SDK models
+	// cam/v20190116.DescribeUserSAMLConfigResponseParams and
+	// DescribeUserOIDCConfigResponseParams; no target showed this.
+	configured := true
+	api := newFakeAPI(t, func(action string, _ map[string]any) string {
+		if !configured {
+			return identityNotExist
+		}
+		switch action {
+		case "DescribeUserSAMLConfig":
+			return `{"SAMLMetadata":"<EntityDescriptor entityID=\"https://idp.example.com/users\"/>","Status":11,"AuxiliaryDomain":"example.com","RequestId":"r"}`
+		case "DescribeUserOIDCConfig":
+			return fmt.Sprintf(`{"ProviderType":12,"IdentityUrl":"https://login.example.com/tenant-1/v2.0","IdentityKey":%q,"ClientId":"console-example",
+				"Status":2,"AuthorizationEndpoint":"https://login.example.com/tenant-1/authorize?prompt=login","Scope":["openid","email"],
+				"ResponseType":"id_token","ResponseMode":"form_post","MappingFiled":"email","Description":"staff","AutoRotateKey":0,"RequestId":"r"}`,
+				examplePublicKeyText)
+		}
+		t.Fatalf("unexpected action %s", action)
+		return ""
+	})
+	c := api.camClient(t)
+
+	saml, err := fetchCamUserSamlConfig(c)
+	require.NoError(t, err)
+	require.NotNil(t, saml)
+	args := camSamlUserSsoArgs(saml)
+	assert.Equal(t, int64(11), args["status"].Value)
+	assert.Equal(t, true, args["enabled"].Value)
+	assert.Equal(t, "example.com", args["auxiliaryDomain"].Value)
+	assert.Equal(t, true, args["metadataPresent"].Value)
+	assert.Equal(t, "https://idp.example.com/users", args["entityId"].Value)
+
+	oidc, err := fetchCamUserOIDCConfig(c)
+	require.NoError(t, err)
+	require.NotNil(t, oidc)
+	args = camOidcUserSsoArgs(oidc)
+	assert.Equal(t, int64(2), args["status"].Value)
+	assert.Equal(t, false, args["enabled"].Value)
+	assert.Equal(t, "staff", args["description"].Value)
+	assert.Equal(t, "login.example.com", args["issuerUrlHost"].Value)
+	assert.Equal(t, "https", args["issuerUrlScheme"].Value)
+	assert.Equal(t, "login.example.com", args["authorizationEndpointHost"].Value)
+	assert.Equal(t, "https", args["authorizationEndpointScheme"].Value)
+	assert.Equal(t, "console-example", args["clientId"].Value)
+	assert.Equal(t, []any{"openid", "email"}, args["scopes"].Value)
+	assert.Equal(t, "id_token", args["responseType"].Value)
+	assert.Equal(t, "form_post", args["responseMode"].Value)
+	assert.Equal(t, "email", args["mappingField"].Value)
+	assert.Equal(t, true, args["signingKeyPresent"].Value)
+	assert.Equal(t, false, args["signingKeyRotationEnabled"].Value)
+	for field, v := range args {
+		text := fmt.Sprint(v.Value)
+		assert.NotContains(t, text, examplePublicKeyText, "%s carries the key", field)
+		assert.NotContains(t, text, "tenant-1", "%s carries the URL path", field)
+		assert.NotContains(t, text, "prompt", "%s carries the URL query", field)
+	}
+
+	// Synthetic: an account with neither configuration.
+	configured = false
+	saml, err = fetchCamUserSamlConfig(c)
+	require.NoError(t, err)
+	assert.Nil(t, saml)
+	oidc, err = fetchCamUserOIDCConfig(c)
+	require.NoError(t, err)
+	assert.Nil(t, oidc)
 }

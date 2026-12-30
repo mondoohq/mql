@@ -17,7 +17,9 @@ import (
 // The MQL type names exposed as public consts for ease of reference.
 const (
 	ResourceShodan                  string = "shodan"
+	ResourceShodanAlert             string = "shodan.alert"
 	ResourceShodanHost              string = "shodan.host"
+	ResourceShodanHostObservation   string = "shodan.host.observation"
 	ResourceShodanHostService       string = "shodan.host.service"
 	ResourceShodanHostTls           string = "shodan.host.tls"
 	ResourceShodanHostCert          string = "shodan.host.cert"
@@ -36,9 +38,17 @@ func init() {
 			// to override args, implement: initShodan(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createShodan,
 		},
+		"shodan.alert": {
+			// to override args, implement: initShodanAlert(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createShodanAlert,
+		},
 		"shodan.host": {
 			Init:   initShodanHost,
 			Create: createShodanHost,
+		},
+		"shodan.host.observation": {
+			// to override args, implement: initShodanHostObservation(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createShodanHostObservation,
 		},
 		"shodan.host.service": {
 			// to override args, implement: initShodanHostService(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -143,6 +153,27 @@ func CreateResource(runtime *plugin.Runtime, name string, args map[string]*llx.R
 }
 
 var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
+	"shodan.alerts": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlShodan).GetAlerts()).ToDataRes(types.Array(types.Resource("shodan.alert")))
+	},
+	"shodan.alert.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlShodanAlert).GetId()).ToDataRes(types.String)
+	},
+	"shodan.alert.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlShodanAlert).GetName()).ToDataRes(types.String)
+	},
+	"shodan.alert.networks": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlShodanAlert).GetNetworks()).ToDataRes(types.Array(types.String))
+	},
+	"shodan.alert.triggers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlShodanAlert).GetTriggers()).ToDataRes(types.Array(types.String))
+	},
+	"shodan.alert.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlShodanAlert).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"shodan.alert.expiresAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlShodanAlert).GetExpiresAt()).ToDataRes(types.Time)
+	},
 	"shodan.host.ip": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlShodanHost).GetIp()).ToDataRes(types.String)
 	},
@@ -217,6 +248,24 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"shodan.host.services": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlShodanHost).GetServices()).ToDataRes(types.Array(types.Resource("shodan.host.service")))
+	},
+	"shodan.host.indexed": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlShodanHost).GetIndexed()).ToDataRes(types.Bool)
+	},
+	"shodan.host.history": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlShodanHost).GetHistory()).ToDataRes(types.Array(types.Resource("shodan.host.observation")))
+	},
+	"shodan.host.observation.port": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlShodanHostObservation).GetPort()).ToDataRes(types.Int)
+	},
+	"shodan.host.observation.transport": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlShodanHostObservation).GetTransport()).ToDataRes(types.String)
+	},
+	"shodan.host.observation.product": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlShodanHostObservation).GetProduct()).ToDataRes(types.String)
+	},
+	"shodan.host.observation.observedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlShodanHostObservation).GetObservedAt()).ToDataRes(types.Time)
 	},
 	"shodan.host.service.ip": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlShodanHostService).GetIp()).ToDataRes(types.String)
@@ -404,6 +453,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"shodan.domain.hosts": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlShodanDomain).GetHosts()).ToDataRes(types.Array(types.Resource("shodan.host")))
 	},
+	"shodan.domain.truncated": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlShodanDomain).GetTruncated()).ToDataRes(types.Bool)
+	},
 	"shodan.nsrecord.domain": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlShodanNsrecord).GetDomain()).ToDataRes(types.String)
 	},
@@ -434,6 +486,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"shodan.apiPlan.scanCredits": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlShodanApiPlan).GetScanCredits()).ToDataRes(types.Int)
 	},
+	"shodan.apiPlan.scanCreditsLimit": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlShodanApiPlan).GetScanCreditsLimit()).ToDataRes(types.Int)
+	},
+	"shodan.apiPlan.queryCredits": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlShodanApiPlan).GetQueryCredits()).ToDataRes(types.Int)
+	},
+	"shodan.apiPlan.queryCreditsLimit": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlShodanApiPlan).GetQueryCreditsLimit()).ToDataRes(types.Int)
+	},
 	"shodan.apiPlan.plan": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlShodanApiPlan).GetPlan()).ToDataRes(types.String)
 	},
@@ -449,6 +510,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"shodan.apiPlan.monitoredIps": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlShodanApiPlan).GetMonitoredIps()).ToDataRes(types.Int)
 	},
+	"shodan.apiPlan.monitoredIpsLimit": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlShodanApiPlan).GetMonitoredIpsLimit()).ToDataRes(types.Int)
+	},
 }
 
 func GetData(resource plugin.Resource, field string, args map[string]*llx.RawData) *plugin.DataRes {
@@ -463,6 +527,38 @@ func GetData(resource plugin.Resource, field string, args map[string]*llx.RawDat
 var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	"shodan.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlShodan).__id, ok = v.Value.(string)
+		return
+	},
+	"shodan.alerts": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlShodan).Alerts, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"shodan.alert.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlShodanAlert).__id, ok = v.Value.(string)
+		return
+	},
+	"shodan.alert.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlShodanAlert).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"shodan.alert.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlShodanAlert).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"shodan.alert.networks": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlShodanAlert).Networks, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"shodan.alert.triggers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlShodanAlert).Triggers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"shodan.alert.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlShodanAlert).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"shodan.alert.expiresAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlShodanAlert).ExpiresAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
 	"shodan.host.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -567,6 +663,34 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"shodan.host.services": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlShodanHost).Services, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"shodan.host.indexed": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlShodanHost).Indexed, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"shodan.host.history": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlShodanHost).History, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"shodan.host.observation.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlShodanHostObservation).__id, ok = v.Value.(string)
+		return
+	},
+	"shodan.host.observation.port": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlShodanHostObservation).Port, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"shodan.host.observation.transport": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlShodanHostObservation).Transport, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"shodan.host.observation.product": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlShodanHostObservation).Product, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"shodan.host.observation.observedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlShodanHostObservation).ObservedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
 	"shodan.host.service.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -837,6 +961,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlShodanDomain).Hosts, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"shodan.domain.truncated": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlShodanDomain).Truncated, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"shodan.nsrecord.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlShodanNsrecord).__id, ok = v.Value.(string)
 		return
@@ -889,6 +1017,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlShodanApiPlan).ScanCredits, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
 	},
+	"shodan.apiPlan.scanCreditsLimit": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlShodanApiPlan).ScanCreditsLimit, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"shodan.apiPlan.queryCredits": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlShodanApiPlan).QueryCredits, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"shodan.apiPlan.queryCreditsLimit": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlShodanApiPlan).QueryCreditsLimit, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
 	"shodan.apiPlan.plan": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlShodanApiPlan).Plan, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -907,6 +1047,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"shodan.apiPlan.monitoredIps": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlShodanApiPlan).MonitoredIps, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"shodan.apiPlan.monitoredIpsLimit": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlShodanApiPlan).MonitoredIpsLimit, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
 	},
 }
@@ -938,6 +1082,7 @@ type mqlShodan struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlShodanInternal it will be used here
+	Alerts plugin.TValue[[]any]
 }
 
 // createShodan creates a new instance of this resource
@@ -977,6 +1122,96 @@ func (c *mqlShodan) MqlID() string {
 	return c.__id
 }
 
+func (c *mqlShodan) GetAlerts() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Alerts, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("shodan", c.__id, "alerts")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.alerts()
+	})
+}
+
+// mqlShodanAlert for the shodan.alert resource
+type mqlShodanAlert struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlShodanAlertInternal it will be used here
+	Id        plugin.TValue[string]
+	Name      plugin.TValue[string]
+	Networks  plugin.TValue[[]any]
+	Triggers  plugin.TValue[[]any]
+	CreatedAt plugin.TValue[*time.Time]
+	ExpiresAt plugin.TValue[*time.Time]
+}
+
+// createShodanAlert creates a new instance of this resource
+func createShodanAlert(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlShodanAlert{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("shodan.alert", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlShodanAlert) MqlName() string {
+	return "shodan.alert"
+}
+
+func (c *mqlShodanAlert) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlShodanAlert) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlShodanAlert) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlShodanAlert) GetNetworks() *plugin.TValue[[]any] {
+	return &c.Networks
+}
+
+func (c *mqlShodanAlert) GetTriggers() *plugin.TValue[[]any] {
+	return &c.Triggers
+}
+
+func (c *mqlShodanAlert) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlShodanAlert) GetExpiresAt() *plugin.TValue[*time.Time] {
+	return &c.ExpiresAt
+}
+
 // mqlShodanHost for the shodan.host resource
 type mqlShodanHost struct {
 	MqlRuntime *plugin.Runtime
@@ -1007,6 +1242,8 @@ type mqlShodanHost struct {
 	IsProxy          plugin.TValue[bool]
 	IsInfrastructure plugin.TValue[bool]
 	Services         plugin.TValue[[]any]
+	Indexed          plugin.TValue[bool]
+	History          plugin.TValue[[]any]
 }
 
 // createShodanHost creates a new instance of this resource
@@ -1212,6 +1449,87 @@ func (c *mqlShodanHost) GetServices() *plugin.TValue[[]any] {
 
 		return c.services()
 	})
+}
+
+func (c *mqlShodanHost) GetIndexed() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.Indexed, func() (bool, error) {
+		return c.indexed()
+	})
+}
+
+func (c *mqlShodanHost) GetHistory() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.History, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("shodan.host", c.__id, "history")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.history()
+	})
+}
+
+// mqlShodanHostObservation for the shodan.host.observation resource
+type mqlShodanHostObservation struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlShodanHostObservationInternal it will be used here
+	Port       plugin.TValue[int64]
+	Transport  plugin.TValue[string]
+	Product    plugin.TValue[string]
+	ObservedAt plugin.TValue[*time.Time]
+}
+
+// createShodanHostObservation creates a new instance of this resource
+func createShodanHostObservation(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlShodanHostObservation{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("shodan.host.observation", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlShodanHostObservation) MqlName() string {
+	return "shodan.host.observation"
+}
+
+func (c *mqlShodanHostObservation) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlShodanHostObservation) GetPort() *plugin.TValue[int64] {
+	return &c.Port
+}
+
+func (c *mqlShodanHostObservation) GetTransport() *plugin.TValue[string] {
+	return &c.Transport
+}
+
+func (c *mqlShodanHostObservation) GetProduct() *plugin.TValue[string] {
+	return &c.Product
+}
+
+func (c *mqlShodanHostObservation) GetObservedAt() *plugin.TValue[*time.Time] {
+	return &c.ObservedAt
 }
 
 // mqlShodanHostService for the shodan.host.service resource
@@ -1683,12 +2001,13 @@ func (c *mqlShodanHostVulnerability) GetReferences() *plugin.TValue[[]any] {
 type mqlShodanDomain struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlShodanDomainInternal it will be used here
+	mqlShodanDomainInternal
 	Name       plugin.TValue[string]
 	Tags       plugin.TValue[[]any]
 	Subdomains plugin.TValue[[]any]
 	Nsrecords  plugin.TValue[[]any]
 	Hosts      plugin.TValue[[]any]
+	Truncated  plugin.TValue[bool]
 }
 
 // createShodanDomain creates a new instance of this resource
@@ -1773,6 +2092,12 @@ func (c *mqlShodanDomain) GetHosts() *plugin.TValue[[]any] {
 		}
 
 		return c.hosts()
+	})
+}
+
+func (c *mqlShodanDomain) GetTruncated() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.Truncated, func() (bool, error) {
+		return c.truncated()
 	})
 }
 
@@ -1914,12 +2239,16 @@ type mqlShodanApiPlan struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlShodanApiPlanInternal it will be used here
-	ScanCredits  plugin.TValue[int64]
-	Plan         plugin.TValue[string]
-	Unlocked     plugin.TValue[bool]
-	UnlockedLeft plugin.TValue[int64]
-	Telnet       plugin.TValue[bool]
-	MonitoredIps plugin.TValue[int64]
+	ScanCredits       plugin.TValue[int64]
+	ScanCreditsLimit  plugin.TValue[int64]
+	QueryCredits      plugin.TValue[int64]
+	QueryCreditsLimit plugin.TValue[int64]
+	Plan              plugin.TValue[string]
+	Unlocked          plugin.TValue[bool]
+	UnlockedLeft      plugin.TValue[int64]
+	Telnet            plugin.TValue[bool]
+	MonitoredIps      plugin.TValue[int64]
+	MonitoredIpsLimit plugin.TValue[int64]
 }
 
 // createShodanApiPlan creates a new instance of this resource
@@ -1963,6 +2292,18 @@ func (c *mqlShodanApiPlan) GetScanCredits() *plugin.TValue[int64] {
 	return &c.ScanCredits
 }
 
+func (c *mqlShodanApiPlan) GetScanCreditsLimit() *plugin.TValue[int64] {
+	return &c.ScanCreditsLimit
+}
+
+func (c *mqlShodanApiPlan) GetQueryCredits() *plugin.TValue[int64] {
+	return &c.QueryCredits
+}
+
+func (c *mqlShodanApiPlan) GetQueryCreditsLimit() *plugin.TValue[int64] {
+	return &c.QueryCreditsLimit
+}
+
 func (c *mqlShodanApiPlan) GetPlan() *plugin.TValue[string] {
 	return &c.Plan
 }
@@ -1981,4 +2322,8 @@ func (c *mqlShodanApiPlan) GetTelnet() *plugin.TValue[bool] {
 
 func (c *mqlShodanApiPlan) GetMonitoredIps() *plugin.TValue[int64] {
 	return &c.MonitoredIps
+}
+
+func (c *mqlShodanApiPlan) GetMonitoredIpsLimit() *plugin.TValue[int64] {
+	return &c.MonitoredIpsLimit
 }

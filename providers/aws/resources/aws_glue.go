@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/aws/aws-sdk-go-v2/aws/arn"
 	"github.com/aws/aws-sdk-go-v2/service/glue"
 	glue_types "github.com/aws/aws-sdk-go-v2/service/glue/types"
 	"github.com/rs/zerolog/log"
@@ -296,6 +297,9 @@ func (a *mqlAwsGlue) getJobs(conn *connection.AwsConnection) []*jobpool.Job {
 					res = append(res, mqlJob)
 				}
 			}
+			res = filterByTags(ctx, conn.Filters.General, res, func(item any) (map[string]any, error) {
+				return item.(*mqlAwsGlueJob).tags()
+			})
 			return jobpool.JobResult(res), nil
 		}
 		tasks = append(tasks, jobpool.NewJob(f))
@@ -304,12 +308,76 @@ func (a *mqlAwsGlue) getJobs(conn *connection.AwsConnection) []*jobpool.Job {
 }
 
 type mqlAwsGlueJobInternal struct {
+	lazyTags
 	cacheRoleArn                   *string
 	cacheSecurityConfigurationName *string
 }
 
+// glueJobArn builds the ARN of a job, which the Glue API does not return.
+func glueJobArn(region, accountID, name string) string {
+	return fmt.Sprintf("arn:%s:glue:%s:%s:job/%s", kmsPartitionForRegion(region), region, accountID, name)
+}
+
+// glueJobFromArn splits arn:<partition>:glue:<region>:<account>:job/<name>. A
+// job name may itself contain a slash.
+func glueJobFromArn(arnVal string) (region, name string, err error) {
+	parsed, err := arn.Parse(arnVal)
+	if err != nil {
+		return "", "", err
+	}
+	name, ok := strings.CutPrefix(parsed.Resource, "job/")
+	if parsed.Service != "glue" || parsed.Region == "" || !ok || name == "" {
+		return "", "", fmt.Errorf("arn %q is not a glue job arn", arnVal)
+	}
+	return parsed.Region, name, nil
+}
+
+// initAwsGlueJob resolves a job from its ARN. A discovered aws-glue-job asset
+// supplies the ARN itself.
+func initAwsGlueJob(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
+	if len(args) > 2 {
+		return args, nil, nil
+	}
+	if len(args) == 0 {
+		if assetArn := getAssetIdentifier(runtime, connection.PlatformGlueJob); assetArn != "" {
+			args["arn"] = llx.StringData(assetArn)
+		}
+	}
+	if args["arn"] == nil {
+		return nil, nil, errors.New("arn required to fetch aws.glue.job")
+	}
+	arnVal, ok := args["arn"].Value.(string)
+	if !ok {
+		return nil, nil, errors.New("wrong type for 'arn' in aws.glue.job initialization, it must be a string")
+	}
+	if cached := cachedByArn(runtime, ResourceAwsGlueJob, arnVal); cached != nil {
+		return nil, cached, nil
+	}
+	region, name, err := glueJobFromArn(arnVal)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	conn := runtime.Connection.(*connection.AwsConnection)
+	resp, err := conn.Glue(region).GetJob(context.Background(), &glue.GetJobInput{JobName: &name})
+	if err != nil {
+		if Is400AccessDeniedError(err) {
+			return nil, nil, llx.Forbidden(err, llx.WithPermissions("glue:GetJob"))
+		}
+		return nil, nil, err
+	}
+	if resp.Job == nil {
+		return nil, nil, fmt.Errorf("aws.glue.job with arn %q not found", arnVal)
+	}
+	mqlJob, err := newMqlAwsGlueJob(runtime, region, conn.AccountId(), *resp.Job)
+	if err != nil {
+		return nil, nil, err
+	}
+	return nil, mqlJob, nil
+}
+
 func newMqlAwsGlueJob(runtime *plugin.Runtime, region string, accountID string, job glue_types.Job) (*mqlAwsGlueJob, error) {
-	arn := fmt.Sprintf("arn:aws:glue:%s:%s:job/%s", region, accountID, convert.ToValue(job.Name))
+	arn := glueJobArn(region, accountID, convert.ToValue(job.Name))
 
 	command, err := convert.JsonToDict(job.Command)
 	if err != nil {
@@ -430,21 +498,19 @@ func (a *mqlAwsGlueJob) glueSecurityConfiguration() (*mqlAwsGlueSecurityConfigur
 }
 
 func (a *mqlAwsGlueJob) tags() (map[string]any, error) {
-	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
-	svc := conn.Glue(a.Region.Data)
-	ctx := context.Background()
-	arn := a.Arn.Data
-
-	resp, err := svc.GetTags(ctx, &glue.GetTagsInput{
-		ResourceArn: &arn,
-	})
-	if err != nil {
-		if Is400AccessDeniedError(err) {
-			return markTagsUnreadable(&a.Tags)
+	return a.resolveTags(&a.Tags, func() (map[string]any, error) {
+		conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
+		resp, err := conn.Glue(a.Region.Data).GetTags(context.Background(), &glue.GetTagsInput{
+			ResourceArn: &a.Arn.Data,
+		})
+		if err != nil {
+			if Is400AccessDeniedError(err) {
+				return nil, errTagsUnreadable
+			}
+			return nil, err
 		}
-		return nil, err
-	}
-	return toInterfaceMap(resp.Tags), nil
+		return toInterfaceMap(resp.Tags), nil
+	})
 }
 
 func (a *mqlAwsGlue) securityConfigurations() ([]any, error) {
@@ -1722,6 +1788,16 @@ func newMqlAwsGlueResourcePolicy(runtime *plugin.Runtime, region string, policy 
 		return nil, err
 	}
 	return resource.(*mqlAwsGlueResourcePolicy), nil
+}
+
+func (a *mqlAwsGlueResourcePolicy) policyStatements() ([]any, error) {
+	return policyStatementsFromString(a.MqlRuntime, a.__id, a.GetPolicyInJson())
+}
+
+// hasWildcardPolicy reports whether the policy grants a wildcard principal
+// access that no source condition scopes.
+func (a *mqlAwsGlueResourcePolicy) hasWildcardPolicy() (bool, error) {
+	return resourceIsPublicOrUnknown(a.GetPolicyStatements(), &a.HasWildcardPolicy)
 }
 
 // parseGlueAPITime parses Glue's string-formatted timestamps (used by the

@@ -105,7 +105,7 @@ build_bundle(){
     echo "  - Signing the binary ${ARCH_DIST}/${PROVIDER_EXECUTABLE}..."
     jsign --storetype TRUSTEDSIGNING \
           --keystore "${TSIGN_AZURE_ENDPOINT}" \
-          --storepass "${TSIGN_ACCESS_TOKEN}" \
+          --storepass env:TSIGN_ACCESS_TOKEN \
           --alias "${TSIGN_ACCOUNT_NAME}/${TSIGN_CERT_PROFILE_NAME}" "${ARCH_DIST}/${PROVIDER_EXECUTABLE}"
   fi
 

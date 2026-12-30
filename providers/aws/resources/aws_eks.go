@@ -134,6 +134,7 @@ type mqlAwsEksClusterInternal struct {
 	cacheVpcId       *string
 	cacheSubnetIds   []string
 	cacheClusterSgId *string
+	cacheOidcIssuer  string
 	region           string
 	accountID        string
 }
@@ -259,6 +260,13 @@ func (a *mqlAwsEksCluster) populateFromDescribe(cluster *ekstypes.Cluster) error
 		a.IamRole = plugin.TValue[*mqlAwsIamRole]{Data: mqlIam.(*mqlAwsIamRole), State: plugin.StateIsSet}
 	} else {
 		a.IamRole = plugin.TValue[*mqlAwsIamRole]{State: plugin.StateIsSet | plugin.StateIsNull}
+	}
+
+	a.cacheOidcIssuer = eksOidcIssuer(cluster)
+	if a.cacheOidcIssuer == "" {
+		a.OidcIssuerUrl = plugin.TValue[string]{State: plugin.StateIsSet | plugin.StateIsNull}
+	} else {
+		a.OidcIssuerUrl = plugin.TValue[string]{Data: a.cacheOidcIssuer, State: plugin.StateIsSet}
 	}
 
 	healthDict, _ := convert.JsonToDict(cluster.Health)
@@ -446,6 +454,43 @@ func (a *mqlAwsEksCluster) iamRole() (*mqlAwsIamRole, error) {
 		return nil, err
 	}
 	return a.IamRole.Data, nil
+}
+
+// eksOidcIssuer returns the OIDC issuer URL of the cluster's identity block.
+// It is empty when the cluster reports no identity, no OIDC block or no
+// issuer.
+func eksOidcIssuer(cluster *ekstypes.Cluster) string {
+	if cluster == nil || cluster.Identity == nil || cluster.Identity.Oidc == nil {
+		return ""
+	}
+	return convert.ToValue(cluster.Identity.Oidc.Issuer)
+}
+
+func (a *mqlAwsEksCluster) oidcIssuerUrl() (string, error) {
+	return "", a.fetchDetail()
+}
+
+// iamOidcProvider resolves the cluster's issuer through the account's IAM
+// OIDC provider list, which is fetched once and cached, and only when the
+// cluster reports an issuer.
+func (a *mqlAwsEksCluster) iamOidcProvider() (*mqlAwsIamOidcProvider, error) {
+	if err := a.fetchDetail(); err != nil {
+		return nil, err
+	}
+	if a.cacheOidcIssuer == "" {
+		a.IamOidcProvider.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	providers, err := accountOidcProviders(a.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	provider := oidcProviderForIssuer(a.cacheOidcIssuer, providers)
+	if provider == nil {
+		a.IamOidcProvider.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return provider, nil
 }
 
 func (a *mqlAwsEksCluster) supportType() (string, error) {

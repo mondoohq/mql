@@ -171,10 +171,15 @@ func (r *mqlLdapUser) locked() (bool, error) {
 	}
 	pi, err := loadPolicies(r.MqlRuntime)
 	if err != nil {
-		return true, nil
+		return false, err
 	}
 	p, err := pi.effective(r.policyDN, r.Dn.Data)
-	if err != nil || p == nil {
+	if err != nil {
+		return false, err
+	}
+	if p == nil {
+		// No policy gives the lock a duration, so it holds until an
+		// administrator unlocks the account.
 		return true, nil
 	}
 	return ppolicyLockActive(*r.ppolicyLockedAt, p.LockoutDurationSeconds, time.Now()), nil
@@ -233,11 +238,7 @@ func (r *mqlLdapUser) passwordPolicy() (*mqlLdapPasswordPolicy, error) {
 	}
 	p, err := pi.effective(r.policyDN, r.Dn.Data)
 	if err != nil {
-		optIn := (pi.refused != nil && errors.Is(err, pi.refused)) || errors.Is(err, errConfigHidden)
-		if !optIn || plugin.StructuredErrors() {
-			return nil, err
-		}
-		log.Warn().Err(err).Str("user", r.Dn.Data).Msg("ldap> the password policy in effect is unknown")
+		return nil, err
 	}
 	if p != nil {
 		return p, nil
@@ -552,7 +553,8 @@ func (r *mqlLdap) policyList(records []policyRecord, defaultErr, refused error) 
 	r.policyDefaultErr = defaultErr
 	r.policyRefused = refused
 	if len(records) == 0 && refused != nil {
-		return refusedPolicies(refused, &r.PasswordPolicies)
+		// An empty list would claim that the server has no policies.
+		return nil, refused
 	}
 	res := make([]any, 0, len(records))
 	for _, p := range records {
@@ -595,17 +597,6 @@ func (r *mqlLdap) policyList(records []policyRecord, defaultErr, refused error) 
 		res = append(res, policy)
 	}
 	return res, nil
-}
-
-// refusedPolicies is the answer when a refused search left no policy to report.
-// An empty list would claim that the server has none, so the list is null, or
-// the refusal when structured errors are on.
-func refusedPolicies(refused error, field *plugin.TValue[[]any]) ([]any, error) {
-	if plugin.StructuredErrors() {
-		return nil, refused
-	}
-	field.State = plugin.StateIsSet | plugin.StateIsNull
-	return nil, nil
 }
 
 // errConfigHidden is why the default policy is unknown on an OpenLDAP server
@@ -777,9 +768,17 @@ func (r *mqlLdapPasswordPolicy) users() ([]any, error) {
 	res := []any{}
 	for _, u := range users.Data {
 		user := u.(*mqlLdapUser)
-		// A user whose policy cannot be resolved is in effect for no policy
-		// this list knows.
-		if p, err := pi.effective(user.policyDN, user.Dn.Data); err == nil && p == r {
+		p, err := pi.effective(user.policyDN, user.Dn.Data)
+		if err != nil {
+			// A user that names another policy, or falls back to a default
+			// this policy is known not to be, does not belong here. When this
+			// policy can be the default, the list would be short.
+			if user.policyDN == "" && r.IsDefault.IsNull() {
+				return nil, err
+			}
+			continue
+		}
+		if p == r {
 			res = append(res, user)
 		}
 	}

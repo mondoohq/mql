@@ -85,6 +85,8 @@ func TestDefaultProvidersIncludesExternalProviders(t *testing.T) {
 		"networkdiscovery",
 		"oracledb",
 		"panos",
+		"salesforce",
+		"sapbtp",
 		"unifi",
 		"yara",
 	}

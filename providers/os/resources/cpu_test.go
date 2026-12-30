@@ -180,10 +180,61 @@ func TestGetCpuInfoAIX(t *testing.T) {
 
 	assert.Equal(t, "IBM", info.Manufacturer)
 	assert.Equal(t, "PowerPC_POWER9", info.Model)
-	assert.Equal(t, int64(1), info.ProcessorCount)
+	assert.Zero(t, info.ProcessorCount, "the socket count is unknown")
 	// 12 physical cores from lsdev, not 48 logical from prtconf
 	assert.Equal(t, int64(12), info.Cores)
 	assert.Equal(t, int64(3800), info.MaxClockSpeed)
+}
+
+// A partition does not report the sockets of its server, whether its
+// processors are dedicated or shared, so the field is null rather than 1.
+func TestMachineCpuAIXSocketsAreNull(t *testing.T) {
+	for name, tc := range map[string]struct {
+		prtconf string
+		lsdev   string
+		cores   int64
+	}{
+		// Synthetic: the 12 dedicated processors of TestGetCpuInfoAIX cut to
+		// two; no target showed this.
+		"dedicated processors": {
+			prtconf: "System Model: IBM,9009-42A\nProcessor Type: PowerPC_POWER9\nNumber Of Processors: 2\nProcessor Clock Speed: 3800 MHz\n",
+			lsdev:   "proc0  Available  00-00  Processor\nproc8  Available  00-08  Processor\n",
+			cores:   2,
+		},
+		// The prtconf lines are those of smbios/testdata/aix.toml, a partition
+		// with one processor. The lsdev line is synthetic.
+		"one virtual processor": {
+			prtconf: "Processor Type: PowerPC_POWER9\nProcessor Implementation Mode: POWER 9\nProcessor Version: PV_9_Compat\nNumber Of Processors: 1\nProcessor Clock Speed: 2500 MHz\n",
+			lsdev:   "proc0 Available 00-00 Processor\n",
+			cores:   1,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			runtime := newAixRuntime(t, aixPlatform, nil, map[string]*mock.Command{
+				"prtconf":             {Stdout: tc.prtconf},
+				"lsdev -Cc processor": {Stdout: tc.lsdev},
+			})
+			res, err := NewResource(runtime, "machine.cpu", map[string]*llx.RawData{})
+			require.NoError(t, err)
+			cpu := res.(*mqlMachineCpu)
+
+			sockets := cpu.GetProcessorCount()
+			require.NoError(t, sockets.Error)
+			assert.True(t, sockets.IsNull())
+			assert.Equal(t, tc.cores, cpu.GetCoreCount().Data)
+			assert.Equal(t, "PowerPC_POWER9", cpu.GetModel().Data)
+		})
+	}
+}
+
+// A command that fails is an error, not an unknown socket count.
+func TestMachineCpuAIXCommandFails(t *testing.T) {
+	// Synthetic: no target showed this.
+	runtime := newAixRuntime(t, aixPlatform, nil, map[string]*mock.Command{
+		"prtconf": {ExitStatus: 1, Stderr: "The file access permissions do not allow the specified action."},
+	})
+	_, err := NewResource(runtime, "machine.cpu", map[string]*llx.RawData{})
+	require.ErrorContains(t, err, "prtconf failed")
 }
 
 func TestGetCpuInfoSolaris(t *testing.T) {
@@ -455,6 +506,7 @@ func TestMachineCpuIsReadOnce(t *testing.T) {
 		res, err := NewResource(runtime, "machine.cpu", map[string]*llx.RawData{})
 		require.NoError(t, err)
 		assert.Equal(t, int64(4), res.(*mqlMachineCpu).GetCoreCount().Data)
+		assert.Equal(t, int64(1), res.(*mqlMachineCpu).GetProcessorCount().Data)
 	}
 	assert.Equal(t, 1, conn.runs)
 }

@@ -159,6 +159,10 @@ func appendConfigKey(path string, key string, value string) error {
 	}
 	defer os.Remove(tmp.Name())
 
+	if err := restrictToOwner(tmp); err != nil {
+		tmp.Close()
+		return err
+	}
 	if _, err := tmp.Write(append(current, []byte(addition)...)); err != nil {
 		tmp.Close()
 		return err

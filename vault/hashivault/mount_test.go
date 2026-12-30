@@ -6,7 +6,9 @@ package hashivault
 import (
 	"testing"
 
+	"github.com/hashicorp/vault/api"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/providers-sdk/v1/vault"
 )
 
@@ -102,4 +104,10 @@ func TestRegisteredVaultUsesConfiguredMount(t *testing.T) {
 		assert.Equal(t, DefaultMount, hv.Mount)
 		assert.Equal(t, "secret/data/x", hv.secretPath("x"))
 	})
+}
+
+func TestSecretDataErrorNamesTheField(t *testing.T) {
+	_, err := secretData(&api.Secret{Data: map[string]any{"data": map[string]any{"pin": 123456}}})
+	require.ErrorContains(t, err, `"pin"`)
+	require.NotContains(t, err.Error(), "123456")
 }

@@ -5,14 +5,18 @@ package resources
 
 import (
 	"bytes"
+	"crypto"
 	"crypto/dsa" //nolint:staticcheck // DSA is deprecated, but we still detect legacy DSA keys for crypto-posture auditing
 	"crypto/ecdsa"
 	"crypto/ed25519"
 	"crypto/mldsa"
 	"crypto/rsa"
+	"crypto/sha256"
 	"crypto/x509"
+	"crypto/x509/pkix"
 	"encoding/asn1"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/pem"
 	"errors"
 	"fmt"
@@ -88,6 +92,12 @@ func inspectPrivateKey(data []byte) (privateKeyInfo, error) {
 		// x/crypto/ssh no longer reads DSA keys (removed in v0.59.0).
 		if key, ok := parseLegacyDSAPrivateKey(block.Bytes); ok {
 			return privateKeyInfo{Algorithm: "DSA", Bits: int64(key.P.BitLen())}, nil
+		}
+	case "PRIVATE KEY":
+		// OpenSSL's default ML-DSA encoding, which crypto/x509 refuses.
+		if key, ok := parseMLDSASeedAndExpandedKey(block.Bytes); ok {
+			algo, bits := privateKeyAlgorithmBits(key)
+			return privateKeyInfo{Algorithm: algo, Bits: bits}, nil
 		}
 	case "OPENSSH PRIVATE KEY":
 		// x/crypto/ssh does not decode OpenSSH-format DSA keys, which
@@ -584,10 +594,20 @@ func encryptedKeyFormat(block *pem.Block) string {
 }
 
 // readPubKeyFile returns the fingerprint of the public key in a .pub file.
-// It is empty, without an error, when there is no such file. Only a regular
-// file counts: a symbolic link is not followed, so the answer cannot be
-// taken from a file elsewhere, and no more than maxPubKeyFileSize is read.
+// It is empty, without an error, when there is no such file.
 func readPubKeyFile(fs afero.Fs, path string) (string, error) {
+	pub, err := readPubKey(fs, path)
+	if err != nil || pub == nil {
+		return "", err
+	}
+	return sshFingerprint(pub), nil
+}
+
+// readPubKey returns the public key in a .pub file. It is nil, without an
+// error, when there is no such file. Only a regular file counts: a symbolic
+// link is not followed, so the answer cannot be taken from a file elsewhere,
+// and no more than maxPubKeyFileSize is read.
+func readPubKey(fs afero.Fs, path string) (ssh.PublicKey, error) {
 	var fi os.FileInfo
 	var err error
 	if l, ok := fs.(afero.Lstater); ok {
@@ -597,35 +617,35 @@ func readPubKeyFile(fs afero.Fs, path string) (string, error) {
 	}
 	if err != nil {
 		if isAbsentPath(err) {
-			return "", nil
+			return nil, nil
 		}
-		return "", classifyFsError(err)
+		return nil, classifyFsError(err)
 	}
 	if !fi.Mode().IsRegular() {
 		log.Debug().Str("path", path).Msg("privatekey> .pub is not a regular file, ignored")
-		return "", nil
+		return nil, nil
 	}
 	f, err := fs.Open(path)
 	if err != nil {
 		if isAbsentPath(err) {
-			return "", nil
+			return nil, nil
 		}
-		return "", classifyFsError(err)
+		return nil, classifyFsError(err)
 	}
 	defer f.Close()
 	data, err := io.ReadAll(io.LimitReader(f, maxPubKeyFileSize+1))
 	if err != nil {
-		return "", classifyFsError(err)
+		return nil, classifyFsError(err)
 	}
 	if len(data) > maxPubKeyFileSize {
 		log.Debug().Str("path", path).Msg("privatekey> .pub is larger than a public key, ignored")
-		return "", nil
+		return nil, nil
 	}
 	pub, _, _, _, err := ssh.ParseAuthorizedKey(data)
 	if err != nil {
-		return "", llx.MalformedData(fmt.Errorf("privatekey: %s does not hold an SSH public key", path))
+		return nil, llx.MalformedData(fmt.Errorf("privatekey: %s does not hold an SSH public key", path))
 	}
-	return sshFingerprint(pub), nil
+	return pub, nil
 }
 
 // fingerprint reads the PEM payload through the resource, not through the
@@ -650,4 +670,236 @@ func (r *mqlPrivatekey) fingerprint() (string, error) {
 	}
 	fp, _, err := publicKeyFingerprint(conn.FileSystem(), path, []byte(pemData.Data))
 	return fp, err
+}
+
+// spkiSha256Hex is the lowercase hex SHA-256 digest of a DER
+// subjectPublicKeyInfo, the encoding certificate.spkiSha256 uses.
+func spkiSha256Hex(spki []byte) string {
+	sum := sha256.Sum256(spki)
+	return hex.EncodeToString(sum[:])
+}
+
+var oidPublicKeyDSA = asn1.ObjectIdentifier{1, 2, 840, 10040, 4, 1}
+
+// dsaPublicKeySPKI encodes a DSA public key as a DER subjectPublicKeyInfo
+// (RFC 3279 section 2.3.2), which crypto/x509 no longer writes.
+func dsaPublicKeySPKI(k *dsa.PublicKey) ([]byte, bool) {
+	if k == nil || k.P == nil || k.Q == nil || k.G == nil || k.Y == nil {
+		return nil, false
+	}
+	params, err := asn1.Marshal(struct{ P, Q, G *big.Int }{k.P, k.Q, k.G})
+	if err != nil {
+		return nil, false
+	}
+	y, err := asn1.Marshal(k.Y)
+	if err != nil {
+		return nil, false
+	}
+	der, err := asn1.Marshal(struct {
+		Algorithm pkix.AlgorithmIdentifier
+		PublicKey asn1.BitString
+	}{
+		Algorithm: pkix.AlgorithmIdentifier{Algorithm: oidPublicKeyDSA, Parameters: asn1.RawValue{FullBytes: params}},
+		PublicKey: asn1.BitString{Bytes: y, BitLength: len(y) * 8},
+	})
+	return der, err == nil
+}
+
+// publicKeySPKI encodes a public key as a DER subjectPublicKeyInfo, the form
+// a certificate for the key carries. ok is false for a key that has no such
+// form, such as a composite SSH key.
+func publicKeySPKI(pub any) ([]byte, bool) {
+	if pub == nil {
+		return nil, false
+	}
+	if k, ok := pub.(*dsa.PublicKey); ok {
+		return dsaPublicKeySPKI(k)
+	}
+	der, err := x509.MarshalPKIXPublicKey(pub)
+	if err != nil {
+		return nil, false
+	}
+	return der, true
+}
+
+// privateKeySPKIOf is publicKeySPKI for the public half of a parsed private
+// key. Only the public half leaves this function.
+func privateKeySPKIOf(key any) ([]byte, bool) {
+	if k, ok := key.(*dsa.PrivateKey); ok {
+		return dsaPublicKeySPKI(&k.PublicKey)
+	}
+	if k, ok := key.(interface{ Public() crypto.PublicKey }); ok {
+		return publicKeySPKI(k.Public())
+	}
+	return nil, false
+}
+
+// sshPublicKeySPKI is publicKeySPKI for an SSH public key. A certificate
+// reads as the key it certifies.
+func sshPublicKeySPKI(pub ssh.PublicKey) ([]byte, bool) {
+	if cert, ok := pub.(*ssh.Certificate); ok {
+		pub = cert.Key
+	}
+	cpk, ok := pub.(ssh.CryptoPublicKey)
+	if !ok {
+		return nil, false
+	}
+	return publicKeySPKI(cpk.CryptoPublicKey())
+}
+
+// sshBlobSPKI is publicKeySPKI for a public key in SSH wire format.
+func sshBlobSPKI(blob []byte) ([]byte, bool) {
+	if dsaPub, ok := parseSSHDSAPublicKey(blob); ok {
+		return dsaPublicKeySPKI(dsaPub)
+	}
+	pub, err := ssh.ParsePublicKey(blob)
+	if err != nil {
+		return nil, false
+	}
+	return sshPublicKeySPKI(pub)
+}
+
+// privateKeySPKI returns the DER subjectPublicKeyInfo of the public half of
+// a private key file, or nil when the file yields no public key or the key
+// has no such form. The private part of an encrypted key is never decrypted.
+//
+// The public key is looked for where publicKeyFingerprint looks: in the file
+// itself wherever the format holds it in the clear, and in the .pub file
+// beside an encrypted PEM or PKCS#8 key, which hides it. The only errors are
+// those of reading that .pub file.
+func privateKeySPKI(fs afero.Fs, path string, data []byte) ([]byte, error) {
+	key, parseErr := ssh.ParseRawPrivateKey(data)
+	if parseErr == nil {
+		der, _ := privateKeySPKIOf(key)
+		return der, nil
+	}
+	if passphraseErr, ok := errors.AsType[*ssh.PassphraseMissingError](parseErr); ok && passphraseErr.PublicKey != nil {
+		der, _ := sshPublicKeySPKI(passphraseErr.PublicKey)
+		return der, nil
+	}
+
+	block, _ := pem.Decode(data)
+	if block == nil {
+		if blob, ok := puttyPublicKeyBlob(data); ok {
+			der, _ := sshBlobSPKI(blob)
+			return der, nil
+		}
+		return nil, nil
+	}
+
+	if block.Type == "OPENSSH PRIVATE KEY" {
+		if hdr, ok := parseOpenSSHKeyHeader(block.Bytes); ok {
+			der, _ := sshBlobSPKI(hdr.PubKey)
+			return der, nil
+		}
+		return nil, nil
+	}
+
+	if encryptedKeyFormat(block) != "" {
+		if path == "" {
+			return nil, nil
+		}
+		pub, err := readPubKey(fs, path+".pub")
+		if err != nil || pub == nil {
+			return nil, err
+		}
+		der, _ := sshPublicKeySPKI(pub)
+		return der, nil
+	}
+
+	switch block.Type {
+	case "DSA PRIVATE KEY":
+		// x/crypto/ssh no longer reads DSA keys.
+		if key, ok := parseLegacyDSAPrivateKey(block.Bytes); ok {
+			der, _ := privateKeySPKIOf(key)
+			return der, nil
+		}
+	case "PRIVATE KEY":
+		// PKCS#8 keys x/crypto/ssh has no SSH key type for, such as X25519.
+		if key, err := x509.ParsePKCS8PrivateKey(block.Bytes); err == nil {
+			der, _ := privateKeySPKIOf(key)
+			return der, nil
+		}
+		if key, ok := parseMLDSASeedAndExpandedKey(block.Bytes); ok {
+			der, _ := privateKeySPKIOf(key)
+			return der, nil
+		}
+	}
+	return nil, nil
+}
+
+var mldsaParametersByOID = []struct {
+	oid    asn1.ObjectIdentifier
+	params mldsa.Parameters
+}{
+	{asn1.ObjectIdentifier{2, 16, 840, 1, 101, 3, 4, 3, 17}, mldsa.MLDSA44()},
+	{asn1.ObjectIdentifier{2, 16, 840, 1, 101, 3, 4, 3, 18}, mldsa.MLDSA65()},
+	{asn1.ObjectIdentifier{2, 16, 840, 1, 101, 3, 4, 3, 19}, mldsa.MLDSA87()},
+}
+
+// parseMLDSASeedAndExpandedKey reads an unencrypted PKCS#8 ML-DSA key in the
+// "both" form of RFC 9881 section 6, a SEQUENCE of the 32-byte seed and the
+// expanded key. It is what `openssl genpkey` writes by default, and
+// crypto/x509 reads only the seed-only form. The key is rebuilt from the
+// seed; the expanded key is not read and not compared with it. A key that
+// holds only the expanded form is not read.
+func parseMLDSASeedAndExpandedKey(der []byte) (*mldsa.PrivateKey, bool) {
+	var p8 struct {
+		Version    int
+		Algorithm  pkix.AlgorithmIdentifier
+		PrivateKey []byte
+		Attributes asn1.RawValue `asn1:"optional,tag:0"`
+	}
+	if rest, err := asn1.Unmarshal(der, &p8); err != nil || len(rest) != 0 {
+		return nil, false
+	}
+	for _, known := range mldsaParametersByOID {
+		if !p8.Algorithm.Algorithm.Equal(known.oid) {
+			continue
+		}
+		var both struct{ Seed, Expanded []byte }
+		if rest, err := asn1.Unmarshal(p8.PrivateKey, &both); err != nil || len(rest) != 0 || len(both.Seed) != mldsa.PrivateKeySize {
+			return nil, false
+		}
+		key, err := mldsa.NewPrivateKey(known.params, both.Seed)
+		return key, err == nil
+	}
+	return nil, false
+}
+
+// spkiSha256 reads the PEM payload through the resource, as fingerprint does.
+// A key whose public half cannot be read is null, not an error, so that it
+// stays listed beside the keys that can be identified.
+func (r *mqlPrivatekey) spkiSha256() (string, error) {
+	null := func() (string, error) {
+		r.SpkiSha256.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	pemData := r.GetPem()
+	if pemData.Error != nil {
+		return "", pemData.Error
+	}
+	if pemData.IsNull() {
+		return null()
+	}
+
+	path := ""
+	if file := r.GetFile(); file.Error == nil && file.Data != nil {
+		path = file.Data.Path.Data
+	}
+	var fs afero.Fs
+	if conn, ok := r.MqlRuntime.Connection.(shared.Connection); ok {
+		fs = conn.FileSystem()
+	} else {
+		// without a file system only the key file itself is read
+		path = ""
+	}
+	der, err := privateKeySPKI(fs, path, []byte(pemData.Data))
+	if err != nil {
+		return "", err
+	}
+	if der == nil {
+		return null()
+	}
+	return spkiSha256Hex(der), nil
 }

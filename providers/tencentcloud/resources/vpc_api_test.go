@@ -159,3 +159,125 @@ func TestFetchFlowLogs(t *testing.T) {
 	assert.Equal(t, true, args["enabled"].Value)
 	assert.Equal(t, "ALL", args["trafficType"].Value)
 }
+
+func TestFetchEndpoints(t *testing.T) {
+	// Synthetic: EndPoint shape from the SDK model vpc/v20170312.EndPoint. The
+	// API answers for one IP version per request; no target showed this.
+	answer := func(v6 string) func(string, map[string]any) string {
+		return func(action string, params map[string]any) string {
+			require.Equal(t, "DescribeVpcEndPoint", action)
+			if params["IpAddressType"] == "Ipv6" {
+				return v6
+			}
+			return `{"TotalCount":1,"EndPointSet":[{"EndPointId":"vpce-1","EndPointName":"db","VpcId":"vpc-1","SubnetId":"subnet-1",
+				"State":"PENDING","EndPointServiceId":"vpcsvc-1","EndPointVip":"10.0.0.8","ServiceVip":"10.9.0.8",
+				"TerminationProtection":true,"TrafficProtection":false,"CreateTime":"2024-01-01 00:00:00"}],"RequestId":"r"}`
+		}
+	}
+
+	t.Run("both IP versions, without duplicates", func(t *testing.T) {
+		api := newFakeAPI(t, answer(`{"TotalCount":2,"EndPointSet":[{"EndPointId":"vpce-1"},{"EndPointId":"vpce-6"}],"RequestId":"r"}`))
+		eps, err := fetchEndpoints(api.vpcClient(t))
+		require.NoError(t, err)
+		require.Len(t, eps, 2)
+		assert.Equal(t, "vpce-6", *eps[1].EndPointId)
+
+		args := endpointArgs("ap-guangzhou", eps[0])
+		assert.Equal(t, "PENDING", args["state"].Value)
+		assert.Equal(t, "10.0.0.8", args["vip"].Value)
+		assert.Equal(t, "10.9.0.8", args["serviceVip"].Value)
+		assert.Equal(t, true, args["deletionProtectionEnabled"].Value)
+		assert.Equal(t, false, args["trafficProtectionEnabled"].Value)
+
+		bare := endpointArgs("ap-guangzhou", eps[1])
+		assert.Nil(t, bare["deletionProtectionEnabled"].Value, "unreported protection is null, not off")
+	})
+
+	t.Run("a refused IPv6 request keeps the IPv4 endpoints", func(t *testing.T) {
+		api := newFakeAPI(t, answer(`{"Error":{"Code":"InvalidParameterValue","Message":"IpAddressType"},"RequestId":"r"}`))
+		eps, err := fetchEndpoints(api.vpcClient(t))
+		require.NoError(t, err)
+		require.Len(t, eps, 1)
+	})
+}
+
+func TestFetchRouteTablesSendsStringPaging(t *testing.T) {
+	// Synthetic: RouteTable and Route shapes from the SDK models
+	// vpc/v20170312.RouteTable and Route. DescribeRouteTables takes Offset
+	// and Limit as strings; no target showed this.
+	api := newFakeAPI(t, func(action string, params map[string]any) string {
+		require.Equal(t, "DescribeRouteTables", action)
+		assert.Equal(t, "0", params["Offset"])
+		assert.Equal(t, "100", params["Limit"])
+		assert.NotContains(t, params, "NeedRouterInfo", "the routes come with the tables by default")
+		return `{"TotalCount":1,"RouteTableSet":[{"VpcId":"vpc-example1","RouteTableId":"rtb-example1","RouteTableName":"default",
+			"Main":true,"CreatedTime":"2023-01-01 00:00:00","TagSet":[{"Key":"env","Value":"prod"}],
+			"AssociationSet":[{"SubnetId":"subnet-example1","RouteTableId":"rtb-example1"}],
+			"RouteSet":[{"DestinationCidrBlock":"0.0.0.0/0","GatewayType":"NAT","GatewayId":"nat-example1","RouteId":7,
+				"RouteItemId":"rti-example1","RouteDescription":"out","Enabled":true,"RouteType":"USER",
+				"RouteTableId":"rtb-example1","CreatedTime":"2023-01-02 00:00:00"}]}],"RequestId":"r"}`
+	})
+	tables, err := fetchRouteTables(api.vpcClient(t))
+	require.NoError(t, err)
+	require.Len(t, tables, 1)
+	require.Len(t, tables[0].RouteSet, 1)
+	assert.Equal(t, "rti-example1", *tables[0].RouteSet[0].RouteItemId)
+	assert.Equal(t, []string{"subnet-example1"}, routeTableSubnetIDs(tables[0]))
+}
+
+func TestFetchNatGatewaysWalksPages(t *testing.T) {
+	// Synthetic: two pages of DescribeNatGateways, which takes numeric
+	// Offset and Limit; no target showed this.
+	api := newFakeAPI(t, func(action string, params map[string]any) string {
+		require.Equal(t, "DescribeNatGateways", action)
+		assert.Equal(t, float64(100), params["Limit"])
+		if params["Offset"] == float64(100) {
+			return `{"TotalCount":2,"NatGatewaySet":[{"NatGatewayId":"nat-example2"}],"RequestId":"r"}`
+		}
+		assert.Equal(t, float64(0), params["Offset"])
+		return `{"TotalCount":2,"NatGatewaySet":[{"NatGatewayId":"nat-example1"}],"RequestId":"r"}`
+	})
+	gws, err := fetchNatGateways(api.vpcClient(t))
+	require.NoError(t, err)
+	require.Len(t, gws, 2)
+	assert.Equal(t, "nat-example2", *gws[1].NatGatewayId)
+	assert.Equal(t, []string{"DescribeNatGateways", "DescribeNatGateways"}, api.actions())
+}
+
+func TestFetchPeeringConnections(t *testing.T) {
+	// Synthetic: PeerConnection shape from the SDK model
+	// vpc/v20170312.PeerConnection; no target showed this.
+	api := newFakeAPI(t, func(action string, params map[string]any) string {
+		require.Equal(t, "DescribeVpcPeeringConnections", action)
+		assert.Equal(t, float64(0), params["Offset"])
+		assert.Equal(t, float64(100), params["Limit"])
+		return `{"TotalCount":1,"PeerConnectionSet":[{"SourceVpcId":"vpc-example1","PeerVpcId":"vpc-example2",
+			"PeeringConnectionId":"pcx-example1","PeeringConnectionName":"shared","State":"ACTIVE","Bandwidth":100,
+			"SourceRegion":"ap-guangzhou","DestinationRegion":"ap-singapore","CreateTime":"2023-01-01 00:00:00",
+			"SourceUin":100000000001,"DestinationUin":100000000002,"Type":"VPC_PEER"}],"RequestId":"r"}`
+	})
+	conns, err := fetchPeeringConnections(api.vpcClient(t))
+	require.NoError(t, err)
+	require.Len(t, conns, 1)
+	assert.Equal(t, int64(100000000002), *conns[0].DestinationUin)
+	assert.Equal(t, "vpc-example2", *conns[0].PeerVpcId)
+}
+
+func TestFetchVpnGatewaysNeverReadsConnections(t *testing.T) {
+	// Synthetic: VpnGateway shape from the SDK model vpc/v20170312.VpnGateway.
+	// The pre-shared keys are on DescribeVpnConnections, which must not be
+	// called; no target showed this.
+	api := newFakeAPI(t, func(action string, params map[string]any) string {
+		require.Equal(t, "DescribeVpnGateways", action)
+		assert.Equal(t, float64(0), params["Offset"])
+		return `{"TotalCount":1,"VpnGatewaySet":[{"VpnGatewayId":"vpngw-example1","VpcId":"vpc-example1","VpnGatewayName":"office",
+			"Type":"IPSEC","State":"AVAILABLE","PublicIpAddress":"203.0.113.20","InternetMaxBandwidthOut":5,
+			"CreatedTime":"2023-01-01 00:00:00","ExpiredTime":"0000-00-00 00:00:00","IsAddressBlocked":false,
+			"Zone":"ap-guangzhou-2"}],"RequestId":"r"}`
+	})
+	gws, err := fetchVpnGateways(api.vpcClient(t))
+	require.NoError(t, err)
+	require.Len(t, gws, 1)
+	assert.Equal(t, "203.0.113.20", *gws[0].PublicIpAddress)
+	assert.Equal(t, []string{"DescribeVpnGateways"}, api.actions())
+}
