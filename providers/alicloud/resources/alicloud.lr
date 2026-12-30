@@ -7144,6 +7144,61 @@ alicloud.alb {
   // tls_cipher_policy_1_2_strict_with_1_3, with the TLS versions and cipher
   // suites each permits. One entry per policy and region.
   systemSecurityPolicies() []alicloud.alb.securityPolicy
+  // Access control lists across all enabled regions
+  //
+  // The lists of CIDR blocks that listeners allow or deny requests from.
+  acls() []alicloud.alb.acl
+}
+
+// Application Load Balancer access control list
+//
+// A named list of CIDR blocks that ALB listeners allow or deny requests from,
+// keyed by aclId within its region. Exposes the entries, whether they add up
+// to every address, and the listeners the list is associated with. Use it to
+// find an allowlist that admits every address, or a list that no listener
+// uses.
+alicloud.alb.acl @defaults("name aclId status entryCount") {
+  // Region ID the list resides in, for example cn-hangzhou
+  regionId string
+  // Access control list ID, used as the lookup key within its region
+  aclId string
+  // Name of the access control list
+  name string
+  // Status of the access control list, for example Creating, Available, or Configuring
+  status string
+  // IP version of the entries, for example IPv4
+  addressIpVersion string
+  // Time the access control list was created
+  createdAt time
+  // Resource group that contains the list
+  resourceGroup() alicloud.resourceManager.resourceGroup
+  // Tags applied to the list
+  tags map[string]string
+  // CIDR blocks in the list
+  //
+  // Every entry the list holds, whatever its status. The status of each entry
+  // is in entryDetails.
+  entries() []string
+  // Entries of the list with their description and status
+  //
+  // Each item holds entry (the CIDR block), description, and status. The
+  // status values include Adding, Available, and Removing.
+  entryDetails() []dict
+  // Number of entries in the list
+  entryCount() int
+  // Whether the list covers every address
+  //
+  // True when the entries together hold every address of a family: 0.0.0.0/0,
+  // ::/0, or blocks that add up to it, such as 0.0.0.0/1 plus 128.0.0.0/1.
+  // Every entry counts, whatever its status. On a listener whose aclType is
+  // White such a list restricts nothing.
+  allowsAllAddresses() bool
+  // Listeners the list is associated with
+  //
+  // Empty for a list that no listener uses. A listener that is still being
+  // associated or dissociated is included. A listener whose load balancer is
+  // not in loadBalancers of alicloud.alb is left out.
+  listeners() []alicloud.alb.listener
 }
 
 // Application Load Balancer TLS security policy
@@ -7274,8 +7329,10 @@ alicloud.alb.loadBalancer {
 //
 // A single listener on an ALB load balancer, keyed by listenerId. Exposes the
 // protocol and port it serves, the TLS security policy for HTTPS/QUIC
-// listeners, and the server groups it forwards to. Use it to audit whether an
-// HTTPS listener enforces a strong TLS policy and presents certificates.
+// listeners, the access control mode and lists that decide which clients are
+// served, and the server groups it forwards to. Use it to audit whether an
+// HTTPS listener enforces a strong TLS policy and presents certificates, and
+// which addresses a listener accepts requests from.
 alicloud.alb.listener {
   // Region ID the listener resides in
   regionId string
@@ -7331,6 +7388,18 @@ alicloud.alb.listener {
   certificates() []alicloud.cas.certificate
   // Whether mutual TLS (client certificate authentication) is enabled
   mutualTlsEnabled() bool
+  // Access control mode of the listener
+  //
+  // Values include White (only requests from the entries of the lists in acls
+  // are forwarded) and Black (requests from those entries are not forwarded).
+  // Null when the listener reports no access control mode.
+  aclType() string
+  // Access control lists associated with the listener
+  //
+  // The lists that aclType applies to, including a list that is still being
+  // associated or dissociated. Empty when the listener has no access control
+  // list.
+  acls() []alicloud.alb.acl
   // Server groups the listener forwards requests to
   serverGroups() []alicloud.alb.serverGroup
 }

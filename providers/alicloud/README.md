@@ -218,6 +218,16 @@ alicloud.alb.serverGroups {
   servers { serverType port ecsInstance { instanceName publicNetworkAccess } }
 }
 
+# which clients a public load balancer's listeners serve: the access control
+# mode, and the lists behind it that cover every address anyway
+alicloud.alb.loadBalancers.where(publicNetworkAccess) {
+  loadBalancerId
+  listeners { protocol port aclType acls { name entries allowsAllAddresses } }
+}
+
+# access control lists that no listener uses
+alicloud.alb.acls.where(listeners == []) { name entryCount }
+
 # the same for a classic load balancer, both directly attached backends and
 # those reached through a vServer group
 alicloud.slb.loadBalancers.where(publicNetworkAccess) {
