@@ -64,6 +64,10 @@ const (
 	ResourceOvhcloudDomainZone                            string = "ovhcloud.domain.zone"
 	ResourceOvhcloudDomainZoneRecord                      string = "ovhcloud.domain.zone.record"
 	ResourceOvhcloudDedicatedServer                       string = "ovhcloud.dedicated.server"
+	ResourceOvhcloudIp                                    string = "ovhcloud.ip"
+	ResourceOvhcloudIpFirewall                            string = "ovhcloud.ip.firewall"
+	ResourceOvhcloudIpFirewallRule                        string = "ovhcloud.ip.firewall.rule"
+	ResourceOvhcloudIpMitigation                          string = "ovhcloud.ip.mitigation"
 )
 
 var resourceFactories map[string]plugin.ResourceFactory
@@ -262,6 +266,22 @@ func init() {
 			// to override args, implement: initOvhcloudDedicatedServer(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createOvhcloudDedicatedServer,
 		},
+		"ovhcloud.ip": {
+			// to override args, implement: initOvhcloudIp(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOvhcloudIp,
+		},
+		"ovhcloud.ip.firewall": {
+			// to override args, implement: initOvhcloudIpFirewall(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOvhcloudIpFirewall,
+		},
+		"ovhcloud.ip.firewall.rule": {
+			// to override args, implement: initOvhcloudIpFirewallRule(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOvhcloudIpFirewallRule,
+		},
+		"ovhcloud.ip.mitigation": {
+			// to override args, implement: initOvhcloudIpMitigation(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOvhcloudIpMitigation,
+		},
 	}
 }
 
@@ -344,6 +364,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"ovhcloud.dedicatedServers": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOvhcloud).GetDedicatedServers()).ToDataRes(types.Array(types.Resource("ovhcloud.dedicated.server")))
+	},
+	"ovhcloud.ips": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloud).GetIps()).ToDataRes(types.Array(types.Resource("ovhcloud.ip")))
 	},
 	"ovhcloud.me.nichandle": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOvhcloudMe).GetNichandle()).ToDataRes(types.String)
@@ -2013,6 +2036,99 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"ovhcloud.dedicated.server.tags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOvhcloudDedicatedServer).GetTags()).ToDataRes(types.Map(types.String, types.String))
 	},
+	"ovhcloud.ip.ip": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudIp).GetIp()).ToDataRes(types.String)
+	},
+	"ovhcloud.ip.version": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudIp).GetVersion()).ToDataRes(types.Int)
+	},
+	"ovhcloud.ip.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudIp).GetType()).ToDataRes(types.String)
+	},
+	"ovhcloud.ip.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudIp).GetDescription()).ToDataRes(types.String)
+	},
+	"ovhcloud.ip.country": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudIp).GetCountry()).ToDataRes(types.String)
+	},
+	"ovhcloud.ip.routedToServiceName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudIp).GetRoutedToServiceName()).ToDataRes(types.String)
+	},
+	"ovhcloud.ip.urn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudIp).GetUrn()).ToDataRes(types.String)
+	},
+	"ovhcloud.ip.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudIp).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"ovhcloud.ip.firewalls": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudIp).GetFirewalls()).ToDataRes(types.Array(types.Resource("ovhcloud.ip.firewall")))
+	},
+	"ovhcloud.ip.mitigations": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudIp).GetMitigations()).ToDataRes(types.Array(types.Resource("ovhcloud.ip.mitigation")))
+	},
+	"ovhcloud.ip.firewall.ip": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudIpFirewall).GetIp()).ToDataRes(types.String)
+	},
+	"ovhcloud.ip.firewall.enabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudIpFirewall).GetEnabled()).ToDataRes(types.Bool)
+	},
+	"ovhcloud.ip.firewall.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudIpFirewall).GetState()).ToDataRes(types.String)
+	},
+	"ovhcloud.ip.firewall.rules": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudIpFirewall).GetRules()).ToDataRes(types.Array(types.Resource("ovhcloud.ip.firewall.rule")))
+	},
+	"ovhcloud.ip.firewall.rule.sequence": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudIpFirewallRule).GetSequence()).ToDataRes(types.Int)
+	},
+	"ovhcloud.ip.firewall.rule.action": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudIpFirewallRule).GetAction()).ToDataRes(types.String)
+	},
+	"ovhcloud.ip.firewall.rule.protocol": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudIpFirewallRule).GetProtocol()).ToDataRes(types.String)
+	},
+	"ovhcloud.ip.firewall.rule.source": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudIpFirewallRule).GetSource()).ToDataRes(types.String)
+	},
+	"ovhcloud.ip.firewall.rule.sourcePort": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudIpFirewallRule).GetSourcePort()).ToDataRes(types.String)
+	},
+	"ovhcloud.ip.firewall.rule.destination": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudIpFirewallRule).GetDestination()).ToDataRes(types.String)
+	},
+	"ovhcloud.ip.firewall.rule.destinationPort": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudIpFirewallRule).GetDestinationPort()).ToDataRes(types.String)
+	},
+	"ovhcloud.ip.firewall.rule.fragments": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudIpFirewallRule).GetFragments()).ToDataRes(types.Bool)
+	},
+	"ovhcloud.ip.firewall.rule.tcpOption": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudIpFirewallRule).GetTcpOption()).ToDataRes(types.String)
+	},
+	"ovhcloud.ip.firewall.rule.rule": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudIpFirewallRule).GetRule()).ToDataRes(types.String)
+	},
+	"ovhcloud.ip.firewall.rule.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudIpFirewallRule).GetState()).ToDataRes(types.String)
+	},
+	"ovhcloud.ip.firewall.rule.permitsAnySource": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudIpFirewallRule).GetPermitsAnySource()).ToDataRes(types.Bool)
+	},
+	"ovhcloud.ip.firewall.rule.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudIpFirewallRule).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"ovhcloud.ip.mitigation.ip": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudIpMitigation).GetIp()).ToDataRes(types.String)
+	},
+	"ovhcloud.ip.mitigation.automatic": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudIpMitigation).GetAutomatic()).ToDataRes(types.Bool)
+	},
+	"ovhcloud.ip.mitigation.permanent": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudIpMitigation).GetPermanent()).ToDataRes(types.Bool)
+	},
+	"ovhcloud.ip.mitigation.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudIpMitigation).GetState()).ToDataRes(types.String)
+	},
 }
 
 func GetData(resource plugin.Resource, field string, args map[string]*llx.RawData) *plugin.DataRes {
@@ -2043,6 +2159,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"ovhcloud.dedicatedServers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOvhcloud).DedicatedServers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.ips": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloud).Ips, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"ovhcloud.me.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -4457,6 +4577,146 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOvhcloudDedicatedServer).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
 		return
 	},
+	"ovhcloud.ip.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudIp).__id, ok = v.Value.(string)
+		return
+	},
+	"ovhcloud.ip.ip": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudIp).Ip, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.ip.version": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudIp).Version, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.ip.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudIp).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.ip.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudIp).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.ip.country": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudIp).Country, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.ip.routedToServiceName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudIp).RoutedToServiceName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.ip.urn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudIp).Urn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.ip.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudIp).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.ip.firewalls": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudIp).Firewalls, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.ip.mitigations": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudIp).Mitigations, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.ip.firewall.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudIpFirewall).__id, ok = v.Value.(string)
+		return
+	},
+	"ovhcloud.ip.firewall.ip": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudIpFirewall).Ip, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.ip.firewall.enabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudIpFirewall).Enabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.ip.firewall.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudIpFirewall).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.ip.firewall.rules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudIpFirewall).Rules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.ip.firewall.rule.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudIpFirewallRule).__id, ok = v.Value.(string)
+		return
+	},
+	"ovhcloud.ip.firewall.rule.sequence": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudIpFirewallRule).Sequence, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.ip.firewall.rule.action": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudIpFirewallRule).Action, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.ip.firewall.rule.protocol": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudIpFirewallRule).Protocol, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.ip.firewall.rule.source": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudIpFirewallRule).Source, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.ip.firewall.rule.sourcePort": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudIpFirewallRule).SourcePort, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.ip.firewall.rule.destination": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudIpFirewallRule).Destination, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.ip.firewall.rule.destinationPort": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudIpFirewallRule).DestinationPort, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.ip.firewall.rule.fragments": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudIpFirewallRule).Fragments, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.ip.firewall.rule.tcpOption": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudIpFirewallRule).TcpOption, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.ip.firewall.rule.rule": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudIpFirewallRule).Rule, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.ip.firewall.rule.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudIpFirewallRule).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.ip.firewall.rule.permitsAnySource": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudIpFirewallRule).PermitsAnySource, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.ip.firewall.rule.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudIpFirewallRule).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.ip.mitigation.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudIpMitigation).__id, ok = v.Value.(string)
+		return
+	},
+	"ovhcloud.ip.mitigation.ip": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudIpMitigation).Ip, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.ip.mitigation.automatic": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudIpMitigation).Automatic, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.ip.mitigation.permanent": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudIpMitigation).Permanent, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.ip.mitigation.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudIpMitigation).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 }
 
 func SetData(resource plugin.Resource, field string, val *llx.RawData) error {
@@ -4490,6 +4750,7 @@ type mqlOvhcloud struct {
 	Domains          plugin.TValue[[]any]
 	DnsZones         plugin.TValue[[]any]
 	DedicatedServers plugin.TValue[[]any]
+	Ips              plugin.TValue[[]any]
 }
 
 // createOvhcloud creates a new instance of this resource
@@ -4590,6 +4851,22 @@ func (c *mqlOvhcloud) GetDedicatedServers() *plugin.TValue[[]any] {
 		}
 
 		return c.dedicatedServers()
+	})
+}
+
+func (c *mqlOvhcloud) GetIps() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Ips, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ovhcloud", c.__id, "ips")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.ips()
 	})
 }
 
@@ -10240,4 +10517,353 @@ func (c *mqlOvhcloudDedicatedServer) GetUrn() *plugin.TValue[string] {
 
 func (c *mqlOvhcloudDedicatedServer) GetTags() *plugin.TValue[map[string]any] {
 	return &c.Tags
+}
+
+// mqlOvhcloudIp for the ovhcloud.ip resource
+type mqlOvhcloudIp struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlOvhcloudIpInternal it will be used here
+	Ip                  plugin.TValue[string]
+	Version             plugin.TValue[int64]
+	Type                plugin.TValue[string]
+	Description         plugin.TValue[string]
+	Country             plugin.TValue[string]
+	RoutedToServiceName plugin.TValue[string]
+	Urn                 plugin.TValue[string]
+	Tags                plugin.TValue[map[string]any]
+	Firewalls           plugin.TValue[[]any]
+	Mitigations         plugin.TValue[[]any]
+}
+
+// createOvhcloudIp creates a new instance of this resource
+func createOvhcloudIp(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOvhcloudIp{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("ovhcloud.ip", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOvhcloudIp) MqlName() string {
+	return "ovhcloud.ip"
+}
+
+func (c *mqlOvhcloudIp) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOvhcloudIp) GetIp() *plugin.TValue[string] {
+	return &c.Ip
+}
+
+func (c *mqlOvhcloudIp) GetVersion() *plugin.TValue[int64] {
+	return &c.Version
+}
+
+func (c *mqlOvhcloudIp) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlOvhcloudIp) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlOvhcloudIp) GetCountry() *plugin.TValue[string] {
+	return &c.Country
+}
+
+func (c *mqlOvhcloudIp) GetRoutedToServiceName() *plugin.TValue[string] {
+	return &c.RoutedToServiceName
+}
+
+func (c *mqlOvhcloudIp) GetUrn() *plugin.TValue[string] {
+	return &c.Urn
+}
+
+func (c *mqlOvhcloudIp) GetTags() *plugin.TValue[map[string]any] {
+	return &c.Tags
+}
+
+func (c *mqlOvhcloudIp) GetFirewalls() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Firewalls, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ovhcloud.ip", c.__id, "firewalls")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.firewalls()
+	})
+}
+
+func (c *mqlOvhcloudIp) GetMitigations() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Mitigations, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ovhcloud.ip", c.__id, "mitigations")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.mitigations()
+	})
+}
+
+// mqlOvhcloudIpFirewall for the ovhcloud.ip.firewall resource
+type mqlOvhcloudIpFirewall struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlOvhcloudIpFirewallInternal
+	Ip      plugin.TValue[string]
+	Enabled plugin.TValue[bool]
+	State   plugin.TValue[string]
+	Rules   plugin.TValue[[]any]
+}
+
+// createOvhcloudIpFirewall creates a new instance of this resource
+func createOvhcloudIpFirewall(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOvhcloudIpFirewall{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("ovhcloud.ip.firewall", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOvhcloudIpFirewall) MqlName() string {
+	return "ovhcloud.ip.firewall"
+}
+
+func (c *mqlOvhcloudIpFirewall) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOvhcloudIpFirewall) GetIp() *plugin.TValue[string] {
+	return &c.Ip
+}
+
+func (c *mqlOvhcloudIpFirewall) GetEnabled() *plugin.TValue[bool] {
+	return &c.Enabled
+}
+
+func (c *mqlOvhcloudIpFirewall) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlOvhcloudIpFirewall) GetRules() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Rules, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ovhcloud.ip.firewall", c.__id, "rules")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.rules()
+	})
+}
+
+// mqlOvhcloudIpFirewallRule for the ovhcloud.ip.firewall.rule resource
+type mqlOvhcloudIpFirewallRule struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlOvhcloudIpFirewallRuleInternal it will be used here
+	Sequence         plugin.TValue[int64]
+	Action           plugin.TValue[string]
+	Protocol         plugin.TValue[string]
+	Source           plugin.TValue[string]
+	SourcePort       plugin.TValue[string]
+	Destination      plugin.TValue[string]
+	DestinationPort  plugin.TValue[string]
+	Fragments        plugin.TValue[bool]
+	TcpOption        plugin.TValue[string]
+	Rule             plugin.TValue[string]
+	State            plugin.TValue[string]
+	PermitsAnySource plugin.TValue[bool]
+	CreatedAt        plugin.TValue[*time.Time]
+}
+
+// createOvhcloudIpFirewallRule creates a new instance of this resource
+func createOvhcloudIpFirewallRule(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOvhcloudIpFirewallRule{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("ovhcloud.ip.firewall.rule", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOvhcloudIpFirewallRule) MqlName() string {
+	return "ovhcloud.ip.firewall.rule"
+}
+
+func (c *mqlOvhcloudIpFirewallRule) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOvhcloudIpFirewallRule) GetSequence() *plugin.TValue[int64] {
+	return &c.Sequence
+}
+
+func (c *mqlOvhcloudIpFirewallRule) GetAction() *plugin.TValue[string] {
+	return &c.Action
+}
+
+func (c *mqlOvhcloudIpFirewallRule) GetProtocol() *plugin.TValue[string] {
+	return &c.Protocol
+}
+
+func (c *mqlOvhcloudIpFirewallRule) GetSource() *plugin.TValue[string] {
+	return &c.Source
+}
+
+func (c *mqlOvhcloudIpFirewallRule) GetSourcePort() *plugin.TValue[string] {
+	return &c.SourcePort
+}
+
+func (c *mqlOvhcloudIpFirewallRule) GetDestination() *plugin.TValue[string] {
+	return &c.Destination
+}
+
+func (c *mqlOvhcloudIpFirewallRule) GetDestinationPort() *plugin.TValue[string] {
+	return &c.DestinationPort
+}
+
+func (c *mqlOvhcloudIpFirewallRule) GetFragments() *plugin.TValue[bool] {
+	return &c.Fragments
+}
+
+func (c *mqlOvhcloudIpFirewallRule) GetTcpOption() *plugin.TValue[string] {
+	return &c.TcpOption
+}
+
+func (c *mqlOvhcloudIpFirewallRule) GetRule() *plugin.TValue[string] {
+	return &c.Rule
+}
+
+func (c *mqlOvhcloudIpFirewallRule) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlOvhcloudIpFirewallRule) GetPermitsAnySource() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.PermitsAnySource, func() (bool, error) {
+		return c.permitsAnySource()
+	})
+}
+
+func (c *mqlOvhcloudIpFirewallRule) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+// mqlOvhcloudIpMitigation for the ovhcloud.ip.mitigation resource
+type mqlOvhcloudIpMitigation struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlOvhcloudIpMitigationInternal it will be used here
+	Ip        plugin.TValue[string]
+	Automatic plugin.TValue[bool]
+	Permanent plugin.TValue[bool]
+	State     plugin.TValue[string]
+}
+
+// createOvhcloudIpMitigation creates a new instance of this resource
+func createOvhcloudIpMitigation(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOvhcloudIpMitigation{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("ovhcloud.ip.mitigation", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOvhcloudIpMitigation) MqlName() string {
+	return "ovhcloud.ip.mitigation"
+}
+
+func (c *mqlOvhcloudIpMitigation) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOvhcloudIpMitigation) GetIp() *plugin.TValue[string] {
+	return &c.Ip
+}
+
+func (c *mqlOvhcloudIpMitigation) GetAutomatic() *plugin.TValue[bool] {
+	return &c.Automatic
+}
+
+func (c *mqlOvhcloudIpMitigation) GetPermanent() *plugin.TValue[bool] {
+	return &c.Permanent
+}
+
+func (c *mqlOvhcloudIpMitigation) GetState() *plugin.TValue[string] {
+	return &c.State
 }

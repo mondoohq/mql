@@ -4,7 +4,8 @@ The `ovhcloud` provider queries the configuration and security posture of an
 OVHcloud account through the OVHcloud API: account security settings (two-factor
 methods, IP restrictions, sub-users, API credentials), IAM policies, Public Cloud
 projects (instances, security groups, users, object storage, managed Kubernetes,
-private networks, managed databases), domains, DNS zones and dedicated servers.
+private networks, managed databases), domains, DNS zones, dedicated servers and
+IP blocks with their network firewall and anti-DDoS mitigation.
 
 It only reads (HTTP GET) and never reads secret values: API application keys,
 consumer keys, OAuth2 client secrets, S3 credentials, rescue passwords and
@@ -147,10 +148,23 @@ mql> ovhcloud.domains { name isTransferLocked dnssecState dnsZone.dnssecStatus }
 mql> ovhcloud.dedicatedServers { name os monitoringEnabled isInRescueMode reverse }
 ```
 
+**IPv4 blocks without an enabled network firewall, and firewall rules open to every source**
+
+```shell
+mql> ovhcloud.ips.where(version == 4 && firewalls.none(enabled)) { ip type routedToServiceName }
+mql> ovhcloud.ips { ip firewalls { ip enabled rules.where(permitsAnySource) { sequence protocol destinationPort rule } } }
+```
+
+**Addresses under anti-DDoS mitigation**
+
+```shell
+mql> ovhcloud.ips { ip mitigations { ip permanent automatic state } }
+```
+
 ## Resources
 
 The resource reference is generated from `resources/ovhcloud.lr`. The entry
-points are `ovhcloud` (projects, domains, zones, dedicated servers),
+points are `ovhcloud` (projects, domains, zones, dedicated servers, IP blocks),
 `ovhcloud.me` (account security) and `ovhcloud.iam` (IAM policies and groups).
 
 ## Verification
