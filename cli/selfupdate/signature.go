@@ -48,12 +48,11 @@ const (
 )
 
 // trustedRootJSON is targets/trusted_root.json of github.com/sigstore/root-signing
-// at targets version trustedRootVersion.
+// at targets version trustedRootVersion. The workflow update-sigstore-root.yaml
+// keeps both current with trust/gen.
 //
 //go:embed trust/sigstore_trusted_root.json
 var trustedRootJSON []byte
-
-const trustedRootVersion = 14
 
 // embeddedTrust is the trust root in this binary. It needs no network.
 var embeddedTrust = sync.OnceValues(func() (*sigstore.TrustRoot, error) {
