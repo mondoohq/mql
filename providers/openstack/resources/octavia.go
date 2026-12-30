@@ -653,7 +653,7 @@ func (o *mqlOpenstack) pools() ([]any, error) {
 			"provisioningStatus": llx.StringData(p.ProvisioningStatus),
 			"operatingStatus":    llx.StringData(p.OperatingStatus),
 			"provider":           llx.StringData(p.Provider),
-			"persistence":        llx.DictData(persistenceToDict(p.Persistence)),
+			"persistence":        dictData(persistenceToDict(p.Persistence)),
 			"tlsEnabled":         llx.BoolData(p.TLSEnabled),
 			"tlsCiphers":         llx.StringData(p.TLSCiphers),
 			"tlsVersions":        stringSliceData(p.TLSVersions),

@@ -201,7 +201,7 @@ func (r *mqlOpenstackBaremetalNode) ports() ([]any, error) {
 			"physicalNetwork":     llx.StringData(p.PhysicalNetwork),
 			"portgroupUuid":       llx.StringData(p.PortGroupUUID),
 			"isSmartNic":          llx.BoolData(p.IsSmartNIC),
-			"localLinkConnection": llx.DictData(p.LocalLinkConnection),
+			"localLinkConnection": dictData(p.LocalLinkConnection),
 			"createdAt":           llx.TimeDataPtr(timePtr(p.CreatedAt)),
 			"updatedAt":           llx.TimeDataPtr(timePtr(p.UpdatedAt)),
 		})

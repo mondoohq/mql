@@ -48,7 +48,7 @@ func (o *mqlOpenstack) networkAgents() ([]any, error) {
 			"resourcesSynced":    llx.BoolData(a.ResourcesSynced),
 			"availabilityZone":   llx.StringData(a.AvailabilityZone),
 			"description":        llx.StringData(a.Description),
-			"configurations":     llx.DictData(toDict(a.Configurations)),
+			"configurations":     dictData(a.Configurations),
 			"heartbeatTimestamp": llx.TimeDataPtr(timePtr(a.HeartbeatTimestamp)),
 			"createdAt":          llx.TimeDataPtr(timePtr(a.CreatedAt)),
 			"startedAt":          llx.TimeDataPtr(timePtr(a.StartedAt)),
