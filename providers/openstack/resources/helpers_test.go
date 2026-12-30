@@ -5,6 +5,7 @@ package resources
 
 import (
 	"errors"
+	"math"
 	"testing"
 	"time"
 
@@ -174,6 +175,10 @@ func TestDictValue(t *testing.T) {
 		type state string
 		assert.Equal(t, float64(1.5), dictValue(float32(1.5)))
 		assert.Equal(t, "ACTIVE", dictValue(state("ACTIVE")))
+	})
+	t.Run("an unsigned value above the int64 range keeps its magnitude", func(t *testing.T) {
+		assert.Equal(t, float64(math.MaxUint64), dictValue(uint64(math.MaxUint64)))
+		assert.Equal(t, int64(math.MaxInt64), dictValue(uint64(math.MaxInt64)))
 	})
 	t.Run("nil map and nil slice become empty", func(t *testing.T) {
 		assert.Equal(t, map[string]any{}, dictMap(nil))

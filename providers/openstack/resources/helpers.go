@@ -6,6 +6,7 @@ package resources
 import (
 	"context"
 	"errors"
+	"math"
 	"reflect"
 	"time"
 
@@ -177,6 +178,11 @@ func dictValue(v any) any {
 	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
 		return rv.Int()
 	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
+		// A value above the int64 range would flip its sign; keep its
+		// magnitude as a float instead.
+		if u := rv.Uint(); u > math.MaxInt64 {
+			return float64(u)
+		}
 		return int64(rv.Uint())
 	case reflect.Float32, reflect.Float64:
 		return rv.Float()
