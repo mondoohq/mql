@@ -59,6 +59,12 @@ type mqlTencentcloudCamInternal struct {
 
 	summaryLock sync.Mutex
 	summary     *cam.GetAccountSummaryResponseParams
+
+	// oidcProviders holds every OIDC identity provider looked up so far by
+	// name, with nil for a name no provider has, so a provider that several
+	// roles trust is read once.
+	oidcLock      sync.Mutex
+	oidcProviders map[string]*mqlTencentcloudCamOidcProvider
 }
 
 func (r *mqlTencentcloudCam) id() (string, error) {
