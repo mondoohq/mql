@@ -51,7 +51,7 @@ Auth precedence (highest first): CLI flags → `--cloud` (resolves a `clouds.yam
 
 Seven OpenStack services across 34 resources:
 
-- **Identity (Keystone v3)** — projects (with the endpoints associated with them), users (with their application credentials, EC2 credentials, trusts and OAuth1 access tokens), roles, domains, OAuth1 consumers, and the user the token was issued to
+- **Identity (Keystone v3)** — projects (with the endpoints associated with them), users (with their application credentials, EC2 credentials, trusts and OAuth1 access tokens), roles, domains (with the unified limits set for projects and domains), registered limits and the limit enforcement model, OAuth1 consumers, and the user the token was issued to
 - **Compute (Nova v2)** — servers, flavors, keypairs, server groups
 - **Image (Glance v2)** — images
 - **Networking (Neutron v2)** — networks, subnets, routers, ports, floating IPs, security groups (with rules), subnet pools, QoS policies, trunks, FWaaS v2 (groups, policies, rules)

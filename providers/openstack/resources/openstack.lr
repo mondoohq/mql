@@ -73,6 +73,24 @@ openstack @root {
   identityEndpoints() []openstack.identity.endpoint
   // Keystone regions
   regions() []openstack.identity.region
+  // Keystone registered limits
+  //
+  // The default limits of the unified limits API: one entry per service,
+  // region and resource name.
+  identityRegisteredLimits() []openstack.identity.registeredLimit
+  // Keystone limits of projects and domains
+  //
+  // The limits of the unified limits API that override a registered limit
+  // for one project or one domain.
+  identityLimits() []openstack.identity.limit
+  // Name of the enforcement model Keystone applies to unified limits
+  //
+  // For example `flat`. Null when Keystone reports no model.
+  identityLimitEnforcementModelName() string
+  // Description of the enforcement model Keystone applies to unified limits
+  //
+  // Null when Keystone reports no model.
+  identityLimitEnforcementModelDescription() string
   // Keystone role assignments showing which principals hold which roles at which scope (typically admin-only)
   roleAssignments() []openstack.identity.roleAssignment
   // Keystone role inference rules mapping a prior role to an implied role (typically admin-only)
@@ -272,6 +290,10 @@ private openstack.project @defaults("id name enabled") {
   //
   // Resolved through identityEndpoints, so an endpoint that list does not hold is left out.
   endpoints() []openstack.identity.endpoint
+  // Keystone limits set for this project
+  //
+  // The entries of identityLimits whose project is this one.
+  identityLimits() []openstack.identity.limit
 }
 
 // OpenStack Keystone user
@@ -402,6 +424,10 @@ private openstack.domain @defaults("id name enabled") {
   // Null when the deployment sets none. Keystone serves the value only for the
   // default domain and refuses the request for every other domain.
   passwordRegexDescription() string
+  // Keystone limits set for this domain
+  //
+  // The entries of identityLimits whose domain is this one.
+  identityLimits() []openstack.identity.limit
 }
 
 // OpenStack Keystone group
@@ -3019,6 +3045,57 @@ private openstack.identity.region @defaults("id parentRegionId") {
   parentRegionId string
   // Parent region; null for a top-level region
   parentRegion() openstack.identity.region
+}
+
+// OpenStack Keystone registered limit
+//
+// Default limit of the unified limits API for one resource of a service,
+// optionally in one region. `resourceName` names the resource, `defaultLimit`
+// is the limit, and `service` and `region` say where it applies. The
+// identityLimits list holds the limits that override it for single projects
+// and domains.
+private openstack.identity.registeredLimit @defaults("id resourceName defaultLimit") {
+  // Registered limit ID
+  id string
+  // Name of the resource the limit applies to
+  resourceName string
+  // Default limit for the resource
+  //
+  // A number with no unit of its own: what it counts depends on the resource named by resourceName.
+  defaultLimit int
+  // Description
+  description string
+  // Service the limit applies to
+  service() openstack.identity.service
+  // Region the limit applies to; null when the limit names no region
+  region() openstack.identity.region
+}
+
+// OpenStack Keystone limit of a project or domain
+//
+// Limit of the unified limits API that overrides a registered limit for one
+// project or one domain. `resourceName` names the resource, `resourceLimit` is
+// the limit, and `service` and `region` say where it applies. `project` is set
+// for the limit of a project and `domain` for the limit of a domain.
+private openstack.identity.limit @defaults("id resourceName resourceLimit") {
+  // Limit ID
+  id string
+  // Name of the resource the limit applies to
+  resourceName string
+  // Limit for the resource
+  //
+  // A number with no unit of its own: what it counts depends on the resource named by resourceName.
+  resourceLimit int
+  // Description
+  description string
+  // Service the limit applies to
+  service() openstack.identity.service
+  // Region the limit applies to; null when the limit names no region
+  region() openstack.identity.region
+  // Project the limit applies to; null when the limit names no project
+  project() openstack.project
+  // Domain the limit applies to; null when the limit names no domain
+  domain() openstack.domain
 }
 
 // OpenStack Nova host aggregate

@@ -84,6 +84,8 @@ const (
 	ResourceOpenstackIdentityService                    string = "openstack.identity.service"
 	ResourceOpenstackIdentityEndpoint                   string = "openstack.identity.endpoint"
 	ResourceOpenstackIdentityRegion                     string = "openstack.identity.region"
+	ResourceOpenstackIdentityRegisteredLimit            string = "openstack.identity.registeredLimit"
+	ResourceOpenstackIdentityLimit                      string = "openstack.identity.limit"
 	ResourceOpenstackComputeAggregate                   string = "openstack.compute.aggregate"
 	ResourceOpenstackComputeLimits                      string = "openstack.compute.limits"
 	ResourceOpenstackPlacementResourceProvider          string = "openstack.placement.resourceProvider"
@@ -403,6 +405,14 @@ func init() {
 			Init:   initOpenstackIdentityRegion,
 			Create: createOpenstackIdentityRegion,
 		},
+		"openstack.identity.registeredLimit": {
+			// to override args, implement: initOpenstackIdentityRegisteredLimit(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOpenstackIdentityRegisteredLimit,
+		},
+		"openstack.identity.limit": {
+			// to override args, implement: initOpenstackIdentityLimit(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOpenstackIdentityLimit,
+		},
 		"openstack.compute.aggregate": {
 			Init:   initOpenstackComputeAggregate,
 			Create: createOpenstackComputeAggregate,
@@ -692,6 +702,18 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"openstack.regions": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstack).GetRegions()).ToDataRes(types.Array(types.Resource("openstack.identity.region")))
 	},
+	"openstack.identityRegisteredLimits": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstack).GetIdentityRegisteredLimits()).ToDataRes(types.Array(types.Resource("openstack.identity.registeredLimit")))
+	},
+	"openstack.identityLimits": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstack).GetIdentityLimits()).ToDataRes(types.Array(types.Resource("openstack.identity.limit")))
+	},
+	"openstack.identityLimitEnforcementModelName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstack).GetIdentityLimitEnforcementModelName()).ToDataRes(types.String)
+	},
+	"openstack.identityLimitEnforcementModelDescription": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstack).GetIdentityLimitEnforcementModelDescription()).ToDataRes(types.String)
+	},
 	"openstack.roleAssignments": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstack).GetRoleAssignments()).ToDataRes(types.Array(types.Resource("openstack.identity.roleAssignment")))
 	},
@@ -944,6 +966,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"openstack.project.endpoints": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstackProject).GetEndpoints()).ToDataRes(types.Array(types.Resource("openstack.identity.endpoint")))
 	},
+	"openstack.project.identityLimits": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackProject).GetIdentityLimits()).ToDataRes(types.Array(types.Resource("openstack.identity.limit")))
+	},
 	"openstack.user.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstackUser).GetId()).ToDataRes(types.String)
 	},
@@ -1039,6 +1064,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"openstack.domain.passwordRegexDescription": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstackDomain).GetPasswordRegexDescription()).ToDataRes(types.String)
+	},
+	"openstack.domain.identityLimits": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackDomain).GetIdentityLimits()).ToDataRes(types.Array(types.Resource("openstack.identity.limit")))
 	},
 	"openstack.group.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstackGroup).GetId()).ToDataRes(types.String)
@@ -3506,6 +3534,48 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"openstack.identity.region.parentRegion": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstackIdentityRegion).GetParentRegion()).ToDataRes(types.Resource("openstack.identity.region"))
 	},
+	"openstack.identity.registeredLimit.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackIdentityRegisteredLimit).GetId()).ToDataRes(types.String)
+	},
+	"openstack.identity.registeredLimit.resourceName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackIdentityRegisteredLimit).GetResourceName()).ToDataRes(types.String)
+	},
+	"openstack.identity.registeredLimit.defaultLimit": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackIdentityRegisteredLimit).GetDefaultLimit()).ToDataRes(types.Int)
+	},
+	"openstack.identity.registeredLimit.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackIdentityRegisteredLimit).GetDescription()).ToDataRes(types.String)
+	},
+	"openstack.identity.registeredLimit.service": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackIdentityRegisteredLimit).GetService()).ToDataRes(types.Resource("openstack.identity.service"))
+	},
+	"openstack.identity.registeredLimit.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackIdentityRegisteredLimit).GetRegion()).ToDataRes(types.Resource("openstack.identity.region"))
+	},
+	"openstack.identity.limit.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackIdentityLimit).GetId()).ToDataRes(types.String)
+	},
+	"openstack.identity.limit.resourceName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackIdentityLimit).GetResourceName()).ToDataRes(types.String)
+	},
+	"openstack.identity.limit.resourceLimit": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackIdentityLimit).GetResourceLimit()).ToDataRes(types.Int)
+	},
+	"openstack.identity.limit.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackIdentityLimit).GetDescription()).ToDataRes(types.String)
+	},
+	"openstack.identity.limit.service": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackIdentityLimit).GetService()).ToDataRes(types.Resource("openstack.identity.service"))
+	},
+	"openstack.identity.limit.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackIdentityLimit).GetRegion()).ToDataRes(types.Resource("openstack.identity.region"))
+	},
+	"openstack.identity.limit.project": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackIdentityLimit).GetProject()).ToDataRes(types.Resource("openstack.project"))
+	},
+	"openstack.identity.limit.domain": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackIdentityLimit).GetDomain()).ToDataRes(types.Resource("openstack.domain"))
+	},
 	"openstack.compute.aggregate.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstackComputeAggregate).GetId()).ToDataRes(types.Int)
 	},
@@ -5034,6 +5104,22 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOpenstack).Regions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"openstack.identityRegisteredLimits": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstack).IdentityRegisteredLimits, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"openstack.identityLimits": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstack).IdentityLimits, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"openstack.identityLimitEnforcementModelName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstack).IdentityLimitEnforcementModelName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openstack.identityLimitEnforcementModelDescription": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstack).IdentityLimitEnforcementModelDescription, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"openstack.roleAssignments": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOpenstack).RoleAssignments, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -5374,6 +5460,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOpenstackProject).Endpoints, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"openstack.project.identityLimits": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackProject).IdentityLimits, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"openstack.user.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOpenstackUser).__id, ok = v.Value.(string)
 		return
@@ -5512,6 +5602,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"openstack.domain.passwordRegexDescription": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOpenstackDomain).PasswordRegexDescription, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openstack.domain.identityLimits": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackDomain).IdentityLimits, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"openstack.group.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -9054,6 +9148,70 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOpenstackIdentityRegion).ParentRegion, ok = plugin.RawToTValue[*mqlOpenstackIdentityRegion](v.Value, v.Error)
 		return
 	},
+	"openstack.identity.registeredLimit.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackIdentityRegisteredLimit).__id, ok = v.Value.(string)
+		return
+	},
+	"openstack.identity.registeredLimit.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackIdentityRegisteredLimit).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openstack.identity.registeredLimit.resourceName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackIdentityRegisteredLimit).ResourceName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openstack.identity.registeredLimit.defaultLimit": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackIdentityRegisteredLimit).DefaultLimit, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"openstack.identity.registeredLimit.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackIdentityRegisteredLimit).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openstack.identity.registeredLimit.service": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackIdentityRegisteredLimit).Service, ok = plugin.RawToTValue[*mqlOpenstackIdentityService](v.Value, v.Error)
+		return
+	},
+	"openstack.identity.registeredLimit.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackIdentityRegisteredLimit).Region, ok = plugin.RawToTValue[*mqlOpenstackIdentityRegion](v.Value, v.Error)
+		return
+	},
+	"openstack.identity.limit.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackIdentityLimit).__id, ok = v.Value.(string)
+		return
+	},
+	"openstack.identity.limit.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackIdentityLimit).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openstack.identity.limit.resourceName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackIdentityLimit).ResourceName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openstack.identity.limit.resourceLimit": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackIdentityLimit).ResourceLimit, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"openstack.identity.limit.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackIdentityLimit).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openstack.identity.limit.service": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackIdentityLimit).Service, ok = plugin.RawToTValue[*mqlOpenstackIdentityService](v.Value, v.Error)
+		return
+	},
+	"openstack.identity.limit.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackIdentityLimit).Region, ok = plugin.RawToTValue[*mqlOpenstackIdentityRegion](v.Value, v.Error)
+		return
+	},
+	"openstack.identity.limit.project": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackIdentityLimit).Project, ok = plugin.RawToTValue[*mqlOpenstackProject](v.Value, v.Error)
+		return
+	},
+	"openstack.identity.limit.domain": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackIdentityLimit).Domain, ok = plugin.RawToTValue[*mqlOpenstackDomain](v.Value, v.Error)
+		return
+	},
 	"openstack.compute.aggregate.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOpenstackComputeAggregate).__id, ok = v.Value.(string)
 		return
@@ -11166,99 +11324,103 @@ func SetAllData(resource plugin.Resource, args map[string]*llx.RawData) error {
 type mqlOpenstack struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlOpenstackInternal it will be used here
-	AuthUrl                     plugin.TValue[string]
-	ProjectId                   plugin.TValue[string]
-	Scope                       plugin.TValue[string]
-	ScopedProject               plugin.TValue[*mqlOpenstackProject]
-	ScopedDomain                plugin.TValue[*mqlOpenstackDomain]
-	Region                      plugin.TValue[*mqlOpenstackIdentityRegion]
-	AuthenticatedUser           plugin.TValue[*mqlOpenstackUser]
-	Projects                    plugin.TValue[[]any]
-	Users                       plugin.TValue[[]any]
-	Roles                       plugin.TValue[[]any]
-	Domains                     plugin.TValue[[]any]
-	Groups                      plugin.TValue[[]any]
-	Credentials                 plugin.TValue[[]any]
-	Trusts                      plugin.TValue[[]any]
-	OauthConsumers              plugin.TValue[[]any]
-	IdentityServices            plugin.TValue[[]any]
-	IdentityEndpoints           plugin.TValue[[]any]
-	Regions                     plugin.TValue[[]any]
-	RoleAssignments             plugin.TValue[[]any]
-	RoleInferences              plugin.TValue[[]any]
-	FederationIdentityProviders plugin.TValue[[]any]
-	FederationMappings          plugin.TValue[[]any]
-	FederationServiceProviders  plugin.TValue[[]any]
-	Servers                     plugin.TValue[[]any]
-	Flavors                     plugin.TValue[[]any]
-	Keypairs                    plugin.TValue[[]any]
-	ServerGroups                plugin.TValue[[]any]
-	Hypervisors                 plugin.TValue[[]any]
-	ComputeServices             plugin.TValue[[]any]
-	Aggregates                  plugin.TValue[[]any]
-	ComputeLimits               plugin.TValue[*mqlOpenstackComputeLimits]
-	ResourceProviders           plugin.TValue[[]any]
-	BlockStorageQuotaSet        plugin.TValue[*mqlOpenstackBlockstorageQuotaSet]
-	NetworkQuotaSet             plugin.TValue[*mqlOpenstackNetworkQuotaSet]
-	ComputeQuotaSet             plugin.TValue[*mqlOpenstackComputeQuotaSet]
-	Networks                    plugin.TValue[[]any]
-	Subnets                     plugin.TValue[[]any]
-	Routers                     plugin.TValue[[]any]
-	Ports                       plugin.TValue[[]any]
-	FloatingIps                 plugin.TValue[[]any]
-	SecurityGroups              plugin.TValue[[]any]
-	AddressGroups               plugin.TValue[[]any]
-	SecurityGroupDefaultRules   plugin.TValue[[]any]
-	Volumes                     plugin.TValue[[]any]
-	Snapshots                   plugin.TValue[[]any]
-	Backups                     plugin.TValue[[]any]
-	VolumeTypes                 plugin.TValue[[]any]
-	BlockStorageQosSpecs        plugin.TValue[[]any]
-	VolumeTransfers             plugin.TValue[[]any]
-	Images                      plugin.TValue[[]any]
-	Secrets                     plugin.TValue[[]any]
-	SecretContainers            plugin.TValue[[]any]
-	SecretOrders                plugin.TValue[[]any]
-	LoadBalancers               plugin.TValue[[]any]
-	Listeners                   plugin.TValue[[]any]
-	Pools                       plugin.TValue[[]any]
-	HealthMonitors              plugin.TValue[[]any]
-	L7Policies                  plugin.TValue[[]any]
-	Amphorae                    plugin.TValue[[]any]
-	SubnetPools                 plugin.TValue[[]any]
-	AddressScopes               plugin.TValue[[]any]
-	QosPolicies                 plugin.TValue[[]any]
-	RbacPolicies                plugin.TValue[[]any]
-	NetworkAgents               plugin.TValue[[]any]
-	TapMirrors                  plugin.TValue[[]any]
-	Trunks                      plugin.TValue[[]any]
-	FirewallGroups              plugin.TValue[[]any]
-	FirewallPolicies            plugin.TValue[[]any]
-	FirewallRules               plugin.TValue[[]any]
-	VpnServices                 plugin.TValue[[]any]
-	VpnIkePolicies              plugin.TValue[[]any]
-	VpnIpsecPolicies            plugin.TValue[[]any]
-	VpnEndpointGroups           plugin.TValue[[]any]
-	VpnSiteConnections          plugin.TValue[[]any]
-	ObjectStorageAccount        plugin.TValue[*mqlOpenstackObjectstorageAccount]
-	ObjectStorageContainers     plugin.TValue[[]any]
-	DnsZones                    plugin.TValue[[]any]
-	DnsTransferRequests         plugin.TValue[[]any]
-	DnsTransferAccepts          plugin.TValue[[]any]
-	DnsTsigKeys                 plugin.TValue[[]any]
-	Shares                      plugin.TValue[[]any]
-	SecurityServices            plugin.TValue[[]any]
-	ShareNetworks               plugin.TValue[[]any]
-	ShareTransfers              plugin.TValue[[]any]
-	ShareTypes                  plugin.TValue[[]any]
-	ShareSnapshots              plugin.TValue[[]any]
-	Clusters                    plugin.TValue[[]any]
-	ClusterTemplates            plugin.TValue[[]any]
-	DatabaseInstances           plugin.TValue[[]any]
-	DatabaseConfigurations      plugin.TValue[[]any]
-	BaremetalNodes              plugin.TValue[[]any]
-	Stacks                      plugin.TValue[[]any]
+	mqlOpenstackInternal
+	AuthUrl                                  plugin.TValue[string]
+	ProjectId                                plugin.TValue[string]
+	Scope                                    plugin.TValue[string]
+	ScopedProject                            plugin.TValue[*mqlOpenstackProject]
+	ScopedDomain                             plugin.TValue[*mqlOpenstackDomain]
+	Region                                   plugin.TValue[*mqlOpenstackIdentityRegion]
+	AuthenticatedUser                        plugin.TValue[*mqlOpenstackUser]
+	Projects                                 plugin.TValue[[]any]
+	Users                                    plugin.TValue[[]any]
+	Roles                                    plugin.TValue[[]any]
+	Domains                                  plugin.TValue[[]any]
+	Groups                                   plugin.TValue[[]any]
+	Credentials                              plugin.TValue[[]any]
+	Trusts                                   plugin.TValue[[]any]
+	OauthConsumers                           plugin.TValue[[]any]
+	IdentityServices                         plugin.TValue[[]any]
+	IdentityEndpoints                        plugin.TValue[[]any]
+	Regions                                  plugin.TValue[[]any]
+	IdentityRegisteredLimits                 plugin.TValue[[]any]
+	IdentityLimits                           plugin.TValue[[]any]
+	IdentityLimitEnforcementModelName        plugin.TValue[string]
+	IdentityLimitEnforcementModelDescription plugin.TValue[string]
+	RoleAssignments                          plugin.TValue[[]any]
+	RoleInferences                           plugin.TValue[[]any]
+	FederationIdentityProviders              plugin.TValue[[]any]
+	FederationMappings                       plugin.TValue[[]any]
+	FederationServiceProviders               plugin.TValue[[]any]
+	Servers                                  plugin.TValue[[]any]
+	Flavors                                  plugin.TValue[[]any]
+	Keypairs                                 plugin.TValue[[]any]
+	ServerGroups                             plugin.TValue[[]any]
+	Hypervisors                              plugin.TValue[[]any]
+	ComputeServices                          plugin.TValue[[]any]
+	Aggregates                               plugin.TValue[[]any]
+	ComputeLimits                            plugin.TValue[*mqlOpenstackComputeLimits]
+	ResourceProviders                        plugin.TValue[[]any]
+	BlockStorageQuotaSet                     plugin.TValue[*mqlOpenstackBlockstorageQuotaSet]
+	NetworkQuotaSet                          plugin.TValue[*mqlOpenstackNetworkQuotaSet]
+	ComputeQuotaSet                          plugin.TValue[*mqlOpenstackComputeQuotaSet]
+	Networks                                 plugin.TValue[[]any]
+	Subnets                                  plugin.TValue[[]any]
+	Routers                                  plugin.TValue[[]any]
+	Ports                                    plugin.TValue[[]any]
+	FloatingIps                              plugin.TValue[[]any]
+	SecurityGroups                           plugin.TValue[[]any]
+	AddressGroups                            plugin.TValue[[]any]
+	SecurityGroupDefaultRules                plugin.TValue[[]any]
+	Volumes                                  plugin.TValue[[]any]
+	Snapshots                                plugin.TValue[[]any]
+	Backups                                  plugin.TValue[[]any]
+	VolumeTypes                              plugin.TValue[[]any]
+	BlockStorageQosSpecs                     plugin.TValue[[]any]
+	VolumeTransfers                          plugin.TValue[[]any]
+	Images                                   plugin.TValue[[]any]
+	Secrets                                  plugin.TValue[[]any]
+	SecretContainers                         plugin.TValue[[]any]
+	SecretOrders                             plugin.TValue[[]any]
+	LoadBalancers                            plugin.TValue[[]any]
+	Listeners                                plugin.TValue[[]any]
+	Pools                                    plugin.TValue[[]any]
+	HealthMonitors                           plugin.TValue[[]any]
+	L7Policies                               plugin.TValue[[]any]
+	Amphorae                                 plugin.TValue[[]any]
+	SubnetPools                              plugin.TValue[[]any]
+	AddressScopes                            plugin.TValue[[]any]
+	QosPolicies                              plugin.TValue[[]any]
+	RbacPolicies                             plugin.TValue[[]any]
+	NetworkAgents                            plugin.TValue[[]any]
+	TapMirrors                               plugin.TValue[[]any]
+	Trunks                                   plugin.TValue[[]any]
+	FirewallGroups                           plugin.TValue[[]any]
+	FirewallPolicies                         plugin.TValue[[]any]
+	FirewallRules                            plugin.TValue[[]any]
+	VpnServices                              plugin.TValue[[]any]
+	VpnIkePolicies                           plugin.TValue[[]any]
+	VpnIpsecPolicies                         plugin.TValue[[]any]
+	VpnEndpointGroups                        plugin.TValue[[]any]
+	VpnSiteConnections                       plugin.TValue[[]any]
+	ObjectStorageAccount                     plugin.TValue[*mqlOpenstackObjectstorageAccount]
+	ObjectStorageContainers                  plugin.TValue[[]any]
+	DnsZones                                 plugin.TValue[[]any]
+	DnsTransferRequests                      plugin.TValue[[]any]
+	DnsTransferAccepts                       plugin.TValue[[]any]
+	DnsTsigKeys                              plugin.TValue[[]any]
+	Shares                                   plugin.TValue[[]any]
+	SecurityServices                         plugin.TValue[[]any]
+	ShareNetworks                            plugin.TValue[[]any]
+	ShareTransfers                           plugin.TValue[[]any]
+	ShareTypes                               plugin.TValue[[]any]
+	ShareSnapshots                           plugin.TValue[[]any]
+	Clusters                                 plugin.TValue[[]any]
+	ClusterTemplates                         plugin.TValue[[]any]
+	DatabaseInstances                        plugin.TValue[[]any]
+	DatabaseConfigurations                   plugin.TValue[[]any]
+	BaremetalNodes                           plugin.TValue[[]any]
+	Stacks                                   plugin.TValue[[]any]
 }
 
 // createOpenstack creates a new instance of this resource
@@ -11547,6 +11709,50 @@ func (c *mqlOpenstack) GetRegions() *plugin.TValue[[]any] {
 		}
 
 		return c.regions()
+	})
+}
+
+func (c *mqlOpenstack) GetIdentityRegisteredLimits() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.IdentityRegisteredLimits, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openstack", c.__id, "identityRegisteredLimits")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.identityRegisteredLimits()
+	})
+}
+
+func (c *mqlOpenstack) GetIdentityLimits() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.IdentityLimits, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openstack", c.__id, "identityLimits")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.identityLimits()
+	})
+}
+
+func (c *mqlOpenstack) GetIdentityLimitEnforcementModelName() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.IdentityLimitEnforcementModelName, func() (string, error) {
+		return c.identityLimitEnforcementModelName()
+	})
+}
+
+func (c *mqlOpenstack) GetIdentityLimitEnforcementModelDescription() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.IdentityLimitEnforcementModelDescription, func() (string, error) {
+		return c.identityLimitEnforcementModelDescription()
 	})
 }
 
@@ -12739,16 +12945,17 @@ type mqlOpenstackProject struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlOpenstackProjectInternal
-	Id          plugin.TValue[string]
-	Name        plugin.TValue[string]
-	Description plugin.TValue[string]
-	Enabled     plugin.TValue[bool]
-	IsDomain    plugin.TValue[bool]
-	Tags        plugin.TValue[[]any]
-	Immutable   plugin.TValue[bool]
-	Domain      plugin.TValue[*mqlOpenstackDomain]
-	Parent      plugin.TValue[*mqlOpenstackProject]
-	Endpoints   plugin.TValue[[]any]
+	Id             plugin.TValue[string]
+	Name           plugin.TValue[string]
+	Description    plugin.TValue[string]
+	Enabled        plugin.TValue[bool]
+	IsDomain       plugin.TValue[bool]
+	Tags           plugin.TValue[[]any]
+	Immutable      plugin.TValue[bool]
+	Domain         plugin.TValue[*mqlOpenstackDomain]
+	Parent         plugin.TValue[*mqlOpenstackProject]
+	Endpoints      plugin.TValue[[]any]
+	IdentityLimits plugin.TValue[[]any]
 }
 
 // createOpenstackProject creates a new instance of this resource
@@ -12861,6 +13068,22 @@ func (c *mqlOpenstackProject) GetEndpoints() *plugin.TValue[[]any] {
 		}
 
 		return c.endpoints()
+	})
+}
+
+func (c *mqlOpenstackProject) GetIdentityLimits() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.IdentityLimits, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openstack.project", c.__id, "identityLimits")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.identityLimits()
 	})
 }
 
@@ -13205,6 +13428,7 @@ type mqlOpenstackDomain struct {
 	Projects                 plugin.TValue[[]any]
 	PasswordRegex            plugin.TValue[string]
 	PasswordRegexDescription plugin.TValue[string]
+	IdentityLimits           plugin.TValue[[]any]
 }
 
 // createOpenstackDomain creates a new instance of this resource
@@ -13301,6 +13525,22 @@ func (c *mqlOpenstackDomain) GetPasswordRegex() *plugin.TValue[string] {
 func (c *mqlOpenstackDomain) GetPasswordRegexDescription() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.PasswordRegexDescription, func() (string, error) {
 		return c.passwordRegexDescription()
+	})
+}
+
+func (c *mqlOpenstackDomain) GetIdentityLimits() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.IdentityLimits, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openstack.domain", c.__id, "identityLimits")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.identityLimits()
 	})
 }
 
@@ -22467,6 +22707,236 @@ func (c *mqlOpenstackIdentityRegion) GetParentRegion() *plugin.TValue[*mqlOpenst
 		}
 
 		return c.parentRegion()
+	})
+}
+
+// mqlOpenstackIdentityRegisteredLimit for the openstack.identity.registeredLimit resource
+type mqlOpenstackIdentityRegisteredLimit struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlOpenstackIdentityRegisteredLimitInternal
+	Id           plugin.TValue[string]
+	ResourceName plugin.TValue[string]
+	DefaultLimit plugin.TValue[int64]
+	Description  plugin.TValue[string]
+	Service      plugin.TValue[*mqlOpenstackIdentityService]
+	Region       plugin.TValue[*mqlOpenstackIdentityRegion]
+}
+
+// createOpenstackIdentityRegisteredLimit creates a new instance of this resource
+func createOpenstackIdentityRegisteredLimit(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOpenstackIdentityRegisteredLimit{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("openstack.identity.registeredLimit", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOpenstackIdentityRegisteredLimit) MqlName() string {
+	return "openstack.identity.registeredLimit"
+}
+
+func (c *mqlOpenstackIdentityRegisteredLimit) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOpenstackIdentityRegisteredLimit) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlOpenstackIdentityRegisteredLimit) GetResourceName() *plugin.TValue[string] {
+	return &c.ResourceName
+}
+
+func (c *mqlOpenstackIdentityRegisteredLimit) GetDefaultLimit() *plugin.TValue[int64] {
+	return &c.DefaultLimit
+}
+
+func (c *mqlOpenstackIdentityRegisteredLimit) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlOpenstackIdentityRegisteredLimit) GetService() *plugin.TValue[*mqlOpenstackIdentityService] {
+	return plugin.GetOrCompute[*mqlOpenstackIdentityService](&c.Service, func() (*mqlOpenstackIdentityService, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openstack.identity.registeredLimit", c.__id, "service")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOpenstackIdentityService), nil
+			}
+		}
+
+		return c.service()
+	})
+}
+
+func (c *mqlOpenstackIdentityRegisteredLimit) GetRegion() *plugin.TValue[*mqlOpenstackIdentityRegion] {
+	return plugin.GetOrCompute[*mqlOpenstackIdentityRegion](&c.Region, func() (*mqlOpenstackIdentityRegion, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openstack.identity.registeredLimit", c.__id, "region")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOpenstackIdentityRegion), nil
+			}
+		}
+
+		return c.region()
+	})
+}
+
+// mqlOpenstackIdentityLimit for the openstack.identity.limit resource
+type mqlOpenstackIdentityLimit struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlOpenstackIdentityLimitInternal
+	Id            plugin.TValue[string]
+	ResourceName  plugin.TValue[string]
+	ResourceLimit plugin.TValue[int64]
+	Description   plugin.TValue[string]
+	Service       plugin.TValue[*mqlOpenstackIdentityService]
+	Region        plugin.TValue[*mqlOpenstackIdentityRegion]
+	Project       plugin.TValue[*mqlOpenstackProject]
+	Domain        plugin.TValue[*mqlOpenstackDomain]
+}
+
+// createOpenstackIdentityLimit creates a new instance of this resource
+func createOpenstackIdentityLimit(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOpenstackIdentityLimit{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("openstack.identity.limit", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOpenstackIdentityLimit) MqlName() string {
+	return "openstack.identity.limit"
+}
+
+func (c *mqlOpenstackIdentityLimit) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOpenstackIdentityLimit) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlOpenstackIdentityLimit) GetResourceName() *plugin.TValue[string] {
+	return &c.ResourceName
+}
+
+func (c *mqlOpenstackIdentityLimit) GetResourceLimit() *plugin.TValue[int64] {
+	return &c.ResourceLimit
+}
+
+func (c *mqlOpenstackIdentityLimit) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlOpenstackIdentityLimit) GetService() *plugin.TValue[*mqlOpenstackIdentityService] {
+	return plugin.GetOrCompute[*mqlOpenstackIdentityService](&c.Service, func() (*mqlOpenstackIdentityService, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openstack.identity.limit", c.__id, "service")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOpenstackIdentityService), nil
+			}
+		}
+
+		return c.service()
+	})
+}
+
+func (c *mqlOpenstackIdentityLimit) GetRegion() *plugin.TValue[*mqlOpenstackIdentityRegion] {
+	return plugin.GetOrCompute[*mqlOpenstackIdentityRegion](&c.Region, func() (*mqlOpenstackIdentityRegion, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openstack.identity.limit", c.__id, "region")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOpenstackIdentityRegion), nil
+			}
+		}
+
+		return c.region()
+	})
+}
+
+func (c *mqlOpenstackIdentityLimit) GetProject() *plugin.TValue[*mqlOpenstackProject] {
+	return plugin.GetOrCompute[*mqlOpenstackProject](&c.Project, func() (*mqlOpenstackProject, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openstack.identity.limit", c.__id, "project")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOpenstackProject), nil
+			}
+		}
+
+		return c.project()
+	})
+}
+
+func (c *mqlOpenstackIdentityLimit) GetDomain() *plugin.TValue[*mqlOpenstackDomain] {
+	return plugin.GetOrCompute[*mqlOpenstackDomain](&c.Domain, func() (*mqlOpenstackDomain, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openstack.identity.limit", c.__id, "domain")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOpenstackDomain), nil
+			}
+		}
+
+		return c.domain()
 	})
 }
 
