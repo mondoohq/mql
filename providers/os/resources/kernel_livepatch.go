@@ -22,7 +22,8 @@ import (
 )
 
 // =============================================================================
-// kernel.livepatch — /sys/kernel/livepatch and the Canonical Livepatch client
+// kernel.livepatch — /sys/kernel/livepatch, the Canonical Livepatch client, and
+// Oracle Ksplice
 // =============================================================================
 
 const (
@@ -35,7 +36,37 @@ const (
 	canonicalLivepatchPrefix   = "lkp_Ubuntu_"
 	livepatchProviderCanonical = "canonical-livepatch"
 	livepatchProviderKlp       = "klp"
+
+	// Ksplice predates the kernel's livepatch interface and does not use it. Its
+	// updates are kernel modules named ksplice_<id>, each with a directory
+	// /sys/kernel/ksplice/<id> whose stage file reads preparing, applied or
+	// reversed.
+	sysKernelKsplice         = "/sys/kernel/ksplice"
+	kspliceModulePrefix      = "ksplice_"
+	kspliceStageApplied      = "applied"
+	kspliceStagePreparing    = "preparing"
+	livepatchProviderKsplice = "ksplice"
 )
+
+// kspliceClients are the commands that print the effective kernel release, in
+// the order they are tried: uptrack-uname of the Ksplice Uptrack client, then
+// the ksplice command of the Ksplice Enhanced client.
+var kspliceClients = []struct{ path, args string }{
+	{"/usr/bin/uptrack-uname", "-r"},
+	{"/usr/sbin/ksplice", "kernel uname -r"},
+	{"/usr/bin/ksplice", "kernel uname -r"},
+}
+
+// kspliceClient returns the command that prints the effective kernel release,
+// or "" when no Ksplice client is installed.
+func kspliceClient(afs *afero.Afero) string {
+	for _, c := range kspliceClients {
+		if installed, _ := afs.Exists(c.path); installed {
+			return c.path + " " + c.args
+		}
+	}
+	return ""
+}
 
 type mqlKernelLivepatchInternal struct {
 	lock         sync.Mutex
@@ -62,6 +93,13 @@ func (k *mqlKernel) livepatch() (*mqlKernelLivepatch, error) {
 	patches, ok, err := readKernelLivepatches(afs)
 	if err != nil {
 		return nil, err
+	}
+	if ok {
+		updates, err := readKspliceUpdates(afs)
+		if err != nil {
+			return nil, err
+		}
+		patches = append(patches, updates...)
 	}
 
 	args := map[string]*llx.RawData{
@@ -90,7 +128,7 @@ func (k *mqlKernel) livepatch() (*mqlKernelLivepatch, error) {
 			list = append(list, r)
 		}
 		args["active"] = llx.BoolData(active)
-		args["provider"] = llx.StringData(livepatchProvider(patches, clientInstalled))
+		args["provider"] = llx.StringData(livepatchProvider(patches, clientInstalled, kspliceClient(afs) != ""))
 		args["patches"] = llx.ArrayData(list, types.Resource("kernel.livepatch.patch"))
 	}
 
@@ -157,6 +195,42 @@ func readKernelLivepatches(afs *afero.Afero) ([]kernelLivepatch, bool, error) {
 	return patches, true, nil
 }
 
+// readKspliceUpdates lists the Ksplice updates in /sys/kernel/ksplice as live
+// patches, named after their kernel module. An update is enabled once its
+// stage is applied, and in transition while it is loaded but not yet applied.
+// A reversed update, or one whose stage cannot be read, is neither. A kernel
+// that never loaded a Ksplice update has no such directory: no updates.
+func readKspliceUpdates(afs *afero.Afero) ([]kernelLivepatch, error) {
+	entries, err := afs.ReadDir(sysKernelKsplice)
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil, nil
+		}
+		return nil, err
+	}
+
+	updates := []kernelLivepatch{}
+	for _, e := range entries {
+		if !e.IsDir() {
+			continue
+		}
+		u := kernelLivepatch{name: kspliceModulePrefix + e.Name(), objects: []string{}}
+		stage, err := afs.ReadFile(path.Join(sysKernelKsplice, e.Name(), "stage"))
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return nil, err
+		}
+		switch strings.TrimSpace(string(stage)) {
+		case kspliceStageApplied:
+			u.enabled = true
+		case kspliceStagePreparing:
+			u.transition = true
+		}
+		updates = append(updates, u)
+	}
+	sort.Slice(updates, func(i, j int) bool { return updates[i].name < updates[j].name })
+	return updates, nil
+}
+
 // readSysfsBool reads a sysfs attribute holding 0 or 1.
 func readSysfsBool(afs *afero.Afero, p string) (bool, error) {
 	data, err := afs.ReadFile(p)
@@ -175,14 +249,22 @@ func readSysfsBool(afs *afero.Afero, p string) (bool, error) {
 
 // livepatchProvider names the tool behind the live patches. Canonical's patch
 // modules are named lkp_Ubuntu_<kernel>_<patch version>, for example
-// lkp_Ubuntu_6_8_0_1047_50_aws_121.
-func livepatchProvider(patches []kernelLivepatch, canonicalClientInstalled bool) string {
+// lkp_Ubuntu_6_8_0_1047_50_aws_121, and Ksplice's ksplice_<id>.
+func livepatchProvider(patches []kernelLivepatch, canonicalClientInstalled, kspliceClientInstalled bool) string {
 	if canonicalClientInstalled {
 		return livepatchProviderCanonical
 	}
 	for _, p := range patches {
 		if strings.HasPrefix(p.name, canonicalLivepatchPrefix) {
 			return livepatchProviderCanonical
+		}
+	}
+	if kspliceClientInstalled {
+		return livepatchProviderKsplice
+	}
+	for _, p := range patches {
+		if strings.HasPrefix(p.name, kspliceModulePrefix) {
+			return livepatchProviderKsplice
 		}
 	}
 	if len(patches) > 0 {
@@ -353,4 +435,51 @@ func (l *mqlKernelLivepatch) cves() ([]any, error) {
 		return nil, nil
 	}
 	return stringsAsAnySlice(report.cves), nil
+}
+
+// effectiveVersion asks the Ksplice client which kernel release the running
+// kernel is patched up to. Ksplice leaves uname unchanged, so this is the only
+// place the release shows.
+func (l *mqlKernelLivepatch) effectiveVersion() (string, error) {
+	null := func() (string, error) {
+		l.EffectiveVersion.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	conn, ok := l.MqlRuntime.Connection.(shared.Connection)
+	if !ok || !conn.Capabilities().Has(shared.Capability_RunCommand) {
+		return null()
+	}
+	client := kspliceClient(&afero.Afero{Fs: conn.FileSystem()})
+	if client == "" {
+		return null()
+	}
+
+	o, err := CreateResource(l.MqlRuntime, "command", map[string]*llx.RawData{
+		"command": llx.StringData(client),
+	})
+	if err != nil {
+		return "", err
+	}
+	cmd := o.(*mqlCommand)
+	exit := cmd.GetExitcode()
+	if exit.Error != nil {
+		return "", exit.Error
+	}
+	if exit.Data != 0 {
+		out := strings.TrimSpace(cmd.GetStdout().Data + " " + cmd.GetStderr().Data)
+		return "", fmt.Errorf("%s failed with exit code %d: %s", client, exit.Data, out)
+	}
+	version := parseKspliceEffectiveVersion(cmd.GetStdout().Data)
+	if version == "" {
+		return null()
+	}
+	return version, nil
+}
+
+// parseKspliceEffectiveVersion returns the kernel release from the output of
+// `uptrack-uname -r` or `ksplice kernel uname -r`: the last non-empty line, so
+// a notice the client prints first is not taken for the release.
+func parseKspliceEffectiveVersion(out string) string {
+	lines := strings.Split(strings.TrimSpace(out), "\n")
+	return strings.TrimSpace(lines[len(lines)-1])
 }

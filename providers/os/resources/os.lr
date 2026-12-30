@@ -10281,11 +10281,15 @@ private kernel.taint @defaults("tainted reasons") {
 // the patch. `version`, `state`, and `cves` come from the Canonical Livepatch
 // client on Ubuntu, so an audit can ask whether the running kernel carries a
 // fix, for example `kernel.livepatch.cves.contains("CVE-2026-31431")`.
-// Patches applied by KernelCare or Oracle Ksplice are not reported.
+// Oracle Ksplice keeps its updates in /sys/kernel/ksplice instead; they are
+// reported as patches too, and `effectiveVersion` is the kernel release the
+// Ksplice client says the running kernel is patched up to. Patches applied by
+// KernelCare are not reported.
 private kernel.livepatch @defaults("active provider version") {
   // Whether a live patch is applied to the running kernel
   //
-  // True when a patch in /sys/kernel/livepatch is enabled. Unlike the
+  // True when a patch in /sys/kernel/livepatch is enabled or a Ksplice update
+  // in /sys/kernel/ksplice is applied. Unlike the
   // "kernel was live-patched" reason in `kernel.taint`, which stays set once
   // any patch was ever loaded, this reflects the patches applied now. Null
   // when the running kernel's state cannot be read, such as in an image scan.
@@ -10293,14 +10297,23 @@ private kernel.livepatch @defaults("active provider version") {
   // Tool that applied the live patches
   //
   // `canonical-livepatch` when the Canonical Livepatch client is installed or
-  // one of its patches is loaded, `klp` for patches from another source, and
-  // empty when neither a client nor a patch is present. Null when the running
-  // kernel's state cannot be read.
+  // one of its patches is loaded, `ksplice` when an Oracle Ksplice client is
+  // installed or one of its updates is loaded, `klp` for patches from another
+  // source, and empty when neither a client nor a patch is present. Null when
+  // the running kernel's state cannot be read.
   provider string
   // Live patches loaded into the running kernel
   //
   // Null when the running kernel's state cannot be read.
   patches []kernel.livepatch.patch
+  // Kernel release the running kernel is patched up to
+  //
+  // For example `5.15.0-209.161.7.2.el8uek.x86_64`: the release whose fixes the live patches bring into the running kernel,
+  // as the Oracle Ksplice client reports it with `uptrack-uname -r`.
+  // `kernel.info` keeps the release the host booted. Equal to the booted
+  // release when no update is applied. Null when no Ksplice client is
+  // installed, or when commands cannot be run on the asset.
+  effectiveVersion() string
   // Patch version reported by the live patch client, such as `121.4`
   //
   // Null when no client reports on the running kernel, including a Canonical
@@ -10321,15 +10334,24 @@ private kernel.livepatch @defaults("active provider version") {
 // Kernel live patch
 //
 // A single live patch loaded into the running kernel, from
-// /sys/kernel/livepatch/<name>.
+// /sys/kernel/livepatch/<name>, or a Ksplice update from
+// /sys/kernel/ksplice/<id>.
 private kernel.livepatch.patch @defaults("name enabled") {
   // Patch name, which is also the name of the kernel module that carries it
+  //
+  // A Ksplice update is named `ksplice_<id>`.
   name string
   // Whether the patch is enabled
+  //
+  // For a Ksplice update, whether it is applied.
   enabled bool
   // Whether tasks are still moving to or from the patched code
+  //
+  // For a Ksplice update, whether it is loaded but not yet applied.
   transition bool
   // Kernel objects the patch changes: `vmlinux` for the core kernel, or a module name
+  //
+  // Empty for a Ksplice update, which does not list them.
   objects []string
 }
 

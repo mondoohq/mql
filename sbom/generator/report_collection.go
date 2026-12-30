@@ -96,15 +96,18 @@ type KernelLivepatchPatch struct {
 }
 
 // KernelLivepatchState is `kernel.livepatch { provider version state cves
-// patches { name enabled transition } }`. Every field is null when the running
-// kernel's state cannot be read; version, state and cves are null unless the
-// Canonical Livepatch client reports on the running kernel.
+// effectiveVersion patches { name enabled transition } }`. Every field is null
+// when the running kernel's state cannot be read; version, state and cves are
+// null unless the Canonical Livepatch client reports on the running kernel,
+// and effectiveVersion unless an Oracle Ksplice client does. A pack that does
+// not query effectiveVersion leaves it empty.
 type KernelLivepatchState struct {
-	Provider string                 `json:"provider"`
-	Version  string                 `json:"version"`
-	State    string                 `json:"state"`
-	CVEs     []string               `json:"cves"`
-	Patches  []KernelLivepatchPatch `json:"patches"`
+	Provider         string                 `json:"provider"`
+	Version          string                 `json:"version"`
+	State            string                 `json:"state"`
+	CVEs             []string               `json:"cves"`
+	EffectiveVersion string                 `json:"effectiveVersion"`
+	Patches          []KernelLivepatchPatch `json:"patches"`
 }
 
 // UnmarshalJSON refuses a query error in place of the state, so a failed

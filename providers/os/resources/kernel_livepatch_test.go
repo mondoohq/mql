@@ -133,8 +133,53 @@ func TestLivepatchProvider(t *testing.T) {
 	canonical := []kernelLivepatch{{name: "lkp_Ubuntu_6_8_0_1047_50_aws_121", enabled: true}}
 	other := []kernelLivepatch{{name: "kpatch_cve_2026_1234", enabled: true}}
 
-	assert.Equal(t, "canonical-livepatch", livepatchProvider(canonical, false))
-	assert.Equal(t, "canonical-livepatch", livepatchProvider(nil, true), "client installed, nothing applied")
-	assert.Equal(t, "klp", livepatchProvider(other, false))
-	assert.Equal(t, "", livepatchProvider([]kernelLivepatch{}, false))
+	ksplice := []kernelLivepatch{{name: "ksplice_3wzc8k2f", enabled: true}}
+
+	assert.Equal(t, "canonical-livepatch", livepatchProvider(canonical, false, false))
+	assert.Equal(t, "canonical-livepatch", livepatchProvider(nil, true, false), "client installed, nothing applied")
+	assert.Equal(t, "ksplice", livepatchProvider(ksplice, false, false))
+	assert.Equal(t, "ksplice", livepatchProvider(nil, false, true), "client installed, nothing applied")
+	assert.Equal(t, "ksplice", livepatchProvider(other, false, true), "the installed client names the provider")
+	assert.Equal(t, "klp", livepatchProvider(other, false, false))
+	assert.Equal(t, "", livepatchProvider([]kernelLivepatch{}, false, false))
+}
+
+func TestReadKspliceUpdates(t *testing.T) {
+	afs := livepatchFs(t, map[string]string{
+		"/sys/kernel/ksplice/3wzc8k2f/stage": "applied\n",
+		"/sys/kernel/ksplice/9x1ab7qd/stage": "preparing\n",
+		"/sys/kernel/ksplice/b2r5t0mn/stage": "reversed\n",
+		"/sys/kernel/ksplice/uevent":         "",
+	}, "/sys/kernel/ksplice/nostage1")
+
+	updates, err := readKspliceUpdates(afs)
+	require.NoError(t, err)
+	assert.Equal(t, []kernelLivepatch{
+		{name: "ksplice_3wzc8k2f", enabled: true, objects: []string{}},
+		{name: "ksplice_9x1ab7qd", transition: true, objects: []string{}},
+		{name: "ksplice_b2r5t0mn", objects: []string{}},
+		{name: "ksplice_nostage1", objects: []string{}},
+	}, updates)
+
+	t.Run("kernel that never loaded a Ksplice update", func(t *testing.T) {
+		updates, err := readKspliceUpdates(livepatchFs(t, nil, "/sys/kernel"))
+		require.NoError(t, err)
+		assert.Empty(t, updates)
+	})
+}
+
+func TestKspliceClient(t *testing.T) {
+	assert.Equal(t, "", kspliceClient(livepatchFs(t, nil)))
+	assert.Equal(t, "/usr/bin/uptrack-uname -r",
+		kspliceClient(livepatchFs(t, map[string]string{"/usr/bin/uptrack-uname": "", "/usr/sbin/ksplice": ""})),
+		"the Uptrack client is asked first")
+	assert.Equal(t, "/usr/sbin/ksplice kernel uname -r",
+		kspliceClient(livepatchFs(t, map[string]string{"/usr/sbin/ksplice": ""})))
+}
+
+func TestParseKspliceEffectiveVersion(t *testing.T) {
+	assert.Equal(t, "5.15.0-209.161.7.2.el8uek.x86_64", parseKspliceEffectiveVersion("5.15.0-209.161.7.2.el8uek.x86_64\n"))
+	assert.Equal(t, "5.15.0-209.161.7.2.el8uek.x86_64",
+		parseKspliceEffectiveVersion("Your kernel is not fully up to date.\n5.15.0-209.161.7.2.el8uek.x86_64\n"))
+	assert.Equal(t, "", parseKspliceEffectiveVersion("\n"))
 }

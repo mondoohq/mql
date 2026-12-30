@@ -3709,6 +3709,7 @@ kernel.installed 9.0.0
 kernel.livepatch 14.6.1
 kernel.livepatch.active 14.6.1
 kernel.livepatch.cves 14.6.1
+kernel.livepatch.effectiveVersion 14.81.3
 kernel.livepatch.patch 14.6.1
 kernel.livepatch.patch.enabled 14.6.1
 kernel.livepatch.patch.name 14.6.1

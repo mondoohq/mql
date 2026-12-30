@@ -567,15 +567,16 @@ func WithLivepatch(kernels []*sbom.Kernel, state *KernelLivepatchState) []*sbom.
 			continue
 		}
 		if state.Provider == "" && state.Version == "" && state.State == "" &&
-			len(state.CVEs) == 0 && len(state.Patches) == 0 {
+			state.EffectiveVersion == "" && len(state.CVEs) == 0 && len(state.Patches) == 0 {
 			// every field null: the running kernel's state could not be read
 			break
 		}
 		k.Livepatch = &sbom.KernelLivepatch{
-			Provider: state.Provider,
-			Version:  state.Version,
-			State:    state.State,
-			Cves:     state.CVEs,
+			Provider:         state.Provider,
+			Version:          state.Version,
+			State:            state.State,
+			Cves:             state.CVEs,
+			EffectiveVersion: state.EffectiveVersion,
 		}
 		for _, p := range state.Patches {
 			k.Livepatch.Patches = append(k.Livepatch.Patches, &sbom.KernelLivepatchPatch{

@@ -12071,6 +12071,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"kernel.livepatch.patches": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlKernelLivepatch).GetPatches()).ToDataRes(types.Array(types.Resource("kernel.livepatch.patch")))
 	},
+	"kernel.livepatch.effectiveVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlKernelLivepatch).GetEffectiveVersion()).ToDataRes(types.String)
+	},
 	"kernel.livepatch.version": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlKernelLivepatch).GetVersion()).ToDataRes(types.String)
 	},
@@ -39335,6 +39338,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"kernel.livepatch.patches": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlKernelLivepatch).Patches, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"kernel.livepatch.effectiveVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlKernelLivepatch).EffectiveVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"kernel.livepatch.version": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -94788,12 +94795,13 @@ type mqlKernelLivepatch struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlKernelLivepatchInternal
-	Active   plugin.TValue[bool]
-	Provider plugin.TValue[string]
-	Patches  plugin.TValue[[]any]
-	Version  plugin.TValue[string]
-	State    plugin.TValue[string]
-	Cves     plugin.TValue[[]any]
+	Active           plugin.TValue[bool]
+	Provider         plugin.TValue[string]
+	Patches          plugin.TValue[[]any]
+	EffectiveVersion plugin.TValue[string]
+	Version          plugin.TValue[string]
+	State            plugin.TValue[string]
+	Cves             plugin.TValue[[]any]
 }
 
 // createKernelLivepatch creates a new instance of this resource
@@ -94843,6 +94851,12 @@ func (c *mqlKernelLivepatch) GetProvider() *plugin.TValue[string] {
 
 func (c *mqlKernelLivepatch) GetPatches() *plugin.TValue[[]any] {
 	return &c.Patches
+}
+
+func (c *mqlKernelLivepatch) GetEffectiveVersion() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.EffectiveVersion, func() (string, error) {
+		return c.effectiveVersion()
+	})
 }
 
 func (c *mqlKernelLivepatch) GetVersion() *plugin.TValue[string] {
