@@ -9,6 +9,7 @@ openstack.amphorae 13.7.6
 openstack.applicationCredential 13.0.1
 openstack.applicationCredential.accessRules 13.0.1
 openstack.applicationCredential.description 13.0.1
+openstack.applicationCredential.expired 14.3.1
 openstack.applicationCredential.expiresAt 13.0.1
 openstack.applicationCredential.id 13.0.1
 openstack.applicationCredential.name 13.0.1
@@ -18,6 +19,7 @@ openstack.applicationCredential.roles 13.9.1
 openstack.applicationCredential.unrestricted 13.0.1
 openstack.applicationCredential.user 13.0.1
 openstack.authUrl 13.0.1
+openstack.authenticatedUser 14.3.1
 openstack.backups 13.0.1
 openstack.baremetal.node 13.1.4
 openstack.baremetal.node.automatedClean 13.9.1
@@ -1417,6 +1419,8 @@ openstack.trunk.updatedAt 13.0.1
 openstack.trunks 13.0.1
 openstack.trust 13.1.4
 openstack.trust.allowRedelegation 13.1.4
+openstack.trust.deletedAt 14.3.1
+openstack.trust.expired 14.3.1
 openstack.trust.expiresAt 13.1.4
 openstack.trust.id 13.1.4
 openstack.trust.impersonation 13.1.4
@@ -1432,6 +1436,7 @@ openstack.trusts 13.1.4
 openstack.user 13.0.1
 openstack.user.applicationCredentials 13.0.1
 openstack.user.defaultProject 13.0.1
+openstack.user.delegatedTrusts 14.3.1
 openstack.user.description 13.0.1
 openstack.user.domain 13.0.1
 openstack.user.ec2Credentials 13.1.4
@@ -1446,6 +1451,7 @@ openstack.user.multiFactorAuthEnabled 13.4.2
 openstack.user.multiFactorAuthRules 13.4.2
 openstack.user.name 13.0.1
 openstack.user.passwordExpiresAt 13.0.1
+openstack.user.receivedTrusts 14.3.1
 openstack.user.roles 13.0.1
 openstack.users 13.0.1
 openstack.volumeTransfers 13.7.6

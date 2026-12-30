@@ -646,6 +646,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"openstack.region": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstack).GetRegion()).ToDataRes(types.Resource("openstack.identity.region"))
 	},
+	"openstack.authenticatedUser": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstack).GetAuthenticatedUser()).ToDataRes(types.Resource("openstack.user"))
+	},
 	"openstack.projects": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstack).GetProjects()).ToDataRes(types.Array(types.Resource("openstack.project")))
 	},
@@ -975,6 +978,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"openstack.user.ec2Credentials": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstackUser).GetEc2Credentials()).ToDataRes(types.Array(types.Resource("openstack.ec2Credential")))
+	},
+	"openstack.user.delegatedTrusts": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackUser).GetDelegatedTrusts()).ToDataRes(types.Array(types.Resource("openstack.trust")))
+	},
+	"openstack.user.receivedTrusts": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackUser).GetReceivedTrusts()).ToDataRes(types.Array(types.Resource("openstack.trust")))
 	},
 	"openstack.role.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstackRole).GetId()).ToDataRes(types.String)
@@ -3322,6 +3331,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"openstack.applicationCredential.expiresAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstackApplicationCredential).GetExpiresAt()).ToDataRes(types.Time)
 	},
+	"openstack.applicationCredential.expired": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackApplicationCredential).GetExpired()).ToDataRes(types.Bool)
+	},
 	"openstack.applicationCredential.user": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstackApplicationCredential).GetUser()).ToDataRes(types.Resource("openstack.user"))
 	},
@@ -3375,6 +3387,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"openstack.trust.expiresAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstackTrust).GetExpiresAt()).ToDataRes(types.Time)
+	},
+	"openstack.trust.expired": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackTrust).GetExpired()).ToDataRes(types.Bool)
+	},
+	"openstack.trust.deletedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackTrust).GetDeletedAt()).ToDataRes(types.Time)
 	},
 	"openstack.trust.trustee": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstackTrust).GetTrustee()).ToDataRes(types.Resource("openstack.user"))
@@ -4919,6 +4937,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOpenstack).Region, ok = plugin.RawToTValue[*mqlOpenstackIdentityRegion](v.Value, v.Error)
 		return
 	},
+	"openstack.authenticatedUser": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstack).AuthenticatedUser, ok = plugin.RawToTValue[*mqlOpenstackUser](v.Value, v.Error)
+		return
+	},
 	"openstack.projects": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOpenstack).Projects, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -5365,6 +5387,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"openstack.user.ec2Credentials": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOpenstackUser).Ec2Credentials, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"openstack.user.delegatedTrusts": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackUser).DelegatedTrusts, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"openstack.user.receivedTrusts": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackUser).ReceivedTrusts, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"openstack.role.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -8723,6 +8753,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOpenstackApplicationCredential).ExpiresAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
+	"openstack.applicationCredential.expired": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackApplicationCredential).Expired, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"openstack.applicationCredential.user": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOpenstackApplicationCredential).User, ok = plugin.RawToTValue[*mqlOpenstackUser](v.Value, v.Error)
 		return
@@ -8805,6 +8839,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"openstack.trust.expiresAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOpenstackTrust).ExpiresAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"openstack.trust.expired": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackTrust).Expired, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"openstack.trust.deletedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackTrust).DeletedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
 	"openstack.trust.trustee": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -11022,6 +11064,7 @@ type mqlOpenstack struct {
 	ScopedProject               plugin.TValue[*mqlOpenstackProject]
 	ScopedDomain                plugin.TValue[*mqlOpenstackDomain]
 	Region                      plugin.TValue[*mqlOpenstackIdentityRegion]
+	AuthenticatedUser           plugin.TValue[*mqlOpenstackUser]
 	Projects                    plugin.TValue[[]any]
 	Users                       plugin.TValue[[]any]
 	Roles                       plugin.TValue[[]any]
@@ -11202,6 +11245,22 @@ func (c *mqlOpenstack) GetRegion() *plugin.TValue[*mqlOpenstackIdentityRegion] {
 		}
 
 		return c.region()
+	})
+}
+
+func (c *mqlOpenstack) GetAuthenticatedUser() *plugin.TValue[*mqlOpenstackUser] {
+	return plugin.GetOrCompute[*mqlOpenstackUser](&c.AuthenticatedUser, func() (*mqlOpenstackUser, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openstack", c.__id, "authenticatedUser")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOpenstackUser), nil
+			}
+		}
+
+		return c.authenticatedUser()
 	})
 }
 
@@ -12684,6 +12743,8 @@ type mqlOpenstackUser struct {
 	Groups                           plugin.TValue[[]any]
 	ApplicationCredentials           plugin.TValue[[]any]
 	Ec2Credentials                   plugin.TValue[[]any]
+	DelegatedTrusts                  plugin.TValue[[]any]
+	ReceivedTrusts                   plugin.TValue[[]any]
 }
 
 // createOpenstackUser creates a new instance of this resource
@@ -12860,6 +12921,38 @@ func (c *mqlOpenstackUser) GetEc2Credentials() *plugin.TValue[[]any] {
 		}
 
 		return c.ec2Credentials()
+	})
+}
+
+func (c *mqlOpenstackUser) GetDelegatedTrusts() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.DelegatedTrusts, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openstack.user", c.__id, "delegatedTrusts")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.delegatedTrusts()
+	})
+}
+
+func (c *mqlOpenstackUser) GetReceivedTrusts() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ReceivedTrusts, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openstack.user", c.__id, "receivedTrusts")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.receivedTrusts()
 	})
 }
 
@@ -21292,6 +21385,7 @@ type mqlOpenstackApplicationCredential struct {
 	Roles        plugin.TValue[[]any]
 	AccessRules  plugin.TValue[[]any]
 	ExpiresAt    plugin.TValue[*time.Time]
+	Expired      plugin.TValue[bool]
 	User         plugin.TValue[*mqlOpenstackUser]
 	Project      plugin.TValue[*mqlOpenstackProject]
 }
@@ -21375,6 +21469,10 @@ func (c *mqlOpenstackApplicationCredential) GetAccessRules() *plugin.TValue[[]an
 
 func (c *mqlOpenstackApplicationCredential) GetExpiresAt() *plugin.TValue[*time.Time] {
 	return &c.ExpiresAt
+}
+
+func (c *mqlOpenstackApplicationCredential) GetExpired() *plugin.TValue[bool] {
+	return &c.Expired
 }
 
 func (c *mqlOpenstackApplicationCredential) GetUser() *plugin.TValue[*mqlOpenstackUser] {
@@ -21610,6 +21708,8 @@ type mqlOpenstackTrust struct {
 	RedelegationCount plugin.TValue[int64]
 	RemainingUses     plugin.TValue[int64]
 	ExpiresAt         plugin.TValue[*time.Time]
+	Expired           plugin.TValue[bool]
+	DeletedAt         plugin.TValue[*time.Time]
 	Trustee           plugin.TValue[*mqlOpenstackUser]
 	Trustor           plugin.TValue[*mqlOpenstackUser]
 	Project           plugin.TValue[*mqlOpenstackProject]
@@ -21695,6 +21795,14 @@ func (c *mqlOpenstackTrust) GetRemainingUses() *plugin.TValue[int64] {
 
 func (c *mqlOpenstackTrust) GetExpiresAt() *plugin.TValue[*time.Time] {
 	return &c.ExpiresAt
+}
+
+func (c *mqlOpenstackTrust) GetExpired() *plugin.TValue[bool] {
+	return &c.Expired
+}
+
+func (c *mqlOpenstackTrust) GetDeletedAt() *plugin.TValue[*time.Time] {
+	return &c.DeletedAt
 }
 
 func (c *mqlOpenstackTrust) GetTrustee() *plugin.TValue[*mqlOpenstackUser] {
