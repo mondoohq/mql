@@ -5,7 +5,8 @@ OVHcloud account through the OVHcloud API: account security settings (two-factor
 methods, IP restrictions, sub-users, API credentials, forwarding of the audit
 and API logs to a log stream), IAM policies, Public Cloud
 projects (instances, security groups, users with their S3 credentials and
-storage policy, object storage with its lifecycle rules, managed Kubernetes,
+storage policy, object storage with its lifecycle rules, managed Kubernetes
+clusters with their private network configuration, node pools and nodes,
 private networks, managed databases), domains, DNS zones, dedicated servers
 with their backup storage access rules and IPMI access methods, and IP blocks
 with their network firewall and anti-DDoS mitigation.
@@ -155,6 +156,22 @@ mql> ovhcloud.cloudProjects { securityGroups { name rules.where(isOpenToInternet
 ```shell
 mql> ovhcloud.cloudProjects { kubeClusters { name version isApiServerPublic controlPlaneIsUpToDate updatePolicy } }
 ```
+
+**Kubernetes private network routing, node pools that expose nodes through floating IPs, and outdated nodes**
+
+```shell
+mql> ovhcloud.cloudProjects { kubeClusters { name privateNetwork.name defaultVrackGateway privateNetworkRoutingAsDefault podsIpv4Cidr servicesIpv4Cidr } }
+mql> ovhcloud.cloudProjects { kubeClusters { name nodepools.where(floatingIpAttachmentEnabled) { name flavor labels taints } } }
+mql> ovhcloud.cloudProjects { kubeClusters { name nodes.where(upToDate == false) { name version status nodepool.name instance.name } } }
+```
+
+The private network configuration and the node pool fields come with the
+cluster and node pool reads and need no further call or IAM action. `nodes`
+reads `GET /cloud/project/{serviceName}/kube/{kubeId}/node` (IAM action
+`publicCloudProject:apiovh:kube/node/get`) once per cluster, without deleted
+nodes; `nodes` of a node pool and `nodepool` of a node use that list and the
+node pool list of the cluster. `instance` of a node uses the instance list of
+the project (`publicCloudProject:apiovh:instance/get`).
 
 **Object storage without encryption or versioning, and public Swift containers**
 

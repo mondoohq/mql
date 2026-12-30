@@ -824,8 +824,9 @@ private ovhcloud.cloud.project.swiftContainer @defaults("name region containerTy
 // Managed Kubernetes cluster
 //
 // A managed Kubernetes cluster of a Public Cloud project with its version,
-// update policy, API server access and node pools. An empty `allowedIpRanges`
-// list means the API server accepts connections from any address.
+// update policy, API server access, private network configuration, node pools
+// and nodes. An empty `allowedIpRanges` list means the API server accepts
+// connections from any address.
 private ovhcloud.cloud.project.kube @defaults("name version region") {
   // Cluster identifier
   id string
@@ -859,6 +860,24 @@ private ovhcloud.cloud.project.kube @defaults("name version region") {
   nodesSubnetId string
   // OpenStack subnet the load balancers use
   loadBalancersSubnetId string
+  // IP address the egress traffic of the cluster is routed to
+  //
+  // The `defaultVrackGateway` of the private network configuration: when
+  // defined, all egress traffic is routed to this address of the private
+  // network. An empty string means it is disabled. Null when the cluster has
+  // no private network configuration.
+  defaultVrackGateway string
+  // Whether routing defaults to the private interface of the nodes
+  //
+  // The `privateNetworkRoutingAsDefault` of the private network configuration:
+  // true when routing defaults to the private interface of the nodes instead
+  // of their public interface. Null when the cluster has no private network
+  // configuration or the configuration does not set it.
+  privateNetworkRoutingAsDefault bool
+  // CIDR block that pod addresses are allocated from, null when not reported
+  podsIpv4Cidr string
+  // CIDR block that service addresses are allocated from, null when not reported
+  servicesIpv4Cidr string
   // Whether the audit logs of the cluster are forwarded
   auditLogsSubscribed bool
   // Admission plugins enabled on the API server
@@ -878,6 +897,8 @@ private ovhcloud.cloud.project.kube @defaults("name version region") {
   openIdConnect() dict
   // Node pools of the cluster
   nodepools() []ovhcloud.cloud.project.kube.nodepool
+  // Nodes of the cluster, without the deleted ones
+  nodes() []ovhcloud.cloud.project.kube.node
   // Time the cluster was created
   createdAt time
   // Time the cluster was last updated
@@ -886,7 +907,11 @@ private ovhcloud.cloud.project.kube @defaults("name version region") {
 
 // Managed Kubernetes node pool
 //
-// A pool of worker nodes of one flavor, with its size and autoscaling bounds.
+// A pool of worker nodes of one flavor, with its size, autoscaling bounds and
+// scale-down settings, the labels, annotations and taints its template applies
+// to each node, and its `nodes`. Use `floatingIpAttachmentEnabled` to find
+// pools that expose each node through a floating IP, and `upToDateNodes` to
+// compare with `currentNodes`.
 private ovhcloud.cloud.project.kube.nodepool @defaults("name flavor desiredNodes") {
   // Node pool identifier
   id string
@@ -904,10 +929,50 @@ private ovhcloud.cloud.project.kube.nodepool @defaults("name flavor desiredNodes
   currentNodes int
   // Number of nodes ready in the pool
   availableNodes int
+  // Number of nodes in the pool that run the latest version
+  upToDateNodes int
+  // Status of the pool size against the number of nodes wanted
+  //
+  // Values include `CAPACITY_OK`, `OVER_CAPACITY` and `UNDER_CAPACITY`.
+  sizeStatus string
   // Whether autoscaling is enabled
   autoscale bool
   // Whether nodes are spread with an anti-affinity group
   antiAffinity bool
+  // Whether each node is exposed through a floating IP
+  //
+  // Null when the pool reports no floating IP parameters.
+  floatingIpAttachmentEnabled bool
+  // Seconds a node is unneeded before it is eligible for scale down
+  //
+  // Null when the pool reports no autoscaling parameters.
+  scaleDownUnneededSeconds int
+  // Seconds an unready node is unneeded before it is eligible for scale down
+  //
+  // Null when the pool reports no autoscaling parameters.
+  scaleDownUnreadySeconds int
+  // Utilization below which a node is considered for scale down
+  //
+  // The sum of CPU or memory of all pods running on the node divided by the
+  // allocatable resource of the node. Null when the pool reports no
+  // autoscaling parameters.
+  scaleDownUtilizationThreshold float
+  // Labels the pool template applies to each node, null without a template
+  labels map[string]string
+  // Annotations the pool template applies to each node, null without a template
+  annotations map[string]string
+  // Taints the pool template applies to each node
+  //
+  // Each entry has the `key`, `value` and `effect` of one taint. Values of
+  // `effect` include `NoSchedule`, `PreferNoSchedule` and `NoExecute`. Null
+  // without a template.
+  taints []dict
+  // Whether the pool template sets its nodes as unschedulable
+  //
+  // Null when the pool has no template or the template does not set it.
+  unschedulable bool
+  // Nodes of the cluster that belong to the pool
+  nodes() []ovhcloud.cloud.project.kube.node
   // Whether the nodes are billed monthly
   monthlyBillingEnabled bool
   // Availability zones the nodes run in
@@ -917,6 +982,42 @@ private ovhcloud.cloud.project.kube.nodepool @defaults("name flavor desiredNodes
   // Time the node pool was created
   createdAt time
   // Time the node pool was last updated
+  updatedAt time
+}
+
+// Managed Kubernetes node
+//
+// A worker node of a managed Kubernetes cluster with its version, status, the
+// node pool it belongs to and the Public Cloud instance it runs on. Use
+// `upToDate` to find nodes that do not run the latest version.
+private ovhcloud.cloud.project.kube.node @defaults("name version status") {
+  // Node identifier
+  id string
+  // Node name
+  name string
+  // Flavor name of the node, for example `b3-8`
+  flavor string
+  // Version of the node
+  version string
+  // Node status, for example `READY`
+  status string
+  // Whether the node is up to date
+  upToDate bool
+  // Node pool the node belongs to
+  //
+  // Null when the node pools of the cluster list none with the identifier the
+  // node names.
+  nodepool() ovhcloud.cloud.project.kube.nodepool
+  // Public Cloud instance the node runs on
+  //
+  // Null when the node names no instance or the instances of the project list
+  // none with that identifier.
+  instance() ovhcloud.cloud.project.instance
+  // Time the node was created
+  createdAt time
+  // Time the node was deployed, null when not reported
+  deployedAt time
+  // Time the node was last updated
   updatedAt time
 }
 

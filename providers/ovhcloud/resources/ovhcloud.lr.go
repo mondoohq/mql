@@ -43,6 +43,7 @@ const (
 	ResourceOvhcloudCloudProjectSwiftContainer             string = "ovhcloud.cloud.project.swiftContainer"
 	ResourceOvhcloudCloudProjectKube                       string = "ovhcloud.cloud.project.kube"
 	ResourceOvhcloudCloudProjectKubeNodepool               string = "ovhcloud.cloud.project.kube.nodepool"
+	ResourceOvhcloudCloudProjectKubeNode                   string = "ovhcloud.cloud.project.kube.node"
 	ResourceOvhcloudCloudProjectPrivateNetwork             string = "ovhcloud.cloud.project.privateNetwork"
 	ResourceOvhcloudCloudProjectPrivateNetworkSubnet       string = "ovhcloud.cloud.project.privateNetwork.subnet"
 	ResourceOvhcloudCloudProjectDatabase                   string = "ovhcloud.cloud.project.database"
@@ -185,6 +186,10 @@ func init() {
 		"ovhcloud.cloud.project.kube.nodepool": {
 			// to override args, implement: initOvhcloudCloudProjectKubeNodepool(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createOvhcloudCloudProjectKubeNodepool,
+		},
+		"ovhcloud.cloud.project.kube.node": {
+			// to override args, implement: initOvhcloudCloudProjectKubeNode(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOvhcloudCloudProjectKubeNode,
 		},
 		"ovhcloud.cloud.project.privateNetwork": {
 			// to override args, implement: initOvhcloudCloudProjectPrivateNetwork(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -1228,6 +1233,18 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"ovhcloud.cloud.project.kube.loadBalancersSubnetId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOvhcloudCloudProjectKube).GetLoadBalancersSubnetId()).ToDataRes(types.String)
 	},
+	"ovhcloud.cloud.project.kube.defaultVrackGateway": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectKube).GetDefaultVrackGateway()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.kube.privateNetworkRoutingAsDefault": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectKube).GetPrivateNetworkRoutingAsDefault()).ToDataRes(types.Bool)
+	},
+	"ovhcloud.cloud.project.kube.podsIpv4Cidr": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectKube).GetPodsIpv4Cidr()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.kube.servicesIpv4Cidr": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectKube).GetServicesIpv4Cidr()).ToDataRes(types.String)
+	},
 	"ovhcloud.cloud.project.kube.auditLogsSubscribed": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOvhcloudCloudProjectKube).GetAuditLogsSubscribed()).ToDataRes(types.Bool)
 	},
@@ -1251,6 +1268,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"ovhcloud.cloud.project.kube.nodepools": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOvhcloudCloudProjectKube).GetNodepools()).ToDataRes(types.Array(types.Resource("ovhcloud.cloud.project.kube.nodepool")))
+	},
+	"ovhcloud.cloud.project.kube.nodes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectKube).GetNodes()).ToDataRes(types.Array(types.Resource("ovhcloud.cloud.project.kube.node")))
 	},
 	"ovhcloud.cloud.project.kube.createdAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOvhcloudCloudProjectKube).GetCreatedAt()).ToDataRes(types.Time)
@@ -1282,11 +1302,44 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"ovhcloud.cloud.project.kube.nodepool.availableNodes": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOvhcloudCloudProjectKubeNodepool).GetAvailableNodes()).ToDataRes(types.Int)
 	},
+	"ovhcloud.cloud.project.kube.nodepool.upToDateNodes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectKubeNodepool).GetUpToDateNodes()).ToDataRes(types.Int)
+	},
+	"ovhcloud.cloud.project.kube.nodepool.sizeStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectKubeNodepool).GetSizeStatus()).ToDataRes(types.String)
+	},
 	"ovhcloud.cloud.project.kube.nodepool.autoscale": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOvhcloudCloudProjectKubeNodepool).GetAutoscale()).ToDataRes(types.Bool)
 	},
 	"ovhcloud.cloud.project.kube.nodepool.antiAffinity": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOvhcloudCloudProjectKubeNodepool).GetAntiAffinity()).ToDataRes(types.Bool)
+	},
+	"ovhcloud.cloud.project.kube.nodepool.floatingIpAttachmentEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectKubeNodepool).GetFloatingIpAttachmentEnabled()).ToDataRes(types.Bool)
+	},
+	"ovhcloud.cloud.project.kube.nodepool.scaleDownUnneededSeconds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectKubeNodepool).GetScaleDownUnneededSeconds()).ToDataRes(types.Int)
+	},
+	"ovhcloud.cloud.project.kube.nodepool.scaleDownUnreadySeconds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectKubeNodepool).GetScaleDownUnreadySeconds()).ToDataRes(types.Int)
+	},
+	"ovhcloud.cloud.project.kube.nodepool.scaleDownUtilizationThreshold": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectKubeNodepool).GetScaleDownUtilizationThreshold()).ToDataRes(types.Float)
+	},
+	"ovhcloud.cloud.project.kube.nodepool.labels": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectKubeNodepool).GetLabels()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"ovhcloud.cloud.project.kube.nodepool.annotations": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectKubeNodepool).GetAnnotations()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"ovhcloud.cloud.project.kube.nodepool.taints": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectKubeNodepool).GetTaints()).ToDataRes(types.Array(types.Dict))
+	},
+	"ovhcloud.cloud.project.kube.nodepool.unschedulable": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectKubeNodepool).GetUnschedulable()).ToDataRes(types.Bool)
+	},
+	"ovhcloud.cloud.project.kube.nodepool.nodes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectKubeNodepool).GetNodes()).ToDataRes(types.Array(types.Resource("ovhcloud.cloud.project.kube.node")))
 	},
 	"ovhcloud.cloud.project.kube.nodepool.monthlyBillingEnabled": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOvhcloudCloudProjectKubeNodepool).GetMonthlyBillingEnabled()).ToDataRes(types.Bool)
@@ -1302,6 +1355,39 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"ovhcloud.cloud.project.kube.nodepool.updatedAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOvhcloudCloudProjectKubeNodepool).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"ovhcloud.cloud.project.kube.node.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectKubeNode).GetId()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.kube.node.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectKubeNode).GetName()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.kube.node.flavor": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectKubeNode).GetFlavor()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.kube.node.version": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectKubeNode).GetVersion()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.kube.node.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectKubeNode).GetStatus()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.kube.node.upToDate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectKubeNode).GetUpToDate()).ToDataRes(types.Bool)
+	},
+	"ovhcloud.cloud.project.kube.node.nodepool": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectKubeNode).GetNodepool()).ToDataRes(types.Resource("ovhcloud.cloud.project.kube.nodepool"))
+	},
+	"ovhcloud.cloud.project.kube.node.instance": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectKubeNode).GetInstance()).ToDataRes(types.Resource("ovhcloud.cloud.project.instance"))
+	},
+	"ovhcloud.cloud.project.kube.node.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectKubeNode).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"ovhcloud.cloud.project.kube.node.deployedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectKubeNode).GetDeployedAt()).ToDataRes(types.Time)
+	},
+	"ovhcloud.cloud.project.kube.node.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectKubeNode).GetUpdatedAt()).ToDataRes(types.Time)
 	},
 	"ovhcloud.cloud.project.privateNetwork.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOvhcloudCloudProjectPrivateNetwork).GetId()).ToDataRes(types.String)
@@ -3546,6 +3632,22 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOvhcloudCloudProjectKube).LoadBalancersSubnetId, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"ovhcloud.cloud.project.kube.defaultVrackGateway": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectKube).DefaultVrackGateway, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.kube.privateNetworkRoutingAsDefault": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectKube).PrivateNetworkRoutingAsDefault, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.kube.podsIpv4Cidr": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectKube).PodsIpv4Cidr, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.kube.servicesIpv4Cidr": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectKube).ServicesIpv4Cidr, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"ovhcloud.cloud.project.kube.auditLogsSubscribed": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOvhcloudCloudProjectKube).AuditLogsSubscribed, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
@@ -3576,6 +3678,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"ovhcloud.cloud.project.kube.nodepools": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOvhcloudCloudProjectKube).Nodepools, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.kube.nodes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectKube).Nodes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"ovhcloud.cloud.project.kube.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -3622,12 +3728,56 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOvhcloudCloudProjectKubeNodepool).AvailableNodes, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
 	},
+	"ovhcloud.cloud.project.kube.nodepool.upToDateNodes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectKubeNodepool).UpToDateNodes, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.kube.nodepool.sizeStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectKubeNodepool).SizeStatus, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"ovhcloud.cloud.project.kube.nodepool.autoscale": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOvhcloudCloudProjectKubeNodepool).Autoscale, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"ovhcloud.cloud.project.kube.nodepool.antiAffinity": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOvhcloudCloudProjectKubeNodepool).AntiAffinity, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.kube.nodepool.floatingIpAttachmentEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectKubeNodepool).FloatingIpAttachmentEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.kube.nodepool.scaleDownUnneededSeconds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectKubeNodepool).ScaleDownUnneededSeconds, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.kube.nodepool.scaleDownUnreadySeconds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectKubeNodepool).ScaleDownUnreadySeconds, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.kube.nodepool.scaleDownUtilizationThreshold": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectKubeNodepool).ScaleDownUtilizationThreshold, ok = plugin.RawToTValue[float64](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.kube.nodepool.labels": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectKubeNodepool).Labels, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.kube.nodepool.annotations": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectKubeNodepool).Annotations, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.kube.nodepool.taints": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectKubeNodepool).Taints, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.kube.nodepool.unschedulable": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectKubeNodepool).Unschedulable, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.kube.nodepool.nodes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectKubeNodepool).Nodes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"ovhcloud.cloud.project.kube.nodepool.monthlyBillingEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -3648,6 +3798,54 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"ovhcloud.cloud.project.kube.nodepool.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOvhcloudCloudProjectKubeNodepool).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.kube.node.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectKubeNode).__id, ok = v.Value.(string)
+		return
+	},
+	"ovhcloud.cloud.project.kube.node.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectKubeNode).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.kube.node.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectKubeNode).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.kube.node.flavor": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectKubeNode).Flavor, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.kube.node.version": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectKubeNode).Version, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.kube.node.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectKubeNode).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.kube.node.upToDate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectKubeNode).UpToDate, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.kube.node.nodepool": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectKubeNode).Nodepool, ok = plugin.RawToTValue[*mqlOvhcloudCloudProjectKubeNodepool](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.kube.node.instance": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectKubeNode).Instance, ok = plugin.RawToTValue[*mqlOvhcloudCloudProjectInstance](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.kube.node.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectKubeNode).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.kube.node.deployedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectKubeNode).DeployedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.kube.node.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectKubeNode).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
 	"ovhcloud.cloud.project.privateNetwork.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -8280,32 +8478,37 @@ type mqlOvhcloudCloudProjectKube struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlOvhcloudCloudProjectKubeInternal
-	Id                       plugin.TValue[string]
-	Name                     plugin.TValue[string]
-	Region                   plugin.TValue[string]
-	Version                  plugin.TValue[string]
-	Status                   plugin.TValue[string]
-	Plan                     plugin.TValue[string]
-	UpdatePolicy             plugin.TValue[string]
-	IsUpToDate               plugin.TValue[bool]
-	ControlPlaneIsUpToDate   plugin.TValue[bool]
-	NextUpgradeVersions      plugin.TValue[[]any]
-	Url                      plugin.TValue[string]
-	NodesUrl                 plugin.TValue[string]
-	KubeProxyMode            plugin.TValue[string]
-	PrivateNetwork           plugin.TValue[*mqlOvhcloudCloudProjectPrivateNetwork]
-	NodesSubnetId            plugin.TValue[string]
-	LoadBalancersSubnetId    plugin.TValue[string]
-	AuditLogsSubscribed      plugin.TValue[bool]
-	EnabledAdmissionPlugins  plugin.TValue[[]any]
-	DisabledAdmissionPlugins plugin.TValue[[]any]
-	Customization            plugin.TValue[any]
-	AllowedIpRanges          plugin.TValue[[]any]
-	IsApiServerPublic        plugin.TValue[bool]
-	OpenIdConnect            plugin.TValue[any]
-	Nodepools                plugin.TValue[[]any]
-	CreatedAt                plugin.TValue[*time.Time]
-	UpdatedAt                plugin.TValue[*time.Time]
+	Id                             plugin.TValue[string]
+	Name                           plugin.TValue[string]
+	Region                         plugin.TValue[string]
+	Version                        plugin.TValue[string]
+	Status                         plugin.TValue[string]
+	Plan                           plugin.TValue[string]
+	UpdatePolicy                   plugin.TValue[string]
+	IsUpToDate                     plugin.TValue[bool]
+	ControlPlaneIsUpToDate         plugin.TValue[bool]
+	NextUpgradeVersions            plugin.TValue[[]any]
+	Url                            plugin.TValue[string]
+	NodesUrl                       plugin.TValue[string]
+	KubeProxyMode                  plugin.TValue[string]
+	PrivateNetwork                 plugin.TValue[*mqlOvhcloudCloudProjectPrivateNetwork]
+	NodesSubnetId                  plugin.TValue[string]
+	LoadBalancersSubnetId          plugin.TValue[string]
+	DefaultVrackGateway            plugin.TValue[string]
+	PrivateNetworkRoutingAsDefault plugin.TValue[bool]
+	PodsIpv4Cidr                   plugin.TValue[string]
+	ServicesIpv4Cidr               plugin.TValue[string]
+	AuditLogsSubscribed            plugin.TValue[bool]
+	EnabledAdmissionPlugins        plugin.TValue[[]any]
+	DisabledAdmissionPlugins       plugin.TValue[[]any]
+	Customization                  plugin.TValue[any]
+	AllowedIpRanges                plugin.TValue[[]any]
+	IsApiServerPublic              plugin.TValue[bool]
+	OpenIdConnect                  plugin.TValue[any]
+	Nodepools                      plugin.TValue[[]any]
+	Nodes                          plugin.TValue[[]any]
+	CreatedAt                      plugin.TValue[*time.Time]
+	UpdatedAt                      plugin.TValue[*time.Time]
 }
 
 // createOvhcloudCloudProjectKube creates a new instance of this resource
@@ -8416,6 +8619,22 @@ func (c *mqlOvhcloudCloudProjectKube) GetLoadBalancersSubnetId() *plugin.TValue[
 	return &c.LoadBalancersSubnetId
 }
 
+func (c *mqlOvhcloudCloudProjectKube) GetDefaultVrackGateway() *plugin.TValue[string] {
+	return &c.DefaultVrackGateway
+}
+
+func (c *mqlOvhcloudCloudProjectKube) GetPrivateNetworkRoutingAsDefault() *plugin.TValue[bool] {
+	return &c.PrivateNetworkRoutingAsDefault
+}
+
+func (c *mqlOvhcloudCloudProjectKube) GetPodsIpv4Cidr() *plugin.TValue[string] {
+	return &c.PodsIpv4Cidr
+}
+
+func (c *mqlOvhcloudCloudProjectKube) GetServicesIpv4Cidr() *plugin.TValue[string] {
+	return &c.ServicesIpv4Cidr
+}
+
 func (c *mqlOvhcloudCloudProjectKube) GetAuditLogsSubscribed() *plugin.TValue[bool] {
 	return &c.AuditLogsSubscribed
 }
@@ -8466,6 +8685,22 @@ func (c *mqlOvhcloudCloudProjectKube) GetNodepools() *plugin.TValue[[]any] {
 	})
 }
 
+func (c *mqlOvhcloudCloudProjectKube) GetNodes() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Nodes, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ovhcloud.cloud.project.kube", c.__id, "nodes")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.nodes()
+	})
+}
+
 func (c *mqlOvhcloudCloudProjectKube) GetCreatedAt() *plugin.TValue[*time.Time] {
 	return &c.CreatedAt
 }
@@ -8478,22 +8713,33 @@ func (c *mqlOvhcloudCloudProjectKube) GetUpdatedAt() *plugin.TValue[*time.Time] 
 type mqlOvhcloudCloudProjectKubeNodepool struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlOvhcloudCloudProjectKubeNodepoolInternal it will be used here
-	Id                    plugin.TValue[string]
-	Name                  plugin.TValue[string]
-	Flavor                plugin.TValue[string]
-	DesiredNodes          plugin.TValue[int64]
-	MinNodes              plugin.TValue[int64]
-	MaxNodes              plugin.TValue[int64]
-	CurrentNodes          plugin.TValue[int64]
-	AvailableNodes        plugin.TValue[int64]
-	Autoscale             plugin.TValue[bool]
-	AntiAffinity          plugin.TValue[bool]
-	MonthlyBillingEnabled plugin.TValue[bool]
-	AvailabilityZones     plugin.TValue[[]any]
-	Status                plugin.TValue[string]
-	CreatedAt             plugin.TValue[*time.Time]
-	UpdatedAt             plugin.TValue[*time.Time]
+	mqlOvhcloudCloudProjectKubeNodepoolInternal
+	Id                            plugin.TValue[string]
+	Name                          plugin.TValue[string]
+	Flavor                        plugin.TValue[string]
+	DesiredNodes                  plugin.TValue[int64]
+	MinNodes                      plugin.TValue[int64]
+	MaxNodes                      plugin.TValue[int64]
+	CurrentNodes                  plugin.TValue[int64]
+	AvailableNodes                plugin.TValue[int64]
+	UpToDateNodes                 plugin.TValue[int64]
+	SizeStatus                    plugin.TValue[string]
+	Autoscale                     plugin.TValue[bool]
+	AntiAffinity                  plugin.TValue[bool]
+	FloatingIpAttachmentEnabled   plugin.TValue[bool]
+	ScaleDownUnneededSeconds      plugin.TValue[int64]
+	ScaleDownUnreadySeconds       plugin.TValue[int64]
+	ScaleDownUtilizationThreshold plugin.TValue[float64]
+	Labels                        plugin.TValue[map[string]any]
+	Annotations                   plugin.TValue[map[string]any]
+	Taints                        plugin.TValue[[]any]
+	Unschedulable                 plugin.TValue[bool]
+	Nodes                         plugin.TValue[[]any]
+	MonthlyBillingEnabled         plugin.TValue[bool]
+	AvailabilityZones             plugin.TValue[[]any]
+	Status                        plugin.TValue[string]
+	CreatedAt                     plugin.TValue[*time.Time]
+	UpdatedAt                     plugin.TValue[*time.Time]
 }
 
 // createOvhcloudCloudProjectKubeNodepool creates a new instance of this resource
@@ -8560,12 +8806,68 @@ func (c *mqlOvhcloudCloudProjectKubeNodepool) GetAvailableNodes() *plugin.TValue
 	return &c.AvailableNodes
 }
 
+func (c *mqlOvhcloudCloudProjectKubeNodepool) GetUpToDateNodes() *plugin.TValue[int64] {
+	return &c.UpToDateNodes
+}
+
+func (c *mqlOvhcloudCloudProjectKubeNodepool) GetSizeStatus() *plugin.TValue[string] {
+	return &c.SizeStatus
+}
+
 func (c *mqlOvhcloudCloudProjectKubeNodepool) GetAutoscale() *plugin.TValue[bool] {
 	return &c.Autoscale
 }
 
 func (c *mqlOvhcloudCloudProjectKubeNodepool) GetAntiAffinity() *plugin.TValue[bool] {
 	return &c.AntiAffinity
+}
+
+func (c *mqlOvhcloudCloudProjectKubeNodepool) GetFloatingIpAttachmentEnabled() *plugin.TValue[bool] {
+	return &c.FloatingIpAttachmentEnabled
+}
+
+func (c *mqlOvhcloudCloudProjectKubeNodepool) GetScaleDownUnneededSeconds() *plugin.TValue[int64] {
+	return &c.ScaleDownUnneededSeconds
+}
+
+func (c *mqlOvhcloudCloudProjectKubeNodepool) GetScaleDownUnreadySeconds() *plugin.TValue[int64] {
+	return &c.ScaleDownUnreadySeconds
+}
+
+func (c *mqlOvhcloudCloudProjectKubeNodepool) GetScaleDownUtilizationThreshold() *plugin.TValue[float64] {
+	return &c.ScaleDownUtilizationThreshold
+}
+
+func (c *mqlOvhcloudCloudProjectKubeNodepool) GetLabels() *plugin.TValue[map[string]any] {
+	return &c.Labels
+}
+
+func (c *mqlOvhcloudCloudProjectKubeNodepool) GetAnnotations() *plugin.TValue[map[string]any] {
+	return &c.Annotations
+}
+
+func (c *mqlOvhcloudCloudProjectKubeNodepool) GetTaints() *plugin.TValue[[]any] {
+	return &c.Taints
+}
+
+func (c *mqlOvhcloudCloudProjectKubeNodepool) GetUnschedulable() *plugin.TValue[bool] {
+	return &c.Unschedulable
+}
+
+func (c *mqlOvhcloudCloudProjectKubeNodepool) GetNodes() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Nodes, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ovhcloud.cloud.project.kube.nodepool", c.__id, "nodes")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.nodes()
+	})
 }
 
 func (c *mqlOvhcloudCloudProjectKubeNodepool) GetMonthlyBillingEnabled() *plugin.TValue[bool] {
@@ -8585,6 +8887,124 @@ func (c *mqlOvhcloudCloudProjectKubeNodepool) GetCreatedAt() *plugin.TValue[*tim
 }
 
 func (c *mqlOvhcloudCloudProjectKubeNodepool) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+// mqlOvhcloudCloudProjectKubeNode for the ovhcloud.cloud.project.kube.node resource
+type mqlOvhcloudCloudProjectKubeNode struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlOvhcloudCloudProjectKubeNodeInternal
+	Id         plugin.TValue[string]
+	Name       plugin.TValue[string]
+	Flavor     plugin.TValue[string]
+	Version    plugin.TValue[string]
+	Status     plugin.TValue[string]
+	UpToDate   plugin.TValue[bool]
+	Nodepool   plugin.TValue[*mqlOvhcloudCloudProjectKubeNodepool]
+	Instance   plugin.TValue[*mqlOvhcloudCloudProjectInstance]
+	CreatedAt  plugin.TValue[*time.Time]
+	DeployedAt plugin.TValue[*time.Time]
+	UpdatedAt  plugin.TValue[*time.Time]
+}
+
+// createOvhcloudCloudProjectKubeNode creates a new instance of this resource
+func createOvhcloudCloudProjectKubeNode(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOvhcloudCloudProjectKubeNode{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("ovhcloud.cloud.project.kube.node", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOvhcloudCloudProjectKubeNode) MqlName() string {
+	return "ovhcloud.cloud.project.kube.node"
+}
+
+func (c *mqlOvhcloudCloudProjectKubeNode) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOvhcloudCloudProjectKubeNode) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlOvhcloudCloudProjectKubeNode) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlOvhcloudCloudProjectKubeNode) GetFlavor() *plugin.TValue[string] {
+	return &c.Flavor
+}
+
+func (c *mqlOvhcloudCloudProjectKubeNode) GetVersion() *plugin.TValue[string] {
+	return &c.Version
+}
+
+func (c *mqlOvhcloudCloudProjectKubeNode) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlOvhcloudCloudProjectKubeNode) GetUpToDate() *plugin.TValue[bool] {
+	return &c.UpToDate
+}
+
+func (c *mqlOvhcloudCloudProjectKubeNode) GetNodepool() *plugin.TValue[*mqlOvhcloudCloudProjectKubeNodepool] {
+	return plugin.GetOrCompute[*mqlOvhcloudCloudProjectKubeNodepool](&c.Nodepool, func() (*mqlOvhcloudCloudProjectKubeNodepool, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ovhcloud.cloud.project.kube.node", c.__id, "nodepool")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOvhcloudCloudProjectKubeNodepool), nil
+			}
+		}
+
+		return c.nodepool()
+	})
+}
+
+func (c *mqlOvhcloudCloudProjectKubeNode) GetInstance() *plugin.TValue[*mqlOvhcloudCloudProjectInstance] {
+	return plugin.GetOrCompute[*mqlOvhcloudCloudProjectInstance](&c.Instance, func() (*mqlOvhcloudCloudProjectInstance, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ovhcloud.cloud.project.kube.node", c.__id, "instance")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOvhcloudCloudProjectInstance), nil
+			}
+		}
+
+		return c.instance()
+	})
+}
+
+func (c *mqlOvhcloudCloudProjectKubeNode) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlOvhcloudCloudProjectKubeNode) GetDeployedAt() *plugin.TValue[*time.Time] {
+	return &c.DeployedAt
+}
+
+func (c *mqlOvhcloudCloudProjectKubeNode) GetUpdatedAt() *plugin.TValue[*time.Time] {
 	return &c.UpdatedAt
 }
 
