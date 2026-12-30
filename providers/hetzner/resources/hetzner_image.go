@@ -24,12 +24,13 @@ func (r *mqlHetznerImage) id() (string, error) {
 // allImages lists every image the project can see once and caches the result
 // on the hetzner namespace resource, like allServers. The list is unfiltered,
 // so it holds the project's snapshots and backups next to the system and app
-// images.
+// images. Deprecated images are asked for explicitly: the API leaves them out
+// by default, and a server can still run one.
 func (h *mqlHetzner) allImages() ([]*hcloud.Image, error) {
 	h.imagesOnce.Do(func() {
 		c := conn(h.MqlRuntime)
 		h.imagesList, h.imagesErr = paginate(func(opts hcloud.ListOpts) ([]*hcloud.Image, *hcloud.Response, error) {
-			return c.Client().Image.List(ctx(), hcloud.ImageListOpts{ListOpts: opts})
+			return c.Client().Image.List(ctx(), hcloud.ImageListOpts{ListOpts: opts, IncludeDeprecated: true})
 		})
 	})
 	return h.imagesList, h.imagesErr
