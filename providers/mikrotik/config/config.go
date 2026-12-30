@@ -67,7 +67,7 @@ Examples:
 					Long:        "tls",
 					Type:        plugin.FlagType_Bool,
 					Default:     "false",
-					Desc:        "Connect using the RouterOS API-SSL service (the default)",
+					Desc:        "Connect using the RouterOS API-SSL service, which is the transport used when neither --tls nor --plaintext is set",
 					ConfigEntry: "-",
 				},
 				{

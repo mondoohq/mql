@@ -91,7 +91,8 @@ func mikrotikOn(t *testing.T, device fakeDevice) *mqlMikrotik {
 	require.NoError(t, err)
 	conn, err := connection.NewMikrotikConnection(1, &inventory.Asset{}, &inventory.Config{
 		Host:    host,
-		Options: map[string]string{"port": port},
+		// the fake device speaks the RouterOS API without TLS
+		Options: map[string]string{"port": port, connection.OptionPlaintext: "true"},
 	})
 	require.NoError(t, err)
 	t.Cleanup(conn.Close)
