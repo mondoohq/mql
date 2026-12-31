@@ -1,0 +1,101 @@
+# Captured from Ubuntu 14.04, Upstart 1.12.1, in a container with /sbin/init as its first process.
+# The jobs with a letter in front were written for this test; the others are the system's own.
+
+[commands."/sbin/initctl version"]
+stdout = '''
+init (upstart 1.12.1)
+'''
+exit_status = 0
+
+[commands."/sbin/initctl list"]
+stdout = '''
+a-normal stop/waiting
+b-manual-last stop/waiting
+c-manual-first stop/waiting
+cron stop/waiting
+d-override-manual stop/waiting
+e-override-start stop/waiting
+f-commented stop/waiting
+g-in-script stop/waiting
+h-manual-in-script stop/waiting
+i-comment-after stop/waiting
+j-two-lines stop/waiting
+k-tabs stop/waiting
+l-run-then-off start/running, process 761
+n-override-other stop/waiting
+network-interface stop/waiting
+o-quoted stop/waiting
+p-exec-cont stop/waiting
+plymouth start/running, process 24
+r-instance (a b) start/running, process 767
+r-instance (eth0) start/running, process 764
+rc stop/waiting
+rsyslog stop/waiting
+sub/q-sub stop/waiting
+tty1 stop/waiting
+tty2 stop/waiting
+tty3 stop/waiting
+tty4 stop/waiting
+tty5 stop/waiting
+tty6 stop/waiting
+wait-for-state stop/waiting
+'''
+exit_status = 0
+
+[commands."grep -RHE '^[[:space:]]*(start[[:space:]]+on|manual|((pre|post)-(start|stop)[[:space:]]+)?script|end[[:space:]]+script)([[:space:]]|$)' /etc/init"]
+stdout = '''
+/etc/init/a-normal.conf:start on never-ev
+/etc/init/b-manual-last.conf:start on never-ev
+/etc/init/b-manual-last.conf:manual
+/etc/init/c-manual-first.conf:manual
+/etc/init/c-manual-first.conf:start on never-ev
+/etc/init/cron.conf:start on runlevel [2345]
+/etc/init/d-override-manual.conf:start on never-ev
+/etc/init/d-override-manual.override:manual
+/etc/init/e-override-start.conf:manual
+/etc/init/e-override-start.override:start on never-ev
+/etc/init/g-in-script.conf:pre-start script
+/etc/init/g-in-script.conf:start on never-ev
+/etc/init/g-in-script.conf:end script
+/etc/init/h-manual-in-script.conf:start on never-ev
+/etc/init/h-manual-in-script.conf:script
+/etc/init/h-manual-in-script.conf:manual
+/etc/init/h-manual-in-script.conf:end script
+/etc/init/i-comment-after.conf:start on never-ev # x
+/etc/init/i-comment-after.override:manual # off
+/etc/init/j-two-lines.conf:start on \
+/etc/init/k-tabs.conf:	start	on never-ev
+/etc/init/l-run-then-off.conf:start on never-ev
+/etc/init/l-run-then-off.override:manual
+/etc/init/n-override-other.conf:start on never-ev
+/etc/init/network-interface.conf:start on net-device-added
+/etc/init/network-interface.conf:pre-start script
+/etc/init/network-interface.conf:end script
+/etc/init/network-interface.conf:post-stop script
+/etc/init/network-interface.conf:end script
+/etc/init/o-quoted.conf:start on never-ev
+/etc/init/o-quoted.conf:manual
+/etc/init/p-exec-cont.conf:start on never-ev
+/etc/init/p-exec-cont.conf:manual
+/etc/init/plymouth.conf:start on starting mountall
+/etc/init/r-instance.conf:start on never-ev
+/etc/init/rc.conf:start on runlevel [0123456]
+/etc/init/rc.conf:script
+/etc/init/rc.conf:end script
+/etc/init/rsyslog.conf:start on filesystem
+/etc/init/rsyslog.conf:pre-start script
+/etc/init/rsyslog.conf:end script
+/etc/init/rsyslog.conf:script
+/etc/init/rsyslog.conf:end script
+/etc/init/s-quoted-start.conf:start on never-ev
+/etc/init/sub/q-sub.conf:start on never-ev
+/etc/init/tty1.conf:start on stopped rc RUNLEVEL=[2345] and (
+/etc/init/tty2.conf:start on runlevel [23] and (
+/etc/init/tty3.conf:start on runlevel [23] and (
+/etc/init/tty4.conf:start on runlevel [23] and (
+/etc/init/tty5.conf:start on runlevel [23] and not-container
+/etc/init/tty6.conf:start on runlevel [23] and not-container
+/etc/init/wait-for-state.conf:script
+/etc/init/wait-for-state.conf:end script
+'''
+exit_status = 0

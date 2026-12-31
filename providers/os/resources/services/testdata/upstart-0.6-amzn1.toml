@@ -1,0 +1,71 @@
+# Captured from Amazon Linux 1 (2018.03), Upstart 0.6.5, in a container with /sbin/init as its first process.
+# The jobs with a letter in front were written for this test; the others are the system's own.
+
+[commands."/sbin/initctl version"]
+stdout = '''
+init (upstart 0.6.5)
+'''
+exit_status = 0
+
+[commands."/sbin/initctl list"]
+stdout = '''
+a-normal stop/waiting
+d-override-manual stop/waiting
+e-override-start stop/waiting
+f-commented stop/waiting
+g-in-script stop/waiting
+h-manual-in-script stop/waiting
+i-comment-after stop/waiting
+j-two-lines stop/waiting
+k-tabs stop/waiting
+l-run-then-off start/running, process 97
+n-override-other stop/waiting
+o-quoted stop/waiting
+p-exec-cont stop/waiting
+r-instance (a b) start/running, process 101
+r-instance (eth0) start/running, process 99
+rc start/running, process 13
+start-ttys stop/waiting
+sub/q-sub stop/waiting
+tty stop/waiting
+'''
+exit_status = 0
+
+[commands."grep -RHE '^[[:space:]]*(start[[:space:]]+on|manual|((pre|post)-(start|stop)[[:space:]]+)?script|end[[:space:]]+script)([[:space:]]|$)' /etc/init"]
+stdout = '''
+/etc/init/a-normal.conf:start on never-ev
+/etc/init/b-manual-last.conf:start on never-ev
+/etc/init/b-manual-last.conf:manual
+/etc/init/c-manual-first.conf:manual
+/etc/init/c-manual-first.conf:start on never-ev
+/etc/init/d-override-manual.conf:start on never-ev
+/etc/init/d-override-manual.override:manual
+/etc/init/e-override-start.conf:manual
+/etc/init/e-override-start.override:start on never-ev
+/etc/init/g-in-script.conf:pre-start script
+/etc/init/g-in-script.conf:start on never-ev
+/etc/init/g-in-script.conf:end script
+/etc/init/h-manual-in-script.conf:start on never-ev
+/etc/init/h-manual-in-script.conf:script
+/etc/init/h-manual-in-script.conf:manual
+/etc/init/h-manual-in-script.conf:end script
+/etc/init/i-comment-after.conf:start on never-ev # x
+/etc/init/i-comment-after.override:manual # off
+/etc/init/j-two-lines.conf:start on \
+/etc/init/k-tabs.conf:	start	on never-ev
+/etc/init/l-run-then-off.conf:start on never-ev
+/etc/init/l-run-then-off.override:manual
+/etc/init/n-override-other.conf:start on never-ev
+/etc/init/o-quoted.conf:start on never-ev
+/etc/init/o-quoted.conf:manual
+/etc/init/p-exec-cont.conf:start on never-ev
+/etc/init/p-exec-cont.conf:manual
+/etc/init/r-instance.conf:start on never-ev
+/etc/init/rc.conf:start on runlevel [0123456]
+/etc/init/s-quoted-start.conf:start on never-ev
+/etc/init/start-ttys.conf:start on stopped rc RUNLEVEL=[2345]
+/etc/init/start-ttys.conf:script
+/etc/init/start-ttys.conf:end script
+/etc/init/sub/q-sub.conf:start on never-ev
+'''
+exit_status = 0
