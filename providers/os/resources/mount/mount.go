@@ -11,6 +11,7 @@ import (
 
 	"github.com/cockroachdb/errors"
 	"github.com/spf13/afero"
+	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers/os/resources/fstab"
 )
 
@@ -24,7 +25,7 @@ var (
 	unixMountEntry = regexp.MustCompile(`^(.+?) on (.+) \((.*)\)$`)
 	// OpenBSD and NetBSD name the type before the options, and print no
 	// options for a mount that has none: /dev/sd0a on / type ffs (local)
-	bsdTypedMountEntry = regexp.MustCompile(`^(.+?) on (.+) type (\S+)(?: \((.*)\))?$`)
+	bsdMountEntry = regexp.MustCompile(`^(.+?) on (.+) type (\S+)(?: \((.*)\))?$`)
 	// /proc/mounts escapes space, tab, newline and backslash as \040, \011,
 	// \012 and \134, so every field is free of whitespace.
 	linuxProcMountEntry = regexp.MustCompile(`^(\S+)\s(\S+)\s(\S+)\s(\S+)\s0\s0$`)
@@ -147,15 +148,6 @@ func ParseUnixMountCmd(r io.Reader) []MountPoint {
 	scanner := bufio.NewScanner(r)
 	for scanner.Scan() {
 		line := scanner.Text()
-		if m := bsdTypedMountEntry.FindStringSubmatch(line); m != nil {
-			res = append(res, MountPoint{
-				Device:     m[1],
-				MountPoint: m[2],
-				FSType:     m[3],
-				Options:    parseOptions(m[4]),
-			})
-			continue
-		}
 		m := unixMountEntry.FindStringSubmatch(line)
 		if len(m) == 4 {
 			opts := strings.TrimSpace(m[3])
@@ -173,6 +165,34 @@ func ParseUnixMountCmd(r io.Reader) []MountPoint {
 	}
 
 	return res
+}
+
+// ParseBsdMountCmd parses the `mount` of OpenBSD and NetBSD, which names the
+// type before the options.
+func ParseBsdMountCmd(r io.Reader) []MountPoint {
+	res := []MountPoint{}
+	scanner := bufio.NewScanner(r)
+	for scanner.Scan() {
+		m := bsdMountEntry.FindStringSubmatch(scanner.Text())
+		if m == nil {
+			continue
+		}
+		res = append(res, MountPoint{
+			Device:     m[1],
+			MountPoint: m[2],
+			FSType:     m[3],
+			Options:    parseOptions(m[4]),
+		})
+	}
+	return res
+}
+
+// unixMountParser returns the parser for the output of a platform's `mount`.
+func unixMountParser(pf *inventory.Platform) func(io.Reader) []MountPoint {
+	if pf.Name == "openbsd" || pf.Name == "netbsd" {
+		return ParseBsdMountCmd
+	}
+	return ParseUnixMountCmd
 }
 
 // see https://stackoverflow.com/questions/18122123/how-to-interpret-proc-mounts

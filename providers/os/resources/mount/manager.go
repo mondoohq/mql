@@ -126,7 +126,7 @@ func (s *UnixMountManager) List() ([]MountPoint, error) {
 		return nil, errors.Newf("the mount command exited with %d", cmd.ExitStatus)
 	}
 
-	return ParseUnixMountCmd(cmd.Stdout), nil
+	return unixMountParser(s.conn.Asset().Platform)(cmd.Stdout), nil
 }
 
 type SolarisMountManager struct {

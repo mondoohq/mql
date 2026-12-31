@@ -59,7 +59,7 @@ func LiveMounts(conn shared.Connection) ([]MountPoint, error) {
 	}
 
 	cmd := "mount"
-	parse := ParseUnixMountCmd
+	parse := unixMountParser(pf)
 	var skip func(string) bool
 	switch {
 	case pf.Name == "solaris":
