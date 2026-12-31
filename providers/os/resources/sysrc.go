@@ -6,7 +6,6 @@ package resources
 import (
 	"errors"
 	"fmt"
-	"slices"
 	"strings"
 
 	"github.com/rs/zerolog/log"
@@ -380,7 +379,7 @@ func shellStatements(content string) [][]string {
 			}
 			i += end
 		default:
-			n := shellTokenLen(content[i:])
+			n := shellTokenLen(content[i:], 0)
 			if n < 0 {
 				word.Reset()
 				inWord, words = false, nil
@@ -407,10 +406,18 @@ func shellStatements(content string) [][]string {
 	return res
 }
 
+// maxShellNesting bounds the recursion on a file full of openers that are never
+// closed. Real settings nest two or three deep.
+const maxShellNesting = 32
+
 // shellTokenLen returns the length of the quoted string, escape, command
 // substitution or parameter at the start of s, or 1 when it starts with none
-// of them. It returns -1 for one that is not closed.
-func shellTokenLen(s string) int {
+// of them. It returns -1 for one that is not closed, or that is nested deeper
+// than maxShellNesting.
+func shellTokenLen(s string, depth int) int {
+	if depth > maxShellNesting {
+		return -1
+	}
 	switch {
 	case s[0] == '\\' && len(s) > 1:
 		return 2
@@ -420,18 +427,18 @@ func shellTokenLen(s string) int {
 		}
 		return -1
 	case s[0] == '"' || s[0] == '`':
-		return shellNestedLen(s, 1, s[0])
+		return shellNestedLen(s, 1, s[0], depth)
 	case strings.HasPrefix(s, "$("):
-		return shellNestedLen(s, 2, ')')
+		return shellNestedLen(s, 2, ')', depth)
 	case strings.HasPrefix(s, "${"):
-		return shellNestedLen(s, 2, '}')
+		return shellNestedLen(s, 2, '}', depth)
 	}
 	return 1
 }
 
 // shellNestedLen returns the length of s up to and including the first end
 // that is not part of a nested token, scanning from start, or -1.
-func shellNestedLen(s string, start int, end byte) int {
+func shellNestedLen(s string, start int, end byte, depth int) int {
 	for i := start; i < len(s); {
 		if s[i] == end {
 			return i + 1
@@ -441,7 +448,7 @@ func shellNestedLen(s string, start int, end byte) int {
 			i++
 			continue
 		}
-		n := shellTokenLen(s[i:])
+		n := shellTokenLen(s[i:], depth+1)
 		if n < 0 {
 			return -1
 		}
@@ -455,24 +462,41 @@ func shellNestedLen(s string, start int, end byte) int {
 // if/fi, case/esac, and braces, which hold a function body.
 func sysrcBlockDelta(words []string) int {
 	delta := 0
-	for _, w := range words {
+	// whether the next word is in the place of a command, where a brace or a
+	// keyword has its meaning
+	command := true
+	for i, w := range words {
+		if !command {
+			command = w == "&&" || w == "||"
+			continue
+		}
 		switch w {
+		case "then", "else", "do", "!":
 		case "{":
 			delta++
 		case "}":
 			delta--
+			command = false
+		case "if", "case":
+			delta++
+			command = false
+		case "fi", "esac":
+			delta--
+			command = false
+		default:
+			switch {
+			case strings.HasSuffix(w, "(){"):
+				delta++
+			case strings.HasSuffix(w, "()"):
+				// the body follows
+			case i+1 < len(words) && strings.HasPrefix(words[i+1], "()"):
+				// name (), read with the next word
+			case strings.HasSuffix(w, ")") && !strings.Contains(w, "("):
+				// the pattern of a case
+			default:
+				command = false
+			}
 		}
-	}
-	// a command can follow one of these, or the pattern of a case
-	for len(words) > 1 && (slices.Contains([]string{"then", "else", "do", "{"}, words[0]) ||
-		strings.HasSuffix(words[0], ")") && !strings.Contains(words[0], "(")) {
-		words = words[1:]
-	}
-	switch words[0] {
-	case "if", "case":
-		delta++
-	case "fi", "esac":
-		delta--
 	}
 	return delta
 }

@@ -406,9 +406,22 @@ func TestParseSysrcNestedBlocks(t *testing.T) {
 	case $x in
 	y) if z; then e=1; fi ;;
 	esac
+	echo }
 	f=1
 }
+g(){ g=1; h=2; }
+i () { i=1; j=2; }
+echo {
 sshd_enable=YES
 `)
 	assert.Equal(t, []SysrcEntry{{Name: "sshd_enable", Value: "YES"}}, entries)
+}
+
+// Synthetic: 200000 openers that are never closed; no target showed this. The
+// scan of each line has to stop early.
+func TestParseSysrcUnclosedOpeners(t *testing.T) {
+	for _, line := range []string{"a=${\n", "a=$(\n"} {
+		entries := ParseSysrc(strings.Repeat(line, 200000) + "sshd_enable=YES\n")
+		assert.Equal(t, []SysrcEntry{{Name: "sshd_enable", Value: "YES"}}, entries)
+	}
 }
