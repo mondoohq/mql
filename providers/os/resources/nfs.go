@@ -57,7 +57,9 @@ func (n *mqlNfs) exports() ([]any, error) {
 			options[i] = o
 		}
 		res, err := CreateResource(n.MqlRuntime, "nfs.export", map[string]*llx.RawData{
-			"__id":         llx.StringData(e.Path + "\x00" + e.Client),
+			// a path can be exported to one client twice with other options,
+			// in one file or in two
+			"__id":         llx.StringData(strings.Join(append([]string{e.Path, e.Client}, e.Options...), "\x00")),
 			"path":         llx.StringData(e.Path),
 			"client":       llx.StringData(e.Client),
 			"options":      llx.ArrayData(options, types.String),

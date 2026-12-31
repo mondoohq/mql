@@ -6,6 +6,7 @@ package nfs
 import (
 	"io"
 	"net"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -57,15 +58,19 @@ func parseBSDExports(r io.Reader) ([]ExportEntry, error) {
 
 // bsdValueFlags lists flag names that consume a following token as
 // their value when the flag is given without an `=`. The set comes
-// from the FreeBSD and macOS exports(5) man pages.
+// from the FreeBSD and macOS exports(5) man pages and the option
+// parser of FreeBSD's mountd, which also accepts the short names.
 var bsdValueFlags = map[string]bool{
 	"-network": true,
+	"-n":       true,
 	"-mask":    true,
+	"-m":       true,
 	"-index":   true,
 	"-sec":     true,
 	"-maproot": true,
-	"-mapall":  true,
+	"-root":    true,
 	"-r":       true,
+	"-mapall":  true,
 }
 
 // splitBSDLine classifies a tokenized export line into paths, flags
@@ -81,16 +86,17 @@ func splitBSDLine(line string) (paths, options, hosts []string) {
 		tok := tokens[i]
 		switch {
 		case pathPhase && strings.HasPrefix(tok, "/"):
-			paths = append(paths, tok)
+			paths = append(paths, unvisOctal(tok))
 		case strings.HasPrefix(tok, "-"):
 			pathPhase = false
 			for flag := range strings.SplitSeq(strings.TrimPrefix(tok, "-"), ",") {
-				flag = "-" + flag
-				if bsdValueFlags[flag] && i+1 < len(tokens) {
-					i++
-					flag += "=" + tokens[i]
-				}
-				options = append(options, flag)
+				options = append(options, "-"+flag)
+			}
+			// a flag never takes another flag as its value
+			last := len(options) - 1
+			if bsdValueFlags[options[last]] && i+1 < len(tokens) && !strings.HasPrefix(tokens[i+1], "-") {
+				i++
+				options[last] += "=" + tokens[i]
 			}
 		default:
 			pathPhase = false
@@ -108,11 +114,12 @@ func bsdReadOnly(options []string) bool {
 }
 
 // bsdNoRootSquash reports whether a flag maps remote root to local root:
-// `-maproot`, its older spelling `-r`, or `-mapall`, which maps every user.
+// `-maproot`, its older spellings `-root` and `-r`, or `-mapall`, which maps
+// every user.
 func bsdNoRootSquash(options []string) bool {
 	for _, o := range options {
 		flag, cred, ok := strings.Cut(o, "=")
-		if !ok || (flag != "-maproot" && flag != "-r" && flag != "-mapall") {
+		if !ok || !slices.Contains([]string{"-maproot", "-root", "-r", "-mapall"}, flag) {
 			continue
 		}
 		// root, 0, 0:0, 0:wheel
@@ -124,16 +131,20 @@ func bsdNoRootSquash(options []string) bool {
 }
 
 // bsdNetworkClient returns the network a line without hosts is exported to,
-// in CIDR notation, or `*` when it names none. mountd(8) accepts a network
-// with a prefix length (`192.0.2/24`, trailing zeros optional) or with a
-// separate `-mask`. A network with neither is returned as written.
+// in CIDR notation, or `*` when it names none or one that holds every address.
+// mountd(8) accepts a network with a prefix length (`192.0.2/24`, trailing
+// zeros optional) or with a separate `-mask`, and uses the mask of the address
+// class (A, B or C) for an IPv4 network with neither. A network that is not an
+// address, such as a name from networks(5), is returned as written.
 func bsdNetworkClient(options []string) string {
 	var network, mask string
 	for _, o := range options {
-		if v, ok := strings.CutPrefix(o, "-network="); ok {
-			network = v
-		} else if v, ok := strings.CutPrefix(o, "-mask="); ok {
-			mask = v
+		flag, value, _ := strings.Cut(o, "=")
+		switch flag {
+		case "-network", "-n":
+			network = value
+		case "-mask", "-m":
+			mask = value
 		}
 	}
 	if network == "" {
@@ -146,23 +157,54 @@ func bsdNetworkClient(options []string) string {
 			address += ".0"
 		}
 	}
-	if net.ParseIP(address) == nil {
-		// a name from networks(5)
+	// a scoped address (fe80::%em0) keeps its zone
+	bare, _, _ := strings.Cut(address, "%")
+	ip := net.ParseIP(bare)
+	if ip == nil {
 		return network
 	}
-	if ip := net.ParseIP(mask); prefix == "" && ip != nil {
-		bits := net.IPMask(ip)
-		if v4 := ip.To4(); v4 != nil {
-			bits = net.IPMask(v4)
+
+	if prefix == "" {
+		bits := ip.DefaultMask()
+		if mask != "" {
+			bits = parseNetmask(mask)
 		}
-		if ones, size := bits.Size(); size > 0 {
+		ones, size := bits.Size()
+		switch {
+		case size > 0:
 			prefix = strconv.Itoa(ones)
+		case mask != "":
+			// a mask that is no prefix length still limits the clients
+			return address + "/" + mask
+		default:
+			return address
 		}
 	}
-	if prefix == "" {
-		return address
+	if prefix == "0" {
+		return "*"
 	}
 	return address + "/" + prefix
+}
+
+// parseNetmask parses a netmask in address notation, or returns nil.
+func parseNetmask(s string) net.IPMask {
+	ip := net.ParseIP(s)
+	if v4 := ip.To4(); v4 != nil {
+		return net.IPMask(v4)
+	}
+	return net.IPMask(ip)
+}
+
+// octalEscape matches a character encoded by vis(3) with VIS_OCTAL.
+var octalEscape = regexp.MustCompile(`\\[0-3][0-7]{2}`)
+
+// unvisOctal decodes the characters a path cannot hold as they are, such as a
+// blank written as `\040`.
+func unvisOctal(path string) string {
+	return octalEscape.ReplaceAllStringFunc(path, func(m string) string {
+		n, _ := strconv.ParseUint(m[1:], 8, 8)
+		return string([]byte{byte(n)})
+	})
 }
 
 // cutOnce is strings.Cut with explicit naming for readability.

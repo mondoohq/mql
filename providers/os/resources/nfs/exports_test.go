@@ -171,8 +171,20 @@ V4: /
 	assertEntries(t, got, want)
 }
 
+// Synthetic: a blank encoded the way exports(5) describes; no target showed
+// this.
+func TestParseFreeBSDExports_EncodedPath(t *testing.T) {
+	got, err := ParseExports(strings.NewReader(`/srv/my\040data -ro host1`), PlatformFreeBSD)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	assertEntries(t, got, []ExportEntry{
+		{Path: "/srv/my data", Client: "host1", Options: []string{"-ro"}, ReadOnly: true},
+	})
+}
+
 // Measured: FreeBSD 15.2, 2026-12-31. `mountd -d` accepted every line but
-// those marked.
+// those marked. The expected values follow exports(5).
 func TestParseFreeBSDExports_FlagSpellings(t *testing.T) {
 	tests := []struct {
 		line         string
@@ -185,10 +197,19 @@ func TestParseFreeBSDExports_FlagSpellings(t *testing.T) {
 		{line: "/srv -network 192.0.2/24", client: "192.0.2.0/24"},
 		{line: "/srv -r=root -network=198.51.100.0 -mask=255.255.255.0", client: "198.51.100.0/24", noRootSquash: true},
 		{line: "/srv -o -network 2001:db8:5::/48", client: "2001:db8:5::/48", readOnly: true},
-		{line: "/srv -network 172.16.0.0", client: "172.16.0.0"},
+		{line: "/srv -network 172.16.0.0", client: "172.16.0.0/16"},
 		{line: "/srv -mapall=root -network 198.51.100.0/24", client: "198.51.100.0/24", noRootSquash: true},
 		{line: "/srv -alldirs", client: "*"},
-		// Synthetic: spellings of exports(5) and a network name; no target showed these.
+		// Synthetic: other spellings of exports(5) and of the option parser in
+		// FreeBSD's mountd.c; no target showed these.
+		{line: "/srv -root=0 -n 10.0.0.0 -m 255.255.0.0", client: "10.0.0.0/16", noRootSquash: true},
+		{line: "/srv -maproot -ro host1", client: "host1", readOnly: true},
+		{line: "/srv -network 10.0.0.0", client: "10.0.0.0/8"},
+		{line: "/srv -network 0.0.0.0/0", client: "*"},
+		{line: "/srv -network 0.0.0.0 -mask 0.0.0.0", client: "*"},
+		{line: "/srv -network ::/0", client: "*"},
+		{line: "/srv -network 192.0.2.0 -mask 255.0.255.0", client: "192.0.2.0/255.0.255.0"},
+		{line: "/srv -network fe80::%em0/10", client: "fe80::%em0/10"},
 		{line: "/srv -mapall=nobody host1", client: "host1"},
 		{line: "/srv -webnfs host1", client: "host1", readOnly: true},
 		{line: "/srv -network fe80:: -mask ffff:ffff::", client: "fe80::/32"},
