@@ -123,14 +123,13 @@ func (n *mqlNfs) mounts() ([]any, error) {
 	return out, nil
 }
 
-// loadExports reads `/etc/exports` and, on Linux, every `*.exports`
-// fragment in `/etc/exports.d/` (the convention used by nfs-utils
-// per `exportfs(8)`), on FreeBSD the `/etc/zfs/exports` that zfs writes
-// for the sharenfs property and mountd reads as well, parses them with the platform-appropriate
-// syntax, and returns the concatenated entry list. Fragments are
-// processed in lexicographic filename order so the result is
-// deterministic across runs. A missing file or directory is not an
-// error; only parse failures and unexpected I/O errors surface.
+// loadExports parses the exports files of the platform and returns their
+// entries in order. All platforms have `/etc/exports`. Linux adds every
+// `*.exports` fragment in `/etc/exports.d/` (the convention used by nfs-utils
+// per `exportfs(8)`), in lexicographic filename order so the result is
+// deterministic across runs. FreeBSD adds `/etc/zfs/exports`, which zfs writes
+// for the sharenfs property. A missing file or directory is not an error; only
+// parse failures and unexpected I/O errors surface.
 func loadExports(fs afero.Fs, platform string) ([]nfs.ExportEntry, error) {
 	entries, err := parseExportsFile(fs, nfsExportsPath, platform)
 	if err != nil {
