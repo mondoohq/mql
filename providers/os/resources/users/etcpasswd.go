@@ -115,6 +115,8 @@ const (
 	etcMasterPasswdPath = "/etc/master.passwd"
 )
 
+// isBSD reports whether accounts are in /etc/master.passwd. macOS is in the bsd
+// family too, but ResolveManager gives it OSXUserManager.
 func (s *UnixUserManager) isBSD() bool {
 	asset := s.conn.Asset()
 	return asset != nil && asset.Platform != nil && asset.Platform.IsFamily(inventory.FAMILY_BSD)
