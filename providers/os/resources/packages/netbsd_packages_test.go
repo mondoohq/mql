@@ -9,6 +9,9 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"go.mondoo.com/mql/providers-sdk/v1/inventory"
+	"go.mondoo.com/mql/providers/os/detector"
 )
 
 func TestParseNetBSDPackages(t *testing.T) {
@@ -16,7 +19,7 @@ func TestParseNetBSDPackages(t *testing.T) {
 	require.NoError(t, err)
 	defer data.Close()
 
-	pkgs, err := ParseNetBSDPackages(data)
+	pkgs, err := ParseNetBSDPackages(nil, data)
 	require.NoError(t, err)
 	assert.Equal(t, 10, len(pkgs))
 
@@ -60,4 +63,26 @@ func TestParseNetBSDPackages(t *testing.T) {
 	for _, pkg := range pkgs {
 		assert.Equal(t, NetbsdPkgFormat, pkg.Format)
 	}
+}
+
+func TestNetBSDPackagePurl(t *testing.T) {
+	f, err := os.Open("testdata/packages_netbsd.txt")
+	require.NoError(t, err)
+	defer f.Close()
+
+	pkgs, err := ParseNetBSDPackages(&inventory.Platform{
+		Name:    "netbsd",
+		Version: "9.3",
+		Arch:    "amd64",
+		Labels:  map[string]string{detector.LabelDistroID: "netbsd"},
+	}, f)
+	require.NoError(t, err)
+
+	purls := map[string]string{}
+	for _, p := range pkgs {
+		purls[p.Name] = p.PUrl
+	}
+	// The package's own architecture wins over the platform's.
+	assert.Equal(t, "pkg:generic/netbsd/bash@5.1.16?arch=x86_64&distro=netbsd-9.3", purls["bash"])
+	assert.Equal(t, "pkg:generic/netbsd/nginx@1.24.0nb1?arch=x86_64&distro=netbsd-9.3", purls["nginx"])
 }
