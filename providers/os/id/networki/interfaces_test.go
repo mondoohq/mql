@@ -168,6 +168,49 @@ func TestInterfacesFreeBSD(t *testing.T) {
 	}
 }
 
+// Measured: FreeBSD 15.2, 2026-12-31. A lagg, a VLAN on it, a bridge named the
+// way vm-bhyve names it, a renamed epair with a CARP address, and tunnels.
+func TestInterfacesFreeBSDTopologies(t *testing.T) {
+	conn, err := mock.New(0, &inventory.Asset{}, mock.WithPath("./testdata/freebsd_topologies.toml"))
+	require.NoError(t, err)
+	platform, ok := detector.DetectOS(conn)
+	require.True(t, ok)
+
+	interfaces, err := subject.Interfaces(conn, platform)
+	require.NoError(t, err)
+
+	type summary struct {
+		mac, ips        string
+		active, virtual bool
+	}
+	got := map[string]summary{}
+	for _, in := range interfaces {
+		ips := ""
+		for _, ip := range in.IPAddresses {
+			if ip.IP.IsLinkLocalUnicast() {
+				continue
+			}
+			ips += ip.CIDR
+			if ip.Gateway != "" {
+				ips += ">" + ip.Gateway
+			}
+			ips += " "
+		}
+		got[in.Name] = summary{in.MACAddress, ips, in.Active != nil && *in.Active, in.Virtual != nil && *in.Virtual}
+	}
+	assert.Equal(t, map[string]summary{
+		"vtnet0":    {"52:54:00:12:34:56", "10.0.2.15/24>10.0.2.2 fec0::5054:ff:fe12:3456/64>fe80::2 ", true, false},
+		"lo0":       {"", "127.0.0.1/8 ::1/128 ", true, true},
+		"epair1b":   {"58:9c:fc:10:87:3a", "", false, true},
+		"wan":       {"58:9c:fc:10:84:50", "203.0.113.5/29 203.0.113.6/32 ", true, true},
+		"lagg0":     {"58:9c:fc:10:6e:0d", "192.0.2.10/24 2001:db8:1::10/64>2001:db8:1::1 ", true, true},
+		"lagg0.100": {"58:9c:fc:10:6e:0d", "198.51.100.10/25 ", true, true},
+		"vlan7":     {"58:9c:fc:10:6e:0d", "10.7.0.1/24 ", true, true},
+		"vm-public": {"58:9c:fc:10:e2:e3", "10.30.0.1/24 10.30.0.2/32 ", true, true},
+		"tun0":      {"", "10.8.0.1/24 fd08::1/64 ", true, true},
+	}, got)
+}
+
 func TestInterfacesOpenBSD(t *testing.T) {
 	conn, err := mock.New(0, &inventory.Asset{}, mock.WithPath("./testdata/openbsd.toml"))
 	require.NoError(t, err)
