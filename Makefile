@@ -252,6 +252,7 @@ PROVIDERS := \
 	databricks \
 	datadog \
 	depsdev \
+	digicert \
 	digitalocean \
 	dockercloud \
 	doppler \

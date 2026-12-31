@@ -1,0 +1,17 @@
+{
+  "connectors": [
+    {
+      "name": "digicert",
+      "flags": [
+        {
+          "long": "api-key",
+          "type": "String"
+        },
+        {
+          "long": "region",
+          "type": "String"
+        }
+      ]
+    }
+  ]
+}
