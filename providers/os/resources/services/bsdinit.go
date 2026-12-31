@@ -29,18 +29,33 @@ func ParseBsdInit(input io.Reader) ([]*Service, error) {
 	return services, nil
 }
 
-// freebsdServiceStatusScript lists the enabled rc.d scripts and asks each one
-// for its status in a single round trip. Each output line is "<result> <path>",
-// where result is the exit code of `service <name> status`, or "denied" when
-// the script could not read what it needed to answer (a root-only pidfile such
-// as /var/run/cron.pid when the scan does not run as root). rc.subr answers
-// "<name> is running as pid N" with exit 0 and "<name> is not running" with 1;
-// a script without a status directive (growfs, hostid, cleanvar, the other
-// one-shot boot scripts) prints "unknown directive 'status'" and exits 1.
-const freebsdServiceStatusScript = `for s in $(/usr/sbin/service -e); do ` +
+// freebsdServiceStatusScript lists the rc.d scripts and asks each one for its
+// status in a single round trip. Each output line is "<result> <path>" for an
+// enabled service, where result is the exit code of `service <name> status`,
+// or "denied" when the script could not read what it needed to answer (a
+// root-only pidfile such as /var/run/cron.pid when the scan does not run as
+// root). rc.subr answers "<name> is running as pid N" with exit 0 and
+// "<name> is not running" with 1; a script without a status directive (growfs,
+// hostid, cleanvar, the other one-shot boot scripts) prints "unknown directive
+// 'status'" and exits 1.
+//
+// The scripts that are not enabled follow as "off:<result> <path>". Those need
+// `onestatus`, since `status` refuses a service that is not enabled. Several
+// exit 0 with nothing running (jail prints the empty list of jails,
+// ipfw_netflow that it is not active), so the result is 0 only when the script
+// says that the service is running or, for pf and ipfw, enabled. Like
+// `service -e`, both lists hold only scripts with an rcvar, which leaves out
+// the placeholders for the boot order (NETWORKING, DAEMON).
+const freebsdServiceStatusScript = `e=$(/usr/sbin/service -e); for s in $e; do ` +
 	`out=$(/usr/sbin/service "${s##*/}" status 2>&1); rc=$?; ` +
 	`case "$out" in *"Permission denied"*) rc=denied;; esac; ` +
-	`echo "$rc $s"; done`
+	`echo "$rc $s"; done; e=" $(echo $e) "; ` +
+	`for s in $(/usr/sbin/service -r); do ` +
+	`case "$e" in *" $s "*) continue;; esac; ` +
+	`grep -q "^rcvar=" "$s" || continue; ` +
+	`out=$(/usr/sbin/service "${s##*/}" onestatus 2>&1); rc=$?; ` +
+	`case "$rc $out" in *" not "*) rc=1;; "0 "*"is running"*|"0 "*nabled*) ;; *) rc=1;; esac; ` +
+	`echo "off:$rc $s"; done`
 
 // ParseFreeBSDServiceStatus parses the output of freebsdServiceStatusScript.
 // A service is running when its status command exits 0, which is what
@@ -56,6 +71,7 @@ func ParseFreeBSDServiceStatus(input io.Reader) []*Service {
 	for scanner.Scan() {
 		result, path, ok := strings.Cut(strings.TrimSpace(scanner.Text()), " ")
 		path = strings.TrimSpace(path)
+		result, disabled := strings.CutPrefix(result, "off:")
 		if !ok || !strings.HasPrefix(path, "/") || !isStatusResult(result) {
 			continue
 		}
@@ -66,7 +82,7 @@ func ParseFreeBSDServiceStatus(input io.Reader) []*Service {
 		}
 		services = append(services, &Service{
 			Name:      filepath.Base(path),
-			Enabled:   true,
+			Enabled:   !disabled,
 			Installed: true,
 			Running:   running,
 			State:     state,
@@ -97,7 +113,7 @@ func isStatusResult(s string) bool {
 
 type BsdInitServiceManager struct {
 	conn shared.Connection
-	// checkStatus asks every enabled script for its status (FreeBSD). Without
+	// checkStatus asks every script for its status (FreeBSD). Without
 	// it every enabled service is reported as running (DragonFly, whose
 	// status output has not been verified).
 	checkStatus bool
