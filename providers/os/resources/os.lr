@@ -14885,7 +14885,9 @@ private binary @defaults("path name version") {
   // Name of the software the binary belongs to
   //
   // The main module path for a Go binary; node, php, python, or openjdk for
-  // those runtimes; on Windows the product name from the version resource;
+  // those runtimes; sap-hana for the server processes of SAP HANA and
+  // sap-kernel for those of the SAP kernel; on Windows the product name
+  // from the version resource;
   // on macOS the name of the application bundle; for a Java application
   // server or Java-hosted product tomcat, tomee, wildfly, jetty, payara,
   // glassfish, open-liberty, opensearch, elasticsearch, graylog, kafka,
@@ -14904,8 +14906,10 @@ private binary @defaults("path name version") {
   // version string inside the binary), `symbolTable` (the ELF symbol table,
   // which leads to the version string of a MongoDB server),
   // `installMetadata` (a file shipped beside the binary, such as a JDK's
-  // `release` file, or a version file or archive manifest of a Java
-  // application server), or empty when no version was found.
+  // `release` file, a version file or archive manifest of a Java
+  // application server, or the SAP kernel's `sapmanifest.mf`; for SAP HANA
+  // the name of the revision directory the binary is installed in), or empty
+  // when no version was found.
   versionSource() string
   // Vendor of the software, empty when unknown
   vendor() string
