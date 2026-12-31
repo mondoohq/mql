@@ -294,6 +294,20 @@ empty_kept="${unset_var-}"
 		require.Equal(t, "", values["empty_kept"])
 	})
 
+	t.Run("default from a command falls through to the next", func(t *testing.T) {
+		// Measured: FreeBSD 15.2 /etc/defaults/rc.conf, 2026-12-31. sysrc
+		// prints /usr/local and /usr/local/etc/rc.d.
+		values, err := ResolveSysrcValues(reader(map[string]string{
+			"/etc/defaults/rc.conf": `: ${_localbase:="$(/sbin/sysctl -n user.localbase 2> /dev/null)"}
+: ${_localbase:="/usr/local"}
+local_startup="${_localbase}/etc/rc.d" # startup script dirs.
+`,
+		}), nil)
+		require.NoError(t, err)
+		require.Equal(t, "/usr/local", values["_localbase"])
+		require.Equal(t, "/usr/local/etc/rc.d", values["local_startup"])
+	})
+
 	t.Run("default assignment keeps an earlier value", func(t *testing.T) {
 		values, err := ResolveSysrcValues(reader(map[string]string{
 			"/etc/defaults/rc.conf": "_localbase=/opt\n: ${_localbase:=\"/usr/local\"}\nx=\"$_localbase\"\n",
@@ -335,4 +349,66 @@ func TestParseSysrcAfterLongLine(t *testing.T) {
 	entries := ParseSysrc("ifconfig_em0_aliases=\"" + strings.Repeat("x", 70000) + "\"\nsshd_enable=\"YES\"\n")
 	require.Len(t, entries, 2)
 	assert.Equal(t, SysrcEntry{Name: "sshd_enable", Value: "YES"}, entries[1])
+}
+
+// Measured: FreeBSD 15.2, 2026-12-31. The values, and the names that are
+// absent, are what `sysrc -n -f` printed for this file.
+func TestParseSysrcShellSyntax(t *testing.T) {
+	entries := ParseSysrc(`a1=1 a2=2
+b1="x\.y\$z"; b2='q'
+export c1=3 c2=4
+d1=5 true
+f1() { g1=6; g2=7; }
+f2 ()
+{
+  g3=8
+}
+h1=pre\
+post
+j1="a # b" # c
+k1=x#y
+multi="line one
+line two"
+kld_list="if_bridge \
+  if_tap"
+`)
+	assert.Equal(t, []SysrcEntry{
+		{Name: "a1", Value: "1"},
+		{Name: "a2", Value: "2"},
+		{Name: "b1", Value: `x\.y$z`},
+		{Name: "b2", Value: "q"},
+		{Name: "c1", Value: "3"},
+		{Name: "c2", Value: "4"},
+		{Name: "h1", Value: "prepost"},
+		{Name: "j1", Value: "a # b"},
+		{Name: "k1", Value: "x#y"},
+		{Name: "multi", Value: "line one\nline two"},
+		{Name: "kld_list", Value: "if_bridge   if_tap"},
+	}, entries)
+}
+
+// Synthetic: values that only sh can evaluate, and quotes inside quotes; no
+// target showed this. The settings after them must survive.
+func TestParseSysrcAfterCommandSubstitution(t *testing.T) {
+	entries := ParseSysrc("a=$(echo 'x;y' \"z\")\nb=\"it's ${c:-d}\"\ncase x in\n*) d=1;;\nesac\nsshd_enable=YES\n")
+	require.Len(t, entries, 3)
+	assert.Equal(t, SysrcEntry{Name: "b", Value: "it's ${c:-d}"}, entries[1])
+	assert.Equal(t, SysrcEntry{Name: "sshd_enable", Value: "YES"}, entries[2])
+}
+
+// Synthetic: compound commands inside each other; no target showed this.
+func TestParseSysrcNestedBlocks(t *testing.T) {
+	entries := ParseSysrc(`f() {
+	if a; then if b; then c=1; fi; fi
+	[ -r x ] && {
+		d=1
+	}
+	case $x in
+	y) if z; then e=1; fi ;;
+	esac
+	f=1
+}
+sshd_enable=YES
+`)
+	assert.Equal(t, []SysrcEntry{{Name: "sshd_enable", Value: "YES"}}, entries)
 }
