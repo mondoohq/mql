@@ -407,6 +407,24 @@ func TestKspliceEffectiveVersionInSbom(t *testing.T) {
 	require.NotNil(t, only[0].GetLivepatch())
 }
 
+// Synthetic: a scan that is not root may not read the state of a Ksplice
+// update, so the block carries error text where the booleans belong.
+func TestKernelLivepatchStateKeepsRestWhenPatchUnreadable(t *testing.T) {
+	const denied = `"Error: open /sys/kernel/ksplice/3wzc8k2f/stage: permission denied"`
+	var s KernelLivepatchState
+	require.NoError(t, json.Unmarshal([]byte(`{
+  "provider": "ksplice", "effectiveVersion": "5.15.0-209.161.7.2.el8uek.x86_64",
+  "patches": [
+    {"name": "ksplice_3wzc8k2f", "enabled": `+denied+`, "transition": `+denied+`},
+    {"name": "livepatch_sample", "enabled": true, "transition": false}
+  ]
+}`), &s))
+	assert.Equal(t, "ksplice", s.Provider)
+	assert.Equal(t, "5.15.0-209.161.7.2.el8uek.x86_64", s.EffectiveVersion)
+	assert.Equal(t, []KernelLivepatchPatch{{Name: "livepatch_sample", Enabled: true}}, s.Patches,
+		"a patch of unknown state is not reported as disabled")
+}
+
 // Synthetic: a failed query reports an error object where the state belongs.
 // It is a failed field, not a kernel with no live patches.
 func TestKernelLivepatchStateRefusesAnError(t *testing.T) {

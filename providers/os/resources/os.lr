@@ -10281,15 +10281,17 @@ private kernel.taint @defaults("tainted reasons") {
 // the patch. `version`, `state`, and `cves` come from the Canonical Livepatch
 // client on Ubuntu, so an audit can ask whether the running kernel carries a
 // fix, for example `kernel.livepatch.cves.contains("CVE-2026-31431")`.
-// Oracle Ksplice keeps its updates in /sys/kernel/ksplice instead; they are
-// reported as patches too, and `effectiveVersion` is the kernel release the
+// Oracle Ksplice keeps its updates in /sys/kernel/ksplice, or under their
+// module in /sys/module, instead; they are reported as patches too, and `effectiveVersion` is the kernel release the
 // Ksplice client says the running kernel is patched up to. Patches applied by
 // KernelCare are not reported.
 private kernel.livepatch @defaults("active provider version") {
   // Whether a live patch is applied to the running kernel
   //
   // True when a patch in /sys/kernel/livepatch is enabled or a Ksplice update
-  // in /sys/kernel/ksplice is applied. Unlike the
+  // is applied. Only root may read the state of a Ksplice update: for another
+  // user this is a permission error, unless some other patch is known to be
+  // enabled. Unlike the
   // "kernel was live-patched" reason in `kernel.taint`, which stays set once
   // any patch was ever loaded, this reflects the patches applied now. Null
   // when the running kernel's state cannot be read, such as in an image scan.
@@ -10335,7 +10337,7 @@ private kernel.livepatch @defaults("active provider version") {
 //
 // A single live patch loaded into the running kernel, from
 // /sys/kernel/livepatch/<name>, or a Ksplice update from
-// /sys/kernel/ksplice/<id>.
+// /sys/kernel/ksplice/<id> or /sys/module/ksplice_<id>/ksplice.
 private kernel.livepatch.patch @defaults("name enabled") {
   // Patch name, which is also the name of the kernel module that carries it
   //
@@ -10343,11 +10345,13 @@ private kernel.livepatch.patch @defaults("name enabled") {
   name string
   // Whether the patch is enabled
   //
-  // For a Ksplice update, whether it is applied.
+  // For a Ksplice update, whether it is applied, which only root may read: a
+  // permission error for another user.
   enabled bool
   // Whether tasks are still moving to or from the patched code
   //
-  // For a Ksplice update, whether it is loaded but not yet applied.
+  // For a Ksplice update, whether it is loaded but not yet applied, which only
+  // root may read: a permission error for another user.
   transition bool
   // Kernel objects the patch changes: `vmlinux` for the core kernel, or a module name
   //
