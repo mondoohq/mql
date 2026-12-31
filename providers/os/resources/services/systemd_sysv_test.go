@@ -52,6 +52,26 @@ func TestSystemdSysVServiceEnabledFromIsEnabled(t *testing.T) {
 	assert.False(t, svc.needsIsEnabled)
 }
 
+// Measured: Debian 8.11 (systemd 215), 2026-12-31. The unit of an init script
+// has no unit-file state there.
+func TestSystemdSysVServiceEmptyStateFromIsEnabled(t *testing.T) {
+	services, err := ParseServiceSystemDShow(strings.NewReader(`Id=networking.service
+Description=LSB: Raise network interfaces.
+LoadState=loaded
+ActiveState=active
+UnitFileState=
+`))
+	require.NoError(t, err)
+	svc := services["networking"]
+	require.NotNil(t, svc)
+
+	conn := sysvTestConn(t, map[string]*mock.Command{
+		"systemctl is-enabled -- networking.service": {Stdout: "enabled\n"},
+	})
+	(&SystemDServiceManager{conn: conn}).resolveWithIsEnabled([]*Service{svc})
+	assert.True(t, svc.Enabled)
+}
+
 // chkconfig off: is-enabled prints disabled and exits 1. The answer still
 // counts, and the unit is not asked about twice.
 func TestSystemdSysVServiceDisabledFromIsEnabled(t *testing.T) {
