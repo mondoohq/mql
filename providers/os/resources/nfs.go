@@ -22,6 +22,7 @@ import (
 const (
 	nfsExportsPath    = "/etc/exports"
 	nfsExportsDir     = "/etc/exports.d"
+	nfsZfsExportsPath = "/etc/zfs/exports"
 	nfsFragmentSuffix = ".exports"
 )
 
@@ -122,7 +123,8 @@ func (n *mqlNfs) mounts() ([]any, error) {
 
 // loadExports reads `/etc/exports` and, on Linux, every `*.exports`
 // fragment in `/etc/exports.d/` (the convention used by nfs-utils
-// per `exportfs(8)`), parses them with the platform-appropriate
+// per `exportfs(8)`), on FreeBSD the `/etc/zfs/exports` that zfs writes
+// for the sharenfs property and mountd reads as well, parses them with the platform-appropriate
 // syntax, and returns the concatenated entry list. Fragments are
 // processed in lexicographic filename order so the result is
 // deterministic across runs. A missing file or directory is not an
@@ -131,6 +133,14 @@ func loadExports(fs afero.Fs, platform string) ([]nfs.ExportEntry, error) {
 	entries, err := parseExportsFile(fs, nfsExportsPath, platform)
 	if err != nil {
 		return nil, err
+	}
+
+	if platform == nfs.PlatformFreeBSD {
+		zfs, err := parseExportsFile(fs, nfsZfsExportsPath, platform)
+		if err != nil {
+			return nil, err
+		}
+		return append(entries, zfs...), nil
 	}
 
 	if platform != nfs.PlatformLinux {

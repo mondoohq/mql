@@ -165,10 +165,48 @@ V4: /
 		{Path: "/usr/home", Client: "192.168.1.11", Options: []string{"-alldirs", "-maproot=root"}, NoRootSquash: true},
 		{Path: "/usr/src", Client: "192.168.1.20", Options: []string{"-ro"}, ReadOnly: true},
 		{Path: "/usr/obj", Client: "192.168.1.20", Options: []string{"-ro"}, ReadOnly: true},
-		{Path: "/data", Client: "*", Options: []string{"-network=192.168.2.0", "-mask=255.255.255.0"}},
+		{Path: "/data", Client: "192.168.2.0/24", Options: []string{"-network=192.168.2.0", "-mask=255.255.255.0"}},
 		{Path: "/secure", Client: "host1", Options: []string{"-sec=krb5p"}},
 	}
 	assertEntries(t, got, want)
+}
+
+// Measured: FreeBSD 15.2, 2026-12-31. `mountd -d` accepted every line but
+// those marked.
+func TestParseFreeBSDExports_FlagSpellings(t *testing.T) {
+	tests := []struct {
+		line         string
+		client       string
+		readOnly     bool
+		noRootSquash bool
+	}{
+		{line: "/srv -maproot root 192.0.2.10", client: "192.0.2.10", noRootSquash: true},
+		{line: "/srv -ro,maproot=root 192.0.2.11", client: "192.0.2.11", readOnly: true, noRootSquash: true},
+		{line: "/srv -network 192.0.2/24", client: "192.0.2.0/24"},
+		{line: "/srv -r=root -network=198.51.100.0 -mask=255.255.255.0", client: "198.51.100.0/24", noRootSquash: true},
+		{line: "/srv -o -network 2001:db8:5::/48", client: "2001:db8:5::/48", readOnly: true},
+		{line: "/srv -network 172.16.0.0", client: "172.16.0.0"},
+		{line: "/srv -mapall=root -network 198.51.100.0/24", client: "198.51.100.0/24", noRootSquash: true},
+		{line: "/srv -alldirs", client: "*"},
+		// Synthetic: spellings of exports(5) and a network name; no target showed these.
+		{line: "/srv -mapall=nobody host1", client: "host1"},
+		{line: "/srv -webnfs host1", client: "host1", readOnly: true},
+		{line: "/srv -network fe80:: -mask ffff:ffff::", client: "fe80::/32"},
+		{line: "/srv -network officenet", client: "officenet"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.line, func(t *testing.T) {
+			got, err := ParseExports(strings.NewReader(tt.line+"\n"), PlatformFreeBSD)
+			if err != nil || len(got) != 1 {
+				t.Fatalf("got %d entries, error %v", len(got), err)
+			}
+			e := got[0]
+			if e.Client != tt.client || e.ReadOnly != tt.readOnly || e.NoRootSquash != tt.noRootSquash {
+				t.Errorf("client %q readOnly %v noRootSquash %v, want %q %v %v",
+					e.Client, e.ReadOnly, e.NoRootSquash, tt.client, tt.readOnly, tt.noRootSquash)
+			}
+		})
+	}
 }
 
 func TestParseMacOSExports(t *testing.T) {
@@ -186,7 +224,7 @@ func TestParseMacOSExports(t *testing.T) {
 	want := []ExportEntry{
 		{Path: "/Volumes/Share", Client: "host1", Options: []string{"-ro", "-mapall=nobody"}, ReadOnly: true},
 		{Path: "/Volumes/Share", Client: "host2", Options: []string{"-ro", "-mapall=nobody"}, ReadOnly: true},
-		{Path: "/Volumes/Net", Client: "*", Options: []string{"-network=192.168.1.0", "-mask=255.255.255.0"}},
+		{Path: "/Volumes/Net", Client: "192.168.1.0/24", Options: []string{"-network=192.168.1.0", "-mask=255.255.255.0"}},
 		{Path: "/Volumes/Root", Client: "host3", Options: []string{"-maproot=0:0"}, NoRootSquash: true},
 		{Path: "/Volumes/RootName", Client: "host4", Options: []string{"-maproot=root:wheel"}, NoRootSquash: true},
 	}

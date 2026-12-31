@@ -5,7 +5,9 @@ package nfs
 
 import (
 	"io"
+	"net"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -18,8 +20,9 @@ import (
 // `-` and may take a value via `=` (FreeBSD) or as a separate token
 // (macOS, e.g. `-network 192.168.1.0`), and any remaining tokens are
 // hosts. The same set of flags and hosts applies to each path; one
-// [ExportEntry] is emitted per (path, host) pair, with `*` substituted
-// when no hosts are listed. Lines beginning with `V4:` declare the
+// [ExportEntry] is emitted per (path, host) pair. A line without hosts
+// is exported to the network of its `-network` flag, and to `*` when it
+// has none. Lines beginning with `V4:` declare the
 // NFSv4 root and are skipped.
 func parseBSDExports(r io.Reader) ([]ExportEntry, error) {
 	var entries []ExportEntry
@@ -32,7 +35,7 @@ func parseBSDExports(r io.Reader) ([]ExportEntry, error) {
 			return nil
 		}
 		if len(hosts) == 0 {
-			hosts = []string{"*"}
+			hosts = []string{bsdNetworkClient(options)}
 		}
 		ro := bsdReadOnly(options)
 		nrs := bsdNoRootSquash(options)
@@ -60,13 +63,17 @@ var bsdValueFlags = map[string]bool{
 	"-mask":    true,
 	"-index":   true,
 	"-sec":     true,
+	"-maproot": true,
+	"-mapall":  true,
+	"-r":       true,
 }
 
 // splitBSDLine classifies a tokenized export line into paths, flags
 // (with their values), and host entries. Path tokens (starting with
 // `/`) may only appear before any flag or host. Flag tokens (starting
 // with `-`) accumulate values either via `=` or by consuming the next
-// token when the flag name is listed in [bsdValueFlags].
+// token when the flag name is listed in [bsdValueFlags]. Several flags
+// can share one token, separated by commas (`-ro,maproot=root`).
 func splitBSDLine(line string) (paths, options, hosts []string) {
 	tokens := strings.Fields(line)
 	pathPhase := true
@@ -77,17 +84,14 @@ func splitBSDLine(line string) (paths, options, hosts []string) {
 			paths = append(paths, tok)
 		case strings.HasPrefix(tok, "-"):
 			pathPhase = false
-			name, value, hasValue := cutOnce(tok, "=")
-			if hasValue {
-				options = append(options, name+"="+value)
-				continue
+			for flag := range strings.SplitSeq(strings.TrimPrefix(tok, "-"), ",") {
+				flag = "-" + flag
+				if bsdValueFlags[flag] && i+1 < len(tokens) {
+					i++
+					flag += "=" + tokens[i]
+				}
+				options = append(options, flag)
 			}
-			if bsdValueFlags[tok] && i+1 < len(tokens) {
-				i++
-				options = append(options, tok+"="+tokens[i])
-				continue
-			}
-			options = append(options, tok)
 		default:
 			pathPhase = false
 			hosts = append(hosts, tok)
@@ -96,25 +100,69 @@ func splitBSDLine(line string) (paths, options, hosts []string) {
 	return paths, options, hosts
 }
 
+// bsdReadOnly reports whether the flags export read-only. `-o` is the
+// older spelling of `-ro`, and `-webnfs` implies it.
 func bsdReadOnly(options []string) bool {
-	return slices.Contains(options, "-ro")
+	return slices.Contains(options, "-ro") || slices.Contains(options, "-o") ||
+		slices.Contains(options, "-webnfs")
 }
 
+// bsdNoRootSquash reports whether a flag maps remote root to local root:
+// `-maproot`, its older spelling `-r`, or `-mapall`, which maps every user.
 func bsdNoRootSquash(options []string) bool {
 	for _, o := range options {
-		v, ok := strings.CutPrefix(o, "-maproot=")
-		if !ok {
+		flag, cred, ok := strings.Cut(o, "=")
+		if !ok || (flag != "-maproot" && flag != "-r" && flag != "-mapall") {
 			continue
 		}
-		// -maproot=root, -maproot=0, -maproot=0:0, -maproot=0:wheel
-		if v == "root" || v == "0" {
-			return true
-		}
-		if id, _, ok := cutOnce(v, ":"); ok && (id == "0" || id == "root") {
+		// root, 0, 0:0, 0:wheel
+		if user, _, _ := strings.Cut(cred, ":"); user == "root" || user == "0" {
 			return true
 		}
 	}
 	return false
+}
+
+// bsdNetworkClient returns the network a line without hosts is exported to,
+// in CIDR notation, or `*` when it names none. mountd(8) accepts a network
+// with a prefix length (`192.0.2/24`, trailing zeros optional) or with a
+// separate `-mask`. A network with neither is returned as written.
+func bsdNetworkClient(options []string) string {
+	var network, mask string
+	for _, o := range options {
+		if v, ok := strings.CutPrefix(o, "-network="); ok {
+			network = v
+		} else if v, ok := strings.CutPrefix(o, "-mask="); ok {
+			mask = v
+		}
+	}
+	if network == "" {
+		return "*"
+	}
+
+	address, prefix, _ := strings.Cut(network, "/")
+	if !strings.Contains(address, ":") {
+		for strings.Count(address, ".") < 3 {
+			address += ".0"
+		}
+	}
+	if net.ParseIP(address) == nil {
+		// a name from networks(5)
+		return network
+	}
+	if ip := net.ParseIP(mask); prefix == "" && ip != nil {
+		bits := net.IPMask(ip)
+		if v4 := ip.To4(); v4 != nil {
+			bits = net.IPMask(v4)
+		}
+		if ones, size := bits.Size(); size > 0 {
+			prefix = strconv.Itoa(ones)
+		}
+	}
+	if prefix == "" {
+		return address
+	}
+	return address + "/" + prefix
 }
 
 // cutOnce is strings.Cut with explicit naming for readability.
