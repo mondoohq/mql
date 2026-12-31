@@ -80,13 +80,11 @@ func (n *neti) detectLinuxNeighbors() ([]Neighbor, error) {
 	}
 
 	// iproute2 before 4.13 (RHEL 7, Debian 9, Ubuntu 16.04 and older) has no
-	// JSON output. Its text has the IPv6 neighbors and the state of each,
+	// JSON output and fails on -j. Its text has the IPv6 neighbors and the state of each,
 	// and /proc/net/arp has neither.
-	if err == nil {
-		if text, err := n.runLinuxIP("neigh show"); err == nil {
-			if neighbors := parseIPNeighText(text); len(neighbors) > 0 {
-				return neighbors, nil
-			}
+	if text, err := n.runLinuxIP("neigh show"); err == nil {
+		if neighbors := parseIPNeighText(text); len(neighbors) > 0 {
+			return neighbors, nil
 		}
 	}
 

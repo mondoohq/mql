@@ -207,3 +207,21 @@ fe80::2 dev ens3 lladdr 52:56:00:00:00:02 router REACHABLE
 	// Synthetic: an error message instead of neighbors; no target showed this.
 	assert.Empty(t, parseIPNeighText("Object \"neigh\" is unknown, try \"ip help\"."))
 }
+
+// Measured: Debian 8.11 (iproute2 3.16), 2026-12-31. It has no -j.
+func TestDetectLinuxNeighborsWithoutJSON(t *testing.T) {
+	n := darwinNeti(t, map[string]*mock.Command{
+		"ip -j neigh show": {Stderr: "Option \"-j\" is unknown, try \"ip -help\".\n", ExitStatus: 255},
+		"ip neigh show":    {Stdout: "fe80::2 dev eth0 lladdr 52:56:00:00:00:02 router DELAY\n192.0.2.20 dev bond0  FAILED\n"},
+	})
+
+	_, err := n.runLinuxIP("-j neigh show")
+	assert.ErrorContains(t, err, "exit status 255")
+
+	got, err := n.detectLinuxNeighbors()
+	require.NoError(t, err)
+	assert.Equal(t, []Neighbor{
+		{IP: "fe80::2", MAC: "52:56:00:00:00:02", Interface: "eth0", State: "delay"},
+		{IP: "192.0.2.20", Interface: "bond0", State: "failed"},
+	}, got)
+}

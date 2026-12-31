@@ -5,6 +5,7 @@ package networki
 
 import (
 	"bufio"
+	"fmt"
 	"io"
 	"path"
 	"regexp"
@@ -146,6 +147,7 @@ func (n *neti) runLinuxIP(args string) (string, error) {
 			if cmd.ExitStatus == 127 || strings.Contains(string(stderr), "command not found") {
 				continue
 			}
+			return "", fmt.Errorf("%s %s: exit status %d: %s", bin, args, cmd.ExitStatus, strings.TrimSpace(string(stderr)))
 		}
 		return strings.TrimSpace(string(stdout)), nil
 	}
