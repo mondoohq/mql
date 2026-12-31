@@ -2318,7 +2318,8 @@ type KernelLivepatch struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The tool that applied the live patches: `canonical-livepatch` when the
 	// Canonical Livepatch client is installed or one of its patches is loaded,
-	// `klp` for patches from another source, such as kpatch.
+	// `ksplice` when an Oracle Ksplice client is installed or one of its updates
+	// is loaded, `klp` for patches from another source, such as kpatch.
 	Provider string `protobuf:"bytes,1,opt,name=provider,proto3" json:"provider,omitempty"`
 	// The patch version the live patch client reports, such as `121.4`. Only
 	// the Canonical Livepatch client reports one.
@@ -2333,10 +2334,15 @@ type KernelLivepatch struct {
 	Cves []string `protobuf:"bytes,4,rep,name=cves,proto3" json:"cves,omitempty"`
 	// The live patches loaded into the kernel, from /sys/kernel/livepatch,
 	// whichever tool loaded them: Canonical Livepatch on Ubuntu, kpatch on Red
-	// Hat Enterprise Linux and its rebuilds, kernel-livepatch on SUSE.
-	Patches       []*KernelLivepatchPatch `protobuf:"bytes,5,rep,name=patches,proto3" json:"patches,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	// Hat Enterprise Linux and its rebuilds, kernel-livepatch on SUSE. Oracle
+	// Ksplice updates, from /sys/kernel/ksplice, are listed as ksplice_<id>.
+	Patches []*KernelLivepatchPatch `protobuf:"bytes,5,rep,name=patches,proto3" json:"patches,omitempty"`
+	// The kernel release the running kernel is patched up to, such as
+	// `5.15.0-209.161.7.2.el8uek.x86_64`, where the kernel's own version stays
+	// the release the host booted. Only an Oracle Ksplice client reports one.
+	EffectiveVersion string `protobuf:"bytes,6,opt,name=effective_version,json=effectiveVersion,proto3" json:"effective_version,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *KernelLivepatch) Reset() {
@@ -2402,6 +2408,13 @@ func (x *KernelLivepatch) GetPatches() []*KernelLivepatchPatch {
 		return x.Patches
 	}
 	return nil
+}
+
+func (x *KernelLivepatch) GetEffectiveVersion() string {
+	if x != nil {
+		return x.EffectiveVersion
+	}
+	return ""
 }
 
 // KernelLivepatchPatch is one live patch loaded into the running kernel. It
@@ -2640,13 +2653,14 @@ const file_mql_sbom_proto_rawDesc = "" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x18\n" +
 	"\aversion\x18\x02 \x01(\tR\aversion\x12\x18\n" +
 	"\arunning\x18\x03 \x01(\bR\arunning\x12=\n" +
-	"\tlivepatch\x18\x04 \x01(\v2\x1f.mondoo.sbom.v1.KernelLivepatchR\tlivepatch\"\xb1\x01\n" +
+	"\tlivepatch\x18\x04 \x01(\v2\x1f.mondoo.sbom.v1.KernelLivepatchR\tlivepatch\"\xde\x01\n" +
 	"\x0fKernelLivepatch\x12\x1a\n" +
 	"\bprovider\x18\x01 \x01(\tR\bprovider\x12\x18\n" +
 	"\aversion\x18\x02 \x01(\tR\aversion\x12\x14\n" +
 	"\x05state\x18\x03 \x01(\tR\x05state\x12\x12\n" +
 	"\x04cves\x18\x04 \x03(\tR\x04cves\x12>\n" +
-	"\apatches\x18\x05 \x03(\v2$.mondoo.sbom.v1.KernelLivepatchPatchR\apatches\"d\n" +
+	"\apatches\x18\x05 \x03(\v2$.mondoo.sbom.v1.KernelLivepatchPatchR\apatches\x12+\n" +
+	"\x11effective_version\x18\x06 \x01(\tR\x10effectiveVersion\"d\n" +
 	"\x14KernelLivepatchPatch\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x18\n" +
 	"\aenabled\x18\x02 \x01(\bR\aenabled\x12\x1e\n" +
