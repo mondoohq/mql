@@ -31,7 +31,7 @@ tty stop/waiting
 '''
 exit_status = 0
 
-[commands."grep -RHE '^[[:space:]]*(start[[:space:]]+on|manual|((pre|post)-(start|stop)[[:space:]]+)?script|end[[:space:]]+script)([[:space:]]|$)' /etc/init"]
+[commands."grep -R -H -E '^[[:space:]]*(start[[:space:]]+on|manual|((pre|post)-(start|stop)[[:space:]]+)?script|end[[:space:]]+script)([[:space:]]|$)' /etc/init"]
 stdout = '''
 /etc/init/a-normal.conf:start on never-ev
 /etc/init/b-manual-last.conf:start on never-ev

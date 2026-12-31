@@ -86,7 +86,7 @@ func (s *UpstartServiceManager) upstartservices() (map[string]*Service, error) {
 // round trip over SSH. `initctl show-config` has the same information, but it
 // describes a running job as it was when the job started, and Upstart 0.6.5
 // (RHEL 6, Amazon Linux 1) does not have it.
-const upstartStanzasCmd = `grep -RHE '^[[:space:]]*(start[[:space:]]+on|manual|((pre|post)-(start|stop)[[:space:]]+)?script|end[[:space:]]+script)([[:space:]]|$)' /etc/init`
+const upstartStanzasCmd = `grep -R -H -E '^[[:space:]]*(start[[:space:]]+on|manual|((pre|post)-(start|stop)[[:space:]]+)?script|end[[:space:]]+script)([[:space:]]|$)' /etc/init`
 
 // enabledJobs returns a function that says whether Upstart starts a job by itself.
 func (s *UpstartServiceManager) enabledJobs() func(job string) bool {
