@@ -141,3 +141,19 @@ func TestAksCustomPrivateDNSZoneID(t *testing.T) {
 	assert.Empty(t, aksCustomPrivateDNSZoneID("none"))
 	assert.Empty(t, aksCustomPrivateDNSZoneID(""))
 }
+
+// Measured on a live cluster: no metrics profile before managed Prometheus is
+// turned on, metrics.enabled true after. The other states are synthetic.
+func TestAksManagedPrometheusEnabled(t *testing.T) {
+	profile := func(metrics *clusters.ManagedClusterAzureMonitorProfileMetrics) *clusters.ManagedClusterProperties {
+		return &clusters.ManagedClusterProperties{AzureMonitorProfile: &clusters.ManagedClusterAzureMonitorProfile{
+			ContainerInsights: &clusters.ManagedClusterAzureMonitorProfileContainerInsights{Enabled: ptr(true)},
+			Metrics:           metrics,
+		}}
+	}
+	assert.False(t, aksManagedPrometheusEnabled(nil))
+	assert.False(t, aksManagedPrometheusEnabled(&clusters.ManagedClusterProperties{}))
+	assert.False(t, aksManagedPrometheusEnabled(profile(nil)), "Container insights alone does not collect Prometheus metrics")
+	assert.False(t, aksManagedPrometheusEnabled(profile(&clusters.ManagedClusterAzureMonitorProfileMetrics{Enabled: ptr(false)})))
+	assert.True(t, aksManagedPrometheusEnabled(profile(&clusters.ManagedClusterAzureMonitorProfileMetrics{Enabled: ptr(true)})))
+}
