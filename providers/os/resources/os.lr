@@ -26138,6 +26138,10 @@ private networkNeighbor @defaults("ip mac interface state") {
 // the operating system shows for it, the hardware `mac` address and its
 // `vendor`, the assigned IPv4 and IPv6 addresses, the `mtu`, the interface
 // `flags`, whether it is `active`, and whether it is a `virtual` interface.
+// On Linux, macOS and FreeBSD, `type` and `vlanId` tell what a virtual
+// interface is, and `parent`, `controller` and `ports` how interfaces build on
+// each other. For example, `network.interfaces.where(type == "bond") { name
+// ports { name active } }` lists the network cards of every bond.
 private networkInterface @defaults("name mac active") {
   // Name of the network interface
   name string
@@ -26160,6 +26164,28 @@ private networkInterface @defaults("name mac active") {
   active bool
   // Whether a network interface is virtual of not
   virtual bool
+  // Kind of virtual interface
+  //
+  // The name the operating system has for it, such as bond, bridge, vlan,
+  // veth, macvlan, vxlan, tun or wireguard on Linux, and lagg, bridge, vlan,
+  // epair, tun or wg on FreeBSD. Null for a physical interface, and where the
+  // system does not name one.
+  type() string
+  // VLAN id of a VLAN interface
+  //
+  // Null for an interface that is not a VLAN.
+  vlanId() int
+  // Interface that carries the traffic of this one
+  //
+  // Set for a VLAN and, on Linux, for a macvlan or ipvlan. Null for any other
+  // interface, and in a container when the interface is outside of it.
+  parent() networkInterface
+  // Bond, bridge or VRF this interface is a port of
+  //
+  // Null for an interface that is not a port.
+  controller() networkInterface
+  // Interfaces that are ports of this bond, bridge or VRF
+  ports() []networkInterface
 }
 
 // Collection of routing table entries on the system
