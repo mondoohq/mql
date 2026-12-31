@@ -123,11 +123,9 @@ eth0	000011AC	00000000	0001	0	0	0	0000FFFF	0	0	0
 	assert.Contains(t, dests, "172.17.0.0/16", "the real link route must survive")
 
 	// The kernel's fib_flag_trans maps only RTN_UNREACHABLE and RTN_PROHIBIT to
-	// RTF_REJECT, so a blackhole route reaches /proc with flags 0001 and is
-	// indistinguishable from a live one here. `ip route show table all` filters
-	// it by type instead.
-	assert.Contains(t, dests, "10.98.0.0/16",
-		"blackhole carries no REJECT bit in /proc/net/route; only the JSON path can filter it")
+	// RTF_REJECT, so a blackhole route reaches /proc with flags 0001. Its
+	// device tells it apart: a discard route has none, printed as "*".
+	assert.NotContains(t, dests, "10.98.0.0/16", "blackhole route must not be reported")
 }
 
 // `ip route show table all` reports the discard entries with a type. The struct

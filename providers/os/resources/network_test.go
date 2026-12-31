@@ -17,6 +17,7 @@ import (
 	"go.mondoo.com/mql/providers/os/connection/mock"
 	"go.mondoo.com/mql/providers/os/connection/shared"
 	"go.mondoo.com/mql/providers/os/id/networki"
+	"go.mondoo.com/mql/providers/os/resources/networkinterface"
 	"go.mondoo.com/mql/types"
 	"go.mondoo.com/mql/utils/syncx"
 )
@@ -135,4 +136,35 @@ func TestInterfaceMAC(t *testing.T) {
 		assert.NoError(t, d.Error)
 		assert.Equal(t, "12:0f:f3:92:83:40", d.Value)
 	})
+}
+
+func TestIPAddressID(t *testing.T) {
+	// Measured: Debian 13.8, 2026-12-31. bond0 and the VLAN bond0.100 on it
+	// have the same link-local address; only bond0 has a gateway.
+	ip, ok := networki.NewIPAddress("fe80::28ec:87ff:fe96:6b35")
+	require.True(t, ok)
+	assert.NotEqual(t, ipAddressID("bond0", ip), ipAddressID("bond0.100", ip))
+}
+
+func TestRouteID(t *testing.T) {
+	// Measured: Debian 13.8, 2026-12-31, the same prefix added with metric 100
+	// and with metric 600.
+	route := networkinterface.Route{Destination: "203.0.113.0/24", Interface: "bond0", Table: "main", Metric: 100}
+	backup := route
+	backup.Metric = 600
+	assert.NotEqual(t, routeID(route), routeID(backup))
+
+	// Synthetic: the same route in the table of a VRF; the measured VRF route
+	// was on another interface.
+	vrf := route
+	vrf.Table = "1005"
+	assert.NotEqual(t, routeID(route), routeID(vrf))
+}
+
+func TestCompareDefaultRoutes(t *testing.T) {
+	// Synthetic: orders of default routes; no target showed all of them.
+	assert.Negative(t, compareDefaultRoutes("main", 100, "main", 600), "the lowest metric wins")
+	assert.Negative(t, compareDefaultRoutes("main", 1024, "1005", 0), "the main table comes before a VRF")
+	assert.Positive(t, compareDefaultRoutes("1005", 0, "", 1024), "no table is the main one")
+	assert.Zero(t, compareDefaultRoutes("main", 0, "", 0), "equal routes keep their order")
 }
