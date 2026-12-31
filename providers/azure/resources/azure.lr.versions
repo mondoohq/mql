@@ -138,6 +138,7 @@ azure.subscription.aksService.cluster.linuxAdminUsername 13.36.1
 azure.subscription.aksService.cluster.linuxSshKeys 14.21.3
 azure.subscription.aksService.cluster.linuxSshPublicKeys 13.36.1
 azure.subscription.aksService.cluster.location 9.0.1
+azure.subscription.aksService.cluster.managedPrometheusEnabled 14.28.2
 azure.subscription.aksService.cluster.name 9.0.1
 azure.subscription.aksService.cluster.networkPlugin 13.1.8
 azure.subscription.aksService.cluster.networkPolicy 13.1.8

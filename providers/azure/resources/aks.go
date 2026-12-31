@@ -418,6 +418,7 @@ func (a *mqlAzureSubscriptionAksService) clusters() ([]any, error) {
 					"serviceMeshMode":                   llx.StringDataPtr(serviceMeshMode),
 					"supportPlan":                       llx.StringDataPtr((*string)(entry.Properties.SupportPlan)),
 					"controlPlaneMetricsEnabled":        llx.BoolData(convert.ToValue(controlPlaneMetricsEnabled)),
+					"managedPrometheusEnabled":          llx.BoolData(aksManagedPrometheusEnabled(entry.Properties)),
 					"controlPlaneScalingSize":           llx.StringDataPtr(stringEnumPtr(orZero(entry.Properties.ControlPlaneScalingProfile).ScalingSize)),
 					"identity":                          llx.DictData(identityDict),
 					"resourceIdentity":                  resourceIdentity,
@@ -914,4 +915,14 @@ func (a *mqlAzureSubscriptionAksServiceClusterNodePool) nodePublicIpPrefix() (*m
 		return nil, err
 	}
 	return res.(*mqlAzureSubscriptionNetworkServicePublicIpPrefix), nil
+}
+
+// aksManagedPrometheusEnabled reports whether the Azure Monitor managed
+// service for Prometheus collects the cluster's metrics. ARM omits the profile
+// from a cluster that never had it, which is the off state.
+func aksManagedPrometheusEnabled(p *clusters.ManagedClusterProperties) bool {
+	if p == nil || p.AzureMonitorProfile == nil || p.AzureMonitorProfile.Metrics == nil {
+		return false
+	}
+	return convert.ToValue(p.AzureMonitorProfile.Metrics.Enabled)
 }

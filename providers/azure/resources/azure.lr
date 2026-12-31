@@ -15680,6 +15680,10 @@ azure.subscription.aksService.cluster @defaults("name location kubernetesVersion
   autoUpgradeProfile() azure.subscription.aksService.cluster.autoUpgradeProfile
   // Whether managed Prometheus collects control-plane metrics for the cluster
   controlPlaneMetricsEnabled bool
+  // Whether Azure Monitor managed service for Prometheus collects the cluster's metrics
+  //
+  // False when the cluster has no Azure Monitor metrics profile.
+  managedPrometheusEnabled bool
   // Guaranteed capacity size of the cluster's control plane
   //
   // "H2", "H4", or "H8", where a higher number guarantees more capacity, or

@@ -18365,6 +18365,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"azure.subscription.aksService.cluster.controlPlaneMetricsEnabled": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionAksServiceCluster).GetControlPlaneMetricsEnabled()).ToDataRes(types.Bool)
 	},
+	"azure.subscription.aksService.cluster.managedPrometheusEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionAksServiceCluster).GetManagedPrometheusEnabled()).ToDataRes(types.Bool)
+	},
 	"azure.subscription.aksService.cluster.controlPlaneScalingSize": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionAksServiceCluster).GetControlPlaneScalingSize()).ToDataRes(types.String)
 	},
@@ -50822,6 +50825,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"azure.subscription.aksService.cluster.controlPlaneMetricsEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAzureSubscriptionAksServiceCluster).ControlPlaneMetricsEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.aksService.cluster.managedPrometheusEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionAksServiceCluster).ManagedPrometheusEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"azure.subscription.aksService.cluster.controlPlaneScalingSize": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -117970,6 +117977,7 @@ type mqlAzureSubscriptionAksServiceCluster struct {
 	AadProfile                         plugin.TValue[*mqlAzureSubscriptionAksServiceClusterAadProfile]
 	AutoUpgradeProfile                 plugin.TValue[*mqlAzureSubscriptionAksServiceClusterAutoUpgradeProfile]
 	ControlPlaneMetricsEnabled         plugin.TValue[bool]
+	ManagedPrometheusEnabled           plugin.TValue[bool]
 	ControlPlaneScalingSize            plugin.TValue[string]
 	IdentityBindings                   plugin.TValue[[]any]
 	Identity                           plugin.TValue[any]
@@ -118329,6 +118337,10 @@ func (c *mqlAzureSubscriptionAksServiceCluster) GetAutoUpgradeProfile() *plugin.
 
 func (c *mqlAzureSubscriptionAksServiceCluster) GetControlPlaneMetricsEnabled() *plugin.TValue[bool] {
 	return &c.ControlPlaneMetricsEnabled
+}
+
+func (c *mqlAzureSubscriptionAksServiceCluster) GetManagedPrometheusEnabled() *plugin.TValue[bool] {
+	return &c.ManagedPrometheusEnabled
 }
 
 func (c *mqlAzureSubscriptionAksServiceCluster) GetControlPlaneScalingSize() *plugin.TValue[string] {
