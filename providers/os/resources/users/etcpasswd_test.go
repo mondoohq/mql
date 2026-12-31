@@ -278,3 +278,59 @@ func TestUnixUserManagerNoShadowIsUnknown(t *testing.T) {
 		assert.True(t, u.EnabledUnknown, u.Name)
 	}
 }
+
+func TestUnixUserManagerEnabledFromMasterPasswd(t *testing.T) {
+	bsd := &inventory.Asset{Platform: &inventory.Platform{Name: "freebsd", Family: []string{"bsd", "unix", "os"}}}
+	// Measured: FreeBSD 15.2, 2026-12-31, hashes replaced.
+	files := map[string]*mock.MockFileData{
+		"/etc/passwd": {Content: `toor:*:0:0:Bourne-again Superuser:/root:
+expd:*:1005:1006:User &:/home/expd:/bin/sh
+nopw:*:1006:1007:User &:/home/nopw:/bin/sh
+lockh:*:1007:1008:User &:/home/lockh:/bin/sh
+okpw:*:1008:1009:User &:/home/okpw:/bin/sh
+later:*:1009:1010:User &:/home/later:/bin/sh
+ldapuser:*:5000:5000:User &:/home/ldapuser:/bin/sh
+`},
+		// Synthetic: the expiry of later is in the year 9999, and ldapuser has
+		// no entry; no target showed this.
+		"/etc/master.passwd": {Content: `# comment
+toor:*:0:0::0:0:Bourne-again Superuser:/root:
+expd:$6$hash:1005:1006::0:1767225600:User &:/home/expd:/bin/sh
+nopw::1006:1007::0:0:User &:/home/nopw:/bin/sh
+lockh:*LOCKED*$6$hash:1007:1008::0:0:User &:/home/lockh:/bin/sh
+okpw:$6$hash:1008:1009::0:0:User &:/home/okpw:/bin/sh
+later:$6$hash:1009:1010::0:253402300799:User &:/home/later:/bin/sh
+`},
+	}
+	conn, err := mock.New(0, bsd, mock.WithData(&mock.TomlData{Files: files}))
+	require.NoError(t, err)
+	m, err := users.ResolveManager(conn)
+	require.NoError(t, err)
+	list, err := m.List()
+	require.NoError(t, err)
+
+	want := map[string]bool{"toor": false, "expd": false, "nopw": true, "lockh": false, "okpw": true, "later": true}
+	require.Len(t, list, len(want)+1)
+	for _, u := range list {
+		if u.Name == "ldapuser" {
+			assert.True(t, u.EnabledUnknown)
+			assert.NoError(t, u.EnabledErr)
+			continue
+		}
+		assert.False(t, u.EnabledUnknown, u.Name)
+		assert.Equal(t, want[u.Name], u.Enabled, u.Name)
+	}
+
+	// Without the file the state is unknown, and the reason is kept.
+	delete(files, "/etc/master.passwd")
+	conn, err = mock.New(0, bsd, mock.WithData(&mock.TomlData{Files: files}))
+	require.NoError(t, err)
+	m, err = users.ResolveManager(conn)
+	require.NoError(t, err)
+	list, err = m.List()
+	require.NoError(t, err)
+	for _, u := range list {
+		assert.True(t, u.EnabledUnknown, u.Name)
+		assert.Error(t, u.EnabledErr, u.Name)
+	}
+}
