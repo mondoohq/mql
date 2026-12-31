@@ -10282,9 +10282,9 @@ private kernel.taint @defaults("tainted reasons") {
 // client on Ubuntu, so an audit can ask whether the running kernel carries a
 // fix, for example `kernel.livepatch.cves.contains("CVE-2026-31431")`.
 // Oracle Ksplice keeps its updates in /sys/kernel/ksplice, or under their
-// module in /sys/module, instead; they are reported as patches too, and `effectiveVersion` is the kernel release the
-// Ksplice client says the running kernel is patched up to. Patches applied by
-// KernelCare are not reported.
+// module in /sys/module, instead; they are reported as patches too.
+// `effectiveVersion` is the kernel release the Ksplice client says the running
+// kernel is patched up to. Patches applied by KernelCare are not reported.
 private kernel.livepatch @defaults("active provider version") {
   // Whether a live patch is applied to the running kernel
   //
@@ -10310,8 +10310,9 @@ private kernel.livepatch @defaults("active provider version") {
   patches []kernel.livepatch.patch
   // Kernel release the running kernel is patched up to
   //
-  // For example `5.15.0-209.161.7.2.el8uek.x86_64`: the release whose fixes the live patches bring into the running kernel,
-  // as the Oracle Ksplice client reports it with `uptrack-uname -r`.
+  // For example `5.15.0-209.161.7.2.el8uek.x86_64`: the release whose fixes
+  // the live patches bring into the running kernel, as the Oracle Ksplice
+  // client reports it with `uptrack-uname -r`.
   // `kernel.info` keeps the release the host booted. Equal to the booted
   // release when no update is applied. Null when no Ksplice client is
   // installed, or when commands cannot be run on the asset.
