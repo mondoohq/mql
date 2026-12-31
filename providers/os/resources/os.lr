@@ -520,7 +520,8 @@ machine.cpu @defaults("manufacturer model processorCount coreCount") {
   // Number of physical CPU packages (sockets)
   //
   // Null on AIX, where a logical partition does not report the sockets of the
-  // server it runs on.
+  // server it runs on, and on FreeBSD when the kernel does not report them, as
+  // on arm64 with several CPUs.
   processorCount int
   // Total number of physical CPU cores
   coreCount int
