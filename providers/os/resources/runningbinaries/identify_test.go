@@ -512,7 +512,8 @@ RUBY_INSTALL_NAME=${RUBY_BASE_NAME}
 }
 
 func TestIdentifySapHana(t *testing.T) {
-	// the path alone carries the version
+	// Measured: the revision directories of HANA installations, x86_64 and
+	// ppc64le; the SID is a placeholder. The path alone carries the version.
 	fs := memFS(t, nil)
 	for _, tc := range []struct{ path, version string }{
 		{"/hana/shared/HDB/exe/linuxx86_64/HDB_2.00.089.01.1769502981_c23594145992515cbaee3da1ba71c6e9d94e2329/hdbindexserver", "2.00.089.01"},
@@ -524,7 +525,7 @@ func TestIdentifySapHana(t *testing.T) {
 			Identify(fs, Binary{Path: tc.path}), tc.path)
 	}
 
-	// only the directory the binary is in counts
+	// Synthetic: only the directory the binary is in counts
 	for _, path := range []string{
 		"/usr/sap/HDB/HDB00/exe/hdbindexserver",
 		"/hana/shared/HDB/exe/linuxx86_64/HDB_2.00.089.01.1769502981_c23594145992515cbaee3da1ba71c6e9d94e2329/sub/hdbindexserver",
@@ -532,7 +533,7 @@ func TestIdentifySapHana(t *testing.T) {
 		assert.Equal(t, Identity{Name: "sap-hana"}, Identify(fs, Binary{Path: path}), path)
 	}
 
-	// a client that also exists without a database
+	// Synthetic: a client that also exists without a database
 	assert.Equal(t, Identity{Name: "hdbsql"}, Identify(fs, Binary{
 		Path: "/hana/shared/HDB/exe/linuxx86_64/HDB_2.00.089.01.1769502981_c23594145992515cbaee3da1ba71c6e9d94e2329/hdbsql",
 	}))
@@ -551,9 +552,11 @@ func TestIdentifySapKernelFromManifest(t *testing.T) {
 		return Identity{Name: "sap-kernel", Version: version, VersionSource: SourceInstallMetadata}
 	}
 
+	// Synthetic, all of them: no manifest of an installed kernel was at
+	// hand. Only the key names of the second case are measured, from the
+	// manifest of an installer archive (SAP KBA 2615828).
 	for manifest, version := range map[string]string{
-		"kernel release: 753\nkernel patch number: 1200\n": "753.1200",
-		// the keys of the manifest of an installer archive
+		"kernel release: 753\nkernel patch number: 1200\n":                                                                "753.1200",
 		"keyname: SAP_KERNEL\nkeyvendor: sap.com\nkernel_release: 749\nkernel_patch_number: 300\nmake_variant: 749_REL\n": "749.300",
 		"Kernel Release=753\nKernel Patch Number = 1200":                                                                  "753.1200",
 		"kernel release: 753\r\nkernel patch number: 1200\r\n":                                                            "753.1200",
@@ -561,6 +564,7 @@ func TestIdentifySapKernelFromManifest(t *testing.T) {
 		assert.Equal(t, found(version), identify("disp+work", manifest), "%q", manifest)
 	}
 
+	// Synthetic: what must give no version
 	for _, manifest := range []string{
 		"",
 		"kernel release: 7.53\nkernel patch number: 1200\n",
