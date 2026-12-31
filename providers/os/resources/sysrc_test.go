@@ -294,6 +294,22 @@ empty_kept="${unset_var-}"
 		require.Equal(t, "", values["empty_kept"])
 	})
 
+	t.Run("quotes inside a parameter", func(t *testing.T) {
+		// Measured: FreeBSD 15.2, 2026-12-31, with `sysrc -n -f`.
+		values, err := ResolveSysrcValues(reader(map[string]string{
+			"/etc/defaults/rc.conf": `rc_conf_files="/etc/rc.conf"`,
+			"/etc/rc.conf": `a1=${u1:-'x}y'}
+b1="${u2:-it's}"
+c1=${u3:-"p}q"} d1=2
+e1=after
+`,
+		}), nil)
+		require.NoError(t, err)
+		for name, want := range map[string]string{"a1": "x}y", "b1": "it's", "c1": "p}q", "d1": "2", "e1": "after"} {
+			assert.Equal(t, want, values[name], name)
+		}
+	})
+
 	t.Run("default from a command falls through to the next", func(t *testing.T) {
 		// Measured: FreeBSD 15.2 /etc/defaults/rc.conf, 2026-12-31. sysrc
 		// prints /usr/local and /usr/local/etc/rc.d.

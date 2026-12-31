@@ -294,7 +294,7 @@ func parseSysrcAssignments(content string) []sysrcAssignment {
 		// for _localbase, and `: ${name="value"}` sets one only when unset
 		if len(words) > 1 && words[0] == ":" && strings.HasPrefix(words[1], "${") {
 			param := words[1]
-			end := matchingBrace(param)
+			end := matchingBrace(param, false)
 			n := shellNamePrefix(param[2:])
 			if end < 0 || n == 0 {
 				continue
@@ -379,7 +379,7 @@ func shellStatements(content string) [][]string {
 			}
 			i += end
 		default:
-			n := shellTokenLen(content[i:], 0)
+			n := shellTokenLen(content[i:], 0, false)
 			if n < 0 {
 				word.Reset()
 				inWord, words = false, nil
@@ -413,42 +413,38 @@ const maxShellNesting = 32
 // shellTokenLen returns the length of the quoted string, escape, command
 // substitution or parameter at the start of s, or 1 when it starts with none
 // of them. It returns -1 for one that is not closed, or that is nested deeper
-// than maxShellNesting.
-func shellTokenLen(s string, depth int) int {
+// than maxShellNesting. Inside double quotes an apostrophe is an ordinary
+// character.
+func shellTokenLen(s string, depth int, quoted bool) int {
 	if depth > maxShellNesting {
 		return -1
 	}
 	switch {
 	case s[0] == '\\' && len(s) > 1:
 		return 2
-	case s[0] == '\'':
+	case s[0] == '\'' && !quoted:
 		if end := strings.IndexByte(s[1:], '\''); end >= 0 {
 			return end + 2
 		}
 		return -1
 	case s[0] == '"' || s[0] == '`':
-		return shellNestedLen(s, 1, s[0], depth)
+		return shellNestedLen(s, 1, s[0], depth, true)
 	case strings.HasPrefix(s, "$("):
-		return shellNestedLen(s, 2, ')', depth)
+		return shellNestedLen(s, 2, ')', depth, false)
 	case strings.HasPrefix(s, "${"):
-		return shellNestedLen(s, 2, '}', depth)
+		return shellNestedLen(s, 2, '}', depth, quoted)
 	}
 	return 1
 }
 
 // shellNestedLen returns the length of s up to and including the first end
 // that is not part of a nested token, scanning from start, or -1.
-func shellNestedLen(s string, start int, end byte, depth int) int {
+func shellNestedLen(s string, start int, end byte, depth int, quoted bool) int {
 	for i := start; i < len(s); {
 		if s[i] == end {
 			return i + 1
 		}
-		if s[i] == '\'' && end != ')' {
-			// an apostrophe is an ordinary character inside double quotes
-			i++
-			continue
-		}
-		n := shellTokenLen(s[i:], depth+1)
+		n := shellTokenLen(s[i:], depth+1, quoted)
 		if n < 0 {
 			return -1
 		}
@@ -513,21 +509,8 @@ func shellNamePrefix(s string) int {
 
 // matchingBrace returns the index of the `}` closing the `${` at the start of
 // s, counting nested `${...}`, or -1 if it is never closed.
-func matchingBrace(s string) int {
-	depth := 0
-	for i := 0; i < len(s); i++ {
-		switch {
-		case s[i] == '$' && i+1 < len(s) && s[i+1] == '{':
-			depth++
-			i++
-		case s[i] == '}':
-			depth--
-			if depth == 0 {
-				return i
-			}
-		}
-	}
-	return -1
+func matchingBrace(s string, quoted bool) int {
+	return max(shellTokenLen(s, 0, quoted)-1, -1)
 }
 
 // isShellName reports whether s is a valid shell variable name.
@@ -578,7 +561,7 @@ func parseShellWord(s string, lookup func(name string) (string, bool)) (string, 
 					}
 					b.WriteByte(s[j])
 				case s[j] == '$' && lookup != nil:
-					j += expandShellParam(&b, s[j:], lookup) - 1
+					j += expandShellParam(&b, s[j:], true, lookup) - 1
 				default:
 					b.WriteByte(s[j])
 				}
@@ -597,7 +580,7 @@ func parseShellWord(s string, lookup func(name string) (string, bool)) (string, 
 				b.WriteByte(c)
 				continue
 			}
-			i += expandShellParam(&b, s[i:], lookup) - 1
+			i += expandShellParam(&b, s[i:], false, lookup) - 1
 		default:
 			b.WriteByte(c)
 		}
@@ -608,9 +591,9 @@ func parseShellWord(s string, lookup func(name string) (string, bool)) (string, 
 // expandShellParam expands the parameter reference at the start of s, which
 // begins with `$`, into b and returns how many bytes of s it consumed. A form
 // it does not recognize is written as is.
-func expandShellParam(b *strings.Builder, s string, lookup func(name string) (string, bool)) int {
+func expandShellParam(b *strings.Builder, s string, quoted bool, lookup func(name string) (string, bool)) int {
 	if strings.HasPrefix(s, "${") {
-		end := matchingBrace(s)
+		end := matchingBrace(s, quoted)
 		if end < 0 {
 			b.WriteByte('$')
 			return 1
@@ -626,12 +609,12 @@ func expandShellParam(b *strings.Builder, s string, lookup func(name string) (st
 			b.WriteString(value)
 		case strings.HasPrefix(op, ":-"), strings.HasPrefix(op, ":="):
 			if value == "" {
-				value, _ = parseShellWord(op[2:], lookup)
+				value = expandDefault(op[2:], quoted, lookup)
 			}
 			b.WriteString(value)
 		case strings.HasPrefix(op, "-"), strings.HasPrefix(op, "="):
 			if !set {
-				value, _ = parseShellWord(op[1:], lookup)
+				value = expandDefault(op[1:], quoted, lookup)
 			}
 			b.WriteString(value)
 		default:
@@ -648,6 +631,16 @@ func expandShellParam(b *strings.Builder, s string, lookup func(name string) (st
 	value, _ := lookup(s[1 : n+1])
 	b.WriteString(value)
 	return n + 1
+}
+
+// expandDefault evaluates the word of `${name:-word}`. Inside double quotes the
+// word is quoted as well, so blanks and apostrophes in it are kept.
+func expandDefault(word string, quoted bool, lookup func(name string) (string, bool)) string {
+	if quoted && !strings.Contains(word, `"`) {
+		word = `"` + word + `"`
+	}
+	value, _ := parseShellWord(word, lookup)
+	return value
 }
 
 // ResolveSysrcValues returns the effective value of every variable the way
