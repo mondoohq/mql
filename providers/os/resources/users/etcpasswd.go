@@ -12,7 +12,9 @@ import (
 	"time"
 
 	"github.com/rs/zerolog/log"
+	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers/os/connection/shared"
+	"go.mondoo.com/mql/providers/os/resources/masterpasswd"
 	"go.mondoo.com/mql/providers/os/resources/shadow"
 )
 
@@ -100,11 +102,62 @@ func (s *UnixUserManager) List() ([]*User, error) {
 			return nil, err
 		}
 	}
-	s.setEnabledFromShadow(users, time.Now())
+	if s.isBSD() {
+		s.setEnabledFromMasterPasswd(users, time.Now())
+	} else {
+		s.setEnabledFromShadow(users, time.Now())
+	}
 	return users, nil
 }
 
-const etcShadowPath = "/etc/shadow"
+const (
+	etcShadowPath       = "/etc/shadow"
+	etcMasterPasswdPath = "/etc/master.passwd"
+)
+
+func (s *UnixUserManager) isBSD() bool {
+	asset := s.conn.Asset()
+	return asset != nil && asset.Platform != nil && asset.Platform.IsFamily(inventory.FAMILY_BSD)
+}
+
+// setEnabledFromMasterPasswd derives each user's Enabled state from
+// /etc/master.passwd, where the BSDs keep what Linux has in /etc/shadow. As
+// there, a file that cannot be read, or that has no entry for a user, leaves
+// the state unknown.
+func (s *UnixUserManager) setEnabledFromMasterPasswd(users []*User, now time.Time) {
+	entries, err := s.readMasterPasswd()
+	if err != nil {
+		log.Debug().Err(err).Msg("cannot read /etc/master.passwd, user enabled state is unknown")
+	}
+	enabled := make(map[string]bool, len(entries))
+	for _, e := range entries {
+		if _, ok := enabled[e.User]; !ok {
+			enabled[e.User] = masterPasswdAccountEnabled(e, now)
+		}
+	}
+	applyEnabled(users, enabled, err)
+}
+
+func (s *UnixUserManager) readMasterPasswd() ([]masterpasswd.Entry, error) {
+	f, err := s.conn.FileSystem().Open(etcMasterPasswdPath)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	entries, _, err := masterpasswd.Parse(f)
+	return entries, err
+}
+
+// masterPasswdAccountEnabled is ShadowAccountEnabled for an entry of
+// master.passwd: a password field starting with '*', which `pw lock` puts
+// there as "*LOCKED*", or with '!' is locked, and the account expires at a
+// time and not on a day.
+func masterPasswdAccountEnabled(e masterpasswd.Entry, now time.Time) bool {
+	if e.Password != "" && !e.HasPassword() {
+		return false
+	}
+	return e.Expire == nil || now.Before(*e.Expire)
+}
 
 // setEnabledFromShadow derives each user's Enabled state from /etc/shadow.
 // When the file cannot be read (non-root scan, no /etc/shadow on this
@@ -141,23 +194,26 @@ func (s *UnixUserManager) readShadow() ([]shadow.ShadowEntry, error) {
 // readable) marks all users unknown, and readErr, why the read failed, is kept
 // on each of them. zeroExpiryIsExpired is passed on to ShadowAccountEnabled.
 func ApplyShadowEnabled(users []*User, entries []shadow.ShadowEntry, readErr error, now time.Time, zeroExpiryIsExpired bool) {
-	byName := make(map[string]shadow.ShadowEntry, len(entries))
+	enabled := make(map[string]bool, len(entries))
 	for _, e := range entries {
-		if _, ok := byName[e.User]; !ok {
-			byName[e.User] = e
+		if _, ok := enabled[e.User]; !ok {
+			enabled[e.User] = ShadowAccountEnabled(e, now, zeroExpiryIsExpired)
 		}
 	}
+	applyEnabled(users, enabled, readErr)
+}
+
+// applyEnabled sets the state of every user in enabled, and marks the others
+// as unknown because of readErr.
+func applyEnabled(users []*User, enabled map[string]bool, readErr error) {
 	for _, u := range users {
-		e, ok := byName[u.Name]
-		if !ok {
-			u.Enabled = false
-			u.EnabledUnknown = true
-			u.EnabledErr = readErr
-			continue
-		}
-		u.Enabled = ShadowAccountEnabled(e, now, zeroExpiryIsExpired)
-		u.EnabledUnknown = false
+		state, ok := enabled[u.Name]
+		u.Enabled = state
+		u.EnabledUnknown = !ok
 		u.EnabledErr = nil
+		if !ok {
+			u.EnabledErr = readErr
+		}
 	}
 }
 
