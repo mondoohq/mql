@@ -5,7 +5,9 @@ package networki
 
 import (
 	"bufio"
+	"net"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/cockroachdb/errors"
@@ -15,13 +17,13 @@ import (
 // detectBSDInterfaces detects network interfaces on FreeBSD, NetBSD,
 // OpenBSD, and DragonFly. (Darwin/macOS uses detectDarwinInterfaces.)
 func (n *neti) detectBSDInterfaces() ([]Interface, error) {
+	interfaces := []Interface{}
 	detectors := []func() ([]Interface, error){
 		n.getBSDIfconfigInterfaces,
-		n.getBSDGatewayDetails,
+		func() ([]Interface, error) { return n.getBSDGatewayDetails(interfaceNames(interfaces)) },
 	}
 
 	var errs []error
-	interfaces := []Interface{}
 	for _, detectFn := range detectors {
 		detected, err := detectFn()
 		if err != nil {
@@ -30,6 +32,19 @@ func (n *neti) detectBSDInterfaces() ([]Interface, error) {
 			continue
 		}
 		interfaces = AddOrUpdateInterfaces(interfaces, detected)
+	}
+
+	for i := range interfaces {
+		in := &interfaces[i]
+		switch {
+		case !slices.Contains(in.Flags, "UP"):
+			// The status line is about the link, and reads active on an
+			// interface that is administratively down too.
+			in.Active = new(false)
+		case in.Active == nil:
+			// Loopback and tunnels have no link and no status line.
+			in.Active = new(slices.Contains(in.Flags, "RUNNING"))
+		}
 	}
 
 	if len(interfaces) == 0 {
@@ -42,7 +57,7 @@ func (n *neti) detectBSDInterfaces() ([]Interface, error) {
 // prefixes the flags value with "0x"; the others use a bare hex/decimal
 // number. Both forms are accepted, as is the second flags word AIX prints:
 // en0: flags=1e084863,81cc0<UP,BROADCAST,...>
-var bsdIfconfigHeader = regexp.MustCompile(`^([a-zA-Z0-9._]+):\s+flags=(?:0x)?[0-9a-fA-F]+(?:,[0-9a-fA-F]+)?<([^>]*)>`)
+var bsdIfconfigHeader = regexp.MustCompile(`^([^\s:]+):\s+flags=(?:0x)?[0-9a-fA-F]+(?:,[0-9a-fA-F]+)?<([^>]*)>`)
 
 func (n *neti) getBSDIfconfigInterfaces() (interfaces []Interface, err error) {
 	output, err := n.RunCommand("ifconfig -a")
@@ -104,8 +119,10 @@ func (n *neti) getBSDIfconfigInterfaces() (interfaces []Interface, err error) {
 					before,
 					parseInt(after),
 				))
-			} else if len(fields) >= 4 && fields[2] == "netmask" {
-				current.AddOrUpdateIP(NewIPv4WithMask(ipField, fields[3]))
+			} else if i := slices.Index(fields, "netmask"); i > 0 && i+1 < len(fields) {
+				// A point-to-point address names the other end first:
+				// inet 10.8.0.1 --> 10.8.0.2 netmask 0xffffff00
+				current.AddOrUpdateIP(NewIPv4WithMask(ipField, fields[i+1]))
 			} else if ip, ok := NewIPAddress(ipField); ok {
 				current.AddOrUpdateIP(ip)
 			}
@@ -138,6 +155,13 @@ func (n *neti) getBSDIfconfigInterfaces() (interfaces []Interface, err error) {
 				current.AddOrUpdateIP(ip)
 			}
 
+		case "groups:":
+			// The groups name the driver whatever the interface is called, so
+			// a renamed epair or bridge is still recognized.
+			if current.Virtual == nil && slices.ContainsFunc(fields[1:], isBSDVirtualGroup) {
+				current.Virtual = new(true)
+			}
+
 		case "status:":
 			switch fields[1] {
 			case "active":
@@ -163,7 +187,7 @@ func (n *neti) getBSDIfconfigInterfaces() (interfaces []Interface, err error) {
 // netstat prints both the Internet (IPv4) and Internet6 sections in one
 // pass, so a single command covers both address families on all four
 // non-Darwin BSDs.
-func (n *neti) getBSDGatewayDetails() (interfaces []Interface, err error) {
+func (n *neti) getBSDGatewayDetails(names []string) (interfaces []Interface, err error) {
 	output, err := n.RunCommand("netstat -rn")
 	if err != nil {
 		return nil, err
@@ -182,21 +206,17 @@ func (n *neti) getBSDGatewayDetails() (interfaces []Interface, err error) {
 			gateway = gateway[:pct]
 		}
 
+		// A default route through a tunnel has no gateway, "link#14".
+		if net.ParseIP(gateway) == nil {
+			continue
+		}
+
 		version := IPv4
 		if strings.Contains(gateway, ":") {
 			version = IPv6
 		}
 
-		// The Netif column position varies (Expire may or may not be
-		// populated), so pick the rightmost token that looks like an
-		// interface name.
-		netif := ""
-		for i := len(fields) - 1; i >= 2; i-- {
-			if isLikelyBSDIfname(fields[i]) {
-				netif = fields[i]
-				break
-			}
-		}
+		netif := bsdRouteInterface(fields[2:], names)
 		if netif == "" {
 			continue
 		}
@@ -225,6 +245,32 @@ var bsdIfnamePattern = regexp.MustCompile(`^[a-zA-Z]+\d+(\.\d+)?$`)
 
 func isLikelyBSDIfname(s string) bool {
 	return bsdIfnamePattern.MatchString(s)
+}
+
+// bsdRouteInterface finds the interface in the columns of a netstat route. The
+// position of the Netif column varies (Expire may or may not be populated),
+// so it is the rightmost field naming an interface.
+//
+// The names come from ifconfig where there are any: an interface can be
+// renamed to anything ("wan", "vm-public").
+func bsdRouteInterface(columns []string, names []string) string {
+	for _, column := range slices.Backward(columns) {
+		if slices.Contains(names, column) || (len(names) == 0 && isLikelyBSDIfname(column)) {
+			return column
+		}
+	}
+	return ""
+}
+
+// isBSDVirtualGroup reports whether an interface group belongs to a driver
+// without hardware behind it.
+func isBSDVirtualGroup(group string) bool {
+	switch group {
+	case "lo", "tun", "tap", "bridge", "epair", "vlan", "lagg", "trunk", "gif",
+		"gre", "vxlan", "wg", "enc", "pflog", "pfsync", "ipsec", "carp", "stf":
+		return true
+	}
+	return false
 }
 
 // bsdVirtualByName flags interfaces as virtual based on common BSD
