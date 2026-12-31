@@ -11,7 +11,9 @@ import (
 
 	"github.com/rs/zerolog/log"
 
+	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers/os/connection/shared"
+	"go.mondoo.com/mql/providers/os/resources/purl"
 )
 
 const (
@@ -20,7 +22,7 @@ const (
 
 // ParseOpenbsdPackages parses the output of 'pkg_info -a' on OpenBSD.
 // Each line has the format: name-version  description
-func ParseOpenbsdPackages(r io.Reader) ([]Package, error) {
+func ParseOpenbsdPackages(pf *inventory.Platform, r io.Reader) ([]Package, error) {
 	pkgs := []Package{}
 
 	scanner := bufio.NewScanner(r)
@@ -30,7 +32,7 @@ func ParseOpenbsdPackages(r io.Reader) ([]Package, error) {
 			continue
 		}
 
-		pkg, err := parseOpenbsdPackageLine(line)
+		pkg, err := parseOpenbsdPackageLine(pf, line)
 		if err != nil {
 			log.Debug().Err(err).Msg("skipping invalid openbsd package line")
 			continue
@@ -48,7 +50,7 @@ func ParseOpenbsdPackages(r io.Reader) ([]Package, error) {
 // parseOpenbsdPackageLine parses a single line from pkg_info output.
 // Format: "name-version  description text"
 // The name-version field never contains spaces, so we split on the first space.
-func parseOpenbsdPackageLine(line string) (Package, error) {
+func parseOpenbsdPackageLine(pf *inventory.Platform, line string) (Package, error) {
 	idx := strings.IndexByte(line, ' ')
 	if idx == -1 {
 		return Package{}, fmt.Errorf("could not parse package line: %s", line)
@@ -69,11 +71,15 @@ func parseOpenbsdPackageLine(line string) (Package, error) {
 		Version:     matches[2],
 		Description: description,
 		Format:      OpenbsdPkgFormat,
+		// purl has no OpenBSD type, so the generic type carries the name and
+		// version. pkg_info lists no architecture; the platform's is used.
+		PUrl: purl.NewPackageURL(pf, purl.TypeGeneric, matches[1], matches[2]).String(),
 	}, nil
 }
 
 type OpenBSDPkgManager struct {
-	conn shared.Connection
+	conn     shared.Connection
+	platform *inventory.Platform
 }
 
 func (o *OpenBSDPkgManager) Name() string {
@@ -86,7 +92,7 @@ func (o *OpenBSDPkgManager) List() ([]Package, error) {
 		return nil, fmt.Errorf("could not read openbsd package list")
 	}
 
-	return ParseOpenbsdPackages(cmd.Stdout)
+	return ParseOpenbsdPackages(o.platform, cmd.Stdout)
 }
 
 func (o *OpenBSDPkgManager) Available() (map[string]PackageUpdate, error) {
