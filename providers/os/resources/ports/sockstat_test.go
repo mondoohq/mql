@@ -263,3 +263,24 @@ func TestParseSockstatOrphanFreeBSD15(t *testing.T) {
 	assert.Equal(t, "TIME_WAIT", last.State)
 	assert.Equal(t, int64(27813), last.LocalPort)
 }
+
+func TestParseSockstatCommandWithSpaces(t *testing.T) {
+	// Measured: FreeBSD 15.2, 2026-12-31.
+	entries, err := ParseSockstat(strings.NewReader(`USER COMMAND      PID FD PROTO LOCAL ADDRESS  FOREIGN ADDRESS CONN STATE
+root web srv     7483  3 tcp4  *:7777         *:*             LISTEN
+root web srv     7483  4 udp4  127.0.0.1:7778 *:*             ??
+??   ??            ?? ?? udp6  *:35900        *:*             ??
+`))
+	require.NoError(t, err)
+	require.Len(t, entries, 3)
+	assert.Equal(t, SockstatEntry{User: "root", Command: "web srv", Pid: 7483, Protocol: "tcp4", LocalAddress: "*", LocalPort: 7777, State: "LISTEN"}, entries[0])
+	assert.Equal(t, SockstatEntry{User: "root", Command: "web srv", Pid: 7483, Protocol: "udp4", LocalAddress: "127.0.0.1", LocalPort: 7778}, entries[1])
+	assert.Equal(t, "??", entries[2].Command)
+
+	// Synthetic: a command that ends in a number; no target showed this.
+	entries, err = ParseSockstat(strings.NewReader("www worker 2 911 5 tcp4 10.0.0.1:80 *:* LISTEN\n"))
+	require.NoError(t, err)
+	require.Len(t, entries, 1)
+	assert.Equal(t, "worker 2", entries[0].Command)
+	assert.Equal(t, int64(911), entries[0].Pid)
+}
