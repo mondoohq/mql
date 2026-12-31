@@ -100,6 +100,22 @@ func TestMountFreeBsdParser(t *testing.T) {
 	assert.True(t, cmp.Equal(expected, found), cmp.Diff(expected, found))
 }
 
+func TestMountUnixTypeWithoutOptions(t *testing.T) {
+	entries := mount.ParseUnixMountCmd(strings.NewReader(
+		// Measured: FreeBSD 15.2, 2026-12-31.
+		"devfs on /dev (devfs)\n" +
+			"tmpfs on /mnt/with space (tmpfs, local)\n" +
+			// Synthetic: the format of mount(8) on OpenBSD and NetBSD; no target showed this.
+			"/dev/sd0a on / type ffs (local, nodev)\n" +
+			"/dev/sd0d on /my data type ffs\n"))
+	assert.Equal(t, []mount.MountPoint{
+		{Device: "devfs", MountPoint: "/dev", FSType: "devfs", Options: map[string]string{"devfs": ""}},
+		{Device: "tmpfs", MountPoint: "/mnt/with space", FSType: "tmpfs", Options: map[string]string{"tmpfs": "", "local": ""}},
+		{Device: "/dev/sd0a", MountPoint: "/", FSType: "ffs", Options: map[string]string{"local": "", "nodev": ""}},
+		{Device: "/dev/sd0d", MountPoint: "/my data", FSType: "ffs", Options: map[string]string{}},
+	}, entries)
+}
+
 func TestProcModulesParser(t *testing.T) {
 	mock, err := mock.New(0, &inventory.Asset{
 		Platform: &inventory.Platform{Family: []string{"linux"}},

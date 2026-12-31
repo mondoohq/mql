@@ -22,6 +22,9 @@ var (
 	linuxMountEntry = regexp.MustCompile(`^(.+?) on (.+) type (\S+) \((\S+)\)$`)
 	// /dev/disk3s5 on /Volumes/Macintosh HD (apfs, local, journaled)
 	unixMountEntry = regexp.MustCompile(`^(.+?) on (.+) \((.*)\)$`)
+	// OpenBSD and NetBSD name the type before the options, and print no
+	// options for a mount that has none: /dev/sd0a on / type ffs (local)
+	bsdTypedMountEntry = regexp.MustCompile(`^(.+?) on (.+) type (\S+)(?: \((.*)\))?$`)
 	// /proc/mounts escapes space, tab, newline and backslash as \040, \011,
 	// \012 and \134, so every field is free of whitespace.
 	linuxProcMountEntry = regexp.MustCompile(`^(\S+)\s(\S+)\s(\S+)\s(\S+)\s0\s0$`)
@@ -144,14 +147,21 @@ func ParseUnixMountCmd(r io.Reader) []MountPoint {
 	scanner := bufio.NewScanner(r)
 	for scanner.Scan() {
 		line := scanner.Text()
+		if m := bsdTypedMountEntry.FindStringSubmatch(line); m != nil {
+			res = append(res, MountPoint{
+				Device:     m[1],
+				MountPoint: m[2],
+				FSType:     m[3],
+				Options:    parseOptions(m[4]),
+			})
+			continue
+		}
 		m := unixMountEntry.FindStringSubmatch(line)
 		if len(m) == 4 {
 			opts := strings.TrimSpace(m[3])
-			fstype := ""
-			entries := strings.Split(opts, ",")
-			if len(entries) > 1 {
-				fstype = strings.TrimSpace(entries[0])
-			}
+			// the type comes first, and is alone for a mount without options
+			fstype, _, _ := strings.Cut(opts, ",")
+			fstype = strings.TrimSpace(fstype)
 
 			res = append(res, MountPoint{
 				Device:     strings.TrimSpace(m[1]),
@@ -212,6 +222,9 @@ func parseOptions(opts string) map[string]string {
 	entries := strings.Split(opts, ",")
 	for i := range entries {
 		entry := entries[i]
+		if strings.TrimSpace(entry) == "" {
+			continue
+		}
 		// Split on the first `=` only: option values can themselves contain
 		// `=` (e.g. SELinux context=...), and splitting on every `=` would
 		// drop such options instead of recording their value.
