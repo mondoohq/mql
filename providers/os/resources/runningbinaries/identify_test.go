@@ -511,6 +511,79 @@ RUBY_INSTALL_NAME=${RUBY_BASE_NAME}
 	assert.Equal(t, Identity{Name: "ruby"}, Identify(fs, Binary{Path: "/usr/local/bin/ruby"}))
 }
 
+func TestIdentifySapHana(t *testing.T) {
+	// the path alone carries the version
+	fs := memFS(t, nil)
+	for _, tc := range []struct{ path, version string }{
+		{"/hana/shared/HDB/exe/linuxx86_64/HDB_2.00.089.01.1769502981_c23594145992515cbaee3da1ba71c6e9d94e2329/hdbindexserver", "2.00.089.01"},
+		{"/hana/shared/HDB/exe/linuxppc64le/HDB_2.00.089.06.1792503220_519c5cd3a928db12467cf43b9d9d6d1a23fcb327/hdbnameserver", "2.00.089.06"},
+		{"/hana/shared/HDB/exe/linuxx86_64/HDB_2.00.079.00.1720729199_b43d1002e62c736ec90479ea77fe952f0c9ec003/hdbdaemon", "2.00.079.00"},
+		{"/hana/shared/HDB/exe/linuxx86_64/HDB_2.00.083.00.1740646891_cb354e5c10ab5b780c40441638dc36604b7e9205/hdbnameserver", "2.00.083.00"},
+	} {
+		assert.Equal(t, Identity{Name: "sap-hana", Version: tc.version, VersionSource: SourceInstallMetadata},
+			Identify(fs, Binary{Path: tc.path}), tc.path)
+	}
+
+	// only the directory the binary is in counts
+	for _, path := range []string{
+		"/usr/sap/HDB/HDB00/exe/hdbindexserver",
+		"/hana/shared/HDB/exe/linuxx86_64/HDB_2.00.089.01.1769502981_c23594145992515cbaee3da1ba71c6e9d94e2329/sub/hdbindexserver",
+	} {
+		assert.Equal(t, Identity{Name: "sap-hana"}, Identify(fs, Binary{Path: path}), path)
+	}
+
+	// a client that also exists without a database
+	assert.Equal(t, Identity{Name: "hdbsql"}, Identify(fs, Binary{
+		Path: "/hana/shared/HDB/exe/linuxx86_64/HDB_2.00.089.01.1769502981_c23594145992515cbaee3da1ba71c6e9d94e2329/hdbsql",
+	}))
+}
+
+func TestIdentifySapKernelFromManifest(t *testing.T) {
+	const dir = "/usr/sap/ABC/SYS/exe/run/"
+	identify := func(name, manifest string) Identity {
+		fs := memFS(t, map[string]string{
+			dir + name:             "\x7fELF",
+			dir + "sapmanifest.mf": manifest,
+		})
+		return Identify(fs, Binary{Path: dir + name})
+	}
+	found := func(version string) Identity {
+		return Identity{Name: "sap-kernel", Version: version, VersionSource: SourceInstallMetadata}
+	}
+
+	for manifest, version := range map[string]string{
+		"kernel release: 753\nkernel patch number: 1200\n": "753.1200",
+		// the keys of the manifest of an installer archive
+		"keyname: SAP_KERNEL\nkeyvendor: sap.com\nkernel_release: 749\nkernel_patch_number: 300\nmake_variant: 749_REL\n": "749.300",
+		"Kernel Release=753\nKernel Patch Number = 1200":                                                                  "753.1200",
+		"kernel release: 753\r\nkernel patch number: 1200\r\n":                                                            "753.1200",
+	} {
+		assert.Equal(t, found(version), identify("disp+work", manifest), "%q", manifest)
+	}
+
+	for _, manifest := range []string{
+		"",
+		"kernel release: 7.53\nkernel patch number: 1200\n",
+		"kernel release: 753\n",
+		"kernel patch number: 1200\n",
+		"kernel release: 753\nkernel patch number: 12a\n",
+		"kernel release: 753\nkernel patch number: 1200\nkernel patch number: 1300\n",
+		// too large to be read whole
+		"kernel release: 753\nkernel patch number: 1200\n" + strings.Repeat("x", maxSapManifest),
+	} {
+		assert.Equal(t, Identity{Name: "sap-kernel"}, identify("disp+work", manifest), "%.60q", manifest)
+	}
+
+	const manifest = "kernel release: 753\nkernel patch number: 1200\n"
+	for _, name := range []string{"jstart", "msg_server", "enq_server", "enserver", "gwrd", "icman", "sapwebdisp"} {
+		assert.Equal(t, found("753.1200"), identify(name, manifest), name)
+	}
+	assert.Equal(t, Identity{Name: "sapstartsrv"}, identify("sapstartsrv", manifest))
+
+	fs := memFS(t, map[string]string{dir + "disp+work": "\x7fELF"})
+	assert.Equal(t, Identity{Name: "sap-kernel"}, Identify(fs, Binary{Path: dir + "disp+work"}))
+}
+
 func TestIdentifyUnknownBinary(t *testing.T) {
 	fs := memFS(t, map[string]string{"/opt/tool/bin/thing": "\x7fELF\x001.2.3\x00"})
 	id := Identify(fs, Binary{Path: "/opt/tool/bin/thing"})
