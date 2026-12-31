@@ -22715,6 +22715,21 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"networkInterface.virtual": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlNetworkInterface).GetVirtual()).ToDataRes(types.Bool)
 	},
+	"networkInterface.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNetworkInterface).GetType()).ToDataRes(types.String)
+	},
+	"networkInterface.vlanId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNetworkInterface).GetVlanId()).ToDataRes(types.Int)
+	},
+	"networkInterface.parent": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNetworkInterface).GetParent()).ToDataRes(types.Resource("networkInterface"))
+	},
+	"networkInterface.controller": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNetworkInterface).GetController()).ToDataRes(types.Resource("networkInterface"))
+	},
+	"networkInterface.ports": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNetworkInterface).GetPorts()).ToDataRes(types.Array(types.Resource("networkInterface")))
+	},
 	"networkRoutes.defaults": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlNetworkRoutes).GetDefaults()).ToDataRes(types.Array(types.Resource("networkRoute")))
 	},
@@ -55314,6 +55329,26 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"networkInterface.virtual": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlNetworkInterface).Virtual, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"networkInterface.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNetworkInterface).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"networkInterface.vlanId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNetworkInterface).VlanId, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"networkInterface.parent": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNetworkInterface).Parent, ok = plugin.RawToTValue[*mqlNetworkInterface](v.Value, v.Error)
+		return
+	},
+	"networkInterface.controller": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNetworkInterface).Controller, ok = plugin.RawToTValue[*mqlNetworkInterface](v.Value, v.Error)
+		return
+	},
+	"networkInterface.ports": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNetworkInterface).Ports, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"networkRoutes.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -139601,6 +139636,11 @@ type mqlNetworkInterface struct {
 	Flags       plugin.TValue[[]any]
 	Active      plugin.TValue[bool]
 	Virtual     plugin.TValue[bool]
+	Type        plugin.TValue[string]
+	VlanId      plugin.TValue[int64]
+	Parent      plugin.TValue[*mqlNetworkInterface]
+	Controller  plugin.TValue[*mqlNetworkInterface]
+	Ports       plugin.TValue[[]any]
 }
 
 // createNetworkInterface creates a new instance of this resource
@@ -139669,6 +139709,66 @@ func (c *mqlNetworkInterface) GetActive() *plugin.TValue[bool] {
 
 func (c *mqlNetworkInterface) GetVirtual() *plugin.TValue[bool] {
 	return &c.Virtual
+}
+
+func (c *mqlNetworkInterface) GetType() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Type, func() (string, error) {
+		return c.compute_type()
+	})
+}
+
+func (c *mqlNetworkInterface) GetVlanId() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.VlanId, func() (int64, error) {
+		return c.vlanId()
+	})
+}
+
+func (c *mqlNetworkInterface) GetParent() *plugin.TValue[*mqlNetworkInterface] {
+	return plugin.GetOrCompute[*mqlNetworkInterface](&c.Parent, func() (*mqlNetworkInterface, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("networkInterface", c.__id, "parent")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlNetworkInterface), nil
+			}
+		}
+
+		return c.parent()
+	})
+}
+
+func (c *mqlNetworkInterface) GetController() *plugin.TValue[*mqlNetworkInterface] {
+	return plugin.GetOrCompute[*mqlNetworkInterface](&c.Controller, func() (*mqlNetworkInterface, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("networkInterface", c.__id, "controller")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlNetworkInterface), nil
+			}
+		}
+
+		return c.controller()
+	})
+}
+
+func (c *mqlNetworkInterface) GetPorts() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Ports, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("networkInterface", c.__id, "ports")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.ports()
+	})
 }
 
 // mqlNetworkRoutes for the networkRoutes resource

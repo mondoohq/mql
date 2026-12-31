@@ -26,6 +26,10 @@ type mqlNetworkInternal struct {
 	detectOnce sync.Once
 	detected   []networki.Interface
 	detectErr  error
+
+	linksOnce sync.Once
+	links     map[string]networki.Link
+	linksErr  error
 }
 
 // errNoRunningNetwork answers the network fields of an asset that is a
