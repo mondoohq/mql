@@ -43,7 +43,9 @@ func ParseBsdInit(input io.Reader) ([]*Service, error) {
 // `onestatus`, since `status` refuses a service that is not enabled. Several
 // exit 0 with nothing running (jail prints the empty list of jails,
 // ipfw_netflow that it is not active), so the result is 0 only when the script
-// says that the service is running or, for pf and ipfw, enabled. Like
+// says that the service is running or, for pf and ipfw, enabled. When the
+// script could not read the pidfile, a process with the name of the service
+// answers instead, and "off:denied" means that there is none. Like
 // `service -e`, both lists hold only scripts with an rcvar, which leaves out
 // the placeholders for the boot order (NETWORKING, DAEMON).
 const freebsdServiceStatusScript = `e=$(/usr/sbin/service -e); for s in $e; do ` +
@@ -54,7 +56,9 @@ const freebsdServiceStatusScript = `e=$(/usr/sbin/service -e); for s in $e; do `
 	`case "$e" in *" $s "*) continue;; esac; ` +
 	`grep -q "^rcvar=" "$s" || continue; ` +
 	`out=$(/usr/sbin/service "${s##*/}" onestatus 2>&1); rc=$?; ` +
-	`case "$rc $out" in *" not "*) rc=1;; "0 "*"is running"*|"0 "*nabled*) ;; *) rc=1;; esac; ` +
+	`case "$rc $out" in ` +
+	`*"Permission denied"*) if pgrep -x "${s##*/}" >/dev/null; then rc=0; else rc=denied; fi;; ` +
+	`*" not "*) rc=1;; "0 "*"is running"*|"0 "*nabled*) ;; *) rc=1;; esac; ` +
 	`echo "off:$rc $s"; done`
 
 // ParseFreeBSDServiceStatus parses the output of freebsdServiceStatusScript.
@@ -64,7 +68,8 @@ const freebsdServiceStatusScript = `e=$(/usr/sbin/service -e); for s in $e; do `
 // systemd oneshot unit without RemainAfterExit. When the status could not be
 // read for lack of permission, the service keeps the enabled-means-running
 // answer this manager gave before status checks, rather than turning a
-// permission problem into a stopped daemon.
+// permission problem into a stopped daemon. That answer does not hold for a
+// service that is not enabled, whose state is unknown then.
 func ParseFreeBSDServiceStatus(input io.Reader) []*Service {
 	var services []*Service
 	scanner := bufio.NewScanner(input)
@@ -75,10 +80,12 @@ func ParseFreeBSDServiceStatus(input io.Reader) []*Service {
 		if !ok || !strings.HasPrefix(path, "/") || !isStatusResult(result) {
 			continue
 		}
-		running := result == "0" || result == "denied"
+		running := result == "0" || result == "denied" && !disabled
 		state := ServiceStopped
 		if running {
 			state = ServiceRunning
+		} else if result == "denied" {
+			state = ServiceUnknown
 		}
 		services = append(services, &Service{
 			Name:      filepath.Base(path),

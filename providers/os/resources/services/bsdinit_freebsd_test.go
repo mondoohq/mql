@@ -129,3 +129,23 @@ func TestParseFreeBSDServiceStatusDisabled(t *testing.T) {
 	assert.True(t, byName["nginx"].Running)
 	assert.Nil(t, byName["NETWORKING"])
 }
+
+// Measured: the same host, scanned by an unprivileged user. snmpd refuses its
+// pidfile and is found by its process; pf cannot be asked at all.
+func TestParseFreeBSDServiceStatusDisabledUnprivileged(t *testing.T) {
+	list := ParseFreeBSDServiceStatus(strings.NewReader(freebsdStatusFixture(t, "freebsd15-service-status-user.txt")))
+	byName := servicesByName(list)
+
+	require.NotNil(t, byName["snmpd"])
+	assert.False(t, byName["snmpd"].Enabled)
+	assert.True(t, byName["snmpd"].Running)
+
+	require.NotNil(t, byName["pf"])
+	assert.False(t, byName["pf"].Running)
+	assert.Equal(t, ServiceUnknown, byName["pf"].State)
+
+	// enabled, so a refused pidfile keeps it running
+	require.NotNil(t, byName["cron"])
+	assert.True(t, byName["cron"].Enabled)
+	assert.True(t, byName["cron"].Running)
+}
