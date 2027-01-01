@@ -2839,7 +2839,7 @@ func (slowFile) Bytes() ([]byte, error) {
 type slowFs struct{ afero.Fs }
 
 func (s slowFs) OpenLimited(name string, limit int64) (afero.File, error) {
-	f, err := s.Fs.Open(name)
+	f, err := s.Open(name)
 	if err != nil {
 		return nil, err
 	}

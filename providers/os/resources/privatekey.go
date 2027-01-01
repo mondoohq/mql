@@ -129,6 +129,10 @@ func parseLegacyDSAPrivateKey(der []byte) (*dsa.PrivateKey, bool) {
 	}, true
 }
 
+// sshDSAKeyType names a DSA key in an SSH public key blob. x/crypto/ssh
+// deprecates its constant for it, but hosts still have such keys.
+const sshDSAKeyType = "ssh-dss"
+
 // parseSSHDSAPublicKey decodes an "ssh-dss" public key blob (RFC 4253
 // section 6.6), which x/crypto/ssh no longer parses.
 func parseSSHDSAPublicKey(blob []byte) (*dsa.PublicKey, bool) {
@@ -137,7 +141,7 @@ func parseSSHDSAPublicKey(blob []byte) (*dsa.PublicKey, bool) {
 		P, Q, G, Y *big.Int
 		Rest       []byte `ssh:"rest"`
 	}
-	if err := ssh.Unmarshal(blob, &w); err != nil || w.Type != ssh.InsecureKeyAlgoDSA || len(w.Rest) != 0 || w.P.Sign() <= 0 {
+	if err := ssh.Unmarshal(blob, &w); err != nil || w.Type != sshDSAKeyType || len(w.Rest) != 0 || w.P.Sign() <= 0 {
 		return nil, false
 	}
 	return &dsa.PublicKey{Parameters: dsa.Parameters{P: w.P, Q: w.Q, G: w.G}, Y: w.Y}, true
