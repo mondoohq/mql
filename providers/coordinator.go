@@ -128,6 +128,9 @@ type ProviderVersion struct {
 	Version string `json:"version"`
 }
 
+// NextConnectionId returns an ID that no other connection of this process has
+// or had. Providers keep their runtimes by this ID, and builtin providers keep
+// them when all provider processes have stopped, so it never starts over.
 func (c *coordinator) NextConnectionId() uint32 {
 	c.connectionsLock.Lock()
 	defer c.connectionsLock.Unlock()
@@ -289,13 +292,6 @@ func (c *coordinator) RemoveRuntime(runtime *Runtime) {
 				log.Warn().Err(err).Str("provider", p.Name).Msg("failed to shut down provider")
 			}
 		}
-	}
-
-	// If all providers have been killed, reset the connection IDs back to 0
-	if len(c.runningByID) == 0 {
-		c.connectionsLock.Lock()
-		defer c.connectionsLock.Unlock()
-		c.lastConnectionID = 0
 	}
 }
 
