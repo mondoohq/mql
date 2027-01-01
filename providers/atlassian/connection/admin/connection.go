@@ -8,6 +8,7 @@ import (
 	"errors"
 
 	"github.com/ctreminiom/go-atlassian/v2/admin"
+	"github.com/ctreminiom/go-atlassian/v2/pkg/infra/models"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/atlassian/connection/shared"
@@ -23,6 +24,8 @@ type AdminConnection struct {
 	asset  *inventory.Asset
 	client *admin.Client
 	name   string
+	// The organization the API key belongs to, read when connecting.
+	organization *models.OrganizationModelScheme
 }
 
 func NewConnection(id uint32, asset *inventory.Asset, conf *inventory.Config) (*AdminConnection, error) {
@@ -41,11 +44,9 @@ func NewConnection(id uint32, asset *inventory.Asset, conf *inventory.Config) (*
 	client.Auth.SetBearerToken(adminToken)
 	client.Auth.SetUserAgent("curl/7.54.0")
 
-	if _, response, probeErr := client.Organization.Gets(context.Background(), ""); probeErr != nil {
-		if response != nil && response.StatusCode == 401 {
-			return nil, errors.New("failed to authenticate")
-		}
-		return nil, errors.New("failed to reach Atlassian Admin: " + probeErr.Error())
+	organization, err := readOrganization(client)
+	if err != nil {
+		return nil, err
 	}
 
 	return &AdminConnection{
@@ -54,7 +55,42 @@ func NewConnection(id uint32, asset *inventory.Asset, conf *inventory.Config) (*
 		asset:      asset,
 		client:     client,
 		name:       "admin.atlassian.com",
+
+		organization: organization,
 	}, nil
+}
+
+// readOrganization returns the organization that the client's API key belongs
+// to. An API key is created in one organization and sees only that one. If the
+// API returns none or several, there is no single organization to identify the
+// asset by, and atlassian.admin.organization can't be resolved either, so that
+// is an error.
+func readOrganization(client *admin.Client) (*models.OrganizationModelScheme, error) {
+	page, response, err := client.Organization.Gets(context.Background(), "")
+	if err != nil {
+		if response != nil && response.StatusCode == 401 {
+			return nil, errors.New("failed to authenticate")
+		}
+		return nil, errors.New("failed to reach Atlassian Admin: " + err.Error())
+	}
+
+	if len(page.Data) == 0 {
+		return nil, errors.New("no organization found for this API key")
+	}
+	if len(page.Data) > 1 {
+		return nil, errors.New("unexpectedly received more than 1 organization")
+	}
+	org := page.Data[0]
+	if org == nil || org.ID == "" {
+		return nil, errors.New("Atlassian Admin returned an organization without an ID")
+	}
+	return org, nil
+}
+
+// Organization returns the organization that the connection's API key belongs
+// to.
+func (c *AdminConnection) Organization() *models.OrganizationModelScheme {
+	return c.organization
 }
 
 func (c *AdminConnection) Name() string {
