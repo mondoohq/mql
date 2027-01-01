@@ -241,22 +241,52 @@ func collectNpmPackagesInPaths(runtime *plugin.Runtime, fs afero.Fs, paths []str
 			return nil
 		}
 
-		// a project with a package.json was read above, node_modules included
-		if exists, _ := afs.Exists(filepath.Join(walkPath, "package.json")); exists {
+		// when node_modules exist we check the directory for dependencies (only applies if lockfile is missing)
+		nodeModulesPath := filepath.Join(walkPath, "node_modules")
+		_, err := afs.Stat(nodeModulesPath)
+		if err == nil {
+			log.Debug().Str("path", walkPath).Msg("found npm package")
+			files, err := afs.ReadDir(nodeModulesPath)
+			if err != nil {
+				return nil
+			}
+			for _, nodePkg := range files {
+				p := nodePkg.Name()
+
+				// we ignore the files
+				if !nodePkg.IsDir() {
+					continue
+				}
+
+				// check that the directory starts with @, which is used for npm scopes
+				// see https://docs.npmjs.com/about-scopes
+				if strings.HasPrefix(nodePkg.Name(), "@") {
+					scopePath := filepath.Join(nodeModulesPath, nodePkg.Name())
+					d, err := afs.Open(scopePath)
+					if err != nil {
+						continue
+					}
+					scopedPkgs, err := d.Readdirnames(-1)
+					if err != nil {
+						continue
+					}
+					for _, scopedPkg := range scopedPkgs {
+						isDir, err := afs.IsDir(filepath.Join(scopePath, scopedPkg))
+						if !isDir || err != nil {
+							continue
+						}
+						handler(filepath.Join(scopePath, scopedPkg))
+						addNested(filepath.Join(scopePath, scopedPkg))
+					}
+				} else {
+					log.Debug().Str("path", p).Msg("checking for package-lock.json or package.json file")
+					handler(filepath.Join(nodeModulesPath, p))
+					addNested(filepath.Join(nodeModulesPath, p))
+				}
+			}
 			return nil
 		}
 
-		// a directory that only holds node_modules, like a global prefix
-		// (/usr/local/lib): report what is installed there, nested packages
-		// included, with the versions on disk
-		if !hasNodeModules(fs, walkPath) {
-			return nil
-		}
-		log.Debug().Str("path", walkPath).Msg("found npm node_modules")
-		nodeModulesPath := filepath.Join(walkPath, "node_modules")
-		installed := installedNodeModules(fs, nodeModulesPath)
-		directPackageList = append(directPackageList, topLevelNodeModules(nodeModulesPath, installed)...)
-		transitivePackageList = append(transitivePackageList, installed...)
 		return nil
 	})
 	if err != nil {
@@ -378,11 +408,6 @@ func collectNpmPackages(runtime *plugin.Runtime, fs afero.Fs, path string) (lang
 		} else if strings.HasSuffix(searchPath, "deno.lock") {
 			extractor = &denolock.Extractor{}
 		} else if strings.HasSuffix(searchPath, "package.json") {
-			// without a lockfile, node_modules holds the versions that are
-			// installed; the package.json only has the ranges it accepts
-			if hasNodeModules(fs, filepath.Dir(searchPath)) {
-				return collectInstalledNpmPackages(fs, searchPath, []byte(content.Data))
-			}
 			extractor = &packagejson.Extractor{}
 		}
 
@@ -473,7 +498,14 @@ func (r *mqlNpmPackages) gatherData() error {
 		if err == nil {
 			// specific path was provided and most likely it is a package-lock.json or package.json file or a directory
 			// that contains one of those files. We will have a root package direct and transitive dependencies
-			bom, err := collectNpmPackages(r.MqlRuntime, fs, paths[0])
+			var bom languages.Bom
+			// without a lockfile, node_modules holds the installed versions
+			if manifest := npmScriptsManifest(fs, paths[0]); manifest != "" && !hasLockfile(r.MqlRuntime, fs, paths[0]) {
+				bom, err = collectInstalledNpmPackages(fs, manifest)
+			}
+			if bom == nil && err == nil {
+				bom, err = collectNpmPackages(r.MqlRuntime, fs, paths[0])
+			}
 			if err != nil {
 				return err
 			}
