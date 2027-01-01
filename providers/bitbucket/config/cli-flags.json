@@ -1,0 +1,25 @@
+{
+  "connectors": [
+    {
+      "name": "bitbucket",
+      "flags": [
+        {
+          "long": "api-token",
+          "type": "String"
+        },
+        {
+          "long": "email",
+          "type": "String"
+        },
+        {
+          "long": "token",
+          "type": "String"
+        },
+        {
+          "long": "workspace",
+          "type": "String"
+        }
+      ]
+    }
+  ]
+}
