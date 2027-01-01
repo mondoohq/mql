@@ -23,7 +23,7 @@ var Config = plugin.Provider{
 		// makes core a peer it calls (ADR 042).
 		{ID: "go.mondoo.com/mql/providers/core", Name: "core", MinVersion: "13.0.0"},
 		{ID: "go.mondoo.com/mql/providers/network", Name: "network", MinVersion: "13.0.0"},
-		{ID: "go.mondoo.com/mql/providers/os", Name: "os", MinVersion: "13.0.0"},
+		{ID: "go.mondoo.com/mql/providers/os", Name: "os", MinVersion: "14.76.1"},
 	},
 	ConnectionTypes: []string{provider.ConnectionType},
 	Platforms:       resources.Platforms,
@@ -72,6 +72,7 @@ Examples:
 				resources.DiscoveryNodes,
 				resources.DiscoveryPods,
 				resources.DiscoveryReplicaSets,
+				resources.DiscoveryRuntimeCache,
 				resources.DiscoveryServices,
 				resources.DiscoveryStatefulSets,
 			},
