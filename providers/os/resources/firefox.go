@@ -162,7 +162,9 @@ type firefoxAddonEntry struct {
 // registered: https://github.com/package-url/purl-spec/pull/927
 func (a firefoxAddonEntry) purl() string {
 	u, err := url.Parse(a.SourceURI)
-	if err != nil || u.Scheme != "https" || !strings.EqualFold(u.Host, "addons.mozilla.org") {
+	// Firefox records the install_url of a policy as written, so http occurs
+	// although the site redirects it to https.
+	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || !strings.EqualFold(u.Host, "addons.mozilla.org") {
 		return ""
 	}
 	if a.Type != "extension" || a.ID == "" {

@@ -424,15 +424,17 @@ func TestFirefoxAddonPurl(t *testing.T) {
 		addon firefoxAddonEntry
 		want  string
 	}{
-		"email-like id":         {firefoxAddonEntry{ID: "uBlock0@raymondhill.net", Version: "1.72.2", Type: "extension", SourceURI: amo}, "pkg:firefox-extension/uBlock0%40raymondhill.net@1.72.2"},
-		"GUID":                  {firefoxAddonEntry{ID: "{d10d0bf8-f5b5-c8b4-a8b2-2b9879e08c5d}", Version: "4.41.1", Type: "extension", SourceURI: amo}, "pkg:firefox-extension/%7Bd10d0bf8-f5b5-c8b4-a8b2-2b9879e08c5d%7D@4.41.1"},
-		"no version":            {firefoxAddonEntry{ID: "uBlock0@raymondhill.net", Type: "extension", SourceURI: amo}, "pkg:firefox-extension/uBlock0%40raymondhill.net"},
-		"theme":                 {firefoxAddonEntry{ID: "{d10d0bf8-f5b5-c8b4-a8b2-2b9879e08c5d}", Version: "1", Type: "theme", SourceURI: amo}, ""},
-		"installed from a file": {firefoxAddonEntry{ID: "a@example.com", Version: "1", Type: "extension", SourceURI: "file:///tmp/a.xpi"}, ""},
-		"self-hosted":           {firefoxAddonEntry{ID: "a@example.com", Version: "1", Type: "extension", SourceURI: "https://example.com/addons.mozilla.org/a.xpi"}, ""},
-		"similar host":          {firefoxAddonEntry{ID: "a@example.com", Version: "1", Type: "extension", SourceURI: "https://addons.mozilla.org.example.com/a.xpi"}, ""},
-		"unknown source":        {firefoxAddonEntry{ID: "a@example.com", Version: "1", Type: "extension"}, ""},
-		"no id":                 {firefoxAddonEntry{Version: "1", Type: "extension", SourceURI: amo}, ""},
+		"email-like id": {firefoxAddonEntry{ID: "uBlock0@raymondhill.net", Version: "1.72.2", Type: "extension", SourceURI: amo}, "pkg:firefox-extension/uBlock0%40raymondhill.net@1.72.2"},
+		// measured: Firefox ESR, force_installed with this install_url
+		"http install_url of a policy": {firefoxAddonEntry{ID: "uBlock0@raymondhill.net", Version: "1.78.2", Type: "extension", SourceURI: "http://addons.mozilla.org/firefox/downloads/latest/ublock-origin/latest.xpi"}, "pkg:firefox-extension/uBlock0%40raymondhill.net@1.78.2"},
+		"GUID":                         {firefoxAddonEntry{ID: "{d10d0bf8-f5b5-c8b4-a8b2-2b9879e08c5d}", Version: "4.41.1", Type: "extension", SourceURI: amo}, "pkg:firefox-extension/%7Bd10d0bf8-f5b5-c8b4-a8b2-2b9879e08c5d%7D@4.41.1"},
+		"no version":                   {firefoxAddonEntry{ID: "uBlock0@raymondhill.net", Type: "extension", SourceURI: amo}, "pkg:firefox-extension/uBlock0%40raymondhill.net"},
+		"theme":                        {firefoxAddonEntry{ID: "{d10d0bf8-f5b5-c8b4-a8b2-2b9879e08c5d}", Version: "1", Type: "theme", SourceURI: amo}, ""},
+		"installed from a file":        {firefoxAddonEntry{ID: "a@example.com", Version: "1", Type: "extension", SourceURI: "file:///tmp/a.xpi"}, ""},
+		"self-hosted":                  {firefoxAddonEntry{ID: "a@example.com", Version: "1", Type: "extension", SourceURI: "https://example.com/addons.mozilla.org/a.xpi"}, ""},
+		"similar host":                 {firefoxAddonEntry{ID: "a@example.com", Version: "1", Type: "extension", SourceURI: "https://addons.mozilla.org.example.com/a.xpi"}, ""},
+		"unknown source":               {firefoxAddonEntry{ID: "a@example.com", Version: "1", Type: "extension"}, ""},
+		"no id":                        {firefoxAddonEntry{Version: "1", Type: "extension", SourceURI: amo}, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			assert.Equal(t, tc.want, tc.addon.purl())
