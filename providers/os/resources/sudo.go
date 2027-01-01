@@ -373,7 +373,9 @@ func (s *mqlSudo) validate() (*mqlSudoValidation, error) {
 		return nil, nil
 	}
 
-	visudo := resolveVisudoPath(conn)
+	// A visudo another account can replace is not run either (see
+	// runnableBinary).
+	visudo := runnableBinary(conn, resolveVisudoPath(conn))
 	if visudo == "" {
 		s.Validate = plugin.TValue[*mqlSudoValidation]{State: plugin.StateIsSet | plugin.StateIsNull}
 		return nil, nil

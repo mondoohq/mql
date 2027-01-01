@@ -158,6 +158,32 @@ drwxr-xr-x 22 0 0 4096 Oct  2 23:56 /usr/libexec
 	assert.Equal(t, "/opt/hop is owned by uid 1000 with mode drwxr-xr-x", reason)
 }
 
+// Synthetic: the modes of a NixOS store; no target showed this.
+func TestTrustedResolutionNixStore(t *testing.T) {
+	const store = `drwxr-xr-x 18 0     0     4096 Oct  2 23:56 /
+drwxr-xr-x  4 0     0     4096 Oct  2 23:56 /nix
+%s 90 0 30000 4096 Oct  2 23:56 /nix/store
+dr-xr-xr-x  4 %s     0     4096 Jan  1  1970 /nix/store/abc-ollama
+dr-xr-xr-x  2 0     0     4096 Jan  1  1970 /nix/store/abc-ollama/bin
+-r-xr-xr-x  1 0     0 28627920 Jan  1  1970 /nix/store/abc-ollama/bin/ollama
+`
+	for _, tc := range []struct {
+		name, mode, uid string
+		trusted         bool
+	}{
+		{"sticky store", "drwxrwxr-t", "0", true},
+		{"store without the sticky bit", "drwxrwxr-x", "0", false},
+		{"store anyone can write to", "drwxrwxrwt", "0", false},
+		{"entry a build user owns", "drwxrwxr-t", "30001", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			lstat, _ := fakeLstat(fmt.Sprintf(store, tc.mode, tc.uid))
+			_, reason := trustedResolution("/nix/store/abc-ollama/bin/ollama", 0, lstat)
+			assert.Equal(t, tc.trusted, reason == "", reason)
+		})
+	}
+}
+
 func TestPathComponents(t *testing.T) {
 	assert.Empty(t, pathComponents("/"))
 	assert.Equal(t, []string{"usr", "bin", "..", "x"}, pathComponents("/usr//bin/./../x/"))

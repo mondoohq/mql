@@ -293,8 +293,8 @@ func trustedResolution(p string, uid int64, lstat func([]string) lsResult) (stri
 // the kernel does, not to the text of the path: in "sub/../bin" where sub is
 // a link, ".." leaves the link's target.
 func resolveTrusted(p string, uid int64, lstat func([]string) lsResult, wantDir bool) (target string, entry pathEntry, reason string, missing bool) {
-	trusted := func(e pathEntry) bool {
-		return (e.uid == 0 || e.uid == uid) && !e.writableByOthers()
+	trusted := func(p string, e pathEntry) bool {
+		return (e.uid == 0 || e.uid == uid) && (!e.writableByOthers() || isNixStore(p, e))
 	}
 	if !strings.HasPrefix(p, "/") {
 		return "", pathEntry{}, p + " is not absolute", false
@@ -352,7 +352,7 @@ func resolveTrusted(p string, uid int64, lstat func([]string) lsResult, wantDir 
 					restarted = true
 					break
 				}
-				if !trusted(e) && reason == "" {
+				if !trusted(q, e) && reason == "" {
 					reason = q + " is owned by uid " + strconv.FormatInt(e.uid, 10) + " with mode " + e.mode
 				}
 				if len(rest) > 0 && !e.isDir() {
@@ -381,6 +381,16 @@ func resolveTrusted(p string, uid int64, lstat func([]string) lsResult, wantDir 
 		return "", pathEntry{}, dir + " is a directory", false
 	}
 	return dir, entry, reason, false
+}
+
+// isNixStore reports whether the entry is the Nix store in its standard mode,
+// root:nixbld 1775. The build users may add entries to it, but the sticky bit
+// keeps them from replacing or removing one that root owns, and every entry
+// walked through below it is checked itself. Any other sticky directory stays
+// untrusted: /tmp holds whatever another account put there first.
+func isNixStore(p string, e pathEntry) bool {
+	return p == "/nix/store" && e.uid == 0 && e.isDir() && len(e.mode) >= 10 &&
+		(e.mode[9] == 't' || e.mode[9] == 'T') && e.mode[8] != 'w'
 }
 
 // pathComponents splits a path into its names, dropping empty ones and "."
