@@ -225,8 +225,8 @@ func (c *mqlNetwork) primaryIPByDefaultRoute(version uint8, defaultDests []strin
 // findPrimaryIP is primaryIPByDefaultRoute's search. It also returns the
 // address resource when the search found the address on an interface, so the
 // ipAddress resource can hand that one back rather than build a second one for
-// the same address. The resource is nil when the route itself named its source
-// address, and the address is unset where no routable one remains.
+// the same address. The resource is nil when the route itself named a source address
+// that its interface does not report, and the address is unset where no routable one remains.
 func (c *mqlNetwork) findPrimaryIP(version uint8, defaultDests []string) (llx.RawIP, *mqlIpAddress, error) {
 	routes := c.GetRoutes()
 	if routes.Error != nil {
@@ -259,6 +259,11 @@ func (c *mqlNetwork) findPrimaryIP(version uint8, defaultDests []string) (llx.Ra
 		// The address the route itself says traffic leaves from. It need not
 		// be on the interface: a host routing with BGP sends from its loopback.
 		if src := llx.ParseIP(route.Source.Data); isPrimaryIPCandidate(src, version) {
+			// Several interfaces can carry the same address; the one the
+			// route uses has the matching gateway and subnet.
+			if iface := route.GetIface(); iface.Error == nil {
+				return src, interfaceIPAddress(iface.Data, src), nil
+			}
 			return src, nil, nil
 		}
 
@@ -291,6 +296,24 @@ func (c *mqlNetwork) findPrimaryIP(version uint8, defaultDests []string) (llx.Ra
 	return llx.RawIP{}, nil, nil
 }
 
+// interfaceIPAddress returns the resource of ip on iface, or nil when the
+// interface does not report that address.
+func interfaceIPAddress(iface *mqlNetworkInterface, ip llx.RawIP) *mqlIpAddress {
+	if iface == nil {
+		return nil
+	}
+	ips := iface.GetIps()
+	if ips.Error != nil {
+		return nil
+	}
+	for _, ipRes := range ips.Data {
+		if addr, ok := ipRes.(*mqlIpAddress); ok && addr.Ip.Data.Equal(ip.IP) {
+			return addr
+		}
+	}
+	return nil
+}
+
 // ipAddressResource returns the address resource of the interface that carries
 // ip. An address no interface reports has no network context to give, so its
 // other fields are null.
@@ -300,23 +323,16 @@ func (c *mqlNetwork) ipAddressResource(ip llx.RawIP) (*mqlIpAddress, error) {
 		return nil, interfaces.Error
 	}
 	for _, ifaceRes := range interfaces.Data {
-		iface, ok := ifaceRes.(*mqlNetworkInterface)
-		if !ok {
-			continue
-		}
-		ips := iface.GetIps()
-		if ips.Error != nil {
-			continue
-		}
-		for _, ipRes := range ips.Data {
-			if addr, ok := ipRes.(*mqlIpAddress); ok && addr.Ip.Data.Equal(ip.IP) {
-				return addr, nil
-			}
+		iface, _ := ifaceRes.(*mqlNetworkInterface)
+		if addr := interfaceIPAddress(iface, ip); addr != nil {
+			return addr, nil
 		}
 	}
 
+	// The ID differs from the plain address the cloud instance metadata uses
+	// for its own ipAddress, which does have a subnet and a gateway.
 	res, err := CreateResource(c.MqlRuntime, "ipAddress", map[string]*llx.RawData{
-		"__id":      llx.StringData(ip.IP.String()),
+		"__id":      llx.StringData("route-source/" + ip.IP.String()),
 		"ip":        llx.IPData(ip),
 		"subnet":    llx.NilData,
 		"cidr":      llx.NilData,

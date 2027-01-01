@@ -242,4 +242,20 @@ func TestInitIpAddressResolvesTheRouteSource(t *testing.T) {
 	bare := got.(*mqlIpAddress)
 	assert.Equal(t, "172.17.2.44", bare.Ip.Data.IP.String())
 	assert.True(t, bare.Cidr.IsNull())
+	assert.NotEqual(t, "172.17.2.44", bare.__id, "the cloud instance's address has this ID")
+
+	// Synthetic: an unnumbered host has the address on lo as well. The one on
+	// the route's interface wins, although lo is listed first.
+	onLo, onRoute := addr("172.17.2.44"), addr("172.17.2.44")
+	n.Interfaces.Data = []any{&mqlNetworkInterface{Ips: plugin.TValue[[]any]{State: plugin.StateIsSet, Data: []any{onLo}}}}
+	defaults := n.GetRoutes().Data.GetDefaults()
+	require.NoError(t, defaults.Error)
+	for _, r := range defaults.Data {
+		r.(*mqlNetworkRoute).Iface = plugin.TValue[*mqlNetworkInterface]{State: plugin.StateIsSet, Data: &mqlNetworkInterface{
+			Ips: plugin.TValue[[]any]{State: plugin.StateIsSet, Data: []any{onRoute}},
+		}}
+	}
+	_, got, err = initIpAddress(runtime, map[string]*llx.RawData{})
+	require.NoError(t, err)
+	assert.Same(t, onRoute, got)
 }
