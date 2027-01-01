@@ -317,6 +317,33 @@ func TestSelinuxModulesKeepEveryPriority(t *testing.T) {
 	}, got)
 }
 
+// Measured: CentOS 6.10, policycoreutils 2.0.83, 2026-12-31, both outputs cut
+// short. The usage text used to be listed as modules.
+func TestSelinuxModulesRhel6(t *testing.T) {
+	conn, err := mock.New(0, &inventory.Asset{
+		Platform: &inventory.Platform{Name: "centos", Version: "6.10", Family: []string{"redhat", "linux", "unix"}},
+	}, mock.WithData(&mock.TomlData{Commands: map[string]*mock.Command{
+		semoduleListCmd: {
+			ExitStatus: 1,
+			Stdout:     "usage:  semodule [options]... MODE [MODES]...\nManage SELinux policy modules.\nMODES:\n  -R, --reload\t\t    reload policy\n",
+			Stderr:     "semodule: option '--list-modules' doesn't allow an argument\n",
+		},
+		semoduleLegacyListCmd: {Stdout: "abrt\t1.2.0\t\naccountsd\t1.0.0\t\nada\t1.4.0\t\n"},
+	}}))
+	require.NoError(t, err)
+	rt := &plugin.Runtime{Connection: conn, Resources: &syncx.Map[plugin.Resource]{}}
+	res, err := CreateResource(rt, "selinux", nil)
+	require.NoError(t, err)
+
+	modules := res.(*mqlSelinux).GetModules()
+	require.NoError(t, modules.Error)
+	names := []string{}
+	for _, m := range modules.Data {
+		names = append(names, m.(*mqlSelinuxModule).Name.Data)
+	}
+	assert.Equal(t, []string{"abrt", "accountsd", "ada"}, names)
+}
+
 func TestSelinuxModuleIDNullPriority(t *testing.T) {
 	// semodule -l prints no priority; that module must not share an id with
 	// one listed at a priority, 0 included
