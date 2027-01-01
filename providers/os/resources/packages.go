@@ -285,6 +285,8 @@ func initPackage(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[str
 	res.Files.State = plugin.StateIsSet | plugin.StateIsNull
 	res.License.State = plugin.StateIsSet | plugin.StateIsNull
 	res.InstallDate.State = plugin.StateIsSet | plugin.StateIsNull
+	res.InstallScope.State = plugin.StateIsSet | plugin.StateIsNull
+	res.Vendor.State = plugin.StateIsSet | plugin.StateIsNull
 	res.Macos.State = plugin.StateIsSet | plugin.StateIsNull
 	res.Windows.State = plugin.StateIsSet | plugin.StateIsNull
 	// Nothing came from anywhere when nothing is installed.
