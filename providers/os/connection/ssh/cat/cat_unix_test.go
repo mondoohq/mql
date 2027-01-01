@@ -99,9 +99,7 @@ func TestOpenLimitedRefusesARelativePath(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "#x"), []byte("data"), 0o644))
 	runner := &shellRunner{}
 	fs := New(runner)
-	cwd, _ := os.Getwd()
-	require.NoError(t, os.Chdir(dir))
-	defer os.Chdir(cwd)
+	t.Chdir(dir)
 	for _, name := range []string{"#x", "-x", "x/../#x", "./#x", ""} {
 		_, err := fs.OpenLimited(name, 100)
 		assert.ErrorIs(t, err, os.ErrInvalid, name)

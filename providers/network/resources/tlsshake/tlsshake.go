@@ -565,17 +565,6 @@ var helloRetryRequestRandom = []byte{
 	0x07, 0x9e, 0x09, 0xe2, 0xc8, 0xa8, 0x33, 0x9c,
 }
 
-func hexdump(data []byte) string {
-	var res bytes.Buffer
-	for i := range data {
-		if i > 0 {
-			res.WriteString(" ")
-		}
-		res.WriteString(hex.EncodeToString(data[i : i+1]))
-	}
-	return res.String()
-}
-
 func (s *Tester) parseServerHello(data []byte, version string, conf *ScanConfig) (bool, error) {
 	idx := 0
 
