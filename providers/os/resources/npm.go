@@ -253,8 +253,9 @@ func collectNpmPackagesInPaths(runtime *plugin.Runtime, fs afero.Fs, paths []str
 			for _, nodePkg := range files {
 				p := nodePkg.Name()
 
-				// we ignore the files
-				if !nodePkg.IsDir() {
+				// we ignore the files, and dot directories: .bin, or the
+				// .<name>-<suffix> that an interrupted install leaves behind
+				if !nodePkg.IsDir() || strings.HasPrefix(p, ".") {
 					continue
 				}
 
@@ -267,6 +268,7 @@ func collectNpmPackagesInPaths(runtime *plugin.Runtime, fs afero.Fs, paths []str
 						continue
 					}
 					scopedPkgs, err := d.Readdirnames(-1)
+					d.Close()
 					if err != nil {
 						continue
 					}
