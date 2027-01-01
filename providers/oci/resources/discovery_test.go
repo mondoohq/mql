@@ -572,3 +572,15 @@ func TestRunDiscoveryTargetsErrors(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, assets)
 }
+
+// Synthetic: a panic in one target reaches the goroutine that serves the request.
+func TestRunDiscoveryTargetsPanicsInTheCaller(t *testing.T) {
+	assert.PanicsWithValue(t, "nil pointer", func() {
+		_, _ = runDiscoveryTargets([]string{"a", "b"}, func(target string) ([]*inventory.Asset, error) {
+			if target == "b" {
+				panic("nil pointer")
+			}
+			return nil, nil
+		})
+	})
+}

@@ -17,6 +17,7 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/oci/connection"
 	"go.mondoo.com/mql/utils/stringx"
+	"go.mondoo.com/mql/utils/syncx"
 )
 
 // Discovery target constants. `auto` covers the tenancy plus every listed
@@ -424,15 +425,19 @@ func runDiscoveryTargets(targets []string, discover func(target string) ([]*inve
 
 	assets := make([][]*inventory.Asset, len(targets))
 	errs := make([]error, len(targets))
+	var panics syncx.Panics
 	var wg sync.WaitGroup
 	for _, group := range groups {
 		wg.Go(func() {
-			for _, i := range group {
-				assets[i], errs[i] = discover(targets[i])
-			}
+			panics.Catch(func() {
+				for _, i := range group {
+					assets[i], errs[i] = discover(targets[i])
+				}
+			})
 		})
 	}
 	wg.Wait()
+	panics.Rethrow()
 
 	var (
 		res          []*inventory.Asset

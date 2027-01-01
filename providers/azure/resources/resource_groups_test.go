@@ -142,3 +142,16 @@ func TestListByResourceGroup(t *testing.T) {
 		assert.Greater(t, peak.Load(), int32(1))
 	})
 }
+
+// Synthetic: a panic while listing one group reaches the goroutine that serves
+// the request, the only one the plugin recovers in.
+func TestListByResourceGroupPanicsInTheCaller(t *testing.T) {
+	assert.PanicsWithValue(t, "nil pointer", func() {
+		_, _ = listByResourceGroup([]string{"a", "b"}, func(group string) ([]int, error) {
+			if group == "b" {
+				panic("nil pointer")
+			}
+			return nil, nil
+		})
+	})
+}

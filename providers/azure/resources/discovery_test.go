@@ -14,6 +14,7 @@ import (
 	subscriptions "github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/resources/armsubscriptions/v2"
 	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/log"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
@@ -601,4 +602,19 @@ func TestRunDiscoveryTasks(t *testing.T) {
 		})
 		require.Equal(t, []string{"first", "second"}, names(got))
 	})
+}
+
+// Synthetic: a panic in one target costs only that target, like an error does.
+func TestRunDiscoveryTasksSurvivesAPanic(t *testing.T) {
+	var unset map[string]int
+	got := runDiscoveryTasks([][]discoveryTask{
+		{
+			{"broken", func() ([]*inventory.Asset, error) { unset["x"] = 1; return nil, nil }},
+			{"same group", func() ([]*inventory.Asset, error) { return []*inventory.Asset{{Name: "a"}}, nil }},
+		},
+		{{"other group", func() ([]*inventory.Asset, error) { return []*inventory.Asset{{Name: "b"}}, nil }}},
+	})
+	require.Len(t, got, 2)
+	assert.Equal(t, "a", got[0].Name)
+	assert.Equal(t, "b", got[1].Name)
 }
