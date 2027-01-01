@@ -26,6 +26,7 @@ import (
 	"go.mondoo.com/mql/providers/azure/connection"
 	"go.mondoo.com/mql/types"
 	"go.mondoo.com/mql/utils/stringx"
+	"go.mondoo.com/mql/utils/syncx"
 	"golang.org/x/sync/errgroup"
 
 	network "github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/network/armnetwork/v13"
@@ -635,16 +636,18 @@ func (a *mqlAzureSubscriptionNetworkService) flowLogsByWatcher() (map[string]wat
 // at a time. A watcher that fails keeps its own error, the others their data.
 func collectWatcherFlowLogs(watchers []any, list func(*mqlAzureSubscriptionNetworkServiceWatcher) ([]any, error)) map[string]watcherFlowLogs {
 	answers := make([]watcherFlowLogs, len(watchers))
+	var panics syncx.Panics
 	var grp errgroup.Group
 	grp.SetLimit(watcherFanOutLimit)
 	for i := range watchers {
 		watcher := watchers[i].(*mqlAzureSubscriptionNetworkServiceWatcher)
 		grp.Go(func() error {
-			answers[i].flowLogs, answers[i].err = list(watcher)
+			panics.Catch(func() { answers[i].flowLogs, answers[i].err = list(watcher) })
 			return nil
 		})
 	}
 	_ = grp.Wait()
+	panics.Rethrow()
 
 	res := make(map[string]watcherFlowLogs, len(watchers))
 	for i := range watchers {

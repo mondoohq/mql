@@ -6,7 +6,10 @@ package jobpool
 import (
 	"errors"
 	"fmt"
+	"runtime/debug"
 	"sync"
+
+	"github.com/rs/zerolog/log"
 )
 
 type JobResult any
@@ -24,13 +27,22 @@ func NewJob(f func() (JobResult, error)) *Job {
 }
 
 // Run runs a job and does appropriate accounting via a given sync.WorkGroup
+//
+// A panic in the job becomes its error. The pool runs jobs in goroutines of its
+// own, where a panic would end the provider process and every scan that uses it.
 func (t *Job) Run(wg *sync.WaitGroup) {
+	defer wg.Done()
+	defer func() {
+		if r := recover(); r != nil {
+			log.Error().Interface("panic", r).Str("stack", string(debug.Stack())).Msg("panic in a jobpool job")
+			t.Result, t.Err = nil, fmt.Errorf("panic in a parallel task: %v", r)
+		}
+	}()
 	if t.f == nil {
 		t.Err = fmt.Errorf("no function to run in jobpool: %s", t.Err)
-	} else {
-		t.Result, t.Err = t.f()
+		return
 	}
-	wg.Done()
+	t.Result, t.Err = t.f()
 }
 
 // Pool is a worker group that runs a number of jobs

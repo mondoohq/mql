@@ -865,3 +865,11 @@ func TestCollectWatcherFlowLogs(t *testing.T) {
 	_, err = indexFlowLogsByTarget(got)
 	assert.Error(t, err, "a missing region must not read as a target without a flow log")
 }
+
+// Synthetic: the panic reaches the caller, which recovers from it.
+func TestCollectWatcherFlowLogsHandsOnAPanic(t *testing.T) {
+	watchers := []any{&mqlAzureSubscriptionNetworkServiceWatcher{}}
+	assert.PanicsWithValue(t, "boom", func() {
+		collectWatcherFlowLogs(watchers, func(*mqlAzureSubscriptionNetworkServiceWatcher) ([]any, error) { panic("boom") })
+	})
+}

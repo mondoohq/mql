@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"runtime/debug"
 	"slices"
 	"strings"
 	"sync"
@@ -23,6 +24,7 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/util/convert"
 	"go.mondoo.com/mql/providers/azure/connection"
 	"go.mondoo.com/mql/utils/stringx"
+	"go.mondoo.com/mql/utils/syncx"
 	"golang.org/x/sync/errgroup"
 )
 
@@ -653,6 +655,18 @@ type discoveryTask struct {
 	run    func() ([]*inventory.Asset, error)
 }
 
+// runRecovered is run with a panic turned into the error of this target. In a
+// goroutine it would end the provider process.
+func (t discoveryTask) runRecovered() (assets []*inventory.Asset, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			log.Error().Interface("panic", r).Str("target", t.target).Str("stack", string(debug.Stack())).Msg("panic in azure discovery")
+			assets, err = nil, fmt.Errorf("panic while discovering %s: %v", t.target, r)
+		}
+	}()
+	return t.run()
+}
+
 // runDiscoveryTasks runs the groups at the same time, and the tasks of a group
 // one after the other. The assets are returned in the order of the tasks.
 //
@@ -666,7 +680,7 @@ func runDiscoveryTasks(groups [][]discoveryTask) []*inventory.Asset {
 	for i, tasks := range groups {
 		wg.Go(func() {
 			for _, task := range tasks {
-				assets, err := task.run()
+				assets, err := task.runRecovered()
 				if err != nil {
 					log.Warn().Err(err).Str("target", task.target).Msg("could not discover azure assets for target, skipping")
 					continue
@@ -917,6 +931,7 @@ const containerFanOutLimit = 10
 // keeps, several accounts at a time, onto the account resources. Failures stay on
 // the account's field, where the caller finds them.
 func fetchStorageContainers(accounts []any, filters connection.GeneralDiscoveryFilters) {
+	var panics syncx.Panics
 	var grp errgroup.Group
 	grp.SetLimit(containerFanOutLimit)
 	for _, account := range accounts {
@@ -925,11 +940,12 @@ func fetchStorageContainers(accounts []any, filters connection.GeneralDiscoveryF
 			continue
 		}
 		grp.Go(func() error {
-			a.GetContainers()
+			panics.Catch(func() { a.GetContainers() })
 			return nil
 		})
 	}
 	_ = grp.Wait()
+	panics.Rethrow()
 }
 
 func discoverStorageAccountsContainers(runtime *plugin.Runtime, subsWithConfig []subWithConfig, filters connection.GeneralDiscoveryFilters) ([]*inventory.Asset, error) {
