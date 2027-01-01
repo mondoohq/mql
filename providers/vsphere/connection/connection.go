@@ -7,6 +7,7 @@ import (
 	"context"
 	"crypto/tls"
 	"errors"
+	"fmt"
 	"net"
 	"net/http"
 	"net/url"
@@ -69,6 +70,10 @@ const connectTimeout = 10 * time.Second
 // limitConnectTime bounds the time a transport spends on establishing a
 // connection. All service clients of a vSphere client share its transport. The
 // dial function govmomi sets ignores its context, so it is replaced.
+//
+// govmomi's dial function also accepts an untrusted certificate by a thumbprint
+// that vCenter's lookup service names. That is left out: it matters only for an
+// SSO service on another host, which vSphere 7 removed.
 func limitConnectTime(t *http.Transport, timeout time.Duration) {
 	t.DialTLSContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
 		ctx, cancel := context.WithTimeout(ctx, timeout)
@@ -102,8 +107,11 @@ func NewVsphereConnection(id uint32, asset *inventory.Asset, conf *inventory.Con
 	}
 
 	ctx := context.Background()
-	client, err := govmomi.NewClient(ctx, vsphereUrl, true)
+	client, err := govmomi.NewClient(ctx, vsphereUrl, conf.Insecure)
 	if err != nil {
+		if soap.IsCertificateUntrusted(err) {
+			return nil, fmt.Errorf("%w (for a host with a self-signed certificate use --insecure, or `insecure: true` in an inventory)", err)
+		}
 		return nil, err
 	}
 	limitConnectTime(client.DefaultTransport(), connectTimeout)

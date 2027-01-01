@@ -27,7 +27,7 @@ cnspec scan vsphere <USER>@<HOST> --ask-pass
 docker run -d --rm --name vcsim --platform linux/amd64 -p 127.0.0.1:8989:8989 \
   vmware/vcsim:latest -l 0.0.0.0:8989 -dc 2 -folder 1 -cluster 1 -host 2 -vm 2
 
-mql run vsphere user@127.0.0.1:8989 -p pass --discover api \
+mql run vsphere user@127.0.0.1:8989 -p pass --insecure --discover api \
   -c 'vsphere.datacenters { inventoryPath hosts.length vms.length }'
 ```
 
