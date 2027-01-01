@@ -6,7 +6,6 @@ package resources
 import (
 	"errors"
 	"path"
-	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -205,8 +204,7 @@ func queryUserSessions(runtime *plugin.Runtime) ([]loginsession.Session, error) 
 // on. It exits 1 for that, the same code it uses for a failure, so the message
 // tells the two apart: "No User exists for *" in English. The message is
 // translated on other display languages, but it is always one line that
-// echoes the `*` the command queried for as a word of its own, which an error
-// message does not.
+// echoes the `*` the command queried for, which an error message does not.
 func queryUserNoSessions(exit int64, stdout, stderr string) bool {
 	if exit != 1 || strings.TrimSpace(stdout) != "" {
 		return false
@@ -218,7 +216,16 @@ func queryUserNoSessions(exit int64, stdout, stderr string) bool {
 	if msg == "" || strings.ContainsAny(msg, "\r\n") {
 		return false
 	}
-	return slices.Contains(strings.Fields(msg), "*")
+	// Japanese and Chinese put no spaces around the value, so a `*` counts
+	// unless it is part of a path, a wildcard or a drive.
+	for i := range len(msg) {
+		if msg[i] == '*' &&
+			(i == 0 || !strings.ContainsRune(`/\.:`, rune(msg[i-1]))) &&
+			(i == len(msg)-1 || !strings.ContainsRune(`/\.:`, rune(msg[i+1]))) {
+			return true
+		}
+	}
+	return false
 }
 
 // queryUserError returns the error of a `query user` that exited non-zero, or

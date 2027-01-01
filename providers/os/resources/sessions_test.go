@@ -155,6 +155,8 @@ func TestQueryUserError(t *testing.T) {
 
 	t.Run("nobody logged on, other display language", func(t *testing.T) {
 		assert.NoError(t, queryUserError(1, "", "Kein Benutzer für * vorhanden\r\n"))
+		// Synthetic: a language that puts no spaces around the value.
+		assert.NoError(t, queryUserError(1, "", "*のユーザーは存在しません\r\n"))
 	})
 
 	t.Run("query.exe missing", func(t *testing.T) {

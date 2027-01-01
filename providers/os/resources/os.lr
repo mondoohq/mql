@@ -1920,7 +1920,7 @@ authorizedkeys.entry @defaults("key") {
 // privileged-group membership (`sudo`, `wheel`, `docker`, `adm`, and so
 // on) and to confirm only expected accounts are present.
 group @defaults("name gid") {
-  init(name string)
+  init(id string)
   // Group ID
   gid int
   // Group's security identifier (Windows)
