@@ -110,7 +110,13 @@ func optTime(t time.Time) *llx.RawData {
 }
 
 func (s *mqlSession) user() (*mqlUser, error) {
-	raw, err := CreateResource(s.MqlRuntime, "users", nil)
+	return localAccount(s.MqlRuntime, s.UserName.Data, &s.User)
+}
+
+// localAccount resolves a recorded user name to its local account, and marks
+// field null when there is none.
+func localAccount(runtime *plugin.Runtime, name string, field *plugin.TValue[*mqlUser]) (*mqlUser, error) {
+	raw, err := CreateResource(runtime, "users", nil)
 	if err != nil {
 		return nil, err
 	}
@@ -118,10 +124,10 @@ func (s *mqlSession) user() (*mqlUser, error) {
 	if err := users.refreshCache(nil); err != nil {
 		return nil, err
 	}
-	if u, ok := users.usersByName[s.UserName.Data]; ok {
+	if u, ok := users.usersByName[name]; ok {
 		return u, nil
 	}
-	s.User.State = plugin.StateIsSet | plugin.StateIsNull
+	field.State = plugin.StateIsSet | plugin.StateIsNull
 	return nil, nil
 }
 
