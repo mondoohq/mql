@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -628,7 +628,9 @@ func (a *mqlAwsInspectorFinding) packageVulnerability() (*mqlAwsInspectorFinding
 	if err != nil {
 		return nil, err
 	}
-	return mqlPvd.(*mqlAwsInspectorFindingPackageVulnerability), nil
+	mqlVulnerability := mqlPvd.(*mqlAwsInspectorFindingPackageVulnerability)
+	mqlVulnerability.cacheRegion = a.Region.Data
+	return mqlVulnerability, nil
 }
 
 func (a *mqlAwsInspectorFindingPackageVulnerability) id() (string, error) {

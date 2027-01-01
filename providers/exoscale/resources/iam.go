@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -16,6 +16,9 @@ import (
 
 type mqlExoscaleIamRoleInternal struct {
 	cachePolicy *v3.IAMPolicy
+	// Assume role policy of the list record; nil when the list call did not
+	// carry one.
+	cacheAssumeRolePolicy *v3.IAMAssumeRolePolicy
 }
 
 func (r *mqlExoscale) iamRoles() ([]any, error) {
@@ -39,6 +42,7 @@ func (r *mqlExoscale) iamRoles() ([]any, error) {
 			return nil, err
 		}
 		m.(*mqlExoscaleIamRole).cachePolicy = role.Policy
+		m.(*mqlExoscaleIamRole).cacheAssumeRolePolicy = role.AssumeRolePolicy
 		out = append(out, m)
 	}
 	return out, nil
@@ -50,6 +54,64 @@ func (r *mqlExoscaleIamRole) policy() (*mqlExoscaleIamPolicy, error) {
 		return nil, nil
 	}
 	return newMqlExoscaleIamPolicy(r.MqlRuntime, "role/"+r.Id.Data, r.cachePolicy)
+}
+
+// assumeRolePolicyRules keeps the API order: rules are evaluated top to
+// bottom. A list record without an assume role policy does not prove the role
+// has none, so the role is read on its own before answering.
+func (r *mqlExoscaleIamRole) assumeRolePolicyRules() ([]any, error) {
+	p := r.cacheAssumeRolePolicy
+	if p == nil {
+		role, err := conn(r.MqlRuntime).Client().GetIAMRole(ctx(), v3.UUID(r.Id.Data))
+		if err != nil {
+			return nil, classifyError(err, "get-iam-role")
+		}
+		if role != nil {
+			p = role.AssumeRolePolicy
+		}
+	}
+	if p == nil {
+		return []any{}, nil
+	}
+	return newMqlExoscaleIamPolicyRules(r.MqlRuntime, "assumeRole/"+r.Id.Data, p.Rules)
+}
+
+// apiKeys scans the listed API keys for the ones bound to this role.
+func (r *mqlExoscaleIamRole) apiKeys() ([]any, error) {
+	ns, err := root(r.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	list := ns.GetIamApiKeys()
+	if list.Error != nil {
+		return nil, list.Error
+	}
+	out := []any{}
+	for _, k := range list.Data {
+		if k.(*mqlExoscaleIamApiKey).cacheRoleID == r.Id.Data {
+			out = append(out, k)
+		}
+	}
+	return out, nil
+}
+
+// users scans the listed users for the ones who hold this role.
+func (r *mqlExoscaleIamRole) users() ([]any, error) {
+	ns, err := root(r.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	list := ns.GetIamUsers()
+	if list.Error != nil {
+		return nil, list.Error
+	}
+	out := []any{}
+	for _, u := range list.Data {
+		if u.(*mqlExoscaleIamUser).cacheRoleID == r.Id.Data {
+			out = append(out, u)
+		}
+	}
+	return out, nil
 }
 
 func roleByID(runtime *plugin.Runtime, id string, field *plugin.TValue[*mqlExoscaleIamRole]) (*mqlExoscaleIamRole, error) {
@@ -143,14 +205,107 @@ func (r *mqlExoscaleIamPolicy) services() ([]any, error) {
 	return out, nil
 }
 
+// policyAllowsService reports whether the policy allows a service without
+// restriction. known is false when rule expressions decide, or when the
+// policy carries a value this code does not know: the caller then answers
+// null instead of guessing.
+func policyAllowsService(p *v3.IAMPolicy, service string) (allowed, known bool) {
+	if p == nil {
+		return false, false
+	}
+	if svc, ok := p.Services[service]; ok {
+		switch svc.Type {
+		case v3.IAMServicePolicyTypeAllow:
+			return true, true
+		case v3.IAMServicePolicyTypeDeny:
+			return false, true
+		default:
+			return false, false
+		}
+	}
+	switch p.DefaultServiceStrategy {
+	case v3.IAMPolicyDefaultServiceStrategyAllow:
+		return true, true
+	case v3.IAMPolicyDefaultServiceStrategyDeny:
+		return false, true
+	default:
+		return false, false
+	}
+}
+
+// policyAllowsAllServices reports whether the policy allows every service
+// without restriction. It answers only what the strategy and the service
+// types settle on their own:
+//   - a service of type deny is refused whatever the rest says: false
+//   - default deny with no service policy refuses everything: false
+//   - default allow with only allow services restricts nothing: true
+//
+// Everything else is unknown. A rules service can still allow every request
+// (an expression that always matches), and a deny default can still cover
+// every service by naming each one, so neither may read as restricted.
+func policyAllowsAllServices(p *v3.IAMPolicy) (allowed, known bool) {
+	if p == nil {
+		return false, false
+	}
+	def := p.DefaultServiceStrategy
+	if def != v3.IAMPolicyDefaultServiceStrategyAllow && def != v3.IAMPolicyDefaultServiceStrategyDeny {
+		return false, false
+	}
+	onlyAllow := true
+	for _, svc := range p.Services {
+		switch svc.Type {
+		case v3.IAMServicePolicyTypeDeny:
+			return false, true
+		case v3.IAMServicePolicyTypeAllow:
+		default:
+			onlyAllow = false
+		}
+	}
+	if def == v3.IAMPolicyDefaultServiceStrategyDeny {
+		if len(p.Services) == 0 {
+			return false, true
+		}
+		return false, false
+	}
+	if onlyAllow {
+		return true, true
+	}
+	return false, false
+}
+
+func (r *mqlExoscaleIamPolicy) allowsAllServices() (bool, error) {
+	allowed, known := policyAllowsAllServices(r.cache)
+	if !known {
+		nullResource(&r.AllowsAllServices)
+		return false, nil
+	}
+	return allowed, nil
+}
+
+func (r *mqlExoscaleIamPolicy) allowsIam() (bool, error) {
+	allowed, known := policyAllowsService(r.cache, "iam")
+	if !known {
+		nullResource(&r.AllowsIam)
+		return false, nil
+	}
+	return allowed, nil
+}
+
 // rules keeps the API order: rules are evaluated top to bottom.
 func (r *mqlExoscaleIamPolicyService) rules() ([]any, error) {
-	out := make([]any, 0, len(r.cacheRules))
-	for i, rule := range r.cacheRules {
-		res, err := CreateResource(r.MqlRuntime, "exoscale.iam.policy.rule", map[string]*llx.RawData{
-			"__id":       llx.StringData("exoscale.iam.policy.rule/" + r.key + "/" + strconv.Itoa(i)),
+	return newMqlExoscaleIamPolicyRules(r.MqlRuntime, r.key, r.cacheRules)
+}
+
+// newMqlExoscaleIamPolicyRules builds the rules of one rule list. The key
+// names the list and, with the position, keys the cache entry.
+func newMqlExoscaleIamPolicyRules(runtime *plugin.Runtime, key string, rules []v3.IAMServicePolicyRule) ([]any, error) {
+	out := make([]any, 0, len(rules))
+	for i, rule := range rules {
+		res, err := CreateResource(runtime, "exoscale.iam.policy.rule", map[string]*llx.RawData{
+			"__id":       llx.StringData("exoscale.iam.policy.rule/" + key + "/" + strconv.Itoa(i)),
 			"action":     llx.StringData(string(rule.Action)),
 			"expression": llx.StringData(rule.Expression),
+			"resources":  stringArrayData(rule.Resources),
 		})
 		if err != nil {
 			return nil, err

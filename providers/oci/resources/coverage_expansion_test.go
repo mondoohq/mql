@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -149,22 +149,21 @@ func TestOciCompartmentArgsIsAccessible(t *testing.T) {
 		assert.Equal(t, llx.BoolData(false), args["isAccessible"])
 	})
 
-	// The tenancy root is read with GetCompartment rather than as part of the
-	// subtree listing, and comes back without the field. Null keeps "we never
-	// asked" apart from "the caller cannot look inside"; a default false would
-	// make the root look walled off from its own owner.
-	t.Run("not reported stays null", func(t *testing.T) {
+	// Measured: us-sanjose-1, 2026-12-30. `oci iam compartment list
+	// --compartment-id-in-subtree true` returns is-accessible null for every
+	// compartment, while `compartment get` on the same one returns true. The
+	// field must stay unset so the accessor reads the accessible listing; a
+	// null here made every compartment below the root read null.
+	t.Run("not reported is left to the accessor", func(t *testing.T) {
 		args := ociCompartmentArgs(identity.Compartment{})
-		require.Contains(t, args, "isAccessible")
-		assert.Equal(t, llx.NilData, args["isAccessible"])
+		assert.NotContains(t, args, "isAccessible")
 	})
 
-	// ociCompartmentUnreadable derives its field list from ociCompartmentArgs,
-	// so a new field is nulled there without a second edit. Assert it, because
-	// an unset field crosses the plugin boundary as an untyped primitive.
+	// Synthetic: an unreadable compartment must carry an explicit null, because
+	// an unset field crosses the plugin boundary as an untyped primitive, and
+	// the accessor must not answer for a compartment that could not be read.
 	t.Run("an unreadable compartment nulls it", func(t *testing.T) {
-		yes := true
-		args := ociCompartmentArgs(identity.Compartment{IsAccessible: &yes})
+		args := ociCompartmentArgs(identity.Compartment{})
 		args["id"] = llx.StringData("ocid1.compartment.oc1..aaaa")
 		ociCompartmentUnreadable(args)
 		assert.Equal(t, llx.NilData, args["isAccessible"])

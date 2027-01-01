@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -69,5 +69,27 @@ func TestAfdCustomDomainTLSArgs(t *testing.T) {
 			ServerTLSGroups: []*armcdn.AfdServerTLSGroup{nil, to.Ptr(armcdn.AfdServerTLSGroupX25519MLKEM768)},
 		})
 		assert.Equal(t, []any{"X25519MLKEM768"}, args["tlsServerGroups"].Value)
+	})
+}
+
+func TestAfdCustomDomainMTLSArgs(t *testing.T) {
+	secret := "/subscriptions/s/resourceGroups/rg/providers/Microsoft.Cdn/profiles/p/secrets/ca"
+	t.Run("client certificate required", func(t *testing.T) {
+		// Synthetic: SDK types with one empty secret reference; no target showed this.
+		args := afdCustomDomainMTLSArgs(&armcdn.ClientCertificateRequiredAndValidatedAdvancedSettings{
+			Scenario:     to.Ptr(armcdn.MtlsScenarioTypeClientCertificateRequiredAndValidated),
+			AllowedFqdns: []*string{to.Ptr("client.example.com")},
+			Secrets:      []*armcdn.ResourceReference{{ID: &secret}, nil, {}},
+		})
+		assert.Equal(t, "ClientCertificateRequiredAndValidated", args["mtlsScenario"].Value)
+		assert.Equal(t, []any{"client.example.com"}, args["mtlsAllowedFqdns"].Value)
+		assert.Equal(t, []any{secret}, args["mtlsSecretIds"].Value)
+		assert.Nil(t, args["mtlsCertificateRevocationCheck"].Value)
+	})
+	t.Run("not configured", func(t *testing.T) {
+		// Synthetic: a domain without mutual TLS; no target showed this.
+		args := afdCustomDomainMTLSArgs(nil)
+		assert.Nil(t, args["mtlsScenario"].Value)
+		assert.Equal(t, []any{}, args["mtlsSecretIds"].Value)
 	})
 }

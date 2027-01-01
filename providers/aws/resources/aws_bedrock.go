@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -2645,6 +2645,13 @@ func (a *mqlAwsBedrockCustomModel) isPublic() (bool, error) {
 // access without a source-scoping condition. isPublic is its deprecated name.
 func (a *mqlAwsBedrockCustomModel) hasWildcardPolicy() (bool, error) {
 	return resourceIsPublicOrUnknown(a.GetPolicyStatements(), &a.HasWildcardPolicy)
+}
+
+// externalAccountPrincipals lists the accounts other than the custom model's own
+// that the policy names as principals. It is null when policyStatements is,
+// which is the policy nobody was allowed to read.
+func (a *mqlAwsBedrockCustomModel) externalAccountPrincipals() ([]any, error) {
+	return resourceExternalAccountPrincipals(a.GetPolicyStatements(), &a.ExternalAccountPrincipals, a.ModelArn.Data)
 }
 
 // resourcePolicy is always empty: GetResourcePolicy accepts only custom

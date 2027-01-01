@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -299,7 +299,7 @@ func (o *mqlOciDatabase) autonomousDatabases() ([]any, error) {
 				}
 
 				ltb := longTermBackupArgs(a.LongTermBackupSchedule, a.NextLongTermBackupTimeStamp)
-				smw := scheduledMaintenanceWindowArgs(a.ScheduledMaintenanceWindow, a.TimeScheduledMaintenanceWindowUpdate)
+				smw := maintenanceWindowArgs(a.AutonomousDatabaseMaintenanceWindow, a.TimeScheduledMaintenanceWindowUpdate)
 
 				encryptionKey := adbEncryptionKeyFromDetails(a.EncryptionKey, nil)
 				var encryptionKeyProvider *string
@@ -354,11 +354,22 @@ func (o *mqlOciDatabase) autonomousDatabases() ([]any, error) {
 					"freeformTags":                         llx.MapData(strMapToAny(a.FreeformTags), types.String),
 					"definedTags":                          llx.MapData(definedTagsToAny(a.DefinedTags), types.Any),
 					"systemTags":                           llx.MapData(definedTagsToAny(a.SystemTags), types.Dict),
+					"privateEndpointFqdn":                  llx.StringDataPtr(nonEmpty(a.PrivateEndpoint)),
+					"connectionProfiles":                   adbConnectionProfiles(a.ConnectionStrings),
+					"databaseTools":                        adbDatabaseTools(a.DbToolsDetails),
+					"customerContacts":                     adbCustomerContacts(a.CustomerContacts),
+					"maintenanceScheduleType":              adbEnumData(string(a.AutonomousMaintenanceScheduleType)),
+					"operationsInsightsStatus":             adbEnumData(string(a.OperationsInsightsStatus)),
+					"databaseManagementStatus":             adbEnumData(string(a.DatabaseManagementStatus)),
+					"storageAutoScalingEnabled":            llx.BoolDataPtr(a.IsAutoScalingForStorageEnabled),
+					"localDisasterRecoveryType":            adbEnumData(string(a.LocalDisasterRecoveryType)),
+					"preview":                              llx.BoolDataPtr(a.IsPreview),
 				})
 				if err != nil {
 					return nil, err
 				}
 				mqlAdb := mqlInstance.(*mqlOciDatabaseAutonomousDatabase)
+				mqlAdb.cacheSecurityAttributes = definedTagsToAny(a.SecurityAttributes)
 				mqlAdb.cacheNsgIDs = convert.SliceAnyToInterface(a.NsgIds)
 				mqlAdb.cacheKmsKeyID = stringValue(a.KmsKeyId)
 				mqlAdb.cacheVaultID = stringValue(a.VaultId)
@@ -388,6 +399,9 @@ type mqlOciDatabaseAutonomousDatabaseInternal struct {
 	cachePublicEndpoint       string
 	cacheEncryptionKey        *adbEncryptionKey
 	cacheEncryptionKeyHistory []*adbEncryptionKey
+	// cacheSecurityAttributes holds the Zero Trust Packet Routing attributes
+	// as the list response reported them, for appliedSecurityAttributes.
+	cacheSecurityAttributes map[string]any
 }
 
 // newOciAutonomousDatabaseConsoleUrls builds one console-URL resource. The
@@ -806,11 +820,14 @@ func longTermBackupArgs(sched *database.LongTermBackUpScheduleDetails, next *com
 	}
 }
 
-// scheduledMaintenanceWindowArgs flattens an Autonomous Database's scheduled
-// maintenance window onto the parent resource. Every value stays null when the
+// maintenanceWindowArgs flattens an Autonomous Database's maintenance window
+// onto the parent resource. The window in effect is
+// autonomousDatabaseMaintenanceWindow. scheduledMaintenanceWindow is a
+// separate record that was null on every database measured, so reading it
+// reported a database with a window as having none. Every value stays null when the
 // window is absent, so a database Oracle patches at a time of its own choosing
 // reads as "not scheduled" rather than as a window with blank values.
-func scheduledMaintenanceWindowArgs(win *database.AutonomousDatabaseMaintenanceWindowSummary, update *common.SDKTime) map[string]*llx.RawData {
+func maintenanceWindowArgs(win *database.AutonomousDatabaseMaintenanceWindowSummary, update *common.SDKTime) map[string]*llx.RawData {
 	var (
 		day           *string
 		startTime     *string

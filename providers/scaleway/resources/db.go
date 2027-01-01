@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -9,6 +9,7 @@ import (
 	"errors"
 	"io"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -79,6 +80,12 @@ func rdbInstanceArgs(in *rdb.Instance) map[string]*llx.RawData {
 		volumeType = llx.StringData(string(v.Type))
 		volumeSize = llx.IntData(sizeInGB(v.Size))
 	}
+	// Without a logs policy, or without a maximum age in it, the retention
+	// is unknown.
+	logsRetention := llx.NilData
+	if p := in.LogsPolicy; p != nil && p.MaxAgeRetention != nil {
+		logsRetention = llx.IntData(int64(*p.MaxAgeRetention))
+	}
 	endpoints, public := rdbEndpoints(in)
 	return map[string]*llx.RawData{
 		"__id":                 llx.StringData("scaleway.rdb.instance/" + string(in.Region) + "/" + in.ID),
@@ -102,7 +109,27 @@ func rdbInstanceArgs(in *rdb.Instance) map[string]*llx.RawData {
 		"endpoints":            llx.ArrayData(endpoints, types.Dict),
 		"tags":                 llx.ArrayData(tagsToAny(in.Tags), types.String),
 		"createdAt":            llx.TimeDataPtr(in.CreatedAt),
+		"logsRetentionDays":    logsRetention,
+		"upgradableVersions":   llx.ArrayData(rdbUpgradableVersions(in.UpgradableVersion), types.Dict),
 	}
+}
+
+// rdbUpgradableVersions maps the engine versions an instance can be upgraded
+// to.
+func rdbUpgradableVersions(versions []*rdb.UpgradableVersion) []any {
+	out := make([]any, 0, len(versions))
+	for _, v := range versions {
+		if v == nil {
+			continue
+		}
+		out = append(out, map[string]any{
+			"id":           v.ID,
+			"name":         v.Name,
+			"version":      v.Version,
+			"minorVersion": v.MinorVersion,
+		})
+	}
+	return out
 }
 
 func rdbSettings(settings []*rdb.InstanceSetting) map[string]any {
@@ -303,6 +330,445 @@ func certificateNotAfter(pemBytes []byte) (time.Time, error) {
 		return time.Time{}, err
 	}
 	return cert.NotAfter, nil
+}
+
+// ---- RDB engine catalog ----
+
+// rdbEngines lists the engine catalog of a region once per connection. A
+// refusal is kept too, so the instances of a region the key cannot read do
+// not each ask again; a transient failure is retried by the next caller.
+func (r *mqlScaleway) rdbEngines(region scw.Region) ([]*rdb.DatabaseEngine, error) {
+	return r.rdbEngineCatalog.get(region, func() ([]*rdb.DatabaseEngine, error) {
+		resp, err := rdb.NewAPI(conn(r.MqlRuntime).Client()).ListDatabaseEngines(&rdb.ListDatabaseEnginesRequest{Region: region}, scw.WithAllPages())
+		if err != nil {
+			return nil, classifyError(err, permRDBReadOnly)
+		}
+		return resp.Engines, nil
+	})
+}
+
+// engineInfo looks the instance's engine version up in the region's engine
+// catalog, listed once per region and connection.
+func (r *mqlScalewayRdbInstance) engineInfo() (*rdb.EngineVersion, error) {
+	rt, err := root(r.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	engines, err := rt.rdbEngines(scw.Region(r.Region.Data))
+	if err != nil {
+		return nil, err
+	}
+	return findEngineVersion(engines, r.Engine.Data), nil
+}
+
+// findEngineVersion returns the catalog entry of an instance's engine, which
+// an instance names as engine and version together (PostgreSQL-16), or nil
+// when the catalog does not list it. A catalog version carries that same
+// name; the engine name joined to the version number is accepted too.
+func findEngineVersion(engines []*rdb.DatabaseEngine, engine string) *rdb.EngineVersion {
+	if engine == "" {
+		return nil
+	}
+	for _, e := range engines {
+		if e == nil {
+			continue
+		}
+		for _, v := range e.Versions {
+			if v == nil {
+				continue
+			}
+			if strings.EqualFold(v.Name, engine) || (v.Version != "" && strings.EqualFold(e.Name+"-"+v.Version, engine)) {
+				return v
+			}
+		}
+	}
+	return nil
+}
+
+func (r *mqlScalewayRdbInstance) engineEndOfLifeAt() (*time.Time, error) {
+	v, err := r.engineInfo()
+	if err != nil {
+		return nil, err
+	}
+	if v == nil || v.EndOfLife == nil {
+		r.EngineEndOfLifeAt.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return v.EndOfLife, nil
+}
+
+func (r *mqlScalewayRdbInstance) engineDisabled() (bool, error) {
+	v, err := r.engineInfo()
+	if err != nil {
+		return false, err
+	}
+	if v == nil {
+		// A version the catalog does not list is unknown, not enabled.
+		r.EngineDisabled.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	return v.Disabled, nil
+}
+
+// ---- RDB users, databases and privileges ----
+
+// rdbChildID is the cache key of a resource that lives inside one Database
+// Instance.
+func (r *mqlScalewayRdbInstance) rdbChildID(resource string, parts ...string) *llx.RawData {
+	return llx.StringData(resource + "/" + r.Region.Data + "/" + r.Id.Data + "/" + strings.Join(parts, "/"))
+}
+
+func (r *mqlScalewayRdbInstance) users() ([]any, error) {
+	resp, err := rdb.NewAPI(conn(r.MqlRuntime).Client()).ListUsers(&rdb.ListUsersRequest{
+		Region:     scw.Region(r.Region.Data),
+		InstanceID: r.Id.Data,
+	}, scw.WithAllPages())
+	if err != nil {
+		return nil, classifyError(err, permRDBReadOnly)
+	}
+	out := make([]any, 0, len(resp.Users))
+	for _, u := range resp.Users {
+		if u == nil {
+			continue
+		}
+		res, err := CreateResource(r.MqlRuntime, "scaleway.rdb.user", map[string]*llx.RawData{
+			"__id":  r.rdbChildID("scaleway.rdb.user", u.Name),
+			"name":  llx.StringData(u.Name),
+			"admin": llx.BoolData(u.IsAdmin),
+		})
+		if err != nil {
+			return nil, err
+		}
+		res.(*mqlScalewayRdbUser).cacheInstance = r
+		out = append(out, res)
+	}
+	return out, nil
+}
+
+func (r *mqlScalewayRdbInstance) databases() ([]any, error) {
+	resp, err := rdb.NewAPI(conn(r.MqlRuntime).Client()).ListDatabases(&rdb.ListDatabasesRequest{
+		Region:     scw.Region(r.Region.Data),
+		InstanceID: r.Id.Data,
+	}, scw.WithAllPages())
+	if err != nil {
+		return nil, classifyError(err, permRDBReadOnly)
+	}
+	out := make([]any, 0, len(resp.Databases))
+	for _, d := range resp.Databases {
+		if d == nil {
+			continue
+		}
+		args := rdbDatabaseArgs(d)
+		args["__id"] = r.rdbChildID("scaleway.rdb.database", d.Name)
+		res, err := CreateResource(r.MqlRuntime, "scaleway.rdb.database", args)
+		if err != nil {
+			return nil, err
+		}
+		res.(*mqlScalewayRdbDatabase).cacheInstance = r
+		out = append(out, res)
+	}
+	return out, nil
+}
+
+func rdbDatabaseArgs(d *rdb.Database) map[string]*llx.RawData {
+	// The API answers a size of 0 when it did not retrieve the size, and a
+	// database is never empty on disk, so 0 is unknown.
+	size := llx.NilData
+	if d.Size > 0 {
+		size = llx.IntData(int64(d.Size))
+	}
+	return map[string]*llx.RawData{
+		"name":      llx.StringData(d.Name),
+		"ownerName": llx.StringData(d.Owner),
+		"managed":   llx.BoolData(d.Managed),
+		"sizeBytes": size,
+	}
+}
+
+func (r *mqlScalewayRdbInstance) privileges() ([]any, error) {
+	resp, err := rdb.NewAPI(conn(r.MqlRuntime).Client()).ListPrivileges(&rdb.ListPrivilegesRequest{
+		Region:     scw.Region(r.Region.Data),
+		InstanceID: r.Id.Data,
+	}, scw.WithAllPages())
+	if err != nil {
+		return nil, classifyError(err, permRDBReadOnly)
+	}
+	out := make([]any, 0, len(resp.Privileges))
+	for _, p := range resp.Privileges {
+		if p == nil {
+			continue
+		}
+		res, err := CreateResource(r.MqlRuntime, "scaleway.rdb.privilege", map[string]*llx.RawData{
+			// A user name cannot hold a slash, so the user comes first and
+			// the database name, which can, comes last.
+			"__id":       r.rdbChildID("scaleway.rdb.privilege", p.UserName, p.DatabaseName),
+			"permission": llx.StringData(string(p.Permission)),
+		})
+		if err != nil {
+			return nil, err
+		}
+		mp := res.(*mqlScalewayRdbPrivilege)
+		mp.cacheInstance = r
+		mp.cacheUserName = p.UserName
+		mp.cacheDatabaseName = p.DatabaseName
+		out = append(out, res)
+	}
+	return out, nil
+}
+
+type mqlScalewayRdbUserInternal struct {
+	cacheInstance *mqlScalewayRdbInstance
+}
+
+type mqlScalewayRdbDatabaseInternal struct {
+	cacheInstance *mqlScalewayRdbInstance
+}
+
+type mqlScalewayRdbPrivilegeInternal struct {
+	cacheInstance     *mqlScalewayRdbInstance
+	cacheUserName     string
+	cacheDatabaseName string
+}
+
+type mqlScalewayRdbBackupInternal struct {
+	cacheInstance *mqlScalewayRdbInstance
+}
+
+// userByName resolves a user of the instance through its once-listed users.
+func (r *mqlScalewayRdbInstance) userByName(name string) (*mqlScalewayRdbUser, bool, error) {
+	if r == nil {
+		return nil, false, nil
+	}
+	users := r.GetUsers()
+	if users.Error != nil {
+		return nil, false, users.Error
+	}
+	return lookupByID(r.MqlRuntime, users.Data, name, func(u *mqlScalewayRdbUser) string { return u.Name.Data })
+}
+
+// databaseByName resolves a database of the instance through its
+// once-listed databases.
+func (r *mqlScalewayRdbInstance) databaseByName(name string) (*mqlScalewayRdbDatabase, bool, error) {
+	if r == nil {
+		return nil, false, nil
+	}
+	dbs := r.GetDatabases()
+	if dbs.Error != nil {
+		return nil, false, dbs.Error
+	}
+	return lookupByID(r.MqlRuntime, dbs.Data, name, func(d *mqlScalewayRdbDatabase) string { return d.Name.Data })
+}
+
+// privilegesWhere returns the instance's privileges for which keep holds.
+func (r *mqlScalewayRdbInstance) privilegesWhere(keep func(*mqlScalewayRdbPrivilege) bool) ([]any, error) {
+	if r == nil {
+		return []any{}, nil
+	}
+	privs := r.GetPrivileges()
+	if privs.Error != nil {
+		return nil, privs.Error
+	}
+	return filterList(privs.Data, keep), nil
+}
+
+func (r *mqlScalewayRdbUser) privileges() ([]any, error) {
+	return r.cacheInstance.privilegesWhere(func(p *mqlScalewayRdbPrivilege) bool {
+		return p.cacheUserName == r.Name.Data
+	})
+}
+
+func (r *mqlScalewayRdbDatabase) privileges() ([]any, error) {
+	return r.cacheInstance.privilegesWhere(func(p *mqlScalewayRdbPrivilege) bool {
+		return p.cacheDatabaseName == r.Name.Data
+	})
+}
+
+func (r *mqlScalewayRdbDatabase) owner() (*mqlScalewayRdbUser, error) {
+	u, ok, err := r.cacheInstance.userByName(r.OwnerName.Data)
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		r.Owner.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return u, nil
+}
+
+func (r *mqlScalewayRdbPrivilege) user() (*mqlScalewayRdbUser, error) {
+	u, ok, err := r.cacheInstance.userByName(r.cacheUserName)
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		r.User.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return u, nil
+}
+
+func (r *mqlScalewayRdbPrivilege) database() (*mqlScalewayRdbDatabase, error) {
+	d, ok, err := r.cacheInstance.databaseByName(r.cacheDatabaseName)
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		r.Database.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return d, nil
+}
+
+// ---- RDB backups and snapshots ----
+
+// sizeBytesData maps an optional byte size; an absent size is null.
+func sizeBytesData(s *scw.Size) *llx.RawData {
+	if s == nil {
+		return llx.NilData
+	}
+	return llx.IntData(int64(*s))
+}
+
+func (r *mqlScalewayRdbInstance) backups() ([]any, error) {
+	id := r.Id.Data
+	resp, err := rdb.NewAPI(conn(r.MqlRuntime).Client()).ListDatabaseBackups(&rdb.ListDatabaseBackupsRequest{
+		Region:     scw.Region(r.Region.Data),
+		InstanceID: &id,
+	}, scw.WithAllPages())
+	if err != nil {
+		return nil, classifyError(err, permRDBReadOnly)
+	}
+	out := make([]any, 0, len(resp.DatabaseBackups))
+	for _, b := range resp.DatabaseBackups {
+		if b == nil {
+			continue
+		}
+		res, err := CreateResource(r.MqlRuntime, "scaleway.rdb.backup", rdbBackupArgs(b, r.Region.Data))
+		if err != nil {
+			return nil, err
+		}
+		res.(*mqlScalewayRdbBackup).cacheInstance = r
+		out = append(out, res)
+	}
+	return out, nil
+}
+
+// rdbBackupArgs maps a logical backup. Its download link is a signed URL
+// and is left out.
+func rdbBackupArgs(b *rdb.DatabaseBackup, instanceRegion string) map[string]*llx.RawData {
+	region := string(b.Region)
+	if region == "" {
+		region = instanceRegion
+	}
+	return map[string]*llx.RawData{
+		"__id":         llx.StringData("scaleway.rdb.backup/" + region + "/" + b.ID),
+		"id":           llx.StringData(b.ID),
+		"name":         llx.StringData(b.Name),
+		"status":       llx.StringData(enumString(b.Status)),
+		"databaseName": llx.StringData(b.DatabaseName),
+		"sizeBytes":    sizeBytesData(b.Size),
+		"region":       llx.StringData(region),
+		"sameRegion":   llx.BoolData(b.SameRegion),
+		"createdAt":    llx.TimeDataPtr(b.CreatedAt),
+		"updatedAt":    llx.TimeDataPtr(b.UpdatedAt),
+		"expiresAt":    llx.TimeDataPtr(b.ExpiresAt),
+	}
+}
+
+func (r *mqlScalewayRdbBackup) database() (*mqlScalewayRdbDatabase, error) {
+	d, ok, err := r.cacheInstance.databaseByName(r.DatabaseName.Data)
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		r.Database.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return d, nil
+}
+
+func (r *mqlScalewayRdbInstance) lastBackupAt() (*time.Time, error) {
+	backups := r.GetBackups()
+	if backups.Error != nil {
+		return nil, backups.Error
+	}
+	var last *time.Time
+	for _, e := range backups.Data {
+		b, ok := e.(*mqlScalewayRdbBackup)
+		if !ok {
+			continue
+		}
+		last = newerUsableBackup(last, b.Status.Data, b.CreatedAt.Data)
+	}
+	if last == nil {
+		r.LastBackupAt.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return last, nil
+}
+
+// newerUsableBackup returns the later of last and the creation time of a
+// backup, counting the backup only when it holds restorable data: ready, or
+// in a state only a completed backup enters (restoring, exporting). A backup
+// that is still being created, failed, is being deleted, or has an unknown
+// status does not count.
+func newerUsableBackup(last *time.Time, status string, createdAt *time.Time) *time.Time {
+	switch rdb.DatabaseBackupStatus(status) {
+	case rdb.DatabaseBackupStatusReady, rdb.DatabaseBackupStatusRestoring, rdb.DatabaseBackupStatusExporting:
+	default:
+		return last
+	}
+	if createdAt == nil || (last != nil && !createdAt.After(*last)) {
+		return last
+	}
+	return createdAt
+}
+
+func (r *mqlScalewayRdbInstance) snapshots() ([]any, error) {
+	id := r.Id.Data
+	resp, err := rdb.NewAPI(conn(r.MqlRuntime).Client()).ListSnapshots(&rdb.ListSnapshotsRequest{
+		Region:     scw.Region(r.Region.Data),
+		InstanceID: &id,
+	}, scw.WithAllPages())
+	if err != nil {
+		return nil, classifyError(err, permRDBReadOnly)
+	}
+	out := make([]any, 0, len(resp.Snapshots))
+	for _, s := range resp.Snapshots {
+		if s == nil {
+			continue
+		}
+		res, err := CreateResource(r.MqlRuntime, "scaleway.rdb.snapshot", rdbSnapshotArgs(s, r.Region.Data))
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, res)
+	}
+	return out, nil
+}
+
+func rdbSnapshotArgs(s *rdb.Snapshot, instanceRegion string) map[string]*llx.RawData {
+	region := string(s.Region)
+	if region == "" {
+		region = instanceRegion
+	}
+	volumeType := ""
+	if s.VolumeType != nil {
+		volumeType = string(s.VolumeType.Type)
+	}
+	return map[string]*llx.RawData{
+		"__id":       llx.StringData("scaleway.rdb.snapshot/" + region + "/" + s.ID),
+		"id":         llx.StringData(s.ID),
+		"name":       llx.StringData(s.Name),
+		"status":     llx.StringData(enumString(s.Status)),
+		"sizeBytes":  sizeBytesData(s.Size),
+		"nodeType":   llx.StringData(s.NodeType),
+		"volumeType": llx.StringData(volumeType),
+		"region":     llx.StringData(region),
+		"createdAt":  llx.TimeDataPtr(s.CreatedAt),
+		"updatedAt":  llx.TimeDataPtr(s.UpdatedAt),
+		"expiresAt":  llx.TimeDataPtr(s.ExpiresAt),
+	}
 }
 
 // privateNetworksByID resolves Private Network ids through the once-listed

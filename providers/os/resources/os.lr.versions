@@ -1,4 +1,4 @@
-# Copyright Mondoo, Inc. 2024, 2026
+# Copyright Mondoo, Inc. 2024, 2027
 # SPDX-License-Identifier: BUSL-1.1
 
 agentinstructions 14.19.1
@@ -907,6 +907,7 @@ chrome.extension.permissions 11.4.84
 chrome.extension.persistent 13.9.3
 chrome.extension.profile 11.4.84
 chrome.extension.profilePath 13.9.3
+chrome.extension.purl 14.82.1
 chrome.extension.referenced 13.9.3
 chrome.extension.state 13.9.3
 chrome.extension.uid 13.9.3
@@ -2207,6 +2208,7 @@ firefox.addon.native 13.9.3
 firefox.addon.path 11.4.86
 firefox.addon.permissions 13.9.3
 firefox.addon.profile 11.4.86
+firefox.addon.purl 14.82.1
 firefox.addon.sourceUri 11.4.86
 firefox.addon.type 11.4.86
 firefox.addon.uid 13.9.3
@@ -3709,6 +3711,7 @@ kernel.installed 9.0.0
 kernel.livepatch 14.6.1
 kernel.livepatch.active 14.6.1
 kernel.livepatch.cves 14.6.1
+kernel.livepatch.effectiveVersion 14.81.3
 kernel.livepatch.patch 14.6.1
 kernel.livepatch.patch.enabled 14.6.1
 kernel.livepatch.patch.name 14.6.1
@@ -4717,14 +4720,19 @@ network.primaryIPv6 13.0.2
 network.routes 11.3.42
 networkInterface 11.3.42
 networkInterface.active 11.3.42
+networkInterface.controller 14.81.3
 networkInterface.displayName 14.65.1
 networkInterface.flags 11.3.42
 networkInterface.ips 11.3.42
 networkInterface.mac 11.3.42
 networkInterface.mtu 11.3.42
 networkInterface.name 11.3.42
+networkInterface.parent 14.81.3
+networkInterface.ports 14.81.3
+networkInterface.type 14.81.3
 networkInterface.vendor 11.3.42
 networkInterface.virtual 11.3.42
+networkInterface.vlanId 14.81.3
 networkNeighbor 13.28.2
 networkNeighbor.interface 13.28.2
 networkNeighbor.ip 13.28.2
@@ -5471,23 +5479,23 @@ pf.table 14.18.2
 pf.table.addresses 14.18.2
 pf.table.name 14.18.2
 pf.tables 14.18.2
-php.config 14.79.1
-php.config.allowUrlFopenEnabled 14.79.1
-php.config.allowUrlIncludeEnabled 14.79.1
-php.config.disabledFunctions 14.79.1
-php.config.displayErrorsEnabled 14.79.1
-php.config.exposePhpEnabled 14.79.1
-php.config.file 14.79.1
-php.config.files 14.79.1
-php.config.logErrorsEnabled 14.79.1
-php.config.openBasedir 14.79.1
-php.config.params 14.79.1
-php.config.pool 14.79.1
-php.config.sapi 14.79.1
-php.config.scanDir 14.79.1
-php.config.version 14.79.1
-php.configs 14.79.1
-php.configs.list 14.79.1
+php.config 14.80.1
+php.config.allowUrlFopenEnabled 14.80.1
+php.config.allowUrlIncludeEnabled 14.80.1
+php.config.disabledFunctions 14.80.1
+php.config.displayErrorsEnabled 14.80.1
+php.config.exposePhpEnabled 14.80.1
+php.config.file 14.80.1
+php.config.files 14.80.1
+php.config.logErrorsEnabled 14.80.1
+php.config.openBasedir 14.80.1
+php.config.params 14.80.1
+php.config.pool 14.80.1
+php.config.sapi 14.80.1
+php.config.scanDir 14.80.1
+php.config.version 14.80.1
+php.configs 14.80.1
+php.configs.list 14.80.1
 php.package 13.10.1
 php.package.cpes 13.10.1
 php.package.description 13.40.10

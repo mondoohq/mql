@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package networki
@@ -9,10 +9,12 @@ import (
 	"encoding/hex"
 	"io"
 	"net"
+	"runtime"
 	"strconv"
 	"strings"
 
 	"github.com/rs/zerolog/log"
+	"go.mondoo.com/mql/providers/os/connection/shared"
 )
 
 // The kernel publishes interface attributes under /sys/class/net but not the
@@ -46,6 +48,8 @@ type connectedRoute struct {
 type procNetRoutes struct {
 	connected  []connectedRoute
 	gatewayFor map[string]string
+	// defaultIfaces are the interfaces of the default routes, in table order.
+	defaultIfaces []string
 }
 
 // getLinuxProcfsIPs reads the IPv4 and IPv6 addresses configured on each
@@ -77,20 +81,38 @@ func (n *neti) getLinuxProcfsIPs(knownIfaces []string) ([]Interface, error) {
 		byName[iface].AddOrUpdateIP(ip)
 	}
 
+	v6Gateways := n.readProcNetIPv6Gateways()
 	routes := n.readProcNetRoutes()
-	for _, addr := range n.readProcNetFibTrieLocalIPv4() {
-		iface, prefixLen, ok := attributeIPv4(addr, routes.connected)
-		if !ok {
-			log.Debug().Str("ip", addr.String()).
-				Msg("os.network.interface> no on-link route for local address, cannot attribute it")
-			continue
+
+	if runtime.GOOS == "linux" && n.connection.Type() == shared.Type_Local {
+		local, err := localLinuxIPs()
+		if err == nil && !interfacesHaveNoIPs(local) {
+			for _, in := range local {
+				for _, ip := range in.IPAddresses {
+					if version, _ := ip.Version(); version == IPv4 {
+						ip.Gateway = routes.gatewayFor[in.Name]
+					} else {
+						ip.Gateway = v6Gateways[in.Name]
+					}
+					addIP(in.Name, ip)
+				}
+			}
+			return interfacesByName(byName), nil
 		}
-		ip := NewIPv4WithPrefixLength(addr.String(), prefixLen)
-		ip.Gateway = routes.gatewayFor[iface]
-		addIP(iface, ip)
+		log.Debug().Err(err).Msg("os.network.interface> no addresses over netlink, reading procfs")
 	}
 
-	v6Gateways := n.readProcNetIPv6Gateways()
+	attributed, unattributed := attributeAllIPv4(n.readProcNetFibTrieLocalIPv4(), routes)
+	for _, a := range attributed {
+		ip := NewIPv4WithPrefixLength(a.addr.String(), a.prefixLen)
+		ip.Gateway = routes.gatewayFor[a.iface]
+		addIP(a.iface, ip)
+	}
+	for _, addr := range unattributed {
+		log.Debug().Str("ip", addr.String()).
+			Msg("os.network.interface> no on-link route for local address, cannot attribute it")
+	}
+
 	for iface, addrs := range n.readProcNetIfInet6() {
 		for _, addr := range addrs {
 			addr.Gateway = v6Gateways[iface]
@@ -98,6 +120,45 @@ func (n *neti) getLinuxProcfsIPs(knownIfaces []string) ([]Interface, error) {
 		}
 	}
 
+	return interfacesByName(byName), nil
+}
+
+// localLinuxIPs asks the kernel over netlink for the addresses of the system
+// this process runs on. Unlike procfs it names the interface of every IPv4
+// address, so it also has the ones no on-link route points at: those of
+// tunnels, a /32, and interfaces that are down.
+func localLinuxIPs() ([]Interface, error) {
+	links, err := net.Interfaces()
+	if err != nil {
+		return nil, err
+	}
+	interfaces := []Interface{}
+	for _, link := range links {
+		addrs, err := link.Addrs()
+		if err != nil {
+			return nil, err
+		}
+		interfaces = append(interfaces, interfaceWithAddrs(link.Name, addrs))
+	}
+	return interfaces, nil
+}
+
+func interfaceWithAddrs(name string, addrs []net.Addr) Interface {
+	in := Interface{Name: name, IPAddresses: []IPAddress{}}
+	for _, addr := range addrs {
+		ipNet, ok := addr.(*net.IPNet)
+		if !ok {
+			continue
+		}
+		ones, _ := ipNet.Mask.Size()
+		if ip, ok := NewIPWithPrefixLength(ipNet.IP.String(), ones); ok {
+			in.AddOrUpdateIP(ip)
+		}
+	}
+	return in
+}
+
+func interfacesByName(byName map[string]*Interface) []Interface {
 	interfaces := make([]Interface, 0, len(byName))
 	for _, iface := range byName {
 		interfaces = append(interfaces, *iface)
@@ -108,7 +169,46 @@ func (n *neti) getLinuxProcfsIPs(knownIfaces []string) ([]Interface, error) {
 		Str("detector", "procfs.ip_addresses").
 		Msg("os.network.interfaces> discovered addresses")
 
-	return interfaces, nil
+	return interfaces
+}
+
+// attributedIPv4 is a local address with the interface it was found to be on.
+type attributedIPv4 struct {
+	addr      net.IP
+	iface     string
+	prefixLen int
+}
+
+// attributeAllIPv4 ties the host's addresses to interfaces and returns the
+// ones it could not place.
+//
+// The kernel installs no on-link route for a /32, and a /32 is what Calico,
+// Cilium and GKE give a pod: eth0 has 10.244.1.7/32 and a default route.
+// When exactly one address is left over and the interface of the default route
+// has none, that is where the address is. With more than one left over, or an
+// address already on that interface, a /32 on the loopback or on a tunnel
+// looks the same, and the address is not placed.
+func attributeAllIPv4(addrs []net.IP, routes procNetRoutes) (attributed []attributedIPv4, unattributed []net.IP) {
+	hasAddress := map[string]bool{}
+	for _, addr := range addrs {
+		iface, prefixLen, ok := attributeIPv4(addr, routes.connected)
+		if !ok {
+			unattributed = append(unattributed, addr)
+			continue
+		}
+		hasAddress[iface] = true
+		attributed = append(attributed, attributedIPv4{addr: addr, iface: iface, prefixLen: prefixLen})
+	}
+
+	if len(unattributed) == 1 && len(routes.defaultIfaces) > 0 && !hasAddress[routes.defaultIfaces[0]] {
+		attributed = append(attributed, attributedIPv4{
+			addr:      unattributed[0],
+			iface:     routes.defaultIfaces[0],
+			prefixLen: 32,
+		})
+		unattributed = nil
+	}
+	return attributed, unattributed
 }
 
 // attributeIPv4 finds the interface a local address sits on, and the prefix
@@ -185,7 +285,15 @@ func parseProcNetRoutes(r io.Reader) procNetRoutes {
 			continue
 		}
 
-		if gatewayOK && !gateway.Equal(net.IPv4zero) && dest.Equal(net.IPv4zero) {
+		// 0.0.0.0/1 also starts at 0.0.0.0: a VPN client routes everything
+		// through a pair of /1 routes without touching the default route.
+		ones, _ := net.IPMask(mask.To4()).Size()
+		isDefault := dest.Equal(net.IPv4zero) && ones == 0
+		if isDefault && iface != "*" {
+			routes.defaultIfaces = append(routes.defaultIfaces, iface)
+		}
+
+		if gatewayOK && !gateway.Equal(net.IPv4zero) && isDefault {
 			// A default route names the gateway for everything on that
 			// interface. Later entries do not override an earlier one: the
 			// table is ordered by metric, so the first is the one in use.
@@ -201,7 +309,8 @@ func parseProcNetRoutes(r io.Reader) procNetRoutes {
 		if gatewayOK && !gateway.Equal(net.IPv4zero) {
 			continue
 		}
-		if ones, _ := net.IPMask(mask.To4()).Size(); ones == 0 {
+		// A blackhole or unreachable route has no device, printed as "*".
+		if ones == 0 || iface == "*" {
 			continue
 		}
 

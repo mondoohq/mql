@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package config
@@ -62,7 +62,7 @@ func TestConnectorsShareTheSameFlags(t *testing.T) {
 
 	require.NotEmpty(t, Config.Connectors)
 	first := names(Config.Connectors[0].Flags)
-	assert.Equal(t, []string{"ignore-dot-terraform"}, first)
+	assert.Equal(t, []string{"ignore-dot-terraform", "root-modules", "hcl-source", "root-module", "workspace"}, first)
 
 	for _, conn := range Config.Connectors[1:] {
 		assert.Equal(t, first, names(conn.Flags), "connector %q", conn.Name)

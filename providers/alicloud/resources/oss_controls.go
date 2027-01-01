@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -8,6 +8,7 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"time"
 
 	oss "github.com/aliyun/alibabacloud-oss-go-sdk-v2/oss"
 
@@ -375,6 +376,163 @@ func (a *mqlAlicloudOssBucket) replicationRules() ([]any, error) {
 			"syncRole":                    llx.StringData(convert.ToValue(rule.SyncRole)),
 			"replicaKmsKeyId":             llx.StringData(kmsKeyID),
 		})
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, resource)
+	}
+	return res, nil
+}
+
+// ossNoLifecycle reports whether a GetBucketLifecycle error means the bucket has
+// no lifecycle configuration. Object Storage Service answers that with 404 and
+// the NoSuchLifecycle code. The code is matched as well as the status, so a 404
+// for another reason, such as a bucket deleted since it was listed, stays an
+// error instead of reading as a bucket that keeps everything.
+func ossNoLifecycle(err error) bool {
+	var svcErr *oss.ServiceError
+	if !errors.As(err, &svcErr) {
+		return false
+	}
+	return svcErr.StatusCode == http.StatusNotFound && svcErr.Code == "NoSuchLifecycle"
+}
+
+// ossLifecycleDate parses the cut-off date of a lifecycle action, which the
+// service returns as midnight UTC with milliseconds. Nil when the rule sets none.
+func ossLifecycleDate(s *string) *time.Time {
+	if s == nil {
+		return nil
+	}
+	return parseAlicloudTime(s)
+}
+
+// ossLifecycleTransition is one storage class change of a lifecycle rule as a
+// dict. Only what the rule sets is present, so an absent key is distinguishable
+// from a false one.
+func ossLifecycleTransition(storageClass oss.StorageClassType, daysKey string, days *int32, createdBefore *string, isAccessTime, returnToStd, allowSmallFile *bool) map[string]any {
+	res := map[string]any{"storageClass": string(storageClass)}
+	if days != nil {
+		res[daysKey] = int64(*days)
+	}
+	if createdBefore != nil {
+		res["createdBeforeDate"] = *createdBefore
+	}
+	if isAccessTime != nil {
+		res["isAccessTime"] = *isAccessTime
+	}
+	if returnToStd != nil {
+		res["returnToStdWhenVisit"] = *returnToStd
+	}
+	if allowSmallFile != nil {
+		res["allowSmallFile"] = *allowSmallFile
+	}
+	return res
+}
+
+// ossLifecycleRuleArgs maps one lifecycle rule to the fields of
+// alicloud.oss.bucket.lifecycleRule. index is the rule's position in the
+// bucket's configuration, used as the key only for a rule without an ID.
+func ossLifecycleRuleArgs(bucket string, index int, rule oss.LifecycleRule) map[string]*llx.RawData {
+	ruleID := convert.ToValue(rule.ID)
+	key := ruleID
+	if key == "" {
+		key = itoaInt(index)
+	}
+
+	tags := map[string]any{}
+	for _, t := range rule.Tags {
+		if t.Key == nil {
+			continue
+		}
+		tags[*t.Key] = convert.ToValue(t.Value)
+	}
+
+	var sizeGreaterThan, sizeLessThan *int64
+	exclusions := []any{}
+	if rule.Filter != nil {
+		sizeGreaterThan = rule.Filter.ObjectSizeGreaterThan
+		sizeLessThan = rule.Filter.ObjectSizeLessThan
+		for _, not := range rule.Filter.Nots {
+			exclusion := map[string]any{"prefix": convert.ToValue(not.Prefix)}
+			if not.Tag != nil {
+				exclusion["tagKey"] = convert.ToValue(not.Tag.Key)
+				exclusion["tagValue"] = convert.ToValue(not.Tag.Value)
+			}
+			exclusions = append(exclusions, exclusion)
+		}
+	}
+
+	var expirationDays *int32
+	var expirationBefore *time.Time
+	removeDeleteMarkers := false
+	if rule.Expiration != nil {
+		expirationDays = rule.Expiration.Days
+		expirationBefore = ossLifecycleDate(rule.Expiration.CreatedBeforeDate)
+		removeDeleteMarkers = convert.ToValue(rule.Expiration.ExpiredObjectDeleteMarker)
+	}
+
+	transitions := []any{}
+	for _, t := range rule.Transitions {
+		transitions = append(transitions, ossLifecycleTransition(t.StorageClass, "days", t.Days, t.CreatedBeforeDate, t.IsAccessTime, t.ReturnToStdWhenVisit, t.AllowSmallFile))
+	}
+	noncurrentTransitions := []any{}
+	for _, t := range rule.NoncurrentVersionTransitions {
+		noncurrentTransitions = append(noncurrentTransitions, ossLifecycleTransition(t.StorageClass, "noncurrentDays", t.NoncurrentDays, nil, t.IsAccessTime, t.ReturnToStdWhenVisit, t.AllowSmallFile))
+	}
+
+	var noncurrentDays *int32
+	if rule.NoncurrentVersionExpiration != nil {
+		noncurrentDays = rule.NoncurrentVersionExpiration.NoncurrentDays
+	}
+
+	var abortDays *int32
+	var abortBefore *time.Time
+	if rule.AbortMultipartUpload != nil {
+		abortDays = rule.AbortMultipartUpload.Days
+		abortBefore = ossLifecycleDate(rule.AbortMultipartUpload.CreatedBeforeDate)
+	}
+
+	return map[string]*llx.RawData{
+		"__id":                                llx.StringData(bucket + "/lifecycle/" + key),
+		"id":                                  llx.StringData(ruleID),
+		"enabled":                             llx.BoolData(strings.EqualFold(convert.ToValue(rule.Status), "Enabled")),
+		"prefix":                              llx.StringData(convert.ToValue(rule.Prefix)),
+		"tags":                                llx.MapData(tags, types.String),
+		"objectSizeGreaterThanBytes":          llx.IntDataPtr(sizeGreaterThan),
+		"objectSizeLessThanBytes":             llx.IntDataPtr(sizeLessThan),
+		"exclusions":                          llx.ArrayData(exclusions, types.Dict),
+		"expirationDays":                      llx.IntDataPtr(expirationDays),
+		"expirationCreatedBeforeAt":           llx.TimeDataPtr(expirationBefore),
+		"expiredDeleteMarkerRemovalEnabled":   llx.BoolData(removeDeleteMarkers),
+		"transitions":                         llx.ArrayData(transitions, types.Dict),
+		"noncurrentVersionExpirationDays":     llx.IntDataPtr(noncurrentDays),
+		"noncurrentVersionTransitions":        llx.ArrayData(noncurrentTransitions, types.Dict),
+		"abortMultipartUploadDays":            llx.IntDataPtr(abortDays),
+		"abortMultipartUploadCreatedBeforeAt": llx.TimeDataPtr(abortBefore),
+	}
+}
+
+func (a *mqlAlicloudOssBucket) lifecycleRules() ([]any, error) {
+	client, err := a.ossClient()
+	if err != nil {
+		return nil, err
+	}
+	resp, err := client.GetBucketLifecycle(context.Background(), &oss.GetBucketLifecycleRequest{
+		Bucket: &a.Name.Data,
+	})
+	if err != nil {
+		if ossNoLifecycle(err) {
+			return []any{}, nil
+		}
+		return nil, classifyAlicloudError(err, "oss:GetBucketLifecycle")
+	}
+	if resp == nil || resp.LifecycleConfiguration == nil {
+		return []any{}, nil
+	}
+
+	res := []any{}
+	for i, rule := range resp.LifecycleConfiguration.Rules {
+		resource, err := CreateResource(a.MqlRuntime, "alicloud.oss.bucket.lifecycleRule", ossLifecycleRuleArgs(a.Name.Data, i, rule))
 		if err != nil {
 			return nil, err
 		}

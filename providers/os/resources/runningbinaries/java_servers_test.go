@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package runningbinaries
@@ -2839,7 +2839,7 @@ func (slowFile) Bytes() ([]byte, error) {
 type slowFs struct{ afero.Fs }
 
 func (s slowFs) OpenLimited(name string, limit int64) (afero.File, error) {
-	f, err := s.Fs.Open(name)
+	f, err := s.Open(name)
 	if err != nil {
 		return nil, err
 	}

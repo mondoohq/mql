@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package packages
@@ -9,6 +9,9 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"go.mondoo.com/mql/providers-sdk/v1/inventory"
+	"go.mondoo.com/mql/providers/os/detector"
 )
 
 func TestParseOpenbsdPackages(t *testing.T) {
@@ -16,7 +19,7 @@ func TestParseOpenbsdPackages(t *testing.T) {
 	require.NoError(t, err)
 	defer f.Close()
 
-	pkgs, err := ParseOpenbsdPackages(f)
+	pkgs, err := ParseOpenbsdPackages(nil, f)
 	require.NoError(t, err)
 	assert.Equal(t, 11, len(pkgs))
 
@@ -46,4 +49,26 @@ func TestParseOpenbsdPackages(t *testing.T) {
 	for _, pkg := range pkgs {
 		assert.Equal(t, OpenbsdPkgFormat, pkg.Format)
 	}
+}
+
+func TestOpenBSDPackagePurl(t *testing.T) {
+	f, err := os.Open("testdata/openbsd-pkg-info.txt")
+	require.NoError(t, err)
+	defer f.Close()
+
+	pkgs, err := ParseOpenbsdPackages(&inventory.Platform{
+		Name:    "openbsd",
+		Version: "7.5",
+		Arch:    "amd64",
+		Labels:  map[string]string{detector.LabelDistroID: "openbsd"},
+	}, f)
+	require.NoError(t, err)
+
+	purls := map[string]string{}
+	for _, p := range pkgs {
+		purls[p.Name] = p.PUrl
+	}
+	assert.Equal(t, "pkg:generic/openbsd/python@3.11.8p0?arch=amd64&distro=openbsd-7.5", purls["python"])
+	// The flavor stays part of the version, as pkg_info prints it.
+	assert.Equal(t, "pkg:generic/openbsd/vim@9.1.100-no_x11?arch=amd64&distro=openbsd-7.5", purls["vim"])
 }
