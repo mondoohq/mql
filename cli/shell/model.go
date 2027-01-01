@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package shell
@@ -211,8 +211,13 @@ func (m *shellModel) saveHistory() {
 	}
 
 	rawHistory := strings.Join(m.history, "\n")
-	if err := os.WriteFile(m.historyPath, []byte(rawHistory), 0o640); err != nil {
+	if err := os.WriteFile(m.historyPath, []byte(rawHistory), 0o600); err != nil {
 		log.Error().Err(err).Msg("failed to save history")
+		return
+	}
+	// WriteFile keeps the mode of an existing file.
+	if err := os.Chmod(m.historyPath, 0o600); err != nil {
+		log.Error().Err(err).Msg("failed to set permissions of the history file")
 	}
 }
 
@@ -956,13 +961,17 @@ func (m *shellModel) showAssetInfo() tea.Cmd {
 			checksum := code.CodeV2.Checksums[entry]
 			if result, ok := results[checksum]; ok && result.Data != nil {
 				label := code.Labels.Labels[checksum]
-				value := result.Data.Value
-				lines = append(lines, fmt.Sprintf("  %s: %v", m.theme.HelpKey.Render(label), value))
+				lines = append(lines, m.assetInfoLine(label, result.Data.Value))
 			}
 		}
 
 		return printOutputMsg{output: strings.Join(lines, "\n")}
 	}
+}
+
+// assetInfoLine is one line of the asset information.
+func (m *shellModel) assetInfoLine(label string, value any) string {
+	return "  " + m.theme.HelpKey.Render(label) + ": " + stringx.EscapeControl(fmt.Sprint(value))
 }
 
 // renderSearchView renders the history search interface

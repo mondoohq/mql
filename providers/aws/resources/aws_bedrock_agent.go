@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -42,15 +42,20 @@ func (a *mqlAwsBedrockAgent) guardrail() (*mqlAwsBedrockGuardrail, error) {
 		a.Guardrail.State = plugin.StateIsNull | plugin.StateIsSet
 		return nil, nil
 	}
+	return bedrockGuardrailByIdentifier(a.MqlRuntime, identifier, a.Region.Data)
+}
 
+// bedrockGuardrailByIdentifier resolves a guardrail identifier, which is an ARN
+// or the ID of a guardrail in the region.
+func bedrockGuardrailByIdentifier(runtime *plugin.Runtime, identifier, region string) (*mqlAwsBedrockGuardrail, error) {
 	args := map[string]*llx.RawData{}
 	if strings.HasPrefix(identifier, "arn:") {
 		args["arn"] = llx.StringData(identifier)
 	} else {
 		args["id"] = llx.StringData(identifier)
-		args["region"] = llx.StringData(a.Region.Data)
+		args["region"] = llx.StringData(region)
 	}
-	res, err := NewResource(a.MqlRuntime, "aws.bedrock.guardrail", args)
+	res, err := NewResource(runtime, "aws.bedrock.guardrail", args)
 	if err != nil {
 		return nil, err
 	}

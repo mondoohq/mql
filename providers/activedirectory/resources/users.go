@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -234,7 +234,7 @@ func (a *mqlActivedirectoryUser) privilegeFlags() (userPrivilegeFlags, error) {
 func (a *mqlActivedirectoryUser) protectedUser() (bool, error) {
 	flags, err := a.privilegeFlags()
 	if err != nil {
-		return false, err
+		return refusedRead(err, &a.ProtectedUser)
 	}
 	return flags.protectedUser, nil
 }
@@ -242,7 +242,7 @@ func (a *mqlActivedirectoryUser) protectedUser() (bool, error) {
 func (a *mqlActivedirectoryUser) isDomainAdmin() (bool, error) {
 	flags, err := a.privilegeFlags()
 	if err != nil {
-		return false, err
+		return refusedRead(err, &a.IsDomainAdmin)
 	}
 	return flags.isDomainAdmin, nil
 }
@@ -250,7 +250,7 @@ func (a *mqlActivedirectoryUser) isDomainAdmin() (bool, error) {
 func (a *mqlActivedirectoryUser) isEnterpriseAdmin() (bool, error) {
 	flags, err := a.privilegeFlags()
 	if err != nil {
-		return false, err
+		return refusedRead(err, &a.IsEnterpriseAdmin)
 	}
 	return flags.isEnterpriseAdmin, nil
 }
@@ -258,7 +258,7 @@ func (a *mqlActivedirectoryUser) isEnterpriseAdmin() (bool, error) {
 func (a *mqlActivedirectoryUser) isSchemaAdmin() (bool, error) {
 	flags, err := a.privilegeFlags()
 	if err != nil {
-		return false, err
+		return refusedRead(err, &a.IsSchemaAdmin)
 	}
 	return flags.isSchemaAdmin, nil
 }
@@ -266,7 +266,7 @@ func (a *mqlActivedirectoryUser) isSchemaAdmin() (bool, error) {
 func (a *mqlActivedirectoryUser) isPrivileged() (bool, error) {
 	flags, err := a.privilegeFlags()
 	if err != nil {
-		return false, err
+		return refusedRead(err, &a.IsPrivileged)
 	}
 	return flags.isPrivileged, nil
 }

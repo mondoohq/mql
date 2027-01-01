@@ -777,7 +777,7 @@ func TestParseLR(t *testing.T) {
 				t.Fatal("failed to go-convert " + lrPath + ":" + err.Error())
 			}
 			assert.NotEmpty(t, godata)
-			assert.Equal(t, "// Copyright Mondoo, Inc. 2024, 2026\n// SPDX-License-Identifier: BUSL-1.1\n\n", godata[:75])
+			assert.Equal(t, "// Copyright Mondoo, Inc. 2024, 2027\n// SPDX-License-Identifier: BUSL-1.1\n\n", godata[:75])
 
 			schema, err := Schema(res)
 			if err != nil {

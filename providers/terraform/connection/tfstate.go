@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package connection
@@ -17,11 +17,21 @@ import (
 
 // This is designed around https://developer.hashicorp.com/terraform/internals/json-format
 // NOTE: it is very similar to the plan file format, but not exactly the same.
+// A raw state file is read into the same structure (rawstate.go).
 
 type State struct {
 	FormatVersion    string       `json:"format_version,omitempty"`
 	TerraformVersion string       `json:"terraform_version,omitempty"`
 	Values           *StateValues `json:"values,omitempty"`
+
+	// Serial and Lineage are recorded only in a raw state file; the
+	// `terraform show -json` form has neither, and they stay nil.
+	//
+	// Serial counts the writes of one state. Lineage is set when the state is
+	// created and kept by every write, so two files with the same lineage are
+	// versions of the same state, and the higher serial is the later one.
+	Serial  *int64  `json:"-"`
+	Lineage *string `json:"-"`
 }
 
 // StateValues is the representation of resolved values
@@ -82,6 +92,16 @@ type Resource struct {
 
 	// Deposed is set if the resource is deposed in terraform state
 	DeposedKey string `json:"deposed_key,omitempty"`
+
+	// IdentityValues is the resource identity the provider recorded: the
+	// named parts that identify the object. It is nil when the state holds no
+	// identity for the resource.
+	IdentityValues map[string]any `json:"identity,omitempty"`
+
+	// IdentitySchemaVersion is the version of the identity schema
+	// IdentityValues conforms to. It is nil when the state holds no identity
+	// for the resource.
+	IdentitySchemaVersion *uint64 `json:"identity_schema_version,omitempty"`
 }
 
 func NewStateConnection(id uint32, asset *inventory.Asset) (*Connection, error) {
@@ -94,19 +114,32 @@ func NewStateConnection(id uint32, asset *inventory.Asset) (*Connection, error) 
 
 	assetType = statefile
 	stateFilePath := cc.Options["path"]
+	hclSource, workspace, err := readHclSourceOptions(cc)
+	if err != nil {
+		return nil, err
+	}
 	log.Debug().Str("path", stateFilePath).Msg("load terraform state file")
 	data, err := os.ReadFile(stateFilePath)
 	if err != nil {
 		return nil, err
 	}
-	// Reject encrypted and raw state files up front. Both decode cleanly into an
-	// empty State, which would scan as a state file holding zero resources.
-	if err := validateStateDocument(data); err != nil {
+	// Reject encrypted and unknown documents up front. Both decode cleanly into
+	// an empty State, which would scan as a state file holding zero resources.
+	kind, err := validateStateDocument(data)
+	if err != nil {
 		return nil, err
 	}
-	err = json.Unmarshal(data, &tfState)
-	if err != nil {
-		return nil, classifyDecodeError(err)
+	if kind == documentNativeState {
+		raw, err := parseRawState(data)
+		if err != nil {
+			return nil, err
+		}
+		tfState = *raw
+	} else {
+		err = json.Unmarshal(data, &tfState)
+		if err != nil {
+			return nil, classifyDecodeError(err)
+		}
 	}
 	tfState.dropNullEntries()
 
@@ -114,6 +147,8 @@ func NewStateConnection(id uint32, asset *inventory.Asset) (*Connection, error) 
 		Connection: plugin.NewConnection(id, asset),
 		asset:      asset,
 		assetType:  assetType,
+		hclSource:  hclSource,
+		workspace:  workspace,
 
 		state: &tfState,
 		// The state JSON has the same shape for both tools (OpenTofu keeps the

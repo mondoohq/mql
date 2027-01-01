@@ -1,0 +1,3 @@
+Cryptoki version 2.40
+Manufacturer     SoftHSM
+Library          Implementation of PKCS11 (ver 2.6)

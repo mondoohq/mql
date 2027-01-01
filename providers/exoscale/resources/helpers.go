@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -44,7 +44,7 @@ func classifyError(err error, operation string) error {
 		opts = append(opts, llx.WithPermissions(operation))
 	}
 	switch {
-	case apiErr.StatusCode == 401 || isBadSignature(apiErr):
+	case apiErr.StatusCode == 401 || connection.IsBadSignature(apiErr):
 		// Every later call with these credentials fails the same way.
 		return llx.Unauthenticated(err, llx.WithScope(llx.ErrorScope_ERROR_SCOPE_ASSET, ""))
 	case apiErr.StatusCode == 403 && isNotEnabled(apiErr):
@@ -61,7 +61,7 @@ func classifyError(err error, operation string) error {
 		}
 		return llx.TooManyRequests(err)
 	case apiErr.StatusCode >= 500:
-		return llx.Unavailable(err)
+		return plugin.ClassifyHTTPStatus(err, apiErr.StatusCode, nil)
 	}
 	return err
 }
@@ -71,13 +71,6 @@ func classifyError(err error, operation string) error {
 // as opposed to an IAM policy denying it.
 func isNotEnabled(apiErr *v3.APIError) bool {
 	return strings.Contains(strings.ToLower(apiErr.Message), "not enabled")
-}
-
-// isBadSignature reports the answer Exoscale gives a wrong API secret: a 403
-// "Invalid request signature" rather than a 401. It is a credential failure,
-// not a permission one.
-func isBadSignature(apiErr *v3.APIError) bool {
-	return apiErr.StatusCode == 403 && strings.Contains(strings.ToLower(apiErr.Message), "invalid request signature")
 }
 
 // isRefusal reports a failure that refuses one partition (one zone) rather

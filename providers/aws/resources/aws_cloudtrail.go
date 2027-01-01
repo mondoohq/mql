@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -624,6 +624,187 @@ func (a *mqlAwsCloudtrailTrail) capturesAllManagementEvents() (bool, error) {
 		return false, advanced.Error
 	}
 	return advancedSelectorsCaptureAllManagementEvents(advanced.Data)
+}
+
+// Resource types that carry the data events the trail predicates report on, and
+// the event category that selects data events in an advanced event selector.
+const (
+	advancedSelectorFieldResourcesType = "resources.type"
+	eventCategoryData                  = "Data"
+	dataResourceTypeS3Object           = "AWS::S3::Object"
+	dataResourceTypeLambdaFunction     = "AWS::Lambda::Function"
+	dataResourceTypeDynamodbTable      = "AWS::DynamoDB::Table"
+)
+
+// dataEventCoverage says which data events a trail's event selectors capture.
+// Every flag means "at least one selector captures some of these events": a
+// selector limited to named buckets, functions or tables still sets it.
+type dataEventCoverage struct {
+	s3Read   bool
+	s3Write  bool
+	lambda   bool
+	dynamodb bool
+}
+
+// advancedFieldSelectorMatches reports whether a field selector accepts value.
+// Every operator that is set has to hold: the values of one operator are
+// alternatives, and the operators combine as a conjunction. Comparison ignores
+// case, as the management event predicate does.
+func advancedFieldSelectorMatches(fs types.AdvancedFieldSelector, value string) bool {
+	v := strings.ToLower(value)
+	anyOf := func(candidates []string, match func(v, c string) bool) bool {
+		for _, c := range candidates {
+			if match(v, strings.ToLower(c)) {
+				return true
+			}
+		}
+		return false
+	}
+	equal := func(v, c string) bool { return v == c }
+
+	if len(fs.Equals) > 0 && !anyOf(fs.Equals, equal) {
+		return false
+	}
+	if len(fs.StartsWith) > 0 && !anyOf(fs.StartsWith, strings.HasPrefix) {
+		return false
+	}
+	if len(fs.EndsWith) > 0 && !anyOf(fs.EndsWith, strings.HasSuffix) {
+		return false
+	}
+	return !anyOf(fs.NotEquals, equal) &&
+		!anyOf(fs.NotStartsWith, strings.HasPrefix) &&
+		!anyOf(fs.NotEndsWith, strings.HasSuffix)
+}
+
+// advancedSelectorField evaluates every field selector of sel that is on field
+// against value. named is true when one of them names value in Equals, which is
+// the only operator CloudTrail accepts on eventCategory, resources.type and
+// readOnly. accepted is true when none of them rejects value, which also holds
+// when the selector has no condition on field at all.
+func advancedSelectorField(sel types.AdvancedEventSelector, field, value string) (named, accepted bool) {
+	accepted = true
+	for _, fs := range sel.FieldSelectors {
+		if fs.Field == nil || !strings.EqualFold(*fs.Field, field) {
+			continue
+		}
+		if !advancedFieldSelectorMatches(fs, value) {
+			accepted = false
+			continue
+		}
+		for _, e := range fs.Equals {
+			if strings.EqualFold(e, value) {
+				named = true
+			}
+		}
+	}
+	return named && accepted, accepted
+}
+
+// selectorsDataEventCoverage reads which data events a trail captures from its
+// event selectors. A trail uses classic or advanced selectors, and
+// GetEventSelectors returns whichever one it has, so both are read.
+//
+// A classic selector names the resource type in a data resource and the
+// direction in readWriteType, where All is both directions. A data resource
+// without values selects no resource and is not counted.
+//
+// An advanced selector captures a resource type when it selects
+// `eventCategory Equals ["Data"]` and names the type in an Equals on
+// resources.type. A NotEquals on resources.type names no type, so it captures
+// none here. The selector covers reads and writes unless a readOnly condition
+// leaves one of them out. Conditions on other fields, such as resources.ARN or
+// eventName, narrow the selector to part of the events; it still counts.
+func selectorsDataEventCoverage(classic []types.EventSelector, advanced []types.AdvancedEventSelector) dataEventCoverage {
+	var res dataEventCoverage
+	mark := func(resourceType string, read, write bool) {
+		switch {
+		case strings.EqualFold(resourceType, dataResourceTypeS3Object):
+			res.s3Read = res.s3Read || read
+			res.s3Write = res.s3Write || write
+		case strings.EqualFold(resourceType, dataResourceTypeLambdaFunction):
+			res.lambda = res.lambda || read || write
+		case strings.EqualFold(resourceType, dataResourceTypeDynamodbTable):
+			res.dynamodb = res.dynamodb || read || write
+		}
+	}
+
+	for _, sel := range classic {
+		var read, write bool
+		switch sel.ReadWriteType {
+		case types.ReadWriteTypeAll, "":
+			// CloudTrail documents All as the value of a selector that sets none.
+			read, write = true, true
+		case types.ReadWriteTypeReadOnly:
+			read = true
+		case types.ReadWriteTypeWriteOnly:
+			write = true
+		}
+		for _, dr := range sel.DataResources {
+			if dr.Type == nil || len(dr.Values) == 0 {
+				continue
+			}
+			mark(*dr.Type, read, write)
+		}
+	}
+
+	for _, sel := range advanced {
+		if data, _ := advancedSelectorField(sel, advancedSelectorFieldEventCategory, eventCategoryData); !data {
+			continue
+		}
+		_, read := advancedSelectorField(sel, advancedSelectorFieldReadOnly, "true")
+		_, write := advancedSelectorField(sel, advancedSelectorFieldReadOnly, "false")
+		for _, resourceType := range []string{dataResourceTypeS3Object, dataResourceTypeLambdaFunction, dataResourceTypeDynamodbTable} {
+			if named, _ := advancedSelectorField(sel, advancedSelectorFieldResourcesType, resourceType); named {
+				mark(resourceType, read, write)
+			}
+		}
+	}
+	return res
+}
+
+// dataEventCoverage reads the trail's data event coverage from the event
+// selectors that capturesAllManagementEvents reads, and fails the way it does:
+// when the selectors could not be read, the error of that read is returned, so
+// no predicate answers false for a trail it knows nothing about. The fields
+// hold the outcome of the one GetEventSelectors call, error included, which is
+// why they are consulted before the cached response.
+func (a *mqlAwsCloudtrailTrail) dataEventCoverage() (dataEventCoverage, error) {
+	if entries := a.GetEventSelectorEntries(); entries.Error != nil {
+		return dataEventCoverage{}, entries.Error
+	}
+	if advanced := a.GetAdvancedEventSelectors(); advanced.Error != nil {
+		return dataEventCoverage{}, advanced.Error
+	}
+	resp, err := a.getEventSelectorsData()
+	if err != nil {
+		return dataEventCoverage{}, err
+	}
+	return selectorsDataEventCoverage(resp.EventSelectors, resp.AdvancedEventSelectors), nil
+}
+
+func (a *mqlAwsCloudtrailTrail) capturesS3DataEvents() (bool, error) {
+	c, err := a.dataEventCoverage()
+	return c.s3Read || c.s3Write, err
+}
+
+func (a *mqlAwsCloudtrailTrail) capturesS3ReadDataEvents() (bool, error) {
+	c, err := a.dataEventCoverage()
+	return c.s3Read, err
+}
+
+func (a *mqlAwsCloudtrailTrail) capturesS3WriteDataEvents() (bool, error) {
+	c, err := a.dataEventCoverage()
+	return c.s3Write, err
+}
+
+func (a *mqlAwsCloudtrailTrail) capturesLambdaDataEvents() (bool, error) {
+	c, err := a.dataEventCoverage()
+	return c.lambda, err
+}
+
+func (a *mqlAwsCloudtrailTrail) capturesDynamodbDataEvents() (bool, error) {
+	c, err := a.dataEventCoverage()
+	return c.dynamodb, err
 }
 
 func (a *mqlAwsCloudtrailTrail) eventSelectorEntries() ([]any, error) {

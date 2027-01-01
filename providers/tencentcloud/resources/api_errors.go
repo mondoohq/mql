@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -82,8 +82,9 @@ func classifyError(err error, permission string) error {
 		return llx.NotApplicable(err)
 	case code == "ClientError.ParseJsonError":
 		return llx.MalformedData(err)
-	case code == "InternalError" || strings.HasPrefix(code, "InternalError.") ||
-		code == "ClientError.NetworkError" || code == "ServiceUnavailable":
+	case code == "ServiceUnavailable":
+		// InternalError and ClientError.NetworkError (which also covers a
+		// timeout, without its cause) stay unclassified, like a 500 and a 504.
 		return llx.Unavailable(err)
 	}
 	return err

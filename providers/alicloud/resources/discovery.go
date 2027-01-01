@@ -1,9 +1,11 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
 
 import (
+	"github.com/rs/zerolog/log"
+
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
@@ -91,7 +93,13 @@ func Discover(runtime *plugin.Runtime, conf *inventory.Config) (*inventory.Inven
 			continue
 		}
 		if err != nil {
-			return nil, err
+			// a service the credential may not read, or that is not in use, must
+			// not keep the other services from being discovered
+			if !alicloudIsRefusal(err) {
+				return nil, err
+			}
+			log.Warn().Err(err).Str("target", target).Msg("alicloud> skipping a discovery target")
+			continue
 		}
 		in.Spec.Assets = append(in.Spec.Assets, assets...)
 	}

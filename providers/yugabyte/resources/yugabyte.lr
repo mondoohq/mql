@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 import core
@@ -38,7 +38,8 @@ yugabyte.cluster @defaults("uuid version") {
   // Keys: deadNodes (UUIDs of tablet servers that stopped sending
   // heartbeats), underReplicatedTablets and leaderlessTablets (tablet IDs),
   // and mostRecentUptime (seconds since the most recently started tablet
-  // server started).
+  // server started). leaderlessTablets is null on releases that do not report
+  // it.
   health() dict
   // YSQL API, the PostgreSQL-compatible SQL interface
   ysql() yugabyte.ysql

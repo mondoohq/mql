@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -145,6 +145,22 @@ func sslCertificateByID(runtime *plugin.Runtime, id string) (*mqlTencentcloudSsl
 		return nil, err
 	}
 	return idx[id], nil
+}
+
+// sslCertificatesByID looks certificates up in the cached list, in the order
+// of the IDs. An ID that is not in the list is left out.
+func sslCertificatesByID(runtime *plugin.Runtime, ids []string) ([]any, error) {
+	res := []any{}
+	for _, id := range ids {
+		c, err := sslCertificateByID(runtime, id)
+		if err != nil {
+			return nil, err
+		}
+		if c != nil {
+			res = append(res, c)
+		}
+	}
+	return res, nil
 }
 
 // initTencentcloudSslCertificate resolves a certificate by certificateId

@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -56,6 +56,7 @@ func (r *mqlAlicloudLog) projects() ([]any, error) {
 	}
 
 	res := []any{}
+	sweep := newRegionSweep("Log Service", "log:ListProject")
 	for _, region := range regions {
 		client, err := conn.SlsClient(region)
 		if err != nil {
@@ -64,23 +65,18 @@ func (r *mqlAlicloudLog) projects() ([]any, error) {
 
 		offset := int32(0)
 		size := int32(100)
-		firstPage := true
 		for {
 			resp, err := client.ListProject(&slsclient.ListProjectRequest{
 				Offset: new(offset),
 				Size:   new(size),
 			})
 			if err != nil {
-				// A first-page error means the region has no SLS or the
-				// credential lacks access there; skip it. A later-page error is
-				// real — surface it rather than silently truncating the project
-				// list.
-				if firstPage {
-					break
+				if err := sweep.failed(region, err); err != nil {
+					return nil, err
 				}
-				return nil, err
+				break
 			}
-			firstPage = false
+			sweep.answered(region)
 			if resp == nil || resp.Body == nil {
 				break
 			}
@@ -104,7 +100,7 @@ func (r *mqlAlicloudLog) projects() ([]any, error) {
 			}
 		}
 	}
-	return res, nil
+	return sweep.result(res, &r.Projects)
 }
 
 // mqlAlicloudLogProjectInternal caches the region needed to build the SLS client
@@ -217,21 +213,19 @@ func (r *mqlAlicloudLogProject) logstores() ([]any, error) {
 	res := []any{}
 	offset := int32(0)
 	size := int32(200)
-	firstPage := true
 	for {
 		resp, err := client.ListLogStores(new(projectName), &slsclient.ListLogStoresRequest{
 			Offset: new(offset),
 			Size:   new(size),
 		})
 		if err != nil {
-			// First-page error = can't read this project's stores (skip);
-			// later-page error is real — surface rather than truncate.
-			if firstPage {
+			// the project's region may not offer this part of Log Service
+			if offset == 0 && alicloudNotOffered(err) {
+				log.Debug().Err(err).Str("project", projectName).Msg("alicloud> no logstores to list for the project")
 				break
 			}
-			return nil, err
+			return unreadField(err, &r.Logstores, "log:ListLogStores")
 		}
-		firstPage = false
 		if resp == nil || resp.Body == nil {
 			break
 		}

@@ -1,0 +1,35 @@
+{
+    "_meta": {
+        "hostvars": {},
+        "profile": "inventory_legacy"
+    },
+    "all": {
+        "children": [
+            "ungrouped",
+            "prod"
+        ]
+    },
+    "app": {
+        "children": [
+            "web"
+        ]
+    },
+    "db": {
+        "hosts": [
+            "d1",
+            "w1"
+        ]
+    },
+    "prod": {
+        "children": [
+            "app",
+            "db"
+        ]
+    },
+    "web": {
+        "hosts": [
+            "w1",
+            "w2"
+        ]
+    }
+}

@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package provider
@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"strconv"
+	"strings"
 
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
@@ -21,7 +22,7 @@ const (
 	// asset connection types, used internally
 	StateConnectionType  = "terraform-state"
 	PlanConnectionType   = "terraform-plan"
-	HclConnectionType    = "terraform-hcl"
+	HclConnectionType    = connection.HclConnectionType
 	HclGitConnectionType = "terraform-hcl-git"
 	// CLI keywords, e.g. `<binary> run terraform plan file.json ...`
 	CLIPlan  = "plan"
@@ -94,6 +95,29 @@ func (s *Service) ParseCLI(req *plugin.ParseCLIReq) (*plugin.ParseCLIRes, error)
 		}
 	}
 
+	// Root modules named on the command line replace the ones the provider
+	// finds. They describe a configuration. On a plan or state scan the flag
+	// is refused rather than ignored: it is one letter away from
+	// --root-module, which a plan or state scan does take.
+	if x, ok := flags[connection.OptionRootModules]; ok && x != nil {
+		if values, ok := x.RawData().Value.([]any); ok && len(values) > 0 {
+			dirs := make([]string, 0, len(values))
+			for _, v := range values {
+				if dir, ok := v.(string); ok {
+					dirs = append(dirs, dir)
+				}
+			}
+			if conf.Type != HclConnectionType {
+				return nil, errors.New("--root-modules applies to a configuration scan; a state or plan names its one root module with --root-module")
+			}
+			conf.Options[connection.OptionRootModules] = strings.Join(dirs, ",")
+		}
+	}
+
+	if err := parseHclSourceFlags(conf, flags); err != nil {
+		return nil, err
+	}
+
 	// The connector the user invoked is the choice of tool: `terraform` reads
 	// the directory the way Terraform does, `opentofu` the way OpenTofu does,
 	// and both label the asset accordingly. The CLI reports the canonical
@@ -139,6 +163,7 @@ func (s *Service) Connect(req *plugin.ConnectReq, callback plugin.ProviderCallba
 	}
 
 	attachContextConfig(req.Asset, conn)
+	attachHclSourceRelationship(req.Asset, conn)
 
 	return &plugin.ConnectRes{
 		Id:        uint32(conn.ID()),
@@ -200,7 +225,7 @@ func (s *Service) connect(req *plugin.ConnectReq, callback plugin.ProviderCallba
 		}
 
 		asset.Connections[0].Id = conn.ID()
-		return plugin.NewRuntime(
+		runtime := plugin.NewRuntime(
 			conn,
 			callback,
 			req.HasRecording,
@@ -208,7 +233,9 @@ func (s *Service) connect(req *plugin.ConnectReq, callback plugin.ProviderCallba
 			resources.NewResource,
 			resources.GetData,
 			resources.SetData,
-			upstream), nil
+			upstream)
+		runtime.FindResource = resources.FindResource
+		return runtime, nil
 	})
 	if err != nil {
 		return nil, err

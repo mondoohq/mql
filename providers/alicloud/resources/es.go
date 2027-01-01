@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -15,7 +15,6 @@ import (
 
 	esclient "github.com/alibabacloud-go/elasticsearch-20170613/v6/client"
 	tea "github.com/alibabacloud-go/tea/tea"
-	"github.com/rs/zerolog/log"
 
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
@@ -36,26 +35,6 @@ func esParseTime(s *string) *time.Time {
 		}
 	}
 	return nil
-}
-
-// esRegionUnavailable reports whether a first-page ListInstance error means the
-// region simply does not offer Elasticsearch, or that the credential has no
-// access to it there. Both are ordinary on an account whose enabled regions
-// outnumber the ones running a cluster, so they are logged at debug rather than
-// emitting a warning per region on every healthy scan. Anything else, including
-// throttling and server faults, is a real failure and is warned about, so a
-// region skipped because the API was unhappy is distinguishable from a region
-// that legitimately has nothing.
-func esRegionUnavailable(err error) bool {
-	var sdkErr *tea.SDKError
-	if !errors.As(err, &sdkErr) || sdkErr.StatusCode == nil {
-		return false
-	}
-	switch *sdkErr.StatusCode {
-	case http.StatusForbidden, http.StatusNotFound:
-		return true
-	}
-	return false
 }
 
 // esStrings flattens a slice of string pointers, dropping nil and empty
@@ -84,6 +63,7 @@ func (r *mqlAlicloudEs) instances() ([]any, error) {
 	}
 
 	res := []any{}
+	sweep := newRegionSweep("Elasticsearch", "elasticsearch:ListInstance")
 	for _, region := range regions {
 		client, err := conn.ElasticsearchClient(region)
 		if err != nil {
@@ -92,29 +72,18 @@ func (r *mqlAlicloudEs) instances() ([]any, error) {
 
 		page := int32(1)
 		size := int32(100)
-		firstPage := true
 		for {
 			resp, err := client.ListInstance(&esclient.ListInstanceRequest{
 				Page: new(page),
 				Size: new(size),
 			})
 			if err != nil {
-				// A first-page error means the region has no Elasticsearch or the
-				// credential lacks access there; skip it. A later-page error is
-				// real, so surface it rather than truncating the list.
-				if firstPage {
-					if esRegionUnavailable(err) {
-						log.Debug().Err(err).Str("region", region).
-							Msg("alicloud> skipping region with no Elasticsearch access")
-					} else {
-						log.Warn().Err(err).Str("region", region).
-							Msg("alicloud> skipping Elasticsearch region after an unexpected error")
-					}
-					break
+				if err := sweep.failed(region, err); err != nil {
+					return nil, err
 				}
-				return nil, err
+				break
 			}
-			firstPage = false
+			sweep.answered(region)
 			if resp == nil || resp.Body == nil {
 				break
 			}
@@ -142,7 +111,7 @@ func (r *mqlAlicloudEs) instances() ([]any, error) {
 			page++
 		}
 	}
-	return res, nil
+	return sweep.result(res, &r.Instances)
 }
 
 // mqlAlicloudEsInstanceInternal caches the region needed to rebuild a

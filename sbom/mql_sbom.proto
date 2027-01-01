@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 syntax = "proto3";
@@ -668,7 +668,8 @@ message Kernel {
 message KernelLivepatch {
   // The tool that applied the live patches: `canonical-livepatch` when the
   // Canonical Livepatch client is installed or one of its patches is loaded,
-  // `klp` for patches from another source, such as kpatch.
+  // `ksplice` when an Oracle Ksplice client is installed or one of its updates
+  // is loaded, `klp` for patches from another source, such as kpatch.
   string provider = 1;
   // The patch version the live patch client reports, such as `121.4`. Only
   // the Canonical Livepatch client reports one.
@@ -683,8 +684,13 @@ message KernelLivepatch {
   repeated string cves = 4;
   // The live patches loaded into the kernel, from /sys/kernel/livepatch,
   // whichever tool loaded them: Canonical Livepatch on Ubuntu, kpatch on Red
-  // Hat Enterprise Linux and its rebuilds, kernel-livepatch on SUSE.
+  // Hat Enterprise Linux and its rebuilds, kernel-livepatch on SUSE. Oracle
+  // Ksplice updates, from /sys/kernel/ksplice, are listed as ksplice_<id>.
   repeated KernelLivepatchPatch patches = 5;
+  // The kernel release the running kernel is patched up to, such as
+  // `5.15.0-209.161.7.2.el8uek.x86_64`, where the kernel's own version stays
+  // the release the host booted. Only an Oracle Ksplice client reports one.
+  string effective_version = 6;
 }
 
 // KernelLivepatchPatch is one live patch loaded into the running kernel. It

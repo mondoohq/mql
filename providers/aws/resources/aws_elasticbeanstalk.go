@@ -1,12 +1,15 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"strings"
 
+	"github.com/aws/aws-sdk-go-v2/aws/arn"
 	"github.com/aws/aws-sdk-go-v2/service/elasticbeanstalk"
 	ebtypes "github.com/aws/aws-sdk-go-v2/service/elasticbeanstalk/types"
 	"github.com/rs/zerolog/log"
@@ -19,6 +22,7 @@ import (
 )
 
 type mqlAwsElasticbeanstalkEnvironmentInternal struct {
+	lazyTags
 	cacheLoadBalancerName string
 }
 
@@ -174,70 +178,10 @@ func (a *mqlAwsElasticbeanstalk) getEnvironments(conn *connection.AwsConnection)
 				}
 
 				for _, env := range resp.Environments {
-					tier, err := convert.JsonToDict(env.Tier)
+					mqlEnv, err := newMqlAwsElasticbeanstalkEnvironment(a.MqlRuntime, region, env)
 					if err != nil {
 						return nil, err
 					}
-
-					var tierName, tierType string
-					if env.Tier != nil {
-						if env.Tier.Name != nil {
-							tierName = *env.Tier.Name
-						}
-						if env.Tier.Type != nil {
-							tierType = *env.Tier.Type
-						}
-					}
-
-					var lbName string
-					if env.Resources != nil && env.Resources.LoadBalancer != nil && env.Resources.LoadBalancer.LoadBalancerName != nil {
-						lbName = *env.Resources.LoadBalancer.LoadBalancerName
-					}
-
-					var envLinks []any
-					if len(env.EnvironmentLinks) > 0 {
-						envLinks, err = convert.JsonToDictSlice(env.EnvironmentLinks)
-						if err != nil {
-							return nil, err
-						}
-					}
-
-					var operationsRoleArn string
-					if env.OperationsRole != nil {
-						operationsRoleArn = *env.OperationsRole
-					}
-
-					mqlEnv, err := CreateResource(a.MqlRuntime, "aws.elasticbeanstalk.environment",
-						map[string]*llx.RawData{
-							"__id":                         llx.StringDataPtr(env.EnvironmentArn),
-							"arn":                          llx.StringDataPtr(env.EnvironmentArn),
-							"name":                         llx.StringDataPtr(env.EnvironmentName),
-							"region":                       llx.StringData(region),
-							"applicationName":              llx.StringDataPtr(env.ApplicationName),
-							"description":                  llx.StringDataPtr(env.Description),
-							"environmentId":                llx.StringDataPtr(env.EnvironmentId),
-							"platformArn":                  llx.StringDataPtr(env.PlatformArn),
-							"solutionStackName":            llx.StringDataPtr(env.SolutionStackName),
-							"status":                       llx.StringData(string(env.Status)),
-							"health":                       llx.StringData(string(env.Health)),
-							"healthStatus":                 llx.StringData(string(env.HealthStatus)),
-							"cname":                        llx.StringDataPtr(env.CNAME),
-							"endpointUrl":                  llx.StringDataPtr(env.EndpointURL),
-							"tier":                         llx.DictData(tier),
-							"tierName":                     llx.StringData(tierName),
-							"tierType":                     llx.StringData(tierType),
-							"templateName":                 llx.StringDataPtr(env.TemplateName),
-							"operationsRoleArn":            llx.StringData(operationsRoleArn),
-							"abortableOperationInProgress": llx.BoolDataPtr(env.AbortableOperationInProgress),
-							"environmentLinks":             llx.ArrayData(envLinks, types.Dict),
-							"createdAt":                    llx.TimeDataPtr(env.DateCreated),
-							"updatedAt":                    llx.TimeDataPtr(env.DateUpdated),
-							"versionLabel":                 llx.StringDataPtr(env.VersionLabel),
-						})
-					if err != nil {
-						return nil, err
-					}
-					mqlEnv.(*mqlAwsElasticbeanstalkEnvironment).cacheLoadBalancerName = lbName
 					res = append(res, mqlEnv)
 				}
 
@@ -246,6 +190,9 @@ func (a *mqlAwsElasticbeanstalk) getEnvironments(conn *connection.AwsConnection)
 				}
 				nextToken = resp.NextToken
 			}
+			res = filterByTags(ctx, conn.Filters.General, res, func(item any) (map[string]any, error) {
+				return item.(*mqlAwsElasticbeanstalkEnvironment).tags()
+			})
 			return jobpool.JobResult(res), nil
 		}
 		tasks = append(tasks, jobpool.NewJob(f))
@@ -253,30 +200,196 @@ func (a *mqlAwsElasticbeanstalk) getEnvironments(conn *connection.AwsConnection)
 	return tasks
 }
 
-func (a *mqlAwsElasticbeanstalkEnvironment) tags() (map[string]any, error) {
-	arn := a.Arn.Data
-	region := a.Region.Data
+// newMqlAwsElasticbeanstalkEnvironment builds an environment from its
+// description, for the lister and the init alike.
+func newMqlAwsElasticbeanstalkEnvironment(runtime *plugin.Runtime, region string, env ebtypes.EnvironmentDescription) (*mqlAwsElasticbeanstalkEnvironment, error) {
+	tier, err := convert.JsonToDict(env.Tier)
+	if err != nil {
+		return nil, err
+	}
 
-	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
-	svc := conn.ElasticBeanstalk(region)
-	ctx := context.Background()
+	var tierName, tierType string
+	if env.Tier != nil {
+		if env.Tier.Name != nil {
+			tierName = *env.Tier.Name
+		}
+		if env.Tier.Type != nil {
+			tierType = *env.Tier.Type
+		}
+	}
 
-	resp, err := svc.ListTagsForResource(ctx, &elasticbeanstalk.ListTagsForResourceInput{
-		ResourceArn: &arn,
+	var lbName string
+	if env.Resources != nil && env.Resources.LoadBalancer != nil && env.Resources.LoadBalancer.LoadBalancerName != nil {
+		lbName = *env.Resources.LoadBalancer.LoadBalancerName
+	}
+
+	var envLinks []any
+	if len(env.EnvironmentLinks) > 0 {
+		envLinks, err = convert.JsonToDictSlice(env.EnvironmentLinks)
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	var operationsRoleArn string
+	if env.OperationsRole != nil {
+		operationsRoleArn = *env.OperationsRole
+	}
+
+	res, err := CreateResource(runtime, ResourceAwsElasticbeanstalkEnvironment,
+		map[string]*llx.RawData{
+			"__id":                         llx.StringData(elasticbeanstalkEnvironmentCacheId(env)),
+			"arn":                          llx.StringDataPtr(env.EnvironmentArn),
+			"name":                         llx.StringDataPtr(env.EnvironmentName),
+			"region":                       llx.StringData(region),
+			"applicationName":              llx.StringDataPtr(env.ApplicationName),
+			"description":                  llx.StringDataPtr(env.Description),
+			"environmentId":                llx.StringDataPtr(env.EnvironmentId),
+			"platformArn":                  llx.StringDataPtr(env.PlatformArn),
+			"solutionStackName":            llx.StringDataPtr(env.SolutionStackName),
+			"status":                       llx.StringData(string(env.Status)),
+			"health":                       llx.StringData(string(env.Health)),
+			"healthStatus":                 llx.StringData(string(env.HealthStatus)),
+			"cname":                        llx.StringDataPtr(env.CNAME),
+			"endpointUrl":                  llx.StringDataPtr(env.EndpointURL),
+			"tier":                         llx.DictData(tier),
+			"tierName":                     llx.StringData(tierName),
+			"tierType":                     llx.StringData(tierType),
+			"templateName":                 llx.StringDataPtr(env.TemplateName),
+			"operationsRoleArn":            llx.StringData(operationsRoleArn),
+			"abortableOperationInProgress": llx.BoolDataPtr(env.AbortableOperationInProgress),
+			"environmentLinks":             llx.ArrayData(envLinks, types.Dict),
+			"createdAt":                    llx.TimeDataPtr(env.DateCreated),
+			"updatedAt":                    llx.TimeDataPtr(env.DateUpdated),
+			"versionLabel":                 llx.StringDataPtr(env.VersionLabel),
+		})
+	if err != nil {
+		return nil, err
+	}
+	mqlEnv := res.(*mqlAwsElasticbeanstalkEnvironment)
+	mqlEnv.cacheLoadBalancerName = lbName
+	return mqlEnv, nil
+}
+
+// elasticbeanstalkEnvironmentCacheId is the environment's ARN, extended with the
+// environment id once it is terminated. The API lists a terminated environment
+// for a while, its name can be reused immediately, and the ARN holds only the
+// name, so without the id the terminated environment could take the cache entry
+// of the live one.
+func elasticbeanstalkEnvironmentCacheId(env ebtypes.EnvironmentDescription) string {
+	envArn := convert.ToValue(env.EnvironmentArn)
+	if env.Status == ebtypes.EnvironmentStatusTerminated {
+		return envArn + "/" + convert.ToValue(env.EnvironmentId)
+	}
+	return envArn
+}
+
+// elasticbeanstalkEnvironmentIsDiscoverable reports whether an environment in
+// this status is worth an asset. One that is going away or gone is not.
+func elasticbeanstalkEnvironmentIsDiscoverable(status string) bool {
+	return status != string(ebtypes.EnvironmentStatusTerminating) && status != string(ebtypes.EnvironmentStatusTerminated)
+}
+
+// elasticbeanstalkEnvironmentFromArn splits
+// arn:<partition>:elasticbeanstalk:<region>:<account>:environment/<application>/<environment>.
+func elasticbeanstalkEnvironmentFromArn(arnVal string) (region, application, environment string, err error) {
+	parsed, err := arn.Parse(arnVal)
+	if err != nil {
+		return "", "", "", err
+	}
+	parts := strings.Split(parsed.Resource, "/")
+	if parsed.Service != "elasticbeanstalk" || parsed.Region == "" || len(parts) != 3 ||
+		parts[0] != "environment" || parts[1] == "" || parts[2] == "" {
+		return "", "", "", fmt.Errorf("arn %q is not an elasticbeanstalk environment arn", arnVal)
+	}
+	return parsed.Region, parts[1], parts[2], nil
+}
+
+// findElasticbeanstalkEnvironment returns the environment with this ARN. A
+// terminated environment is returned only when no other one has the ARN.
+func findElasticbeanstalkEnvironment(envs []ebtypes.EnvironmentDescription, arnVal string) (env ebtypes.EnvironmentDescription, found bool) {
+	for _, e := range envs {
+		if convert.ToValue(e.EnvironmentArn) != arnVal {
+			continue
+		}
+		if e.Status != ebtypes.EnvironmentStatusTerminated {
+			return e, true
+		}
+		if !found {
+			env, found = e, true
+		}
+	}
+	return env, found
+}
+
+// initAwsElasticbeanstalkEnvironment resolves an environment from its ARN. A
+// discovered aws-elasticbeanstalk-environment asset supplies the ARN itself.
+func initAwsElasticbeanstalkEnvironment(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
+	if len(args) > 2 {
+		return args, nil, nil
+	}
+	if len(args) == 0 {
+		if assetArn := getAssetIdentifier(runtime, connection.PlatformElasticbeanstalkEnvironment); assetArn != "" {
+			args["arn"] = llx.StringData(assetArn)
+		}
+	}
+	if args["arn"] == nil {
+		return nil, nil, errors.New("arn required to fetch aws.elasticbeanstalk.environment")
+	}
+	arnVal, ok := args["arn"].Value.(string)
+	if !ok {
+		return nil, nil, errors.New("wrong type for 'arn' in aws.elasticbeanstalk.environment initialization, it must be a string")
+	}
+	if cached := cachedByArn(runtime, ResourceAwsElasticbeanstalkEnvironment, arnVal); cached != nil {
+		return nil, cached, nil
+	}
+	region, application, environment, err := elasticbeanstalkEnvironmentFromArn(arnVal)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	conn := runtime.Connection.(*connection.AwsConnection)
+	resp, err := conn.ElasticBeanstalk(region).DescribeEnvironments(context.Background(), &elasticbeanstalk.DescribeEnvironmentsInput{
+		ApplicationName:  &application,
+		EnvironmentNames: []string{environment},
 	})
 	if err != nil {
 		if Is400AccessDeniedError(err) {
-			return markTagsUnreadable(&a.Tags)
+			return nil, nil, llx.Forbidden(err, llx.WithPermissions("elasticbeanstalk:DescribeEnvironments"))
 		}
-		return nil, err
+		return nil, nil, err
 	}
-	tags := make(map[string]any)
-	for _, t := range resp.ResourceTags {
-		if t.Key != nil && t.Value != nil {
-			tags[*t.Key] = *t.Value
+	env, found := findElasticbeanstalkEnvironment(resp.Environments, arnVal)
+	if !found {
+		return nil, nil, fmt.Errorf("aws.elasticbeanstalk.environment with arn %q not found", arnVal)
+	}
+	mqlEnv, err := newMqlAwsElasticbeanstalkEnvironment(runtime, region, env)
+	if err != nil {
+		return nil, nil, err
+	}
+	return nil, mqlEnv, nil
+}
+
+func (a *mqlAwsElasticbeanstalkEnvironment) tags() (map[string]any, error) {
+	return a.resolveTags(&a.Tags, func() (map[string]any, error) {
+		conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
+		resp, err := conn.ElasticBeanstalk(a.Region.Data).ListTagsForResource(context.Background(), &elasticbeanstalk.ListTagsForResourceInput{
+			ResourceArn: &a.Arn.Data,
+		})
+		if err != nil {
+			if Is400AccessDeniedError(err) {
+				return nil, errTagsUnreadable
+			}
+			return nil, err
 		}
-	}
-	return tags, nil
+		tags := make(map[string]any)
+		for _, t := range resp.ResourceTags {
+			if t.Key != nil && t.Value != nil {
+				tags[*t.Key] = *t.Value
+			}
+		}
+		return tags, nil
+	})
 }
 
 // flattenApplicationLifecycle converts the SDK's ApplicationResourceLifecycleConfig

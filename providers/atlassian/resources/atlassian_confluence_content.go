@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -44,20 +44,17 @@ func (a *mqlAtlassianConfluenceSpace) blogposts() ([]any, error) {
 	expand := []string{"version", "history", "metadata.labels"}
 
 	res := []any{}
-	startAt := 0
-	for {
-		page, _, err := client.Space.ContentByType(context.Background(), spaceKey, "blogpost", "current", expand, startAt, CONFLUENCE_PAGE_LIMIT)
-		if err != nil {
-			return nil, err
-		}
-		if page == nil || len(page.Results) == 0 {
-			break
-		}
-		for _, content := range page.Results {
-			if content == nil {
-				continue
+	err := walkListPages("the list of Confluence blog posts",
+		func(content *models.ContentScheme) string { return content.ID },
+		func(startAt int) (listPage[models.ContentScheme], error) {
+			page, resp, err := client.Space.ContentByType(context.Background(), spaceKey, "blogpost", "current", expand, startAt, CONFLUENCE_PAGE_LIMIT)
+			if err != nil || page == nil {
+				return listPage[models.ContentScheme]{}, err
 			}
-
+			return confluenceListPage(page.Results, startAt, CONFLUENCE_PAGE_LIMIT, resp), nil
+		},
+		func(content *models.ContentScheme) error {
+			var err error
 			var version int64
 			var versionMessage string
 			var minorEdit bool
@@ -70,7 +67,7 @@ func (a *mqlAtlassianConfluenceSpace) blogposts() ([]any, error) {
 				updatedAt = llx.TimeDataPtr(parseConfluenceTime(content.Version.When))
 				updatedBy, err = mqlConfluenceUserFromContent(a.MqlRuntime, content.Version.By)
 				if err != nil {
-					return nil, err
+					return err
 				}
 			}
 
@@ -80,7 +77,7 @@ func (a *mqlAtlassianConfluenceSpace) blogposts() ([]any, error) {
 				createdAt = llx.TimeDataPtr(parseConfluenceTime(content.History.CreatedDate))
 				createdBy, err = mqlConfluenceUserFromContent(a.MqlRuntime, content.History.CreatedBy)
 				if err != nil {
-					return nil, err
+					return err
 				}
 			}
 
@@ -112,14 +109,13 @@ func (a *mqlAtlassianConfluenceSpace) blogposts() ([]any, error) {
 					"labels":         llx.ArrayData(labels, types.String),
 				})
 			if err != nil {
-				return nil, err
+				return err
 			}
 			res = append(res, mqlBlogpost)
-		}
-		startAt += len(page.Results)
-		if len(page.Results) < CONFLUENCE_PAGE_LIMIT {
-			break
-		}
+			return nil
+		})
+	if err != nil {
+		return nil, err
 	}
 	return res, nil
 }
@@ -214,24 +210,21 @@ func confluenceContentRestrictions(runtime *plugin.Runtime, contentID string) ([
 	client := conn.Client()
 
 	res := []any{}
-	startAt := 0
-	for {
-		page, _, err := client.Content.Restriction.Gets(context.Background(),
-			contentID,
-			[]string{"restrictions.user", "restrictions.group"},
-			startAt,
-			CONFLUENCE_PAGE_LIMIT,
-		)
-		if err != nil {
-			return nil, err
-		}
-		if page == nil || len(page.Results) == 0 {
-			break
-		}
-		for _, restriction := range page.Results {
-			if restriction == nil {
-				continue
+	err := walkListPages("the list of Confluence restrictions",
+		func(restriction *models.ContentRestrictionScheme) string { return restriction.Operation },
+		func(startAt int) (listPage[models.ContentRestrictionScheme], error) {
+			page, resp, err := client.Content.Restriction.Gets(context.Background(),
+				contentID,
+				[]string{"restrictions.user", "restrictions.group"},
+				startAt,
+				CONFLUENCE_PAGE_LIMIT,
+			)
+			if err != nil || page == nil {
+				return listPage[models.ContentRestrictionScheme]{}, err
 			}
+			return confluenceListPage(page.Results, startAt, CONFLUENCE_PAGE_LIMIT, resp), nil
+		},
+		func(restriction *models.ContentRestrictionScheme) error {
 			users := []any{}
 			groups := []any{}
 			if restriction.Restrictions != nil {
@@ -261,14 +254,13 @@ func confluenceContentRestrictions(runtime *plugin.Runtime, contentID string) ([
 					"groupNames": llx.ArrayData(groups, types.String),
 				})
 			if err != nil {
-				return nil, err
+				return err
 			}
 			res = append(res, mqlRestriction)
-		}
-		if len(page.Results) < CONFLUENCE_PAGE_LIMIT {
-			break
-		}
-		startAt += len(page.Results)
+			return nil
+		})
+	if err != nil {
+		return nil, err
 	}
 	return res, nil
 }
@@ -287,21 +279,18 @@ func confluenceContentAttachments(runtime *plugin.Runtime, contentID string) ([]
 	client := conn.Client()
 
 	res := []any{}
-	startAt := 0
-	for {
-		page, _, err := client.Content.Attachment.Gets(context.Background(), contentID, startAt, CONFLUENCE_PAGE_LIMIT,
-			&models.GetContentAttachmentsOptionsScheme{Expand: []string{"version"}})
-		if err != nil {
-			return nil, err
-		}
-		if page == nil || len(page.Results) == 0 {
-			break
-		}
-		for _, content := range page.Results {
-			if content == nil {
-				continue
+	err := walkListPages("the list of Confluence attachments",
+		func(content *models.ContentScheme) string { return content.ID },
+		func(startAt int) (listPage[models.ContentScheme], error) {
+			page, resp, err := client.Content.Attachment.Gets(context.Background(), contentID, startAt, CONFLUENCE_PAGE_LIMIT,
+				&models.GetContentAttachmentsOptionsScheme{Expand: []string{"version"}})
+			if err != nil || page == nil {
+				return listPage[models.ContentScheme]{}, err
 			}
-
+			return confluenceListPage(page.Results, startAt, CONFLUENCE_PAGE_LIMIT, resp), nil
+		},
+		func(content *models.ContentScheme) error {
+			var err error
 			mediaType, comment := "", ""
 			var fileSize int64
 			if content.Extensions != nil {
@@ -318,7 +307,7 @@ func confluenceContentAttachments(runtime *plugin.Runtime, contentID string) ([]
 				createdAt = llx.TimeDataPtr(parseConfluenceTime(content.Version.When))
 				createdBy, err = mqlConfluenceUserFromContent(runtime, content.Version.By)
 				if err != nil {
-					return nil, err
+					return err
 				}
 			}
 
@@ -342,14 +331,13 @@ func confluenceContentAttachments(runtime *plugin.Runtime, contentID string) ([]
 					"webUrl":       llx.StringData(confluenceAbsoluteLink(content.Links, contentWebui(content))),
 				})
 			if err != nil {
-				return nil, err
+				return err
 			}
 			res = append(res, mqlAttachment)
-		}
-		startAt += len(page.Results)
-		if len(page.Results) < CONFLUENCE_PAGE_LIMIT {
-			break
-		}
+			return nil
+		})
+	if err != nil {
+		return nil, err
 	}
 	return res, nil
 }

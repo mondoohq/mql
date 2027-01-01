@@ -1,15 +1,17 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
 
 import (
 	"fmt"
+	"net/http"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
 )
 
 func TestOauthAuthorizationsNeverCarryTokens(t *testing.T) {
@@ -70,4 +72,19 @@ func TestOauthAuthorizationsNeverCarryTokens(t *testing.T) {
 	for _, x := range append(auths.Data, root.GetOauthClients().Data...) {
 		assert.NotContains(t, fmt.Sprintf("%+v", x), "secret")
 	}
+}
+
+// Synthetic: a key that may not list its OAuth clients; no target showed this.
+func TestOauthAuthorizationClientListRefused(t *testing.T) {
+	env := setupTestEnv(t)
+	env.serveError("GET /oauth/clients", http.StatusForbidden, "forbidden")
+
+	auth := &mqlHerokuOauthAuthorization{MqlRuntime: env.Runtime}
+	auth.clientID, auth.clientName = "client-1", "ci"
+	c := auth.GetClient()
+	require.NoError(t, c.Error)
+	assert.Equal(t, "ci", c.Data.Name.Data)
+	assert.ErrorIs(t, c.Data.GetIgnoresDelinquent().Error, llx.ErrForbidden)
+	assert.ErrorIs(t, c.Data.GetCreatedAt().Error, llx.ErrForbidden)
+	assert.ErrorIs(t, c.Data.GetUpdatedAt().Error, llx.ErrForbidden)
 }
