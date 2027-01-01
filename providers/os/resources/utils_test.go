@@ -1,9 +1,10 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
 
 import (
+	"fmt"
 	"os"
 	"sync/atomic"
 	"testing"
@@ -40,21 +41,23 @@ func TestDiscoveredResourceSearchesOnce(t *testing.T) {
 		"tomcat":       "/usr/share/tomcat9/lib/catalina.jar",
 	} {
 		for _, installed := range []bool{false, true} {
-			mockFS := &countingFs{Fs: afero.NewMemMapFs()}
-			if installed {
-				writeMemFSFile(t, mockFS.Fs, file, []byte("[mysqld]\nport=3307\n"))
-			}
-			rt := memFSRuntimeOn(t, mockFS, &inventory.Platform{Name: "debian", Family: []string{"debian", "linux", "unix", "os"}})
+			t.Run(fmt.Sprintf("%s/installed=%v", name, installed), func(t *testing.T) {
+				mockFS := &countingFs{Fs: afero.NewMemMapFs()}
+				if installed {
+					writeMemFSFile(t, mockFS.Fs, file, []byte("[mysqld]\nport=3307\n"))
+				}
+				rt := memFSRuntimeOn(t, mockFS, &inventory.Platform{Name: "debian", Family: []string{"debian", "linux", "unix", "os"}})
 
-			first, err := NewResource(rt, name, map[string]*llx.RawData{})
-			require.NoError(t, err)
-			searched := mockFS.calls.Load()
-			require.NotZero(t, searched, name)
+				first, err := NewResource(rt, name, map[string]*llx.RawData{})
+				require.NoError(t, err)
+				searched := mockFS.calls.Load()
+				require.NotZero(t, searched)
 
-			second, err := NewResource(rt, name, map[string]*llx.RawData{})
-			require.NoError(t, err)
-			assert.Same(t, first, second, name)
-			assert.Equal(t, searched, mockFS.calls.Load(), "%s: the second query searched again (installed: %v)", name, installed)
+				second, err := NewResource(rt, name, map[string]*llx.RawData{})
+				require.NoError(t, err)
+				assert.Same(t, first, second)
+				assert.Equal(t, searched, mockFS.calls.Load(), "the second query searched again")
+			})
 		}
 	}
 }
