@@ -552,6 +552,20 @@ func TestRedactProcessCommandLong(t *testing.T) {
 	}
 }
 
+// Synthetic: the whitespace between the parts of a long text is kept, which is
+// not a masked secret.
+func TestRedactProcessCommandLongWhitespace(t *testing.T) {
+	for _, sep := range []string{" ", "  ", "\t", "\n"} {
+		long := "app" + strings.Repeat(sep+"argument", maxCommandLength/4)
+		got, masked := redactProcessCommand(long, nil)
+		assert.False(t, masked, "%q", sep)
+		assert.True(t, got == long, "%q", sep)
+
+		_, masked = redactProcessCommand(long+tokenOption, nil)
+		assert.True(t, masked, "%q", sep)
+	}
+}
+
 // Synthetic: long text is worked on in parts, and an option at the end of one
 // has its value in the next.
 func TestRedactProcessCommandParts(t *testing.T) {
