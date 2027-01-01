@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -551,6 +551,9 @@ func managedByFromTags(tags map[string]any) string {
 		{"aws:cloudformation:stack-name", "cloudformation"},
 		{"elasticbeanstalk:environment-name", "elasticbeanstalk"},
 		{"eks:cluster-name", "eks"},
+		// What EKS puts on the resources it creates for a cluster, such as
+		// the cluster security group.
+		{"aws:eks:cluster-name", "eks"},
 		{"aws:servicecatalog:provisioningPrincipalArn", "servicecatalog"},
 		{"aws:autoscaling:groupName", "autoscaling"},
 	} {

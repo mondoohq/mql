@@ -1,5 +1,5 @@
 #!/bin/bash
-# Copyright Mondoo, Inc. 2024, 2026
+# Copyright Mondoo, Inc. 2024, 2027
 # SPDX-License-Identifier: BUSL-1.1
 #
 # modfetch.sh <module-path> <version>  ->  extracts the module and prints its directory

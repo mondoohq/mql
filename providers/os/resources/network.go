@@ -1,11 +1,14 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
+	"slices"
+	"strconv"
 	"sync"
 
 	"github.com/rs/zerolog/log"
@@ -23,6 +26,10 @@ type mqlNetworkInternal struct {
 	detectOnce sync.Once
 	detected   []networki.Interface
 	detectErr  error
+
+	linksOnce sync.Once
+	links     map[string]networki.Link
+	linksErr  error
 }
 
 // errNoRunningNetwork answers the network fields of an asset that is a
@@ -73,6 +80,28 @@ func withheldString(err error) *llx.RawData {
 	return &llx.RawData{Type: types.String, Error: llx.Forbidden(err)}
 }
 
+// ipAddressID identifies an address by the interface it is on. The address
+// alone does not: a bond and its VLANs carry the same link-local one, and
+// interfaces in different VRFs can share any.
+func ipAddressID(iface string, address networki.IPAddress) string {
+	return iface + "/" + address.IP.String()
+}
+
+// routeID identifies a route. The table belongs in it: a host with VRFs holds
+// the same prefix in several tables, and those routes are not the same route.
+// So does the metric: a laptop on both cable and Wi-Fi, or a host with a
+// backup route, holds the same route twice with different metrics.
+func routeID(route networkinterface.Route) string {
+	id := route.Destination + "/" + route.Gateway + "/" + route.Interface
+	if route.Table != "" {
+		id += "/" + route.Table
+	}
+	if route.Metric != 0 {
+		id += "/" + strconv.FormatInt(route.Metric, 10)
+	}
+	return id
+}
+
 func (c *mqlNetwork) interfaces() ([]any, error) {
 	log.Debug().Msg("os.network> interfaces")
 
@@ -96,7 +125,7 @@ func (c *mqlNetwork) interfaces() ([]any, error) {
 			ipaddresses := []any{}
 			for _, ipaddress := range neti.IPAddresses {
 				resource, err = NewResource(c.MqlRuntime, "ipAddress", map[string]*llx.RawData{
-					"__id":      llx.StringData(ipaddress.IP.String()),
+					"__id":      llx.StringData(ipAddressID(neti.Name, ipaddress)),
 					"ip":        llx.IPData(llx.ParseIP(ipaddress.IP.String())),
 					"cidr":      llx.IPData(llx.ParseIP(ipaddress.CIDR)),
 					"broadcast": llx.IPData(llx.ParseIP(ipaddress.Broadcast)),
@@ -204,18 +233,23 @@ func (c *mqlNetwork) primaryIPByDefaultRoute(version uint8, defaultDests []strin
 		destSet[d] = true
 	}
 
+	candidates := []*mqlNetworkRoute{}
 	for _, routeRes := range defaults.Data {
 		route, ok := routeRes.(*mqlNetworkRoute)
-		if !ok {
+		if !ok || !destSet[route.Destination.Data] {
 			continue
 		}
+		candidates = append(candidates, route)
+	}
+	slices.SortStableFunc(candidates, func(a, b *mqlNetworkRoute) int {
+		return compareDefaultRoutes(a.Table.Data, a.Metric.Data, b.Table.Data, b.Metric.Data)
+	})
 
-		dest := route.GetDestination()
-		if dest.Error != nil {
-			continue
-		}
-		if !destSet[dest.Data] {
-			continue
+	for _, route := range candidates {
+		// The address the route itself says traffic leaves from. It need not
+		// be on the interface: a host routing with BGP sends from its loopback.
+		if src := llx.ParseIP(route.Source.Data); isPrimaryIPCandidate(src, version) {
+			return src, nil
 		}
 
 		iface := route.GetIface()
@@ -245,6 +279,23 @@ func (c *mqlNetwork) primaryIPByDefaultRoute(version uint8, defaultDests []strin
 	}
 
 	return llx.RawIP{}, nil
+}
+
+// compareDefaultRoutes orders default routes by which one the host uses. A
+// route in another table (a VRF, or policy routing) comes after those of the
+// main table, and within a table the lowest metric wins. The table is empty on
+// sources that do not report one.
+func compareDefaultRoutes(tableA string, metricA int64, tableB string, metricB int64) int {
+	other := func(table string) int {
+		if table == "" || table == "main" || table == "default" {
+			return 0
+		}
+		return 1
+	}
+	if c := cmp.Compare(other(tableA), other(tableB)); c != 0 {
+		return c
+	}
+	return cmp.Compare(metricA, metricB)
 }
 
 // isPrimaryIPCandidate reports whether an address can stand as the host's
@@ -364,7 +415,7 @@ func (c *mqlNetwork) routes() (*mqlNetworkRoutes, error) {
 			ipaddresses := []any{}
 			for _, ipaddress := range iface.IPAddresses {
 				ipRes, err := NewResource(c.MqlRuntime, "ipAddress", map[string]*llx.RawData{
-					"__id":      llx.StringData(ipaddress.IP.String()),
+					"__id":      llx.StringData(ipAddressID(iface.Name, ipaddress)),
 					"ip":        llx.IPData(llx.ParseIP(ipaddress.IP.String())),
 					"cidr":      llx.IPData(llx.ParseIP(ipaddress.CIDR)),
 					"broadcast": llx.IPData(llx.ParseIP(ipaddress.Broadcast)),
@@ -395,15 +446,8 @@ func (c *mqlNetwork) routes() (*mqlNetworkRoutes, error) {
 			}
 		}
 
-		// The table belongs in the id. A host with VRFs holds the same
-		// prefix in several tables, and those routes are not the same route.
-		id := route.Destination + "/" + route.Gateway + "/" + route.Interface
-		if route.Table != "" {
-			id += "/" + route.Table
-		}
-
 		routeRes, err := NewResource(c.MqlRuntime, "networkRoute", map[string]*llx.RawData{
-			"__id":        llx.StringData(id),
+			"__id":        llx.StringData(routeID(route)),
 			"destination": llx.StringData(route.Destination),
 			"gateway":     llx.StringData(route.Gateway),
 			"flags":       llx.ArrayData(convert.SliceAnyToInterface(route.Flags), types.String),

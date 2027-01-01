@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package connection
@@ -107,7 +107,7 @@ func getServiceName(platformName string) string {
 		return "ecr"
 	case "aws-ecs-cluster", "aws-ecs-taskdefinition":
 		return "ecs"
-	case "aws-route53-hostedzone":
+	case "aws-route53-hostedzone", "aws-route53-domain":
 		return "route53"
 	case "aws-msk-cluster":
 		return "msk"
@@ -152,6 +152,12 @@ func getServiceName(platformName string) string {
 		return "bedrock"
 	case "aws-bedrock-agentcore-gateway", "aws-bedrock-agentcore-runtime":
 		return "bedrock-agentcore"
+	case "aws-elasticbeanstalk-environment":
+		return "elasticbeanstalk"
+	case "aws-glue-job":
+		return "glue"
+	case "aws-kinesis-stream":
+		return "kinesis"
 	}
 	return "other"
 }

@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -410,4 +410,22 @@ func ociFilterAdmitted(items []any, admit func(compartmentID string) bool) []any
 		out = append(out, item)
 	}
 	return out
+}
+
+// ociListFailure is the return path of a fan-out job whose list call failed.
+//
+// The error goes back to the pool, which knows a region without the service
+// (ociRegionServiceUnavailable) from a real failure such as throttling or a
+// 5xx, and fails the collection for the latter. A job must not answer an error
+// with an empty list, because the pool then reads it as "nothing here".
+//
+// A refusal is the exception while structured errors are off: Vulnerability
+// Scanning and Data Safe answered it with an empty list in v13 (ADR 046
+// section 9). With them on, the pool applies its own policy for refusals.
+func ociListFailure(err error, region, what string) (jobpool.JobResult, error) {
+	if !plugin.StructuredErrors() && ociCompartmentInaccessible(err) {
+		log.Warn().Err(err).Str("region", region).Msg("not permitted to list " + what + ", skipping")
+		return jobpool.JobResult([]any{}), nil
+	}
+	return nil, err
 }

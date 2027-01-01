@@ -8,6 +8,7 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"io/fs"
 	"maps"
 	stdpath "path"
 	"regexp"
@@ -23,6 +24,7 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/util/convert"
 	"go.mondoo.com/mql/providers/os/connection/shared"
 	"go.mondoo.com/mql/providers/os/resources/parsers"
+	"go.mondoo.com/mql/providers/os/resources/systemd"
 	"go.mondoo.com/mql/types"
 	"go.mondoo.com/mql/utils/multierr"
 )
@@ -260,10 +262,22 @@ func (s *mqlAuditdRules) id() (string, error) {
 	return s.Path.Data, nil
 }
 
-// path resolves the ruleset the way the audit service loads it: augenrules
-// builds audit.rules from rules.d, and leaves an existing audit.rules alone
-// when rules.d has no *.rules files.
+// path resolves the ruleset the way the audit service loads it. Where that
+// service runs augenrules, it builds audit.rules from rules.d, and leaves an
+// existing audit.rules alone when rules.d has no *.rules files. Where it does
+// not, the rules in rules.d are never loaded.
 func (s *mqlAuditdRules) path() (string, error) {
+	if conn, ok := s.MqlRuntime.Connection.(shared.Connection); ok {
+		afs := &afero.Afero{Fs: conn.FileSystem()}
+		file, err := auditdServiceRulesFile(afs, systemdDropInDirs(s.MqlRuntime, afs))
+		if err != nil {
+			return "", err
+		}
+		if file != "" {
+			return file, nil
+		}
+	}
+
 	files, err := auditdRuleFiles(s.MqlRuntime, defaultAuditdRulesDir)
 	if err != nil {
 		return "", err
@@ -281,6 +295,103 @@ func (s *mqlAuditdRules) path() (string, error) {
 	}
 
 	return defaultAuditdRulesDir, nil
+}
+
+// auditdServiceRulesFile returns the rules file the audit service passes to
+// auditctl itself, or "" when it runs augenrules or nothing tells. Debian 8 and
+// Ubuntu 16.04 ship an auditd.service with the augenrules line commented out,
+// and later units describe how to switch to that. RHEL 6 has an init script.
+func auditdServiceRulesFile(afs *afero.Afero, dirs systemd.DropInDirs) (string, error) {
+	name, aliases, unit, err := systemdServiceUnit(afs, "auditd.service")
+	if err != nil {
+		return "", err
+	}
+	if name == "" {
+		return auditdInitRulesFile(afs)
+	}
+	contents := []string{unit}
+	for _, p := range systemd.FindDropIns(afs, name, dirs, aliases...) {
+		data, err := afs.ReadFile(p)
+		if err != nil {
+			return "", err
+		}
+		contents = append(contents, string(data))
+	}
+	return auditdUnitRulesFile(contents...), nil
+}
+
+// auditdUnitRulesFile returns the file that a unit, with its drop-ins, loads
+// with `auditctl -R`, or "" when the unit runs augenrules or neither of them.
+func auditdUnitRulesFile(contents ...string) string {
+	commands := map[string][]string{}
+	for _, content := range contents {
+		for line := range strings.SplitSeq(content, "\n") {
+			key, value, ok := strings.Cut(strings.TrimSpace(line), "=")
+			key, value = strings.TrimSpace(key), strings.TrimSpace(value)
+			if !ok || !slices.Contains([]string{"ExecStartPre", "ExecStart", "ExecStartPost"}, key) {
+				continue
+			}
+			if value == "" {
+				// an empty assignment drops the commands set before it
+				commands[key] = nil
+				continue
+			}
+			commands[key] = append(commands[key], value)
+		}
+	}
+
+	file := ""
+	for _, key := range []string{"ExecStartPre", "ExecStart", "ExecStartPost"} {
+		for _, command := range commands[key] {
+			argv := strings.Fields(strings.TrimLeft(command, "-@:+!"))
+			if len(argv) == 0 {
+				continue
+			}
+			switch stdpath.Base(argv[0]) {
+			case "augenrules":
+				return ""
+			case "auditctl":
+				if i := slices.Index(argv, "-R"); i >= 0 && i+1 < len(argv) {
+					file = argv[i+1]
+				}
+			}
+		}
+	}
+	return file
+}
+
+// auditdInitRulesFile is auditdServiceRulesFile for a host that starts auditd
+// from an init script. The script always loads audit.rules; USE_AUGENRULES in
+// its settings file decides whether augenrules rebuilds that file first. The
+// Red Hat script does so only when the variable is set to something other than
+// "no", the Debian one unless it is "no".
+func auditdInitRulesFile(afs *afero.Afero) (string, error) {
+	script, err := afs.ReadFile("/etc/init.d/auditd")
+	if errors.Is(err, fs.ErrNotExist) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	if !strings.Contains(string(script), "augenrules") {
+		return defaultAuditdRulesFile, nil
+	}
+
+	for _, p := range []string{"/etc/sysconfig/auditd", "/etc/default/auditd"} {
+		data, err := afs.ReadFile(p)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return "", err
+		}
+		value := systemd.ParseEnvFile(string(data))["USE_AUGENRULES"]
+		if strings.EqualFold(value, "no") || (value == "" && p == "/etc/sysconfig/auditd") {
+			return defaultAuditdRulesFile, nil
+		}
+		return "", nil
+	}
+	return "", nil
 }
 
 // auditdRuleFiles returns the rule files at path. For a directory these are

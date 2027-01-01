@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -756,6 +756,13 @@ type mqlGcpProjectComputeServiceInstanceNetworkInterfaceInternal struct {
 // single NIC of a Compute Engine instance. The network/subnetwork references
 // are resolved lazily from the cached self-links.
 func newMqlComputeNetworkInterface(runtime *plugin.Runtime, instanceID uint64, ni *compute.NetworkInterface) (*mqlGcpProjectComputeServiceInstanceNetworkInterface, error) {
+	return newMqlComputeNetworkInterfaceWithID(runtime, "gcp.project.computeService.instance.networkInterface/"+strconv.FormatUint(instanceID, 10)+"/"+ni.Name, ni)
+}
+
+// newMqlComputeNetworkInterfaceWithID builds the network-interface resource
+// under the given cache id, for owners other than an instance (an instance
+// template), whose ids must not share the instance id space.
+func newMqlComputeNetworkInterfaceWithID(runtime *plugin.Runtime, id string, ni *compute.NetworkInterface) (*mqlGcpProjectComputeServiceInstanceNetworkInterface, error) {
 	accessConfigs, err := convert.JsonToDictSlice(ni.AccessConfigs)
 	if err != nil {
 		return nil, err
@@ -770,7 +777,7 @@ func newMqlComputeNetworkInterface(runtime *plugin.Runtime, instanceID uint64, n
 	}
 
 	res, err := CreateResource(runtime, "gcp.project.computeService.instance.networkInterface", map[string]*llx.RawData{
-		"__id":              llx.StringData("gcp.project.computeService.instance.networkInterface/" + strconv.FormatUint(instanceID, 10) + "/" + ni.Name),
+		"__id":              llx.StringData(id),
 		"name":              llx.StringData(ni.Name),
 		"networkIP":         llx.StringData(ni.NetworkIP),
 		"ipv6Address":       llx.StringData(ni.Ipv6Address),

@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -213,6 +213,52 @@ func (a *mqlAwsDsqlCluster) deletedAt() (*time.Time, error) {
 		return nil, nil
 	}
 	return detail.DeletionTime, nil
+}
+
+func (a *mqlAwsDsqlCluster) scheduledDeletionAt() (*time.Time, error) {
+	detail, err := a.fetchDetail()
+	if err != nil {
+		return nil, err
+	}
+	if detail.Ephemeral == nil || detail.Ephemeral.ClusterWillBeDeletedAt == nil {
+		a.ScheduledDeletionAt.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return detail.Ephemeral.ClusterWillBeDeletedAt, nil
+}
+
+func (a *mqlAwsDsqlCluster) earlyAccessFeatures() ([]any, error) {
+	detail, err := a.fetchDetail()
+	if err != nil {
+		return nil, err
+	}
+	return convert.SliceAnyToInterface(detail.EarlyAccess), nil
+}
+
+func (a *mqlAwsDsqlCluster) versions() ([]any, error) {
+	detail, err := a.fetchDetail()
+	if err != nil {
+		return nil, err
+	}
+	res := make([]any, 0, len(detail.Versions))
+	for _, v := range detail.Versions {
+		r, err := CreateResource(a.MqlRuntime, "aws.dsql.cluster.version", dsqlVersionArgs(a.Arn.Data, v))
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, r)
+	}
+	return res, nil
+}
+
+func dsqlVersionArgs(clusterArn string, v dsqltypes.VersionEntryResponse) map[string]*llx.RawData {
+	return map[string]*llx.RawData{
+		"__id":         llx.StringData(clusterArn + "/version/" + convert.ToValue(v.Version)),
+		"version":      llx.StringDataPtr(v.Version),
+		"action":       llx.StringData(string(v.Action)),
+		"status":       llx.StringData(string(v.Status)),
+		"statusReason": llx.StringDataPtr(v.StatusReason),
+	}
 }
 
 func (a *mqlAwsDsqlCluster) statusReason() (string, error) {

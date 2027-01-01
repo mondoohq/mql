@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -752,18 +752,15 @@ func (a *mqlAwsIam) virtualMfaDevices() ([]any, error) {
 	svc := conn.Iam("")
 	ctx := context.Background()
 
-	devicesResp, err := svc.ListVirtualMFADevices(ctx, &iam.ListVirtualMFADevicesInput{})
+	devices, err := listVirtualMfaDevices(ctx, svc)
 	if err != nil {
 		log.Error().Err(err).Msg("cannot gather virtual mfa devices info")
 		a.VirtualMfaDevices = plugin.TValue[[]any]{Error: err, State: plugin.StateIsSet}
 		return nil, nil
 	}
 
-	// note: adding pagination to this call results in Throttling: Rate exceeded error
 	res := []any{}
-	for i := range devicesResp.VirtualMFADevices {
-		device := devicesResp.VirtualMFADevices[i]
-
+	for _, device := range devices {
 		mqlAwsIamMfaDevice, err := CreateResource(a.MqlRuntime, ResourceAwsIamVirtualmfadevice, virtualMfaDeviceArgs(device))
 		if err != nil {
 			return nil, err
@@ -777,6 +774,24 @@ func (a *mqlAwsIam) virtualMfaDevices() ([]any, error) {
 	}
 
 	return res, nil
+}
+
+// listVirtualMfaDevices reads all virtual MFA devices of the account. IAM
+// throttles this call early, so it asks for the largest page IAM offers (the
+// default is 100): most accounts need a single request.
+func listVirtualMfaDevices(ctx context.Context, client iam.ListVirtualMFADevicesAPIClient) ([]iamtypes.VirtualMFADevice, error) {
+	var devices []iamtypes.VirtualMFADevice
+	paginator := iam.NewListVirtualMFADevicesPaginator(client, &iam.ListVirtualMFADevicesInput{
+		MaxItems: new(int32(1000)),
+	})
+	for paginator.HasMorePages() {
+		page, err := paginator.NextPage(ctx)
+		if err != nil {
+			return nil, err
+		}
+		devices = append(devices, page.VirtualMFADevices...)
+	}
+	return devices, nil
 }
 
 // virtualMfaDeviceArgs builds the resource fields for one listed virtual MFA

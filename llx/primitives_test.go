@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package llx
@@ -108,4 +108,12 @@ func TestPrimitiveNil(t *testing.T) {
 		p := ArrayPrimitive([]*Primitive{}, types.Int)
 		assert.False(t, p.IsNil())
 	})
+}
+
+// Synthetic: newlines and tabs, their spelled-out form, and control characters.
+func TestPrettyPrintString(t *testing.T) {
+	assert.Equal(t, "\"a\nb\tc\"", PrettyPrintString("a\nb\tc"))
+	assert.Equal(t, `"C:\\new\\temp"`, PrettyPrintString(`C:\new\temp`))
+	assert.Equal(t, "\"\\\\\n\"", PrettyPrintString("\\\n"))
+	assert.Equal(t, `"\x1b[2J\r\u009b\""`, PrettyPrintString("\x1b[2J\r\u009b\""))
 }

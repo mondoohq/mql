@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/oracle/oci-go-sdk/v65/common"
@@ -164,6 +165,68 @@ type mqlOciAiDataScienceNotebookSessionInternal struct {
 	cacheProjectID         string
 	cacheSubnetID          string
 	cachePrivateEndpointID string
+	ingress                ociRetryLazy[*datascience.NotebookSessionIngressConfigDetails]
+}
+
+// getIngress reads what can connect to the session, which the listing leaves
+// out. It is nil for a session without ingress settings.
+func (o *mqlOciAiDataScienceNotebookSession) getIngress() (*datascience.NotebookSessionIngressConfigDetails, error) {
+	return o.ingress.get(func() (*datascience.NotebookSessionIngressConfigDetails, error) {
+		conn := o.MqlRuntime.Connection.(*connection.OciConnection)
+		svc, err := conn.DataScienceClient(ociRegionFromOCID(o.Id.Data))
+		if err != nil {
+			return nil, err
+		}
+		resp, err := svc.GetNotebookSession(context.Background(), datascience.GetNotebookSessionRequest{
+			NotebookSessionId: new(o.Id.Data),
+		})
+		if err != nil {
+			return nil, err
+		}
+		return resp.NotebookSessionIngressConfigDetails, nil
+	})
+}
+
+func (o *mqlOciAiDataScienceNotebookSession) sshPublicKeys() ([]any, error) {
+	ingress, err := o.getIngress()
+	if err != nil {
+		return nil, err
+	}
+	return notebookSshPublicKeys(ingress), nil
+}
+
+func (o *mqlOciAiDataScienceNotebookSession) portMappings() (map[string]any, error) {
+	ingress, err := o.getIngress()
+	if err != nil {
+		return nil, err
+	}
+	return notebookPortMappings(ingress), nil
+}
+
+func notebookSshPublicKeys(ingress *datascience.NotebookSessionIngressConfigDetails) []any {
+	res := []any{}
+	if ingress == nil {
+		return res
+	}
+	for _, u := range ingress.SshUsers {
+		if key := stringValue(u.PubKey); key != "" {
+			res = append(res, key)
+		}
+	}
+	return res
+}
+
+func notebookPortMappings(ingress *datascience.NotebookSessionIngressConfigDetails) map[string]any {
+	res := map[string]any{}
+	if ingress == nil {
+		return res
+	}
+	for _, m := range ingress.PortMappings {
+		if m.Route != nil && m.Port != nil {
+			res[*m.Route] = int64(*m.Port)
+		}
+	}
+	return res
 }
 
 func initOciAiDataScienceNotebookSession(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
@@ -1106,6 +1169,20 @@ func (o *mqlOciAiDataScienceSchedule) getDetails() (ociScheduleDetails, error) {
 	})
 }
 
+// ociFeatureNotEntitled reports whether the service refused a call because the
+// tenancy may not use the feature at all. OCI answers that with a 401
+// NotAuthenticated, the same status and code as a bad credential, and only the
+// message tells them apart ("Tenancy not authorised to use Advanced URL
+// filtering profile"). The credential is fine and every other call works, so
+// this must not read as an authentication failure.
+func ociFeatureNotEntitled(err error) bool {
+	svcErr, ok := common.IsServiceError(err)
+	if !ok || svcErr.GetHTTPStatusCode() != http.StatusUnauthorized {
+		return false
+	}
+	return strings.Contains(strings.ToLower(svcErr.GetMessage()), "tenancy not authorised to use")
+}
+
 // classifyOciRefusal wraps a failed read in the error kind the service's answer
 // supports. A 404 stays as it is: OCI answers it both for a missing resource
 // and for one the caller may not see.
@@ -1113,6 +1190,9 @@ func classifyOciRefusal(err error) error {
 	svcErr, ok := common.IsServiceError(err)
 	if !ok {
 		return err
+	}
+	if ociFeatureNotEntitled(err) {
+		return llx.NotApplicable(err)
 	}
 	switch svcErr.GetHTTPStatusCode() {
 	case http.StatusUnauthorized:

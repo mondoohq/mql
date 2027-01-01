@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -43,7 +43,9 @@ func (r *mqlAzuredevopsProject) repositories() ([]any, error) {
 			continue
 		}
 		if pl.NoAccess != nil {
-			return nil, fmt.Errorf("azure devops: the credential cannot list the repositories of project %q: %w", r.Name.Data, pl.NoAccess)
+			// The project is listed, so a 404 here means that the credential
+			// cannot see its repositories.
+			return nil, llx.Forbidden(fmt.Errorf("azure devops: the credential cannot list the repositories of project %q: %w", r.Name.Data, pl.NoAccess))
 		}
 		out := make([]any, 0, len(pl.Repos))
 		for _, repo := range pl.Repos {

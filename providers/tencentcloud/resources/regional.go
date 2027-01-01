@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -23,7 +23,7 @@ type regionOutcome int
 
 const (
 	// regionFailed means the answer is unknown: a throttle, a 5xx, a request
-	// error. It counts against the listing.
+	// error. It fails the listing.
 	regionFailed regionOutcome = iota
 	// regionAbsent means the service is not offered in the region or was
 	// never opened for the account. Nothing there is the truthful answer.
@@ -50,13 +50,13 @@ func classifyRegionError(err error) regionOutcome {
 // perRegion runs fn once for every region in scope and returns the results
 // concatenated, in region order.
 //
-// One region's failure does not discard the others (ADR 046 §8): a region
+// One refused region does not discard the others (ADR 046 §8): a region
 // without the service contributes nothing, and a region the credential may
-// not read, or whose listing failed, is skipped and logged so the gap is
-// visible. Only when no region answered at all does the listing fail, with
-// the first region's error classified, because an empty list would then read
-// as an all-clear that was never measured. A panic in fn fails that region,
-// not the scan.
+// not read is skipped and logged so the gap is visible. When no region
+// answered and at least one refused, the refusal is returned, because an
+// empty list would read as an all-clear that was never measured. Any other
+// failure fails the listing, which would otherwise be short without saying
+// so. A panic in fn fails the listing, not the scan.
 //
 // permission names the API permission the listing needs, for example
 // cvm:DescribeInstances.
@@ -90,10 +90,11 @@ func forRegions[T any](regions []string, permission string, fn func(region strin
 	wg.Wait()
 
 	res := []T{}
-	var firstErr error
-	unanswered := 0
+	var refusal error
+	answered := false
 	for i, r := range results {
 		if r.err == nil {
+			answered = true
 			res = append(res, r.items...)
 			continue
 		}
@@ -101,21 +102,18 @@ func forRegions[T any](regions []string, permission string, fn func(region strin
 		case regionAbsent:
 			log.Debug().Err(r.err).Str("region", regions[i]).Str("permission", permission).
 				Msg("tencentcloud> service not available in region")
-			continue
 		case regionDenied:
 			log.Warn().Err(r.err).Str("region", regions[i]).Str("permission", permission).
 				Msg("tencentcloud> access denied in region, skipping it; results are partial")
+			if refusal == nil {
+				refusal = r.err
+			}
 		default:
-			log.Warn().Err(r.err).Str("region", regions[i]).Str("permission", permission).
-				Msg("tencentcloud> listing failed in region, skipping it; results are partial")
-		}
-		unanswered++
-		if firstErr == nil {
-			firstErr = r.err
+			return nil, fmt.Errorf("region %s: %w", regions[i], classifyError(r.err, permission))
 		}
 	}
-	if unanswered > 0 && unanswered == len(regions) {
-		return nil, classifyError(firstErr, permission)
+	if refusal != nil && !answered {
+		return nil, classifyError(refusal, permission)
 	}
 	return res, nil
 }

@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws/arn"
 	"github.com/aws/aws-sdk-go-v2/service/codebuild"
@@ -124,14 +125,20 @@ func initAwsCodebuildProject(runtime *plugin.Runtime, args map[string]*llx.RawDa
 		return nil, nil, errors.New("name and region required to fetch codebuild project")
 	}
 
-	// This resource keys its __id on the name alone, so that is the probe key.
-	if cached := cachedArg(runtime, ResourceAwsCodebuildProject, args, "name"); cached != nil {
-		return args, cached, nil
-	}
-
 	name := args["name"].Value.(string)
 	region := args["region"].Value.(string)
 	conn := runtime.Connection.(*connection.AwsConnection)
+
+	projectArn := arn.ARN{
+		Partition: kmsPartitionForRegion(region),
+		Service:   "codebuild",
+		Region:    region,
+		AccountID: conn.AccountId(),
+		Resource:  "project/" + name,
+	}
+	if cached := cachedByArn(runtime, ResourceAwsCodebuildProject, projectArn.String()); cached != nil {
+		return args, cached, nil
+	}
 
 	svc := conn.Codebuild(region)
 	ctx := context.Background()
@@ -221,11 +228,8 @@ func newMqlAwsCodebuildProject(runtime *plugin.Runtime, conn *connection.AwsConn
 	args["sourceVersion"] = llx.StringDataPtr(project.SourceVersion)
 	args["queuedTimeoutInMinutes"] = llx.IntDataDefault(project.QueuedTimeoutInMinutes, 480)
 
-	if project.ConcurrentBuildLimit != nil {
-		args["concurrentBuildLimit"] = llx.IntData(int64(*project.ConcurrentBuildLimit))
-	} else {
-		args["concurrentBuildLimit"] = llx.IntData(0)
-	}
+	// Null when the project sets no limit, which means unlimited, not 0.
+	args["concurrentBuildLimit"] = llx.IntDataPtr(project.ConcurrentBuildLimit)
 
 	// Artifacts
 	primaryArtifacts := project.Artifacts
@@ -878,4 +882,29 @@ func artifactsBoolField(a *cbtypes.ProjectArtifacts, get func(*cbtypes.ProjectAr
 		return false
 	}
 	return *v
+}
+
+func (a *mqlAwsCodebuildProject) lastBuildStartedAt() (*time.Time, error) {
+	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
+	svc := conn.Codebuild(a.region)
+	ctx := context.Background()
+
+	// The newest build is first by default. CodeBuild refuses an explicit sort
+	// order for a project with more than 100 builds.
+	list, err := svc.ListBuildsForProject(ctx, &codebuild.ListBuildsForProjectInput{ProjectName: &a.Name.Data})
+	if err != nil {
+		return readError(err, "codebuild:ListBuildsForProject", &a.LastBuildStartedAt)
+	}
+	if len(list.Ids) == 0 {
+		a.LastBuildStartedAt.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	builds, err := svc.BatchGetBuilds(ctx, &codebuild.BatchGetBuildsInput{Ids: list.Ids[:1]})
+	if err != nil {
+		return readError(err, "codebuild:BatchGetBuilds", &a.LastBuildStartedAt)
+	}
+	if len(builds.Builds) == 0 || builds.Builds[0].StartTime == nil {
+		return nil, fmt.Errorf("codebuild returned no start time for build %q", list.Ids[0])
+	}
+	return builds.Builds[0].StartTime, nil
 }

@@ -1,14 +1,16 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package inventory
 
 import (
+	"encoding/json"
 	"os"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/providers-sdk/v1/upstream"
 	"go.mondoo.com/mql/providers-sdk/v1/vault"
 )
 
@@ -387,4 +389,22 @@ func findAsset(assets []*Asset, id string) *Asset {
 		}
 	}
 	return nil
+}
+
+func TestInventoryCloneWithoutCredentials(t *testing.T) {
+	cred := func() *vault.Credential {
+		return &vault.Credential{Type: vault.CredentialType_password, User: "the-value"}
+	}
+	inv := &Inventory{Spec: &InventorySpec{
+		Assets:              []*Asset{{Name: "a", Connections: []*Config{{Credentials: []*vault.Credential{cred()}}}}},
+		Credentials:         map[string]*vault.Credential{"c": cred()},
+		Vault:               &vault.VaultConfiguration{Name: "v", Options: map[string]string{"option": "the-value"}},
+		UpstreamCredentials: &upstream.ServiceAccountCredentials{Mrn: "the-value"},
+	}}
+
+	raw, err := json.Marshal(inv.CloneWithoutCredentials())
+	require.NoError(t, err)
+	assert.NotContains(t, string(raw), "the-value")
+	assert.Contains(t, string(raw), `"v"`)
+	assert.Len(t, inv.Spec.Assets[0].Connections[0].Credentials, 1, "the inventory is not changed")
 }

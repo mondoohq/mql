@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -577,4 +577,36 @@ func TestHostedZoneQueryLoggingConfig(t *testing.T) {
 			return zone(rt).GetQueryLoggingConfig()
 		})
 	})
+}
+
+func TestRoute53DomainArn(t *testing.T) {
+	// Synthetic: AWS defines no ARN for a domain, so the format is the provider's own.
+	domainArn := route53DomainArn("123456789012", "example.com")
+	assert.Equal(t, "arn:aws:route53domains::123456789012:domain/example.com", domainArn)
+	name, err := route53DomainFromArn(domainArn)
+	require.NoError(t, err)
+	assert.Equal(t, "example.com", name)
+
+	for _, bad := range []string{
+		"example.com",
+		"arn:aws:route53domains::123456789012:domain/",
+		"arn:aws:route53:::hostedzone/Z123",
+		"arn:aws:es:us-east-1:123456789012:domain/search",
+	} {
+		_, err := route53DomainFromArn(bad)
+		assert.Error(t, err, bad)
+	}
+}
+
+func TestFindRoute53Domain(t *testing.T) {
+	// Synthetic: BEGINS_WITH example.co returns example.com as well.
+	domains := []route53domainstypes.DomainSummary{
+		{DomainName: aws.String("example.com")},
+		{DomainName: aws.String("example.co"), TransferLock: aws.Bool(true)},
+	}
+	d, found := findRoute53Domain(domains, "example.co")
+	require.True(t, found)
+	assert.Equal(t, "example.co", aws.ToString(d.DomainName))
+	_, found = findRoute53Domain(domains, "example")
+	assert.False(t, found)
 }

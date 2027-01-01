@@ -1,0 +1,20 @@
+{
+    "certificate_authorities": [
+        {
+            "id": -1316289441,
+            "name": "ManagementCA",
+            "subject_dn": "UID=c-0notepz194evgf95p,CN=ManagementCA,O=EJBCA Container Quickstart",
+            "issuer_dn": "UID=c-0notepz194evgf95p,CN=ManagementCA,O=EJBCA Container Quickstart",
+            "expiration_date": "2036-12-23T15:31:43Z",
+            "external": false
+        },
+        {
+            "id": 1627711619,
+            "name": "ExampleIssuingCA",
+            "subject_dn": "CN=Example Issuing CA,O=Example Org,C=DE",
+            "issuer_dn": "CN=Example Issuing CA,O=Example Org,C=DE",
+            "expiration_date": "2036-12-21T15:32:50Z",
+            "external": false
+        }
+    ]
+}

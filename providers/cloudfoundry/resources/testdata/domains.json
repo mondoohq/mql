@@ -1,0 +1,40 @@
+{
+  "pagination": {
+    "total_results": 1,
+    "total_pages": 1,
+    "next": null
+  },
+  "resources": [
+    {
+      "name": "apps-127-0-0-1.nip.io",
+      "guid": "default-domain",
+      "internal": false,
+      "router_group": null,
+      "supported_protocols": [
+        "http"
+      ],
+      "created_at": "2026-12-24T16:34:29Z",
+      "updated_at": "2026-12-24T16:34:29Z",
+      "metadata": {
+        "labels": {
+          "korifi.cloudfoundry.org/created_at": "2026-12-24T16-34-29",
+          "korifi.cloudfoundry.org/domain-name": "23587e024ba897826e2092ebaaecc0aa59610d8ac781a9bdfede6b0f",
+          "korifi.cloudfoundry.org/guid": "default-domain",
+          "korifi.cloudfoundry.org/updated_at": "2026-12-24T16-34-29"
+        },
+        "annotations": {
+          "korifi.cloudfoundry.org/creation-version": "v0.18.0",
+          "kubectl.kubernetes.io/last-applied-configuration": "{\"apiVersion\":\"korifi.cloudfoundry.org/v1alpha1\",\"kind\":\"CFDomain\",\"metadata\":{\"annotations\":{},\"name\":\"default-domain\",\"namespace\":\"cf\"},\"spec\":{\"name\":\"apps-127-0-0-1.nip.io\"}}\n"
+        }
+      },
+      "relationships": {
+        "organization": {
+          "data": null
+        },
+        "shared_organizations": {
+          "data": []
+        }
+      }
+    }
+  ]
+}
