@@ -34,6 +34,20 @@ const luksLsblkCommand = "lsblk --json --fs --paths || lsblk --pairs --paths --o
 
 const lsblkPairsColumns = "NAME,KNAME,PKNAME,TYPE,FSTYPE,LABEL,UUID,MOUNTPOINT,MAJ:MIN"
 
+// lsblkLegacyCommand is for an lsblk that has neither --json nor PKNAME
+// (RHEL 6 ships 2.17, which has no --paths either). It names each device's
+// parents from sysfs instead: the disk of a partition, and the slaves of a
+// device-mapper or RAID device. Without them an LVM volume on top of a
+// dm-crypt device would read as unencrypted.
+const lsblkLegacyCommand = `lsblk --pairs --output NAME,KNAME,TYPE,FSTYPE,LABEL,UUID,MOUNTPOINT,MAJ:MIN && {
+for d in /sys/class/block/*; do
+k=${d##*/}
+if [ -e "$d/partition" ]; then p=$(readlink -f "$d"); p=${p%/*}; echo "KNAME=\"$k\" PKNAME=\"${p##*/}\""; fi
+for s in "$d"/slaves/*; do if [ -e "$s" ]; then echo "KNAME=\"$k\" PKNAME=\"${s##*/}\""; fi; done
+done
+true
+}`
+
 // mountinfoCommand reads the mount table lsblk 2.37 and later reads for its
 // MOUNTPOINTS column. It is read with a command rather than through the
 // connection's filesystem because a container connection copies files out
@@ -87,13 +101,10 @@ func (l *mqlLsblk) fetchTopology() (*blockTopology, error) {
 		}
 	}
 
-	o, err := CreateResource(l.MqlRuntime, "command", map[string]*llx.RawData{
-		"command": llx.StringData(lsblkCommand),
-	})
+	cmd, err := runLsblk(l.MqlRuntime, lsblkCommand)
 	if err != nil {
 		return nil, err
 	}
-	cmd := o.(*mqlCommand)
 	exit := cmd.GetExitcode()
 	if exit.Error != nil {
 		return nil, exit.Error
@@ -116,6 +127,33 @@ func (l *mqlLsblk) fetchTopology() (*blockTopology, error) {
 		}
 	}
 	return buildBlockTopology(blockEntries.Blockdevices), nil
+}
+
+// runLsblk runs command, and lsblkLegacyCommand if this lsblk is too old for it.
+func runLsblk(runtime *plugin.Runtime, command string) (*mqlCommand, error) {
+	o, err := CreateResource(runtime, "command", map[string]*llx.RawData{
+		"command": llx.StringData(command),
+	})
+	if err != nil {
+		return nil, err
+	}
+	cmd := o.(*mqlCommand)
+	if exit := cmd.GetExitcode(); exit.Error != nil || exit.Data == 0 || !lsblkTooOld(cmd.GetStderr().Data) {
+		return cmd, nil
+	}
+	o, err = CreateResource(runtime, "command", map[string]*llx.RawData{
+		"command": llx.StringData(lsblkLegacyCommand),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return o.(*mqlCommand), nil
+}
+
+// lsblkTooOld reports whether lsblk failed because it does not know the
+// options or columns of the key="value" fallback.
+func lsblkTooOld(stderr string) bool {
+	return strings.Contains(stderr, "unknown column: PKNAME") || strings.Contains(stderr, "unrecognized option '--paths'")
 }
 
 // readMountinfo returns the mount table, or false when it cannot be read, in
@@ -469,7 +507,8 @@ func parseBlockEntries(data []byte) (blockdevices, error) {
 // The list prints a device once under each of its parents, naming that parent
 // in PKNAME, and repeats everything stacked on it. Each device becomes one
 // entry, placed under every parent it was printed with; a device whose
-// parents are all missing from the list is a top-level device.
+// parents are all missing from the list is a top-level device. A line with only
+// KNAME and PKNAME (lsblkLegacyCommand) adds a parent to a device listed before.
 func parseBlockPairs(out string) (blockdevices, error) {
 	type pairNode struct {
 		dev     blockdevice
@@ -496,6 +535,10 @@ func parseBlockPairs(out string) (blockdevices, error) {
 		}
 
 		node, ok := nodes[key]
+		if _, named := fields["NAME"]; !ok && !named {
+			// a device lsblk leaves out, such as an unused loop device
+			continue
+		}
 		if !ok {
 			node = &pairNode{dev: blockdevice{
 				Name:       fields["NAME"],
