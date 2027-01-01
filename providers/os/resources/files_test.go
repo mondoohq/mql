@@ -525,6 +525,8 @@ func TestFindStartRefused(t *testing.T) {
 		// Synthetic: GNU findutils message formats; no target showed these.
 		{"gnu start", "/root", "find: '/root': Permission denied\n", true},
 		{"gnu start, UTF-8 quotes", "/root", "find: ‘/root’: Permission denied\n", true},
+		// Synthetic: a directory protected by the macOS privacy controls.
+		{"macos privacy start", "/Users/u/Library/Mail", "bfs: error: /Users/u/Library/Mail: Operation not permitted.\n", true},
 		{"gnu subdirectory", "/etc", "find: '/etc/polkit-1/rules.d': Permission denied\n", false},
 		{"bsd subdirectory of /", "/", "find: /var/root: Permission denied\n", false},
 		{"start missing", "/nope", "find: '/nope': No such file or directory\n", false},
@@ -577,6 +579,16 @@ func TestFilesFindStartRefused(t *testing.T) {
 		_, err := list(t, "", refused)
 		require.Error(t, err)
 		assert.Equal(t, llx.ErrorKind_ERROR_KIND_FORBIDDEN, llx.KindOf(err))
+	})
+	t.Run("structured errors, from with a trailing slash", func(t *testing.T) {
+		// Synthetic: find names the cleaned path
+		withStructuredErrors(t, true)
+		rt := newAixRuntime(t, aixPlatform, nil, map[string]*mock.Command{
+			filesfind.BuildFilesFindCmd(from+"/", false, "file", "", 0o777, "", nil, filesfind.FindFlavor{NoMaxDepth: true}, nil): {Stderr: refused, ExitStatus: 1},
+		})
+		res, err := CreateResource(rt, "files.find", map[string]*llx.RawData{"from": llx.StringData(from + "/"), "type": llx.StringData("file"), "permissions": llx.IntData(0o777)})
+		require.NoError(t, err)
+		assert.Equal(t, llx.ErrorKind_ERROR_KIND_FORBIDDEN, llx.KindOf(res.(*mqlFilesFind).GetList().Error))
 	})
 	t.Run("structured errors, a subdirectory refused", func(t *testing.T) {
 		withStructuredErrors(t, true)

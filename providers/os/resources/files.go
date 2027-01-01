@@ -441,7 +441,9 @@ func (l *mqlFilesFind) unixFilesFindCmd(conn shared.Connection, from string, dep
 	// does. When the start itself could not be read, the empty list says
 	// nothing about what the directory holds.
 	if exit := cmd.GetExitcode(); exit.Error == nil && exit.Data != 0 && plugin.StructuredErrors() {
-		if findStartRefused(l.From.Data, cmd.GetStderr().Data) {
+		// A localOnly search starts at the cleaned path.
+		stderr := cmd.GetStderr().Data
+		if findStartRefused(l.From.Data, stderr) || findStartRefused(path.Clean(l.From.Data), stderr) {
 			return nil, llx.Forbidden(fmt.Errorf("files.find cannot read %s: permission denied", l.From.Data))
 		}
 	}
@@ -476,12 +478,16 @@ func splitFindOutput(out, from string) []string {
 //	AIX:     find: cannot chdir to </var/spool/cron/crontabs> : Permission denied
 //	Solaris: find: cannot read dir /root: Permission denied
 //	bfs:     bfs: error: /var/root: Permission denied. (macOS 27)
+//
+// macOS answers "Operation not permitted" for a directory its privacy controls
+// protect from a process without Full Disk Access.
 func findStartRefused(from, stderr string) bool {
 	if from == "" {
 		return false
 	}
 	for _, line := range strings.Split(stderr, "\n") {
-		if !strings.Contains(strings.ToLower(line), "permission denied") {
+		lower := strings.ToLower(line)
+		if !strings.Contains(lower, "permission denied") && !strings.Contains(lower, "operation not permitted") {
 			continue
 		}
 		for i := 0; ; {
