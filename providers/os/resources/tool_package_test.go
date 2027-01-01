@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"syscall"
 	"testing"
 
@@ -610,4 +611,28 @@ func TestSyntheticToolPackagePerConfigPath(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, alice.Installed.Data)
 	assert.False(t, bob.Installed.Data, "bob's package must not be alice's cached one")
+}
+
+// Synthetic: a package that is not installed, and an abstract one. A field that
+// their constructor forgets is an error for every query that asks for it, so
+// this reads all fields of the resource.
+func TestPackageStubsSetEveryField(t *testing.T) {
+	mockFS := afero.NewMemMapFs()
+	writeMemFSFile(t, mockFS, "/var/lib/dpkg/status", []byte("Package: bash\nStatus: install ok installed\nArchitecture: amd64\nVersion: 5.0-4\n\n"))
+	rt := memFSRuntimeOn(t, mockFS, &inventory.Platform{Name: "debian", Family: []string{"debian", "linux", "unix", "os"}})
+	abstract, err := newSyntheticPackage(rt, "tool://aider/x", "aider", "", "", "", false)
+	require.NoError(t, err)
+	_, missing, err := initPackage(rt, map[string]*llx.RawData{"name": llx.StringData("nope")})
+	require.NoError(t, err)
+
+	for name, pkg := range map[string]plugin.Resource{"abstract": abstract, "not installed": missing} {
+		for field, get := range getDataFields {
+			if !strings.HasPrefix(field, "package.") || strings.Count(field, ".") != 1 {
+				continue
+			}
+			res := get(pkg)
+			assert.Empty(t, res.Error, "%s: %s", name, field)
+			assert.NotNil(t, res.Data, "%s: %s", name, field)
+		}
+	}
 }
