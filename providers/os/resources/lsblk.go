@@ -138,7 +138,10 @@ func runLsblk(runtime *plugin.Runtime, command string) (*mqlCommand, error) {
 		return nil, err
 	}
 	cmd := o.(*mqlCommand)
-	if exit := cmd.GetExitcode(); exit.Error != nil || exit.Data == 0 || !lsblkTooOld(cmd.GetStderr().Data) {
+	if exit := cmd.GetExitcode(); exit.Error != nil || exit.Data == 0 {
+		return cmd, nil
+	}
+	if !lsblkTooOld(cmd.GetStderr().Data) {
 		return cmd, nil
 	}
 	o, err = CreateResource(runtime, "command", map[string]*llx.RawData{
