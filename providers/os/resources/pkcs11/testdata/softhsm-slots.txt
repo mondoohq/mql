@@ -1,0 +1,23 @@
+Available slots:
+Slot 0 (0xebbf451): SoftHSM slot ID 0xebbf451
+  token label        : prod-signing
+  token manufacturer : SoftHSM project
+  token model        : SoftHSM v2
+  token flags        : login required, rng, token initialized, PIN initialized, other flags=0x20
+  hardware version   : 2.6
+  firmware version   : 2.6
+  serial num         : c68bddd98ebbf451
+  pin min/max        : 4/255
+  uri                : pkcs11:model=SoftHSM%20v2;manufacturer=SoftHSM%20project;serial=c68bddd98ebbf451;token=prod-signing
+Slot 1 (0x6fc66bac): SoftHSM slot ID 0x6fc66bac
+  token label        : legacy
+  token manufacturer : SoftHSM project
+  token model        : SoftHSM v2
+  token flags        : login required, rng, token initialized, PIN initialized, other flags=0x20
+  hardware version   : 2.6
+  firmware version   : 2.6
+  serial num         : bea5efbd6fc66bac
+  pin min/max        : 4/255
+  uri                : pkcs11:model=SoftHSM%20v2;manufacturer=SoftHSM%20project;serial=bea5efbd6fc66bac;token=legacy
+Slot 2 (0x2): SoftHSM slot ID 0x2
+  token state:   uninitialized

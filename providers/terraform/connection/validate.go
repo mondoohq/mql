@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package connection
@@ -11,14 +11,13 @@ import (
 )
 
 // documentKind describes what a JSON document handed to the state or plan
-// connection actually is. This provider reads the `terraform show -json`
-// representation; every other shape has to be reported rather than parsed into
-// an empty result.
+// connection actually is. The plan connection reads the `terraform show -json`
+// representation, the state connection that and the raw state file; every other
+// shape has to be reported rather than parsed into an empty result.
 type documentKind int
 
 const (
-	// documentShowJSON is the `terraform show -json` representation, the only
-	// shape this provider can read.
+	// documentShowJSON is the `terraform show -json` representation.
 	documentShowJSON documentKind = iota
 	// documentEncrypted is an OpenTofu encrypted state or plan envelope.
 	documentEncrypted
@@ -53,29 +52,25 @@ func classifyDocument(data []byte) (documentKind, error) {
 	return documentUnrecognized, nil
 }
 
-// validateStateDocument returns an actionable error when data is not the
-// `terraform show -json` representation of a state file.
-func validateStateDocument(data []byte) error {
+// validateStateDocument returns what kind of state document data is, or an
+// actionable error when it is a document the state connection cannot read. It
+// reads the `terraform show -json` form and the raw state file.
+func validateStateDocument(data []byte) (documentKind, error) {
 	kind, err := classifyDocument(data)
 	if err != nil {
-		return llx.MalformedData(fmt.Errorf("state file is not valid JSON: %w. "+
-			"Convert it first with `terraform show -json > state.json`", err))
+		return kind, llx.MalformedData(fmt.Errorf("state file is not valid JSON: %w", err))
 	}
 
 	switch kind {
 	case documentEncrypted:
-		return fmt.Errorf("state file is encrypted and cannot be read. " +
+		return kind, fmt.Errorf("state file is encrypted and cannot be read. " +
 			"State and plan encryption is an OpenTofu feature: run `tofu show -json` " +
 			"with the encryption key configured, and scan that output")
-	case documentNativeState:
-		return fmt.Errorf("this is a raw state file, which this provider cannot read. " +
-			"Convert it first with `terraform show -json > state.json` and scan that file")
 	case documentUnrecognized:
-		return fmt.Errorf("state file is missing the `format_version` field, so it is not " +
-			"the output of `terraform show -json`. Convert the state file first with " +
-			"`terraform show -json > state.json` and scan that file")
+		return kind, fmt.Errorf("state file has neither a `version` nor a `format_version` field, " +
+			"so it is neither a raw state file nor the output of `terraform show -json`")
 	}
-	return nil
+	return kind, nil
 }
 
 // validatePlanDocument returns an actionable error when data is not the

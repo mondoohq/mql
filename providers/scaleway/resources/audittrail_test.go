@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -147,4 +147,98 @@ func TestNewestPrincipalEvent(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, events)
 	assert.Equal(t, 0, calls)
+}
+
+func TestTrailArgs(t *testing.T) {
+	// Synthetic: from https://www.scaleway.com/en/developers/api/audit-trail/ (Trail).
+	var on, off audit.Trail
+	require.NoError(t, json.Unmarshal([]byte(`{"organization_id":"org-1","cockpit":{"target_project_id":"proj-1"}}`), &on))
+	require.NoError(t, json.Unmarshal([]byte(`{"organization_id":"org-1","cockpit":null}`), &off))
+
+	args, project := trailArgs("org-1", scw.RegionFrPar, &on)
+	assert.Equal(t, true, args["cockpitForwardingEnabled"].Value)
+	assert.Equal(t, "proj-1", project)
+	assert.Equal(t, "fr-par", args["region"].Value)
+
+	args, project = trailArgs("org-1", scw.RegionNlAms, &off)
+	assert.Equal(t, false, args["cockpitForwardingEnabled"].Value)
+	assert.Equal(t, "", project)
+
+	// The same organization's trails in two regions are two resources.
+	a, _ := trailArgs("org-1", scw.RegionFrPar, &off)
+	b, _ := trailArgs("org-1", scw.RegionNlAms, &off)
+	assert.NotEqual(t, a["__id"].Value, b["__id"].Value)
+}
+
+func TestAlertRuleArgs(t *testing.T) {
+	// Synthetic: from https://www.scaleway.com/en/developers/api/audit-trail/ (ListAlertRules).
+	var resp audit.ListAlertRulesResponse
+	require.NoError(t, json.Unmarshal([]byte(`{"alert_rules":[
+		{"id":"rule-1","srn":"srn:x","name":"Root login","description":"A login with the owner account","status":"enabled","region":"fr-par"},
+		{"id":"rule-2","name":"API key created","description":"","status":"enabling","region":"fr-par"}
+	],"total_count":2}`), &resp))
+
+	on := alertRuleArgs(resp.AlertRules[0], scw.RegionFrPar)
+	assert.Equal(t, "Root login", on["name"].Value)
+	assert.Equal(t, true, on["enabled"].Value)
+	// A rule still being enabled is not enabled yet.
+	pending := alertRuleArgs(resp.AlertRules[1], scw.RegionFrPar)
+	assert.Equal(t, "enabling", pending["status"].Value)
+	assert.Equal(t, false, pending["enabled"].Value)
+	// A predefined rule has the same id in every region.
+	assert.NotEqual(t, on["__id"].Value, alertRuleArgs(resp.AlertRules[0], scw.RegionNlAms)["__id"].Value)
+}
+
+func TestCustomAlertRuleArgs(t *testing.T) {
+	// Synthetic: from https://www.scaleway.com/en/developers/api/audit-trail/ (ListCustomAlertRules).
+	var resp audit.ListCustomAlertRulesResponse
+	require.NoError(t, json.Unmarshal([]byte(`{"custom_alert_rules":[
+		{"id":"c1","name":"Denied calls","description":"Many denied calls","status":"enabled",
+		 "query":"status_code == 403","evaluation_window":"300s","occurrences":10,"severity":"critical",
+		 "created_at":"2026-10-01T00:00:00Z","updated_at":"2026-10-02T00:00:00Z","region":"nl-ams"},
+		{"id":"c2","name":"No window","description":null,"status":"disabled","query":"true",
+		 "evaluation_window":null,"occurrences":1,"severity":"info","region":"nl-ams"}
+	],"total_count":2}`), &resp))
+
+	args := customAlertRuleArgs(resp.CustomAlertRules[0], scw.RegionNlAms)
+	assert.Equal(t, int64(300), args["evaluationWindowSeconds"].Value)
+	assert.Equal(t, int64(10), args["occurrences"].Value)
+	assert.Equal(t, "critical", args["severity"].Value)
+	assert.Equal(t, "status_code == 403", args["query"].Value)
+	assert.Equal(t, true, args["enabled"].Value)
+
+	// Synthetic: absent window and description.
+	args = customAlertRuleArgs(resp.CustomAlertRules[1], scw.RegionNlAms)
+	assert.Nil(t, args["evaluationWindowSeconds"].Value)
+	assert.Equal(t, "", args["description"].Value)
+	assert.Equal(t, false, args["enabled"].Value)
+}
+
+func TestExportJobArgs(t *testing.T) {
+	// Synthetic: from https://www.scaleway.com/en/developers/api/audit-trail/ (ListExportJobs).
+	var resp audit.ListExportJobsResponse
+	require.NoError(t, json.Unmarshal([]byte(`{"export_jobs":[
+		{"id":"j1","name":"to-archive","organization_id":"org-1",
+		 "s3":{"bucket":"audit-archive","region":"nl-ams","prefix":"events/","project_id":"proj-1"},
+		 "created_at":"2026-09-01T00:00:00Z","last_run_at":"2026-12-01T00:00:00Z","tags":["audit"],
+		 "last_status":{"code":"failure","message":"access denied"},"region":"fr-par"},
+		{"id":"j2","name":"never-ran","s3":{"bucket":"b","region":"fr-par","prefix":null},"last_run_at":null,"last_status":null,"tags":[],"region":"fr-par"}
+	],"total_count":2}`), &resp))
+
+	args := exportJobArgs(resp.ExportJobs[0], scw.RegionFrPar)
+	assert.Equal(t, "failure", args["lastStatus"].Value)
+	assert.Equal(t, "events/", args["prefix"].Value)
+	assert.Equal(t, []any{"audit"}, args["tags"].Value)
+	assert.Equal(t, time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC), *args["lastRunAt"].Value.(*time.Time))
+
+	// Synthetic: a job that never ran has no status and no last run.
+	args = exportJobArgs(resp.ExportJobs[1], scw.RegionFrPar)
+	assert.Nil(t, args["lastStatus"].Value)
+	assert.Nil(t, args["lastRunAt"].Value)
+	assert.Equal(t, "", args["prefix"].Value)
+}
+
+func TestBucketKey(t *testing.T) {
+	// Synthetic: the same bucket name in two regions names two buckets.
+	assert.NotEqual(t, bucketKey("fr-par", "logs"), bucketKey("nl-ams", "logs"))
 }

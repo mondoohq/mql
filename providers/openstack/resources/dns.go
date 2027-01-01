@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -59,6 +59,13 @@ func (o *mqlOpenstack) dnsZones() ([]any, error) {
 	if err != nil {
 		return nil, err
 	}
+	shared := map[string]*bool{}
+	if page, ok := pages.(zones.ZonePage); ok {
+		shared, err = zoneSharedByID(page)
+		if err != nil {
+			return nil, err
+		}
+	}
 
 	out := make([]any, 0, len(items))
 	for _, z := range items {
@@ -77,6 +84,7 @@ func (o *mqlOpenstack) dnsZones() ([]any, error) {
 			"createdAt":     llx.TimeDataPtr(timePtr(z.CreatedAt)),
 			"updatedAt":     llx.TimeDataPtr(timePtr(z.UpdatedAt)),
 			"transferredAt": llx.TimeDataPtr(timePtr(z.TransferredAt)),
+			"shared":        llx.BoolDataPtr(shared[z.ID]),
 		})
 		if err != nil {
 			return nil, err

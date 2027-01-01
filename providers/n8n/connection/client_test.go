@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package connection
@@ -7,7 +7,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -399,7 +398,8 @@ func TestResponseErrorStatuses(t *testing.T) {
 	require.True(t, errors.As(err, &e))
 	assert.Equal(t, 30*time.Second, e.RetryAfter)
 
-	assert.True(t, errors.Is(responseError(resp(502, nil), nil, ""), llx.ErrTargetUnavailable))
+	assert.True(t, errors.Is(responseError(resp(503, nil), nil, ""), llx.ErrTargetUnavailable))
+	assert.Equal(t, llx.ErrorKind_ERROR_KIND_UNSPECIFIED, llx.KindOf(responseError(resp(502, nil), nil, "")))
 
 	// A path this version of n8n serves only for other methods.
 	assert.True(t, errors.Is(responseError(resp(405, nil), []byte(`{"message":"GET method not allowed"}`), "user:list"), llx.ErrNotApplicable))
@@ -414,13 +414,12 @@ func TestResponseErrorStatuses(t *testing.T) {
 }
 
 func TestTransportError(t *testing.T) {
-	// Synthetic: a refused connection is unavailability, any other error is
-	// passed through unclassified.
-	refused := &net.OpError{Op: "dial", Net: "tcp", Err: errors.New("connect: connection refused")}
-	assert.True(t, errors.Is(transportError(refused), llx.ErrTargetUnavailable))
-
-	other := errors.New("bad request body")
-	assert.Equal(t, other, transportError(other))
+	// Synthetic: an instance that does not listen.
+	srv := httptest.NewServer(http.NotFoundHandler())
+	url := srv.URL
+	srv.Close()
+	_, err := testClient(t, url).Workflows(context.Background())
+	assert.Equal(t, llx.ErrorKind_ERROR_KIND_UNAVAILABLE, llx.KindOf(err))
 }
 
 func TestNodeCredentialIDs(t *testing.T) {

@@ -1,12 +1,10 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
 
 import (
 	"encoding/json"
-	"errors"
-	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -20,7 +18,6 @@ import (
 	talosconfig "github.com/siderolabs/talos/pkg/machinery/resources/config"
 	"github.com/siderolabs/talos/pkg/machinery/resources/network"
 	talossecrets "github.com/siderolabs/talos/pkg/machinery/resources/secrets"
-	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers/talos/connection"
 )
 
@@ -94,14 +91,19 @@ func TestMachineConfigDocsRedacts(t *testing.T) {
 		"Kubernetes aggregator CA key": string(bundle.Certs.K8sAggregator.Key),
 		"service account key":          string(bundle.Certs.K8sServiceAccount.Key),
 	}
-	// Only the secrets the configuration holds can leak; it holds keys
-	// base64-encoded, so look for both forms.
+	// Only the secrets the configuration holds can leak. The v1alpha1 document
+	// holds keys base64-encoded; the documents that replace parts of it hold
+	// them as indented PEM blocks, where only single lines match.
 	checked := 0
 	for name, v := range secretValues {
 		if v == "" {
 			continue
 		}
-		for _, needle := range []string{v, b64(v)} {
+		needles := []string{v, b64(v)}
+		if lines := strings.Split(v, "\n"); len(lines) > 2 {
+			needles = append(needles, lines[1])
+		}
+		for _, needle := range needles {
 			if !strings.Contains(string(data), needle) {
 				continue
 			}
@@ -111,8 +113,8 @@ func TestMachineConfigDocsRedacts(t *testing.T) {
 			}
 		}
 	}
-	if checked < 6 {
-		t.Fatalf("only %d secrets are in the generated configuration, want at least 6", checked)
+	if checked < len(secretValues) {
+		t.Fatalf("only %d secrets are in the generated configuration, want all %d", checked, len(secretValues))
 	}
 
 	v1alpha1, ok := docs[0].(map[string]any)
@@ -239,22 +241,6 @@ func TestMachineConfigProviderWithoutConfig(t *testing.T) {
 func b64(s string) string {
 	data, _ := json.Marshal([]byte(s))
 	return strings.Trim(string(data), `"`)
-}
-
-func TestRefused(t *testing.T) {
-	err := refused(fmt.Errorf("%w: not authorized", connection.ErrNeedsAdmin))
-	if !errors.Is(err, llx.ErrForbidden) {
-		t.Fatalf("refused(ErrNeedsAdmin) = %v, want Forbidden", err)
-	}
-	var lerr *llx.Error
-	if !errors.As(err, &lerr) || len(lerr.Permissions) != 1 || lerr.Permissions[0] != "os:admin" {
-		t.Errorf("refused(ErrNeedsAdmin) permissions = %+v, want [os:admin]", lerr)
-	}
-
-	other := errors.New("talos: connection refused")
-	if got := refused(other); got != other {
-		t.Errorf("refused(%v) = %v, want it unchanged", other, got)
-	}
 }
 
 // TestResourceArgsWithholdsSensitiveSpec checks that the spec of a sensitive

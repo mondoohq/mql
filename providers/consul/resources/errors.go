@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -11,6 +11,7 @@ import (
 
 	consulapi "github.com/hashicorp/consul/api"
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
 
 // aclDisabledMessage is the body a Consul agent returns from every ACL endpoint
@@ -67,6 +68,10 @@ func isNotFound(err error) bool {
 // token presented is not one it knows.
 const aclNotFoundMessage = "ACL not found"
 
+// noLeaderMessage is the body of the 500 an agent answers while the cluster
+// has no leader. The cluster cannot serve the call until it elects one.
+const noLeaderMessage = "No cluster leader"
+
 // classifyError attaches an ADR 046 error kind to a failed Consul API call,
 // naming the ACL grant the call needed. The kind is read from the structured
 // status the client attaches, never from the error text, so a transport failure
@@ -98,8 +103,10 @@ func classifyError(err error, permission string) error {
 		return llx.Forbidden(err, opts...)
 	case statusErr.Code == http.StatusTooManyRequests:
 		return llx.TooManyRequests(err)
-	case statusErr.Code >= http.StatusInternalServerError:
+	case statusErr.Code == http.StatusInternalServerError && strings.Contains(statusErr.Body, noLeaderMessage):
 		return llx.Unavailable(err)
+	case statusErr.Code >= http.StatusInternalServerError:
+		return plugin.ClassifyHTTPStatus(err, statusErr.Code, nil)
 	}
 	return err
 }

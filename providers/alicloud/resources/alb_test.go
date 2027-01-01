@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -138,4 +138,15 @@ func TestAlbZoneAddresses(t *testing.T) {
 	zones, ips = albZoneAddresses("Internet", nil)
 	assert.Empty(t, zones)
 	assert.Empty(t, ips)
+}
+
+func TestAlbConnectionSettings(t *testing.T) {
+	// Synthetic: a setting, a missing key and a nil entry; no target showed this.
+	got := albConnectionSettings([]*albclient.ListServerGroupsResponseBodyServerGroupsConnectionSettings{
+		nil,
+		{Key: new("RequestTimeout"), Value: new("600")},
+		{Value: new("orphan")},
+	})
+	assert.Equal(t, map[string]any{"RequestTimeout": "600"}, got)
+	assert.Equal(t, map[string]any{}, albConnectionSettings(nil))
 }

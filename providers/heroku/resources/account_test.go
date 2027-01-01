@@ -1,14 +1,32 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers/heroku/connection"
 )
+
+// Synthetic: an OAuth token without the identity scope; no target showed this.
+// Heroku's read scope excludes account information, so a refused account read
+// names identity, not read.
+func TestAccountRefusedNamesIdentityScope(t *testing.T) {
+	env := setupTestEnv(t)
+	env.serveError("GET /account", 403, "forbidden")
+
+	_, err := NewResource(env.Runtime, "heroku.account", nil)
+	require.Error(t, err)
+	var lerr *llx.Error
+	require.True(t, errors.As(err, &lerr))
+	assert.Equal(t, llx.ErrorKind_ERROR_KIND_FORBIDDEN, llx.KindOf(err))
+	assert.Equal(t, []string{connection.ScopeIdentity}, lerr.Permissions)
+}
 
 func TestIdentityProviderDict(t *testing.T) {
 	// Synthetic: a non-federated account has no identity provider, which reads null.

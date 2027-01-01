@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -538,6 +538,129 @@ func (a *mqlAwsCodeartifactRepository) endpoints() (map[string]any, error) {
 		return nil, a.endpointsErr
 	}
 	return a.endpointsData, nil
+}
+
+// ===== packages =====
+
+type mqlAwsCodeartifactPackageInternal struct {
+	cacheRegion      string
+	cacheDomainName  string
+	cacheDomainOwner string
+	cacheRepoName    string
+	latestOnce       sync.Once
+	latest           *catypes.PackageVersionSummary
+	latestErr        error
+}
+
+func (a *mqlAwsCodeartifactRepository) packages() ([]any, error) {
+	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
+	res := []any{}
+	paginator := codeartifact.NewListPackagesPaginator(conn.Codeartifact(a.cacheRegion), &codeartifact.ListPackagesInput{
+		Domain:      &a.cacheDomainName,
+		DomainOwner: &a.cacheDomainOwner,
+		Repository:  &a.cacheRepoName,
+	})
+	for paginator.HasMorePages() {
+		page, err := paginator.NextPage(context.Background())
+		if err != nil {
+			return readError(err, "codeartifact:ListPackages", &a.Packages)
+		}
+		for _, pkg := range page.Packages {
+			publish, upstream := codeArtifactOriginRestrictions(pkg.OriginConfiguration)
+			obj, err := CreateResource(a.MqlRuntime, ResourceAwsCodeartifactPackage, map[string]*llx.RawData{
+				"__id":            llx.StringData(codeArtifactPackageID(a.Arn.Data, pkg)),
+				"name":            llx.StringDataPtr(pkg.Package),
+				"namespace":       llx.StringDataPtr(pkg.Namespace),
+				"format":          llx.StringData(string(pkg.Format)),
+				"publishAllowed":  llx.BoolDataPtr(publish),
+				"upstreamAllowed": llx.BoolDataPtr(upstream),
+			})
+			if err != nil {
+				return nil, err
+			}
+			mqlPkg := obj.(*mqlAwsCodeartifactPackage)
+			mqlPkg.cacheRegion = a.cacheRegion
+			mqlPkg.cacheDomainName = a.cacheDomainName
+			mqlPkg.cacheDomainOwner = a.cacheDomainOwner
+			mqlPkg.cacheRepoName = a.cacheRepoName
+			res = append(res, mqlPkg)
+		}
+	}
+	return res, nil
+}
+
+// codeArtifactPackageID identifies a package within its repository. The same
+// name exists once per format and namespace.
+func codeArtifactPackageID(repositoryArn string, pkg catypes.PackageSummary) string {
+	return repositoryArn + "/" + string(pkg.Format) + "/" + convert.ToValue(pkg.Namespace) + "/" + convert.ToValue(pkg.Package)
+}
+
+// codeArtifactOriginRestrictions returns whether a package takes versions from
+// direct publishing and from upstream. A value is nil when AWS returns none.
+func codeArtifactOriginRestrictions(cfg *catypes.PackageOriginConfiguration) (publish, upstream *bool) {
+	if cfg == nil || cfg.Restrictions == nil {
+		return nil, nil
+	}
+	if v := cfg.Restrictions.Publish; v != "" {
+		allowed := v == catypes.AllowPublishAllow
+		publish = &allowed
+	}
+	if v := cfg.Restrictions.Upstream; v != "" {
+		allowed := v == catypes.AllowUpstreamAllow
+		upstream = &allowed
+	}
+	return publish, upstream
+}
+
+func (a *mqlAwsCodeartifactPackage) fetchLatestVersion() (*catypes.PackageVersionSummary, error) {
+	a.latestOnce.Do(func() {
+		conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
+		limit := int32(1)
+		input := &codeartifact.ListPackageVersionsInput{
+			Domain:      &a.cacheDomainName,
+			DomainOwner: &a.cacheDomainOwner,
+			Repository:  &a.cacheRepoName,
+			Format:      catypes.PackageFormat(a.Format.Data),
+			Package:     &a.Name.Data,
+			SortBy:      catypes.PackageVersionSortTypePublishedTime,
+			MaxResults:  &limit,
+		}
+		if a.Namespace.Data != "" {
+			input.Namespace = &a.Namespace.Data
+		}
+		resp, err := conn.Codeartifact(a.cacheRegion).ListPackageVersions(context.Background(), input)
+		if err != nil {
+			a.latestErr = err
+			return
+		}
+		if len(resp.Versions) > 0 {
+			a.latest = &resp.Versions[0]
+		}
+	})
+	return a.latest, a.latestErr
+}
+
+func (a *mqlAwsCodeartifactPackage) latestVersion() (string, error) {
+	version, err := a.fetchLatestVersion()
+	if err != nil {
+		return readError(err, "codeartifact:ListPackageVersions", &a.LatestVersion)
+	}
+	if version == nil {
+		return "", nil
+	}
+	return convert.ToValue(version.Version), nil
+}
+
+func (a *mqlAwsCodeartifactPackage) latestVersionOriginType() (string, error) {
+	version, err := a.fetchLatestVersion()
+	if err != nil {
+		return readError(err, "codeartifact:ListPackageVersions", &a.LatestVersionOriginType)
+	}
+	if version == nil || version.Origin == nil {
+		a.LatestVersionOriginType.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return string(version.Origin.OriginType), nil
 }
 
 // ===== helpers =====

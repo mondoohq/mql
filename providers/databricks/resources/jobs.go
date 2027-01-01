@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -705,6 +705,7 @@ func (r *mqlDatabricksJob) tasks() ([]any, error) {
 			"maxRetries":              llx.IntData(int64(t.MaxRetries)),
 			"timeoutSeconds":          llx.IntData(int64(t.TimeoutSeconds)),
 			"jobClusterKey":           llx.StringData(t.JobClusterKey),
+			"acceleratorPoolId":       llx.StringData(acceleratorPoolIdOf(t)),
 			"environmentVariablesKey": llx.StringData(t.EnvironmentVariablesKey),
 		})
 		if err != nil {
@@ -720,6 +721,15 @@ func (r *mqlDatabricksJob) tasks() ([]any, error) {
 		out = append(out, mqlTask)
 	}
 	return out, nil
+}
+
+// acceleratorPoolIdOf returns the GPU pool a task asks for, empty when the task
+// has no compute block or leaves the pool unset.
+func acceleratorPoolIdOf(t jobs.Task) string {
+	if t.Compute == nil {
+		return ""
+	}
+	return t.Compute.AcceleratorPoolId
 }
 
 // jobCompletionIfStatusOf reports the status the upstream jobs must finish with.

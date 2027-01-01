@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -48,7 +48,7 @@ func (o *mqlOpenstack) networkAgents() ([]any, error) {
 			"resourcesSynced":    llx.BoolData(a.ResourcesSynced),
 			"availabilityZone":   llx.StringData(a.AvailabilityZone),
 			"description":        llx.StringData(a.Description),
-			"configurations":     llx.DictData(toDict(a.Configurations)),
+			"configurations":     dictData(a.Configurations),
 			"heartbeatTimestamp": llx.TimeDataPtr(timePtr(a.HeartbeatTimestamp)),
 			"createdAt":          llx.TimeDataPtr(timePtr(a.CreatedAt)),
 			"startedAt":          llx.TimeDataPtr(timePtr(a.StartedAt)),

@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -57,6 +57,7 @@ func (r *mqlAlicloudVpc) sslVpnServers() ([]any, error) {
 	}
 
 	res := []any{}
+	sweep := newRegionSweep("SSL VPN server", "vpc:DescribeSslVpnServers")
 	for _, region := range regions {
 		client, err := conn.VpcClient(region)
 		if err != nil {
@@ -72,10 +73,12 @@ func (r *mqlAlicloudVpc) sslVpnServers() ([]any, error) {
 				PageSize:   tea.Int32(vpcHybridPageSize),
 			})
 			if err != nil {
-				log.Debug().Err(err).Str("region", region).
-					Msg("alicloud> could not list SSL VPN servers")
+				if err := sweep.failed(region, err); err != nil {
+					return nil, err
+				}
 				break
 			}
+			sweep.answered(region)
 			if resp == nil || resp.Body == nil || resp.Body.SslVpnServers == nil {
 				break
 			}
@@ -121,7 +124,7 @@ func (r *mqlAlicloudVpc) sslVpnServers() ([]any, error) {
 			pageNumber++
 		}
 	}
-	return res, nil
+	return sweep.result(res, &r.SslVpnServers)
 }
 
 // vpnGateway resolves the gateway hosting the server.
@@ -264,6 +267,7 @@ func (r *mqlAlicloudVpc) customerGateways() ([]any, error) {
 	}
 
 	res := []any{}
+	sweep := newRegionSweep("VPN customer gateway", "vpc:DescribeCustomerGateways")
 	for _, region := range regions {
 		client, err := conn.VpcClient(region)
 		if err != nil {
@@ -279,10 +283,12 @@ func (r *mqlAlicloudVpc) customerGateways() ([]any, error) {
 				PageSize:   tea.Int32(vpcHybridPageSize),
 			})
 			if err != nil {
-				log.Debug().Err(err).Str("region", region).
-					Msg("alicloud> could not list VPN customer gateways")
+				if err := sweep.failed(region, err); err != nil {
+					return nil, err
+				}
 				break
 			}
+			sweep.answered(region)
 			if resp == nil || resp.Body == nil || resp.Body.CustomerGateways == nil {
 				break
 			}
@@ -327,7 +333,7 @@ func (r *mqlAlicloudVpc) customerGateways() ([]any, error) {
 			pageNumber++
 		}
 	}
-	return res, nil
+	return sweep.result(res, &r.CustomerGateways)
 }
 
 // lookupCustomerGateway finds a customer gateway by id in the account-wide
@@ -396,6 +402,7 @@ func (r *mqlAlicloudVpc) physicalConnections() ([]any, error) {
 	}
 
 	res := []any{}
+	sweep := newRegionSweep("Express Connect physical connection", "vpc:DescribePhysicalConnections")
 	for _, region := range regions {
 		client, err := conn.VpcClient(region)
 		if err != nil {
@@ -411,10 +418,12 @@ func (r *mqlAlicloudVpc) physicalConnections() ([]any, error) {
 				PageSize:   tea.Int32(vpcHybridPageSize),
 			})
 			if err != nil {
-				log.Debug().Err(err).Str("region", region).
-					Msg("alicloud> could not list Express Connect physical connections")
+				if err := sweep.failed(region, err); err != nil {
+					return nil, err
+				}
 				break
 			}
+			sweep.answered(region)
 			if resp == nil || resp.Body == nil || resp.Body.PhysicalConnectionSet == nil {
 				break
 			}
@@ -468,7 +477,7 @@ func (r *mqlAlicloudVpc) physicalConnections() ([]any, error) {
 			pageNumber++
 		}
 	}
-	return res, nil
+	return sweep.result(res, &r.PhysicalConnections)
 }
 
 // virtualBorderRouters enumerates the account's virtual border routers.
@@ -480,6 +489,7 @@ func (r *mqlAlicloudVpc) virtualBorderRouters() ([]any, error) {
 	}
 
 	res := []any{}
+	sweep := newRegionSweep("virtual border router", "vpc:DescribeVirtualBorderRouters")
 	for _, region := range regions {
 		client, err := conn.VpcClient(region)
 		if err != nil {
@@ -495,10 +505,12 @@ func (r *mqlAlicloudVpc) virtualBorderRouters() ([]any, error) {
 				PageSize:   tea.Int32(vpcHybridPageSize),
 			})
 			if err != nil {
-				log.Debug().Err(err).Str("region", region).
-					Msg("alicloud> could not list virtual border routers")
+				if err := sweep.failed(region, err); err != nil {
+					return nil, err
+				}
 				break
 			}
+			sweep.answered(region)
 			if resp == nil || resp.Body == nil || resp.Body.VirtualBorderRouterSet == nil {
 				break
 			}
@@ -559,7 +571,7 @@ func (r *mqlAlicloudVpc) virtualBorderRouters() ([]any, error) {
 			pageNumber++
 		}
 	}
-	return res, nil
+	return sweep.result(res, &r.VirtualBorderRouters)
 }
 
 // vbrCrossAccount reports whether an attached Express Connect circuit belongs

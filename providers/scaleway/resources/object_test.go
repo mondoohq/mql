@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -221,4 +221,126 @@ func TestNamedBuckets(t *testing.T) {
 	assert.Equal(t, "logs", *got[0].Name)
 	assert.Equal(t, "backups", *got[1].Name)
 	assert.Empty(t, namedBuckets(nil))
+}
+
+func TestObjectLockDefaultRetention(t *testing.T) {
+	// Synthetic: GetObjectLockConfiguration answers written in the S3 XML
+	// format, and the S3 error code for a bucket without object lock. No
+	// target showed these.
+	get := func(t *testing.T, status int, body string) (*s3types.ObjectLockConfiguration, error) {
+		cl := s3Server(t, map[string]struct {
+			status int
+			body   string
+		}{"object-lock": {status, body}})
+		out, err := cl.GetObjectLockConfiguration(context.Background(), &s3.GetObjectLockConfigurationInput{Bucket: aws.String("b")})
+		if err != nil {
+			return nil, err
+		}
+		return out.ObjectLockConfiguration, nil
+	}
+
+	t.Run("default retention in days", func(t *testing.T) {
+		cfg, err := get(t, 200, `<?xml version="1.0" encoding="UTF-8"?>
+<ObjectLockConfiguration xmlns="http://s3.amazonaws.com/doc/2006-03-01/">
+  <ObjectLockEnabled>Enabled</ObjectLockEnabled>
+  <Rule><DefaultRetention><Mode>COMPLIANCE</Mode><Days>30</Days></DefaultRetention></Rule>
+</ObjectLockConfiguration>`)
+		require.NoError(t, err)
+		ret := defaultRetention(cfg)
+		require.NotNil(t, ret)
+		assert.Equal(t, s3types.ObjectLockRetentionModeCompliance, ret.Mode)
+		require.NotNil(t, ret.Days)
+		assert.Equal(t, int32(30), *ret.Days)
+		assert.Nil(t, ret.Years, "a period in days has no years")
+	})
+
+	t.Run("default retention in years", func(t *testing.T) {
+		cfg, err := get(t, 200, `<?xml version="1.0" encoding="UTF-8"?>
+<ObjectLockConfiguration xmlns="http://s3.amazonaws.com/doc/2006-03-01/">
+  <ObjectLockEnabled>Enabled</ObjectLockEnabled>
+  <Rule><DefaultRetention><Mode>GOVERNANCE</Mode><Years>2</Years></DefaultRetention></Rule>
+</ObjectLockConfiguration>`)
+		require.NoError(t, err)
+		ret := defaultRetention(cfg)
+		require.NotNil(t, ret)
+		assert.Equal(t, s3types.ObjectLockRetentionModeGovernance, ret.Mode)
+		assert.Nil(t, ret.Days)
+		require.NotNil(t, ret.Years)
+		assert.Equal(t, int32(2), *ret.Years)
+	})
+
+	t.Run("enabled without a default rule", func(t *testing.T) {
+		cfg, err := get(t, 200, `<?xml version="1.0" encoding="UTF-8"?>
+<ObjectLockConfiguration xmlns="http://s3.amazonaws.com/doc/2006-03-01/">
+  <ObjectLockEnabled>Enabled</ObjectLockEnabled>
+</ObjectLockConfiguration>`)
+		require.NoError(t, err)
+		require.NotNil(t, cfg)
+		assert.Equal(t, s3types.ObjectLockEnabledEnabled, cfg.ObjectLockEnabled)
+		assert.Nil(t, defaultRetention(cfg))
+	})
+
+	t.Run("a rule on a configuration that is not enabled does not count", func(t *testing.T) {
+		assert.Nil(t, defaultRetention(&s3types.ObjectLockConfiguration{
+			Rule: &s3types.ObjectLockRule{DefaultRetention: &s3types.DefaultRetention{Mode: s3types.ObjectLockRetentionModeCompliance}},
+		}))
+		assert.Nil(t, defaultRetention(nil))
+	})
+
+	t.Run("no configuration is told apart from a refusal", func(t *testing.T) {
+		_, err := get(t, 404, s3Error("ObjectLockConfigurationNotFoundError"))
+		assert.True(t, isS3Code(err, "ObjectLockConfigurationNotFoundError"))
+
+		_, err = get(t, 403, s3Error("AccessDenied"))
+		require.Error(t, err)
+		assert.False(t, isS3Code(err, "ObjectLockConfigurationNotFoundError"))
+		assert.Equal(t, llx.ErrorKind_ERROR_KIND_FORBIDDEN, llx.KindOf(classifyError(err, permObjectReadOnly)))
+	})
+}
+
+func TestDefaultEncryptionAlgorithm(t *testing.T) {
+	// Synthetic: GetBucketEncryption answers written in the S3 XML format,
+	// and the S3 error code for a bucket without default encryption. No
+	// target showed these; Scaleway's own answer was not observed.
+	get := func(t *testing.T, status int, body string) (*s3types.ServerSideEncryptionConfiguration, error) {
+		cl := s3Server(t, map[string]struct {
+			status int
+			body   string
+		}{"encryption": {status, body}})
+		out, err := cl.GetBucketEncryption(context.Background(), &s3.GetBucketEncryptionInput{Bucket: aws.String("b")})
+		if err != nil {
+			return nil, err
+		}
+		return out.ServerSideEncryptionConfiguration, nil
+	}
+
+	t.Run("default encryption rule", func(t *testing.T) {
+		cfg, err := get(t, 200, `<?xml version="1.0" encoding="UTF-8"?>
+<ServerSideEncryptionConfiguration xmlns="http://s3.amazonaws.com/doc/2006-03-01/">
+  <Rule><ApplyServerSideEncryptionByDefault><SSEAlgorithm>AES256</SSEAlgorithm></ApplyServerSideEncryptionByDefault></Rule>
+</ServerSideEncryptionConfiguration>`)
+		require.NoError(t, err)
+		assert.Equal(t, "AES256", defaultEncryptionAlgorithm(cfg))
+	})
+
+	t.Run("a rule without an algorithm is not encryption", func(t *testing.T) {
+		cfg, err := get(t, 200, `<?xml version="1.0" encoding="UTF-8"?>
+<ServerSideEncryptionConfiguration xmlns="http://s3.amazonaws.com/doc/2006-03-01/">
+  <Rule><BucketKeyEnabled>false</BucketKeyEnabled></Rule>
+</ServerSideEncryptionConfiguration>`)
+		require.NoError(t, err)
+		require.NotNil(t, cfg)
+		assert.Empty(t, defaultEncryptionAlgorithm(cfg))
+		assert.Empty(t, defaultEncryptionAlgorithm(nil))
+	})
+
+	t.Run("no configuration is told apart from a refusal", func(t *testing.T) {
+		_, err := get(t, 404, s3Error("ServerSideEncryptionConfigurationNotFoundError"))
+		assert.True(t, isS3Code(err, "ServerSideEncryptionConfigurationNotFoundError"))
+
+		_, err = get(t, 403, s3Error("AccessDenied"))
+		require.Error(t, err)
+		assert.False(t, isS3Code(err, "ServerSideEncryptionConfigurationNotFoundError"))
+		assert.Equal(t, llx.ErrorKind_ERROR_KIND_FORBIDDEN, llx.KindOf(classifyError(err, permObjectReadOnly)))
+	})
 }

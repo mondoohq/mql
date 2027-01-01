@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -87,6 +87,9 @@ func (a *mqlAwsKinesis) getStreams(conn *connection.AwsConnection) []*jobpool.Jo
 					res = append(res, mqlStream)
 				}
 			}
+			res = filterByTags(ctx, conn.Filters.General, res, func(item any) (map[string]any, error) {
+				return item.(*mqlAwsKinesisStream).tags()
+			})
 			return jobpool.JobResult(res), nil
 		}
 		tasks = append(tasks, jobpool.NewJob(f))
@@ -94,19 +97,33 @@ func (a *mqlAwsKinesis) getStreams(conn *connection.AwsConnection) []*jobpool.Jo
 	return tasks
 }
 
-// initAwsKinesisStream allows typed refs (e.g. from
+// initAwsKinesisStream resolves a stream from its ARN, for typed refs (e.g. from
 // aws.kinesis.firehoseDeliveryStream.kinesisStream or
-// aws.kinesis.streamConsumer.stream) to resolve a stream by ARN. Without it
-// NewResource would yield a shell with no fields populated. Falls back to an
-// arn-only shell on access-denied or describe failure.
+// aws.kinesis.streamConsumer.stream) and for a discovered aws-kinesis-stream
+// asset, which supplies the ARN itself. A typed ref whose stream cannot be
+// described for lack of access falls back to an arn-only shell; a scanned stream
+// reports the refusal instead, since every check on it would read nulls.
 func initAwsKinesisStream(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
 	if len(args) >= 2 {
 		return args, nil, nil
 	}
+	isAsset := false
+	if len(args) == 0 {
+		if assetArn := getAssetIdentifier(runtime, connection.PlatformKinesisStream); assetArn != "" {
+			args["arn"] = llx.StringData(assetArn)
+			isAsset = true
+		}
+	}
 	if args["arn"] == nil {
 		return nil, nil, errors.New("arn required to fetch aws kinesis stream")
 	}
-	arnVal := args["arn"].Value.(string)
+	arnVal, ok := args["arn"].Value.(string)
+	if !ok {
+		return nil, nil, errors.New("wrong type for 'arn' in aws.kinesis.stream initialization, it must be a string")
+	}
+	if cached := cachedByArn(runtime, ResourceAwsKinesisStream, arnVal); cached != nil {
+		return nil, cached, nil
+	}
 	parsed, err := arn.Parse(arnVal)
 	if err != nil {
 		args["__id"] = llx.StringData(arnVal)
@@ -123,25 +140,37 @@ func initAwsKinesisStream(runtime *plugin.Runtime, args map[string]*llx.RawData)
 	})
 	if err != nil {
 		if Is400AccessDeniedError(err) {
-			args["__id"] = llx.StringData(arnVal)
-			return args, nil, nil
+			if !isAsset && !plugin.StructuredErrors() {
+				args["__id"] = llx.StringData(arnVal)
+				return args, nil, nil
+			}
+			return nil, nil, llx.Forbidden(err, llx.WithPermissions("kinesis:DescribeStreamSummary"))
 		}
 		return nil, nil, err
 	}
-	if out.StreamDescriptionSummary == nil {
-		args["__id"] = llx.StringData(arnVal)
-		return args, nil, nil
-	}
 	desc := out.StreamDescriptionSummary
-	args["__id"] = llx.StringData(arnVal)
-	args["arn"] = llx.StringData(arnVal)
-	args["name"] = llx.StringDataPtr(desc.StreamName)
-	args["status"] = llx.StringData(string(desc.StreamStatus))
-	args["streamModeDetails"] = llx.NilData
-	args["capacityMode"] = llx.NilData
-	args["createdAt"] = llx.TimeDataPtr(desc.StreamCreationTimestamp)
-	args["region"] = llx.StringData(parsed.Region)
-	return args, nil, nil
+	if desc == nil {
+		return nil, nil, fmt.Errorf("aws.kinesis.stream with arn %q not found", arnVal)
+	}
+	mqlStream, err := newMqlAwsKinesisStream(runtime, parsed.Region, &kinesis_types.StreamSummary{
+		StreamARN:               &arnVal,
+		StreamName:              desc.StreamName,
+		StreamStatus:            desc.StreamStatus,
+		StreamModeDetails:       desc.StreamModeDetails,
+		StreamCreationTimestamp: desc.StreamCreationTimestamp,
+	})
+	if err != nil {
+		return nil, nil, err
+	}
+	// The description also backs the computed fields, so they need no second call.
+	mqlStream.lock.Lock()
+	defer mqlStream.lock.Unlock()
+	if !mqlStream.fetched {
+		if err := mqlStream.setDescription(desc); err != nil {
+			return nil, nil, err
+		}
+	}
+	return nil, mqlStream, nil
 }
 
 func newMqlAwsKinesisStream(runtime *plugin.Runtime, region string, summary *kinesis_types.StreamSummary) (*mqlAwsKinesisStream, error) {
@@ -180,6 +209,7 @@ func newMqlAwsKinesisStream(runtime *plugin.Runtime, region string, summary *kin
 }
 
 type mqlAwsKinesisStreamInternal struct {
+	lazyTags
 	fetched          bool
 	cachedEncType    string
 	cachedKeyId      string
@@ -221,31 +251,38 @@ func (a *mqlAwsKinesisStream) fetchStreamDetails() error {
 		}
 		return err
 	}
-	if descResp.StreamDescriptionSummary != nil {
-		desc := descResp.StreamDescriptionSummary
-		a.cachedEncType = string(desc.EncryptionType)
-		if desc.KeyId != nil {
-			a.cachedKeyId = *desc.KeyId
-		}
-		if desc.RetentionPeriodHours != nil {
-			a.cachedRetention = int64(*desc.RetentionPeriodHours)
-		}
-		if desc.OpenShardCount != nil {
-			a.cachedOpenShards = int64(*desc.OpenShardCount)
-		}
-		if desc.ConsumerCount != nil {
-			a.cachedConsumers = int64(*desc.ConsumerCount)
-		}
-		a.cachedRecordDist = nonEmptyEnum(desc.RecordDistributionStrategy)
-		if desc.QueueCount != nil {
-			n := int64(*desc.QueueCount)
-			a.cachedQueueCount = &n
-		}
-		var err2 error
-		a.cachedEnhMonitor, err2 = convert.JsonToDictSlice(desc.EnhancedMonitoring)
-		if err2 != nil {
-			return err2
-		}
+	return a.setDescription(descResp.StreamDescriptionSummary)
+}
+
+// setDescription stores what a stream's description says about its computed
+// fields. The caller holds the lock.
+func (a *mqlAwsKinesisStream) setDescription(desc *kinesis_types.StreamDescriptionSummary) error {
+	if desc == nil {
+		a.fetched = true
+		return nil
+	}
+	a.cachedEncType = string(desc.EncryptionType)
+	if desc.KeyId != nil {
+		a.cachedKeyId = *desc.KeyId
+	}
+	if desc.RetentionPeriodHours != nil {
+		a.cachedRetention = int64(*desc.RetentionPeriodHours)
+	}
+	if desc.OpenShardCount != nil {
+		a.cachedOpenShards = int64(*desc.OpenShardCount)
+	}
+	if desc.ConsumerCount != nil {
+		a.cachedConsumers = int64(*desc.ConsumerCount)
+	}
+	a.cachedRecordDist = nonEmptyEnum(desc.RecordDistributionStrategy)
+	if desc.QueueCount != nil {
+		n := int64(*desc.QueueCount)
+		a.cachedQueueCount = &n
+	}
+	var err error
+	a.cachedEnhMonitor, err = convert.JsonToDictSlice(desc.EnhancedMonitoring)
+	if err != nil {
+		return err
 	}
 	a.fetched = true
 	return nil
@@ -603,6 +640,10 @@ func (a *mqlAwsKinesisVideoStream) tags() (map[string]any, error) {
 }
 
 func (a *mqlAwsKinesisStream) tags() (map[string]any, error) {
+	return a.resolveTags(&a.Tags, a.fetchTags)
+}
+
+func (a *mqlAwsKinesisStream) fetchTags() (map[string]any, error) {
 	arn := a.Arn.Data
 	region := a.Region.Data
 	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
@@ -619,6 +660,9 @@ func (a *mqlAwsKinesisStream) tags() (map[string]any, error) {
 		}
 		resp, err := svc.ListTagsForStream(ctx, input)
 		if err != nil {
+			if Is400AccessDeniedError(err) {
+				return nil, errTagsUnreadable
+			}
 			return nil, err
 		}
 

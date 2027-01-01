@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -119,7 +119,7 @@ func newMqlOpenstackComputeServer(runtime *plugin.Runtime, s *servers.Server) (*
 		"hypervisorHostname": llx.StringData(s.HypervisorHostname),
 		"instanceName":       llx.StringData(s.InstanceName),
 		"userData":           llx.StringDataPtr(s.Userdata),
-		"addresses":          llx.DictData(toDict(s.Addresses)),
+		"addresses":          dictData(s.Addresses),
 		"metadata":           stringMapData(s.Metadata),
 		"tags":               stringSliceData(derefStrings(s.Tags)),
 		"created":            llx.TimeDataPtr(timePtr(s.Created)),
@@ -368,14 +368,6 @@ func derefStrings(p *[]string) []string {
 		return nil
 	}
 	return *p
-}
-
-// toDict converts a map[string]any (or nil) into a dict-friendly map[string]any.
-func toDict(in map[string]any) map[string]any {
-	if in == nil {
-		return map[string]any{}
-	}
-	return in
 }
 
 // ---- openstack.compute.flavor ----
@@ -793,7 +785,7 @@ func (o *mqlOpenstack) hypervisors() ([]any, error) {
 			"freeDiskGb":      llx.IntData(int64(h.FreeDiskGB)),
 			"runningVms":      llx.IntData(int64(h.RunningVMs)),
 			"currentWorkload": llx.IntData(int64(h.CurrentWorkload)),
-			"cpuInfo":         llx.DictData(cpuInfoDict(h.CPUInfo)),
+			"cpuInfo":         dictData(cpuInfoDict(h.CPUInfo)),
 		})
 		if err != nil {
 			return nil, err

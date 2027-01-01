@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
-	"sync"
 
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers-sdk/v1/util/convert"
@@ -365,40 +364,28 @@ func (g *mqlGcpProjectCloudRunService) operations() ([]any, error) {
 	}
 	defer runSvc.Close()
 
-	var wg sync.WaitGroup
-	var operations []any
-	wg.Add(len(regions))
-	mux := &sync.Mutex{}
-	for _, region := range regions {
-		go func(region string) {
-			defer wg.Done()
-			it := runSvc.ListOperations(ctx, &longrunningpb.ListOperationsRequest{Name: fmt.Sprintf("projects/%s/locations/%s", projectId, region)})
-			for {
-				t, err := it.Next()
-				if err == iterator.Done {
-					break
-				}
-				if err != nil {
-					log.Error().Err(err).Send()
-					break
-				}
-				mqlOp, err := CreateResource(g.MqlRuntime, "gcp.project.cloudRunService.operation", map[string]*llx.RawData{
-					"projectId": llx.StringData(projectId),
-					"name":      llx.StringData(t.Name),
-					"done":      llx.BoolData(t.Done),
-				})
-				if err != nil {
-					log.Error().Err(err).Send()
-					continue
-				}
-				mux.Lock()
-				operations = append(operations, mqlOp)
-				mux.Unlock()
+	return fanOutLocations(regions, "Cloud Run operations", "run.operations.list", func(region string) ([]any, error) {
+		var operations []any
+		it := runSvc.ListOperations(ctx, &longrunningpb.ListOperationsRequest{Name: fmt.Sprintf("projects/%s/locations/%s", projectId, region)})
+		for {
+			t, err := it.Next()
+			if err == iterator.Done {
+				return operations, nil
 			}
-		}(region.(string))
-	}
-	wg.Wait()
-	return operations, nil
+			if err != nil {
+				return operations, err
+			}
+			mqlOp, err := CreateResource(g.MqlRuntime, "gcp.project.cloudRunService.operation", map[string]*llx.RawData{
+				"projectId": llx.StringData(projectId),
+				"name":      llx.StringData(t.Name),
+				"done":      llx.BoolData(t.Done),
+			})
+			if err != nil {
+				return nil, err
+			}
+			operations = append(operations, mqlOp)
+		}
+	})
 }
 
 func (g *mqlGcpProjectCloudRunService) services() ([]any, error) {
@@ -449,8 +436,7 @@ func (g *mqlGcpProjectCloudRunService) services() ([]any, error) {
 			break
 		}
 		if err != nil {
-			log.Error().Err(err).Send()
-			break
+			return listRefusal(err, "could not list Cloud Run services", "run.services.list")
 		}
 
 		var mqlTemplate plugin.Resource
@@ -825,141 +811,122 @@ func (g *mqlGcpProjectCloudRunService) jobs() ([]any, error) {
 	}
 	defer runSvc.Close()
 
-	var wg sync.WaitGroup
-	var jobs []any
-	wg.Add(len(regions))
-	mux := &sync.Mutex{}
-	for _, region := range regions {
-		go func(region string) {
-			defer wg.Done()
-			it := runSvc.ListJobs(ctx, &runpb.ListJobsRequest{Parent: fmt.Sprintf("projects/%s/locations/%s", projectId, region)})
-			for {
-				j, err := it.Next()
-				if err == iterator.Done {
-					break
-				}
-				if err != nil {
-					log.Error().Err(err).Send()
-					return
-				}
+	return fanOutLocations(regions, "Cloud Run jobs", "run.jobs.list", func(region string) ([]any, error) {
+		var jobs []any
+		it := runSvc.ListJobs(ctx, &runpb.ListJobsRequest{Parent: fmt.Sprintf("projects/%s/locations/%s", projectId, region)})
+		for {
+			j, err := it.Next()
+			if err == iterator.Done {
+				return jobs, nil
+			}
+			if err != nil {
+				return jobs, err
+			}
 
-				var mqlTemplate plugin.Resource
-				if j.Template != nil {
-					templateId := fmt.Sprintf("%s/executionTemplate", j.Name)
-					var mqlTaskTemplate plugin.Resource
-					if j.Template.Template != nil {
-						taskTemplateId := fmt.Sprintf("%s/template", templateId)
-						mqlVpcAccessCfg, err := mqlVpcAccessConfig(g.MqlRuntime, taskTemplateId+"/vpcAccess", j.Template.Template.VpcAccess)
-						if err != nil {
-							log.Error().Err(err).Send()
-							return
-						}
-
-						mqlContainers, err := mqlContainers(g.MqlRuntime, j.Template.Template.Containers, templateId)
-						if err != nil {
-							log.Error().Err(err).Send()
-							return
-						}
-
-						mqlTaskTemplate, err = CreateResource(g.MqlRuntime, "gcp.project.cloudRunService.job.executionTemplate.taskTemplate", map[string]*llx.RawData{
-							"id":                   llx.StringData(taskTemplateId),
-							"projectId":            llx.StringData(projectId),
-							"vpcAccessConfig":      llx.ResourceData(mqlVpcAccessCfg, "gcp.project.cloudRunService.vpcAccessConfig"),
-							"timeout":              llx.TimeData(llx.DurationToTime(j.Template.Template.GetTimeout().GetSeconds())),
-							"serviceAccountEmail":  llx.StringData(j.Template.Template.ServiceAccount),
-							"containers":           llx.ArrayData(mqlContainers, types.Resource("gcp.project.cloudRunService.container")),
-							"volumes":              llx.ArrayData(mqlVolumes(j.Template.Template.Volumes), types.Dict),
-							"executionEnvironment": llx.StringData(j.Template.Template.ExecutionEnvironment.String()),
-							"encryptionKey":        llx.StringData(j.Template.Template.EncryptionKey),
-							"maxRetries":           llx.IntData(int64(j.Template.Template.GetMaxRetries())),
-						})
-						if err != nil {
-							log.Error().Err(err).Send()
-							return
-						}
+			var mqlTemplate plugin.Resource
+			if j.Template != nil {
+				templateId := fmt.Sprintf("%s/executionTemplate", j.Name)
+				var mqlTaskTemplate plugin.Resource
+				if j.Template.Template != nil {
+					taskTemplateId := fmt.Sprintf("%s/template", templateId)
+					mqlVpcAccessCfg, err := mqlVpcAccessConfig(g.MqlRuntime, taskTemplateId+"/vpcAccess", j.Template.Template.VpcAccess)
+					if err != nil {
+						return nil, err
 					}
 
-					mqlTemplate, err = CreateResource(g.MqlRuntime, "gcp.project.cloudRunService.job.executionTemplate", map[string]*llx.RawData{
-						"id":          llx.StringData(templateId),
-						"labels":      llx.MapData(convert.MapToInterfaceMap(j.Template.Labels), types.String),
-						"annotations": llx.MapData(convert.MapToInterfaceMap(j.Template.Annotations), types.String),
-						"parallelism": llx.IntData(int64(j.Template.Parallelism)),
-						"taskCount":   llx.IntData(int64(j.Template.TaskCount)),
-						"template":    llx.ResourceData(mqlTaskTemplate, "gcp.project.cloudRunService.job.executionTemplate.taskTemplate"),
+					mqlContainers, err := mqlContainers(g.MqlRuntime, j.Template.Template.Containers, templateId)
+					if err != nil {
+						return nil, err
+					}
+
+					mqlTaskTemplate, err = CreateResource(g.MqlRuntime, "gcp.project.cloudRunService.job.executionTemplate.taskTemplate", map[string]*llx.RawData{
+						"id":                   llx.StringData(taskTemplateId),
+						"projectId":            llx.StringData(projectId),
+						"vpcAccessConfig":      llx.ResourceData(mqlVpcAccessCfg, "gcp.project.cloudRunService.vpcAccessConfig"),
+						"timeout":              llx.TimeData(llx.DurationToTime(j.Template.Template.GetTimeout().GetSeconds())),
+						"serviceAccountEmail":  llx.StringData(j.Template.Template.ServiceAccount),
+						"containers":           llx.ArrayData(mqlContainers, types.Resource("gcp.project.cloudRunService.container")),
+						"volumes":              llx.ArrayData(mqlVolumes(j.Template.Template.Volumes), types.Dict),
+						"executionEnvironment": llx.StringData(j.Template.Template.ExecutionEnvironment.String()),
+						"encryptionKey":        llx.StringData(j.Template.Template.EncryptionKey),
+						"maxRetries":           llx.IntData(int64(j.Template.Template.GetMaxRetries())),
 					})
 					if err != nil {
-						log.Error().Err(err).Send()
-						return
+						return nil, err
 					}
 				}
 
-				mqlTerminalCondition, err := mqlCondition(g.MqlRuntime, j.TerminalCondition, j.Name, "terminal")
-				if err != nil {
-					log.Error().Err(err).Send()
-					return
-				}
-
-				mqlConditions := make([]any, 0, len(j.Conditions))
-				for i, c := range j.Conditions {
-					mqlCondition, err := mqlCondition(g.MqlRuntime, c, j.Name, fmt.Sprintf("%d", i))
-					if err != nil {
-						log.Error().Err(err).Send()
-						return
-					}
-					mqlConditions = append(mqlConditions, mqlCondition)
-				}
-
-				mqlExecution, err := mqlLatestExecution(g.MqlRuntime, j)
-				if err != nil {
-					log.Error().Err(err).Send()
-					return
-				}
-				binauthz := jobBinaryAuthorizationOf(j.BinaryAuthorization)
-
-				mqlJob, err := CreateResource(g.MqlRuntime, "gcp.project.cloudRunService.job", map[string]*llx.RawData{
-					"id":                            llx.StringData(j.Name),
-					"projectId":                     llx.StringData(projectId),
-					"region":                        llx.StringData(region),
-					"name":                          llx.StringData(parseResourceName(j.Name)),
-					"generation":                    llx.IntData(j.Generation),
-					"labels":                        llx.MapData(convert.MapToInterfaceMap(j.Labels), types.String),
-					"annotations":                   llx.MapData(convert.MapToInterfaceMap(j.Annotations), types.String),
-					"created":                       llx.TimeDataPtr(timestampAsTimePtr(j.CreateTime)),
-					"updated":                       llx.TimeDataPtr(timestampAsTimePtr(j.UpdateTime)),
-					"deleted":                       llx.TimeDataPtr(timestampAsTimePtr(j.DeleteTime)),
-					"expired":                       llx.TimeDataPtr(timestampAsTimePtr(j.ExpireTime)),
-					"creator":                       llx.StringData(j.Creator),
-					"lastModifier":                  llx.StringData(j.LastModifier),
-					"client":                        llx.StringData(j.Client),
-					"clientVersion":                 llx.StringData(j.ClientVersion),
-					"launchStage":                   llx.StringData(j.LaunchStage.String()),
-					"template":                      llx.ResourceData(mqlTemplate, "gcp.project.cloudRunService.job.executionTemplate"),
-					"observedGeneration":            llx.IntData(j.ObservedGeneration),
-					"terminalCondition":             llx.ResourceData(mqlTerminalCondition, "gcp.project.cloudRunService.condition"),
-					"conditions":                    llx.ArrayData(mqlConditions, types.Resource("gcp.project.cloudRunService.condition")),
-					"executionCount":                llx.IntData(int64(j.ExecutionCount)),
-					"reconciling":                   llx.BoolData(j.Reconciling),
-					"satisfiesPzs":                  llx.BoolData(j.SatisfiesPzs),
-					"uid":                           llx.StringData(j.Uid),
-					"etag":                          llx.StringData(j.Etag),
-					"latestExecution":               llx.ResourceData(mqlExecution, "gcp.project.cloudRunService.job.execution"),
-					"binaryAuthorizationUseDefault": llx.BoolDataPtr(binauthz.useDefault),
-					"binaryAuthorizationPolicy":     llx.StringData(binauthz.policy),
-					"binaryAuthorizationBreakglassJustification": llx.StringData(binauthz.breakglassJustification),
+				mqlTemplate, err = CreateResource(g.MqlRuntime, "gcp.project.cloudRunService.job.executionTemplate", map[string]*llx.RawData{
+					"id":          llx.StringData(templateId),
+					"labels":      llx.MapData(convert.MapToInterfaceMap(j.Template.Labels), types.String),
+					"annotations": llx.MapData(convert.MapToInterfaceMap(j.Template.Annotations), types.String),
+					"parallelism": llx.IntData(int64(j.Template.Parallelism)),
+					"taskCount":   llx.IntData(int64(j.Template.TaskCount)),
+					"template":    llx.ResourceData(mqlTaskTemplate, "gcp.project.cloudRunService.job.executionTemplate.taskTemplate"),
 				})
 				if err != nil {
-					log.Error().Err(err).Send()
-					return
+					return nil, err
 				}
-				mqlJob.(*mqlGcpProjectCloudRunServiceJob).cacheEncryptionKey = j.GetTemplate().GetTemplate().GetEncryptionKey()
-				mux.Lock()
-				jobs = append(jobs, mqlJob)
-				mux.Unlock()
 			}
-		}(region.(string))
-	}
-	wg.Wait()
-	return jobs, nil
+
+			mqlTerminalCondition, err := mqlCondition(g.MqlRuntime, j.TerminalCondition, j.Name, "terminal")
+			if err != nil {
+				return nil, err
+			}
+
+			mqlConditions := make([]any, 0, len(j.Conditions))
+			for i, c := range j.Conditions {
+				mqlCondition, err := mqlCondition(g.MqlRuntime, c, j.Name, fmt.Sprintf("%d", i))
+				if err != nil {
+					return nil, err
+				}
+				mqlConditions = append(mqlConditions, mqlCondition)
+			}
+
+			mqlExecution, err := mqlLatestExecution(g.MqlRuntime, j)
+			if err != nil {
+				return nil, err
+			}
+			binauthz := jobBinaryAuthorizationOf(j.BinaryAuthorization)
+
+			mqlJob, err := CreateResource(g.MqlRuntime, "gcp.project.cloudRunService.job", map[string]*llx.RawData{
+				"id":                            llx.StringData(j.Name),
+				"projectId":                     llx.StringData(projectId),
+				"region":                        llx.StringData(region),
+				"name":                          llx.StringData(parseResourceName(j.Name)),
+				"generation":                    llx.IntData(j.Generation),
+				"labels":                        llx.MapData(convert.MapToInterfaceMap(j.Labels), types.String),
+				"annotations":                   llx.MapData(convert.MapToInterfaceMap(j.Annotations), types.String),
+				"created":                       llx.TimeDataPtr(timestampAsTimePtr(j.CreateTime)),
+				"updated":                       llx.TimeDataPtr(timestampAsTimePtr(j.UpdateTime)),
+				"deleted":                       llx.TimeDataPtr(timestampAsTimePtr(j.DeleteTime)),
+				"expired":                       llx.TimeDataPtr(timestampAsTimePtr(j.ExpireTime)),
+				"creator":                       llx.StringData(j.Creator),
+				"lastModifier":                  llx.StringData(j.LastModifier),
+				"client":                        llx.StringData(j.Client),
+				"clientVersion":                 llx.StringData(j.ClientVersion),
+				"launchStage":                   llx.StringData(j.LaunchStage.String()),
+				"template":                      llx.ResourceData(mqlTemplate, "gcp.project.cloudRunService.job.executionTemplate"),
+				"observedGeneration":            llx.IntData(j.ObservedGeneration),
+				"terminalCondition":             llx.ResourceData(mqlTerminalCondition, "gcp.project.cloudRunService.condition"),
+				"conditions":                    llx.ArrayData(mqlConditions, types.Resource("gcp.project.cloudRunService.condition")),
+				"executionCount":                llx.IntData(int64(j.ExecutionCount)),
+				"reconciling":                   llx.BoolData(j.Reconciling),
+				"satisfiesPzs":                  llx.BoolData(j.SatisfiesPzs),
+				"uid":                           llx.StringData(j.Uid),
+				"etag":                          llx.StringData(j.Etag),
+				"latestExecution":               llx.ResourceData(mqlExecution, "gcp.project.cloudRunService.job.execution"),
+				"binaryAuthorizationUseDefault": llx.BoolDataPtr(binauthz.useDefault),
+				"binaryAuthorizationPolicy":     llx.StringData(binauthz.policy),
+				"binaryAuthorizationBreakglassJustification": llx.StringData(binauthz.breakglassJustification),
+			})
+			if err != nil {
+				return nil, err
+			}
+			mqlJob.(*mqlGcpProjectCloudRunServiceJob).cacheEncryptionKey = j.GetTemplate().GetTemplate().GetEncryptionKey()
+			jobs = append(jobs, mqlJob)
+		}
+	})
 }
 
 // mqlLatestExecution builds the job's most recently created execution, or nil

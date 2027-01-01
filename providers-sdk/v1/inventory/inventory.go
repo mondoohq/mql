@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package inventory
@@ -476,4 +476,26 @@ func (c *Config) ToUrl() string {
 	}
 
 	return schema + "://" + host + path
+}
+
+// CloneWithoutCredentials returns a deep copy of the inventory without the
+// credentials of its assets, its shared credentials, the vault options and the
+// upstream credentials. The inventory itself is not changed.
+func (p *Inventory) CloneWithoutCredentials() *Inventory {
+	if p == nil {
+		return nil
+	}
+	clone := p.CloneVT()
+	if clone.Spec == nil {
+		return clone
+	}
+	for _, asset := range clone.Spec.Assets {
+		asset.dropCredentials()
+	}
+	clone.Spec.Credentials = nil
+	clone.Spec.UpstreamCredentials = nil
+	if clone.Spec.Vault != nil {
+		clone.Spec.Vault.Options = nil
+	}
+	return clone
 }

@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -150,7 +150,7 @@ func (r *mqlOpenstackPlacementResourceProvider) inventories() ([]any, error) {
 			"used":             used[class],
 		})
 	}
-	return out, nil
+	return dictSlice(out), nil
 }
 
 func (r *mqlOpenstackPlacementResourceProvider) aggregates() ([]any, error) {

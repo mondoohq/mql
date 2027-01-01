@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package detector
@@ -92,10 +92,13 @@ func TestCatalogPlatforms(t *testing.T) {
 	assert.True(t, byName["dhi"], "dhi should be a catalogued platform")
 	assert.Equal(t, []string{"os", "unix", "linux"}, osTree["dhi"])
 
-	// SUSE Linux Micro 6 sets ID=sl-micro (6.0, 6.1) or ID=sles (6.2), and is
-	// reported as suse-microos, like SUSE Linux Enterprise Micro 5.
+	// SUSE Linux Micro 6 sets ID=sl-micro (6.0, 6.1) or ID=sles (6.2), and SUSE
+	// Linux Enterprise Micro 5 sets ID=sle-micro or ID=sle-micro-rancher in some
+	// releases. All are reported as suse-microos.
 	assert.True(t, byName["suse-microos"], "suse-microos should be a catalogued platform")
 	assert.False(t, byName["sl-micro"], "sl-micro is reported as suse-microos")
+	assert.False(t, byName["sle-micro"], "sle-micro is reported as suse-microos")
+	assert.False(t, byName["sle-micro-rancher"], "sle-micro-rancher is reported as suse-microos")
 
 	// darwin is a kernel and a family, never a platform of its own
 	assert.True(t, byName["macos"], "macos should be a catalogued platform")

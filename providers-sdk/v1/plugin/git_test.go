@@ -1,9 +1,10 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package plugin
 
 import (
+	"bytes"
 	"errors"
 	"net/url"
 	"os"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/go-git/go-git/v5/plumbing/transport"
 	"github.com/go-git/go-git/v5/plumbing/transport/client"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	inventory "go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/vault"
@@ -91,6 +93,19 @@ func TestGitClone_EmptyRepositoryIsReturnedAsAnError(t *testing.T) {
 	require.Empty(t, dir)
 	require.Nil(t, closer)
 	require.Empty(t, cloneDirsIn(t, tmp))
+}
+
+// Synthetic: server progress text with control characters, a line that is
+// redrawn, and a character split across two writes; no server showed this.
+func TestProgressWriter(t *testing.T) {
+	var out bytes.Buffer
+	w := &progressWriter{out: &out}
+	for _, chunk := range []string{"Counting: 50%\rCounting: 100%\r\n", "a\x1b[2J\x07 \xe2\x86", "\x92 b\xc2", "\x9b2J\n"} {
+		n, err := w.Write([]byte(chunk))
+		require.NoError(t, err)
+		assert.Equal(t, len(chunk), n)
+	}
+	assert.Equal(t, "Counting: 50%\rCounting: 100%\r\na\\x1b[2J\\x07 \u2192 b\\u009b2J\n", out.String())
 }
 
 func gitAsset(httpURL string, creds ...*vault.Credential) *inventory.Asset {
@@ -362,4 +377,40 @@ func TestNewGitClone_WithoutTheServerOptionTheCloneIsUnchanged(t *testing.T) {
 	adverts := srv.advertisementHeaders()
 	require.Len(t, adverts, 2)
 	require.Equal(t, adverts[0], adverts[1])
+}
+
+func TestRemoveOutsideLinks(t *testing.T) {
+	outside := filepath.Join(t.TempDir(), "outside")
+	require.NoError(t, os.WriteFile(outside, []byte("x"), 0o600))
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "main.tf"), []byte("x"), 0o600))
+	for name, target := range map[string]string{
+		"inside": "main.tf", "dangling": "missing", "absolute": outside, "parent": "..", "loop": "loop",
+	} {
+		if err := os.Symlink(target, filepath.Join(dir, name)); err != nil {
+			t.Skip("symbolic links are not available")
+		}
+	}
+
+	require.NoError(t, removeOutsideLinks(dir))
+
+	entries, err := os.ReadDir(dir)
+	require.NoError(t, err)
+	var names []string
+	for _, e := range entries {
+		names = append(names, e.Name())
+	}
+	require.Equal(t, []string{"dangling", "inside", "main.tf"}, names)
+}
+
+func TestNewGitClone_ReferenceURLHasNoCredential(t *testing.T) {
+	resetGitTransport(t)
+	isolateTempDir(t)
+	srv := newFakeGitServer(t, fakeStandard, fixtureToken)
+	conf := &inventory.Config{Options: map[string]string{"http-url": srv.repoURL("localhost", "ci:"+fixtureToken)}}
+
+	_, closer, err := NewGitClone(&inventory.Asset{Name: "repo", Connections: []*inventory.Config{conf}})
+	require.NoError(t, err)
+	defer closer()
+	require.Equal(t, srv.repoURL("localhost", ""), conf.Options[GitUrlOptionKey])
 }
