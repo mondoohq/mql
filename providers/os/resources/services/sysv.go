@@ -108,11 +108,21 @@ func (s *SysVServiceManager) running(services []string) (map[string]bool, error)
 		serviceStatusCmd, err := s.conn.RunCommand(fmt.Sprintf("service %s status", service))
 		if err != nil || serviceStatusCmd.ExitStatus != 0 {
 			running = false
+		} else if out, err := io.ReadAll(serviceStatusCmd.Stdout); err == nil && sysVStatusStopped(string(out)) {
+			running = false
 		}
 		res[service] = running
 	}
 
 	return res, nil
+}
+
+// sysVStatusStopped reports whether the output of `service <name> status` is
+// "<name> is stopped" and nothing else. Some init scripts, such as sandbox on
+// RHEL 6, print that and exit 0, the code for a running service.
+func sysVStatusStopped(out string) bool {
+	out = strings.TrimSpace(out)
+	return !strings.Contains(out, "\n") && strings.HasSuffix(out, " is stopped")
 }
 
 func ParseSysvServices(r io.Reader) []string {
