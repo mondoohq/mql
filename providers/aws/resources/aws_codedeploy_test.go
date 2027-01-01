@@ -13,11 +13,10 @@ import (
 	"go.mondoo.com/mql/types"
 )
 
-// A resource accessor that returns a typed nil with no error is not the same as
-// one that returns null. GetOrCompute stores the nil as set-and-not-null, and
-// serializing that value calls MqlID on the nil receiver. This pins the
-// mechanism the deployment accessors have to guard against.
-func TestNilResourceIsNotAValidNullValue(t *testing.T) {
+// An accessor that returns a nil resource without marking the field null leaves
+// a set field holding a typed nil. It serializes as null, not by reading the id
+// of a nil resource, which panicked the provider.
+func TestNilResourceSerializesAsNull(t *testing.T) {
 	var field plugin.TValue[*mqlAwsCodedeployDeployment]
 
 	tv := plugin.GetOrCompute(&field, func() (*mqlAwsCodedeployDeployment, error) {
@@ -25,11 +24,12 @@ func TestNilResourceIsNotAValidNullValue(t *testing.T) {
 	})
 
 	require.True(t, tv.IsSet(), "a typed nil still marks the field set")
-	require.False(t, tv.IsNull(), "and it does not mark the field null, which is the trap")
+	require.False(t, tv.IsNull(), "and it does not mark the field null")
 
-	assert.Panics(t, func() {
-		tv.ToDataRes(types.Resource("aws.codedeploy.deployment"))
-	}, "serializing a set-but-nil resource dereferences the nil receiver in MqlID")
+	res := tv.ToDataRes(types.Resource("aws.codedeploy.deployment"))
+	require.NotNil(t, res)
+	assert.Empty(t, res.Error)
+	assert.Equal(t, string(types.Nil), res.Data.Type)
 }
 
 // The same field, marked null before the accessor returns, serializes cleanly.
