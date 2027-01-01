@@ -134,19 +134,20 @@ func TestProcessesListLeavesSocketsToPorts(t *testing.T) {
 	list := procs.GetList()
 	require.NoError(t, list.Error)
 	assert.Len(t, list.Data, 6)
-	require.Len(t, conn.commands, 1, "one command lists the processes")
-	assert.Contains(t, conn.commands[0], "base64")
+	require.Len(t, conn.commands, 2, "one command lists the processes, after the hidepid check")
+	assert.Equal(t, "cat /proc/self/mounts /proc/self/status", conn.commands[0])
+	assert.Contains(t, conn.commands[1], "base64")
 
 	bySocket, err := procs.bySocket()
 	require.NoError(t, err)
 	require.Len(t, bySocket, 1)
 	assert.Equal(t, int64(1), bySocket[1424795].Pid.Data)
-	require.Len(t, conn.commands, 2, "sockets are read when ports asks")
-	assert.Contains(t, conn.commands[1], "ls -l")
+	require.Len(t, conn.commands, 3, "sockets are read when ports asks")
+	assert.Contains(t, conn.commands[2], "ls -l")
 
 	_, err = procs.bySocket()
 	require.NoError(t, err)
-	assert.Len(t, conn.commands, 2, "and only once")
+	assert.Len(t, conn.commands, 3, "and only once")
 }
 
 // Synthetic: a socket held by a process that started after the listing has

@@ -147,26 +147,51 @@ func (c *scriptedConn) RunCommand(cmd string) (*shared.Command, error) {
 	return &shared.Command{Command: cmd, Stdout: bytes.NewBufferString(out), Stderr: bytes.NewBufferString("")}, nil
 }
 
-// dumpConn reads /proc with one command, like a running container.
-type dumpConn struct{ scriptedConn }
+// dumpConn reads /proc with one command, like a running container. It counts
+// the commands it runs.
+type dumpConn struct {
+	scriptedConn
+	ran []string
+}
 
 func (c *dumpConn) Capabilities() shared.Capabilities {
 	return shared.Capability_File | shared.Capability_RunCommand
 }
 
-// Synthetic: the command prints nothing for a hidden pid, as for a missing one.
+func (c *dumpConn) RunCommand(cmd string) (*shared.Command, error) {
+	c.ran = append(c.ran, cmd)
+	return c.scriptedConn.RunCommand(cmd)
+}
+
+// Synthetic: the dump prints nothing for a hidden pid, as for a missing one.
+// Each file read is a command of its own there, so both are read with one, and
+// once per manager.
 func TestLinuxProcManager_HiddenPidIsNotMissingByCommand(t *testing.T) {
+	const catSelf = "cat /proc/self/mounts /proc/self/status"
 	for status, isHidden := range map[string]bool{statusUser: true, statusRoot: false} {
-		fs := newHiddenLinuxProcManager(t, mountsInvisible, status).conn.FileSystem()
-		lpm := &LinuxProcManager{conn: &dumpConn{scriptedConn{
-			fakeProcConn: fakeProcConn{fs: fs},
-			out:          map[string]string{procDumpCommand(1): ""},
-		}}}
-		_, err := lpm.Process(1)
-		var hidden *HiddenProcessesError
-		require.Error(t, err)
-		assert.Equal(t, isHidden, errors.As(err, &hidden), "got %v", err)
+		conn := &dumpConn{scriptedConn: scriptedConn{
+			fakeProcConn: fakeProcConn{fs: afero.NewMemMapFs()},
+			out:          map[string]string{procDumpCommand(1): "", catSelf: mountsInvisible + status},
+		}}
+		lpm := &LinuxProcManager{conn: conn}
+		for range 2 {
+			_, err := lpm.Process(1)
+			var hidden *HiddenProcessesError
+			require.Error(t, err)
+			assert.Equal(t, isHidden, errors.As(err, &hidden), "got %v", err)
+		}
+		assert.Equal(t, []string{procDumpCommand(1), catSelf, procDumpCommand(1)}, conn.ran)
 	}
+
+	// without cat, the files are read one by one
+	files := newHiddenLinuxProcManager(t, mountsInvisible, statusUser).conn.FileSystem()
+	lpm := &LinuxProcManager{conn: &dumpConn{scriptedConn: scriptedConn{
+		fakeProcConn: fakeProcConn{fs: files},
+		out:          map[string]string{procDumpCommand(1): ""},
+	}}}
+	_, err := lpm.Process(1)
+	var hidden *HiddenProcessesError
+	assert.True(t, errors.As(err, &hidden), "got %v", err)
 }
 
 // Over SSH the process list comes from ps, which hidepid restricts the same

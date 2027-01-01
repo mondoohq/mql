@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/cockroachdb/errors"
 	"github.com/rs/zerolog/log"
@@ -21,6 +22,10 @@ import (
 
 type LinuxProcManager struct {
 	conn shared.Connection
+
+	// hidden is what hiddenProcesses found, read once
+	hiddenOnce sync.Once
+	hidden     error
 }
 
 func (lpm *LinuxProcManager) Name() string {
@@ -39,17 +44,26 @@ func (lpm *LinuxProcManager) readsProcByCommand() bool {
 // hiddenProcesses returns a HiddenProcessesError when /proc is mounted with
 // hidepid and the scanner may not read other users' processes.
 func (lpm *LinuxProcManager) hiddenProcesses() error {
-	var text strings.Builder
-	for _, path := range procSelfFiles {
-		data, err := afero.ReadFile(lpm.conn.FileSystem(), path)
-		if err != nil {
-			log.Debug().Err(err).Str("path", path).Msg("mql[processes]> cannot read, assuming every process is visible")
-			return nil
+	lpm.hiddenOnce.Do(func() {
+		if lpm.readsProcByCommand() {
+			if text, ok := readProcSelfByCommand(lpm.conn); ok {
+				lpm.hidden = procVisibility(text)
+				return
+			}
 		}
-		text.Write(data)
-		text.WriteByte('\n')
-	}
-	return procVisibility(text.String())
+		var text strings.Builder
+		for _, path := range procSelfFiles {
+			data, err := afero.ReadFile(lpm.conn.FileSystem(), path)
+			if err != nil {
+				log.Debug().Err(err).Str("path", path).Msg("mql[processes]> cannot read, assuming every process is visible")
+				return
+			}
+			text.Write(data)
+			text.WriteByte('\n')
+		}
+		lpm.hidden = procVisibility(text.String())
+	})
+	return lpm.hidden
 }
 
 // List returns every process with its command, executable and state. It does

@@ -341,18 +341,13 @@ func (upm *UnixProcessManager) runPs(command string) (io.Reader, error) {
 
 // hiddenProcesses returns a HiddenProcessesError when /proc is mounted with
 // hidepid and the identity that runs ps may not read other users' processes.
-// One cat reads both files, so the status is that identity's (sudo included).
 func (upm *UnixProcessManager) hiddenProcesses() error {
-	c, err := upm.conn.RunCommand("cat " + strings.Join(procSelfFiles, " "))
-	if err != nil || c == nil || c.ExitStatus != 0 {
-		log.Debug().Err(err).Msg("processes> cannot read /proc/self, assuming every process is visible")
+	text, ok := readProcSelfByCommand(upm.conn)
+	if !ok {
+		log.Debug().Msg("processes> cannot read /proc/self, assuming every process is visible")
 		return nil
 	}
-	data, err := io.ReadAll(c.Stdout)
-	if err != nil {
-		return nil
-	}
-	return procVisibility(string(data))
+	return procVisibility(text)
 }
 
 // runList runs the platform-appropriate `ps` command and parses its output.

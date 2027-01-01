@@ -5,16 +5,33 @@ package processes
 
 import (
 	"fmt"
+	"io"
 	"strconv"
 	"strings"
 
 	"github.com/rs/zerolog/log"
+	"go.mondoo.com/mql/providers/os/connection/shared"
 )
 
 // procSelfFiles are read together, by one reader, so the identity in
 // /proc/self/status is the one that reads /proc: the scanner itself, or the
 // elevated command that reads files for it.
 var procSelfFiles = []string{"/proc/self/mounts", "/proc/self/status"}
+
+// readProcSelfByCommand reads procSelfFiles with one command, so the status is
+// that of the identity that runs the connection's commands (sudo included). It
+// reports false when they cannot be read.
+func readProcSelfByCommand(conn shared.Connection) (string, bool) {
+	c, err := conn.RunCommand("cat " + strings.Join(procSelfFiles, " "))
+	if err != nil || c == nil || c.ExitStatus != 0 {
+		return "", false
+	}
+	data, err := io.ReadAll(c.Stdout)
+	if err != nil {
+		return "", false
+	}
+	return string(data), true
+}
 
 // capSysPtrace is CAP_SYS_PTRACE's bit in the CapEff mask. It lets a process
 // read every other process under any hidepid mode.
