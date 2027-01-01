@@ -409,7 +409,7 @@ func (l *mqlFilesFind) unixFilesFindCmd(conn shared.Connection, from string, dep
 			}
 		}
 	}
-	callCmd := l.unixFindCommand(from, depth, flavor, prune, tests)
+	callCmd, from := l.unixFindCommand(from, depth, flavor, prune, tests)
 	rawCmd, err := CreateResource(l.MqlRuntime, "command", map[string]*llx.RawData{
 		"command": llx.StringData(callCmd),
 	})
@@ -539,12 +539,15 @@ func (l *mqlFilesFind) windowsPowershellCmd() ([]string, error) {
 	return foundFiles, nil
 }
 
-// unixFindCommand builds the find command line for the search of from.
-func (l *mqlFilesFind) unixFindCommand(from string, depth *int64, flavor filesfind.FindFlavor, prune []string, tests filesfind.FileTests) string {
+// unixFindCommand builds the find command line for the search of from. It also
+// returns the start path as the command has it, which starts every path find
+// prints.
+func (l *mqlFilesFind) unixFindCommand(from string, depth *int64, flavor filesfind.FindFlavor, prune []string, tests filesfind.FileTests) (string, string) {
 	if mounts, ok := l.subvolumeMountPrunes(from, flavor); ok {
-		return filesfind.BuildFilesFindCmdPruningMounts(from, mounts, l.Type.Data, l.Regex.Data, l.Permissions.Data, l.Name.Data, depth, flavor, prune, tests)
+		from = path.Clean(from)
+		return filesfind.BuildFilesFindCmdPruningMounts(from, mounts, l.Type.Data, l.Regex.Data, l.Permissions.Data, l.Name.Data, depth, flavor, prune, tests), from
 	}
-	return filesfind.BuildFilesFindCmdWithTests(from, l.Xdev.Data, l.Type.Data, l.Regex.Data, l.Permissions.Data, l.Name.Data, depth, flavor, prune, tests)
+	return filesfind.BuildFilesFindCmdWithTests(from, l.Xdev.Data, l.Type.Data, l.Regex.Data, l.Permissions.Data, l.Name.Data, depth, flavor, prune, tests), from
 }
 
 // subvolumeMountPrunes returns the mount points to prune for a search that
@@ -557,7 +560,29 @@ func (l *mqlFilesFind) subvolumeMountPrunes(from string, flavor filesfind.FindFl
 	if l.Xdev.Data || !flavor.GNU {
 		return nil, false
 	}
-	return filesfind.MountPrunes(from, l.linuxMounts())
+	mounts, ok := filesfind.MountPrunes(from, l.linuxMounts())
+	if !ok || !l.isRealPath(from) {
+		return nil, false
+	}
+	return mounts, true
+}
+
+// isRealPath reports whether no component of from is a symlink on the target.
+// find follows a link it starts at, but the mount table has real paths only:
+// from a link, the mounts below its target would not be pruned.
+func (l *mqlFilesFind) isRealPath(from string) bool {
+	raw, err := CreateResource(l.MqlRuntime, "command", map[string]*llx.RawData{
+		"command": llx.StringData(realPathCmd(from)),
+	})
+	if err != nil {
+		return false
+	}
+	out := raw.(*mqlCommand).GetStdout()
+	return out.Error == nil && strings.TrimSuffix(out.Data, "\n") == path.Clean(from)
+}
+
+func realPathCmd(p string) string {
+	return "readlink -f -- " + shellQuote(p)
 }
 
 // linuxMounts returns the mount table of a Linux target, or nothing when it
