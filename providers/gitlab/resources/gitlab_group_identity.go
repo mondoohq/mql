@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -93,6 +93,7 @@ func (g *mqlGitlabGroup) enterpriseAccessTokens() ([]any, error) {
 			"createdAt":      llx.TimeDataPtr(token.CreatedAt),
 			"expiresAt":      llx.TimeDataPtr(isoTimePtr(token.ExpiresAt)),
 			"lastUsedAt":     llx.TimeDataPtr(token.LastUsedAt),
+			"lastUsedIps":    lastUsedIPsData(token.LastUsedIPs),
 		})
 		if err != nil {
 			return nil, err
@@ -234,6 +235,7 @@ func (a *mqlGitlabGroupServiceAccount) accessTokens() ([]any, error) {
 			"createdAt":      llx.TimeDataPtr(token.CreatedAt),
 			"expiresAt":      llx.TimeDataPtr(isoTimePtr(token.ExpiresAt)),
 			"lastUsedAt":     llx.TimeDataPtr(token.LastUsedAt),
+			"lastUsedIps":    lastUsedIPsData(token.LastUsedIPs),
 		})
 		if err != nil {
 			return nil, err

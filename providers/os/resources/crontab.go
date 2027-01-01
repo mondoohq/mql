@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -199,9 +199,17 @@ func (c *mqlCrontab) parseCrontabFile(afs *afero.Afero, path string, hasUserFiel
 		// the daemon ignores the whole file
 		return nil, nil, nil
 	}
-	if flavor == cronFlavorDebian && !crontab.DebianCronLoads(content, hasUserField) {
-		// Debian's cron ignores the whole file for one line it cannot parse
-		return nil, nil, nil
+	if flavor == cronFlavorDebian {
+		loads := crontab.DebianCronLoads
+		if conn, ok := c.MqlRuntime.Connection.(shared.Connection); ok {
+			if a := conn.Asset(); a != nil && a.Platform != nil && crontab.UnsignedChar(a.Platform.Arch) {
+				loads = crontab.DebianCronLoadsUnsignedChar
+			}
+		}
+		if !loads(content, hasUserField) {
+			// Debian's cron ignores the whole file for one line it cannot parse
+			return nil, nil, nil
+		}
 	}
 	f := strings.NewReader(content)
 

@@ -1,10 +1,11 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	nethttp "net/http"
@@ -505,4 +506,84 @@ func TestEcrSkipAsIndexChild(t *testing.T) {
 	assert.True(t, ecrSkipAsIndexChild(child, children))
 	assert.False(t, ecrSkipAsIndexChild(attestationOnly, children), "attestation media type but not referenced by an index")
 	assert.False(t, ecrSkipAsIndexChild(taggedChild, children), "tagged images are always discovered")
+}
+
+func TestEcrImageScanTimes(t *testing.T) {
+	completed := time.Date(2026, 5, 4, 3, 2, 1, 0, time.UTC)
+	updated := time.Date(2026, 5, 3, 0, 0, 0, 0, time.UTC)
+	image := func(rt *plugin.Runtime) *mqlAwsEcrImage {
+		return &mqlAwsEcrImage{MqlRuntime: rt, Region: setString("us-east-1"), RepoName: setString("app"), Digest: setString("sha256:abc")}
+	}
+	read := func(answer func(params any) (any, error)) *mqlAwsEcrImage {
+		rt := testRuntime()
+		rt.Connection = stubAwsConn(t, answer)
+		return image(rt)
+	}
+
+	// Synthetic: findings on two pages, the times only on the first.
+	img := read(func(params any) (any, error) {
+		if params.(*ecr.DescribeImageScanFindingsInput).NextToken != nil {
+			return &ecr.DescribeImageScanFindingsOutput{ImageScanFindings: &ecrtypes.ImageScanFindings{}}, nil
+		}
+		return &ecr.DescribeImageScanFindingsOutput{
+			NextToken: aws.String("2"),
+			ImageScanFindings: &ecrtypes.ImageScanFindings{
+				ImageScanCompletedAt: &completed, VulnerabilitySourceUpdatedAt: &updated,
+			},
+		}, nil
+	})
+	require.NoError(t, img.GetScanCompletedAt().Error)
+	assert.Equal(t, &completed, img.GetScanCompletedAt().Data)
+	assert.Equal(t, &updated, img.GetVulnerabilitySourceUpdatedAt().Data)
+
+	// Synthetic: the image was never scanned.
+	img = read(func(any) (any, error) { return nil, &ecrtypes.ScanNotFoundException{} })
+	require.NoError(t, img.GetScanCompletedAt().Error)
+	assert.Nil(t, img.GetScanCompletedAt().Data)
+	assert.Nil(t, img.GetVulnerabilitySourceUpdatedAt().Data)
+
+	// Synthetic: the scan findings are refused.
+	testRefusedRead(t, "ecr:DescribeImageScanFindings", refuseAll, func(rt *plugin.Runtime) *plugin.TValue[*time.Time] {
+		return image(rt).GetScanCompletedAt()
+	})
+	testRefusedRead(t, "ecr:DescribeImageScanFindings", refuseAll, func(rt *plugin.Runtime) *plugin.TValue[*time.Time] {
+		return image(rt).GetVulnerabilitySourceUpdatedAt()
+	})
+}
+
+func TestEcrRepositoryExternalAccountPrincipals(t *testing.T) {
+	// Synthetic: no target showed these policies; the cases are in
+	// checkExternalAccountPrincipals.
+	checkExternalAccountPrincipals(t, func(doc, account string) externalAccountsSubject {
+		r := &mqlAwsEcrRepository{
+			MqlRuntime: testRuntime(),
+			Arn:        setString("arn:aws:ecr:us-east-1:" + account + ":repository/app"),
+		}
+		// The policy field holds the parsed document, and is null for a
+		// repository without one.
+		if doc == "" {
+			r.Policy = plugin.TValue[any]{State: plugin.StateIsSet | plugin.StateIsNull}
+		} else {
+			var parsed any
+			require.NoError(t, json.Unmarshal([]byte(doc), &parsed))
+			r.Policy = setDict(parsed)
+		}
+		return externalAccountsSubject{r.externalAccountPrincipals, &r.ExternalAccountPrincipals, &r.PolicyStatements}
+	})
+}
+
+func TestEcrRepositoryExternalAccountPrincipalsUnreadPolicy(t *testing.T) {
+	// Synthetic: a repository whose GetRepositoryPolicy was refused, as
+	// markPolicyUnreadable leaves it; no target showed this. Nothing is known
+	// about what the policy grants, so the answer is null and not empty.
+	repo := &mqlAwsEcrRepository{
+		MqlRuntime: testRuntime(),
+		Arn:        setString("arn:aws:ecr:us-east-1:111122223333:repository/app"),
+	}
+	_, err := repo.markPolicyUnreadable()
+	require.NoError(t, err)
+	got, err := repo.externalAccountPrincipals()
+	require.NoError(t, err)
+	assert.Nil(t, got)
+	assert.True(t, repo.ExternalAccountPrincipals.IsNull())
 }

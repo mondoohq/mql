@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -64,6 +64,11 @@ type mqlDatadogInternal struct {
 // which typically means the Datadog plan does not include the required feature.
 func isForbidden(resp *http.Response) bool {
 	return resp != nil && resp.StatusCode == http.StatusForbidden
+}
+
+// isRefused reports a 401 or a 403: the target refused the credential.
+func isRefused(resp *http.Response) bool {
+	return resp != nil && (resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden)
 }
 
 func (r *mqlDatadog) id() (string, error) {

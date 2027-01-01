@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -59,7 +59,7 @@ func unstructuredObjectArgs(u *unstructured.Unstructured) map[string]*llx.RawDat
 // optionalUnstructured lists the objects of the given kinds as unstructured
 // objects. Kinds the cluster does not serve contribute nothing.
 func optionalUnstructured(rt *plugin.Runtime, kinds []string) ([]*unstructured.Unstructured, error) {
-	objects, err := optionalK8sResources(rt, kinds...)
+	objects, err := optionalKindVersions(rt, scopedResources, kinds...)
 	if err != nil {
 		return nil, err
 	}

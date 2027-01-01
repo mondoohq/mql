@@ -4,6 +4,24 @@
       "name": "dropbox",
       "flags": [
         {
+          "long": "app-key",
+          "type": "String"
+        },
+        {
+          "long": "app-secret",
+          "type": "String",
+          "options": [
+            "Password"
+          ]
+        },
+        {
+          "long": "refresh-token",
+          "type": "String",
+          "options": [
+            "Password"
+          ]
+        },
+        {
           "long": "token",
           "type": "String"
         }

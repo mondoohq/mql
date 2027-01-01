@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -13,7 +13,7 @@ import (
 	"time"
 
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore/arm"
-	ml "github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/machinelearning/armmachinelearning/v4"
+	ml "github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/machinelearning/armmachinelearning/v5"
 
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
@@ -24,6 +24,7 @@ import (
 
 type mqlAzureSubscriptionMachineLearningServiceWorkspaceInternal struct {
 	cacheEncryptionKeyUri              string
+	cacheEncryption                    *ml.EncryptionProperty
 	cacheSystemData                    any
 	cacheOutboundRules                 map[string]ml.OutboundRuleClassification
 	cacheServerlessComputeSubnetId     *string
@@ -141,7 +142,11 @@ func (a *mqlAzureSubscriptionMachineLearningServiceWorkspace) managedNetworkOutb
 			continue
 		}
 		var ruleType, category, status string
+		var errorInformation *string
+		parentRuleNames := []any{}
 		if base := rule.GetOutboundRule(); base != nil {
+			errorInformation = base.ErrorInformation
+			parentRuleNames = strPtrsToAny(base.ParentRuleNames)
 			if base.Type != nil {
 				ruleType = string(*base.Type)
 			}
@@ -158,6 +163,9 @@ func (a *mqlAzureSubscriptionMachineLearningServiceWorkspace) managedNetworkOutb
 			"type":                             llx.StringData(ruleType),
 			"category":                         llx.StringData(category),
 			"status":                           llx.StringData(status),
+			"errorInformation":                 llx.StringDataPtr(errorInformation),
+			"parentRuleNames":                  llx.ArrayData(parentRuleNames, types.String),
+			"privateEndpointFqdns":             llx.ArrayData([]any{}, types.String),
 			"destinationFqdn":                  llx.StringData(""),
 			"privateEndpointResourceId":        llx.StringData(""),
 			"privateEndpointSubresourceTarget": llx.StringData(""),
@@ -170,6 +178,7 @@ func (a *mqlAzureSubscriptionMachineLearningServiceWorkspace) managedNetworkOutb
 		case *ml.FqdnOutboundRule:
 			args["destinationFqdn"] = llx.StringDataPtr(r.Destination)
 		case *ml.PrivateEndpointOutboundRule:
+			args["privateEndpointFqdns"] = llx.ArrayData(strPtrsToAny(r.Fqdns), types.String)
 			if d := r.Destination; d != nil {
 				args["privateEndpointResourceId"] = llx.StringDataPtr(d.ServiceResourceID)
 				args["privateEndpointSubresourceTarget"] = llx.StringDataPtr(d.SubresourceTarget)
@@ -292,34 +301,41 @@ func machineLearningWorkspaceToMql(runtime *plugin.Runtime, ws *ml.Workspace) (*
 		serverlessComputeSubnetId = scs.ServerlessComputeCustomSubnet
 	}
 
+	managedNetwork := orZero(props.ManagedNetwork)
 	args := map[string]*llx.RawData{
-		"id":                              llx.StringDataPtr(ws.ID),
-		"name":                            llx.StringDataPtr(ws.Name),
-		"location":                        llx.StringDataPtr(ws.Location),
-		"tags":                            llx.MapData(convert.PtrMapStrToInterface(ws.Tags), types.String),
-		"kind":                            llx.StringDataPtr(ws.Kind),
-		"sku":                             llx.DictData(sku),
-		"identity":                        llx.DictData(identity),
-		"workspaceId":                     llx.StringDataPtr(props.WorkspaceID),
-		"friendlyName":                    llx.StringDataPtr(props.FriendlyName),
-		"description":                     llx.StringDataPtr(props.Description),
-		"provisioningState":               llx.StringData(provisioningState),
-		"publicNetworkAccess":             llx.StringDataPtr(publicNetworkAccess),
-		"managedNetworkIsolationMode":     llx.StringData(managedNetworkIsolationMode),
-		"managedNetworkStatus":            llx.StringDataPtr(managedNetworkStatus),
-		"managedNetworkSparkReady":        llx.BoolDataPtr(managedNetworkSparkReady),
-		"hbiWorkspace":                    llx.BoolDataPtr(props.HbiWorkspace),
-		"allowPublicAccessWhenBehindVnet": llx.BoolDataPtr(props.AllowPublicAccessWhenBehindVnet),
-		"v1LegacyMode":                    llx.BoolDataPtr(props.V1LegacyMode),
-		"discoveryUrl":                    llx.StringDataPtr(props.DiscoveryURL),
-		"mlFlowTrackingUri":               llx.StringDataPtr(props.MlFlowTrackingURI),
-		"imageBuildCompute":               llx.StringDataPtr(props.ImageBuildCompute),
-		"encryptionStatus":                llx.StringData(encryptionStatus),
-		"privateEndpointConnections":      llx.ArrayData(peConns, types.Dict),
-		"keyVaultId":                      llx.StringDataPtr(props.KeyVault),
-		"storageAccountId":                llx.StringDataPtr(props.StorageAccount),
-		"applicationInsightsId":           llx.StringDataPtr(props.ApplicationInsights),
-		"containerRegistryId":             llx.StringDataPtr(props.ContainerRegistry),
+		"managedNetworkKind":                    llx.StringDataPtr(stringEnumPtr(managedNetwork.ManagedNetworkKind)),
+		"managedNetworkMonitorEnabled":          llx.BoolDataPtr(managedNetwork.EnableNetworkMonitor),
+		"managedNetworkFirewallSku":             llx.StringDataPtr(stringEnumPtr(managedNetwork.FirewallSKU)),
+		"managedNetworkFirewallPublicIpAddress": llx.StringDataPtr(managedNetwork.FirewallPublicIPAddress),
+		"serviceSideCmkEncryptionEnabled":       llx.BoolDataPtr(props.EnableServiceSideCMKEncryption),
+		"notebookPrivateLinkEnabled":            llx.BoolDataPtr(orZero(props.NotebookInfo).IsPrivateLinkEnabled),
+		"id":                                    llx.StringDataPtr(ws.ID),
+		"name":                                  llx.StringDataPtr(ws.Name),
+		"location":                              llx.StringDataPtr(ws.Location),
+		"tags":                                  llx.MapData(convert.PtrMapStrToInterface(ws.Tags), types.String),
+		"kind":                                  llx.StringDataPtr(ws.Kind),
+		"sku":                                   llx.DictData(sku),
+		"identity":                              llx.DictData(identity),
+		"workspaceId":                           llx.StringDataPtr(props.WorkspaceID),
+		"friendlyName":                          llx.StringDataPtr(props.FriendlyName),
+		"description":                           llx.StringDataPtr(props.Description),
+		"provisioningState":                     llx.StringData(provisioningState),
+		"publicNetworkAccess":                   llx.StringDataPtr(publicNetworkAccess),
+		"managedNetworkIsolationMode":           llx.StringData(managedNetworkIsolationMode),
+		"managedNetworkStatus":                  llx.StringDataPtr(managedNetworkStatus),
+		"managedNetworkSparkReady":              llx.BoolDataPtr(managedNetworkSparkReady),
+		"hbiWorkspace":                          llx.BoolDataPtr(props.HbiWorkspace),
+		"allowPublicAccessWhenBehindVnet":       llx.BoolDataPtr(props.AllowPublicAccessWhenBehindVnet),
+		"v1LegacyMode":                          llx.BoolDataPtr(props.V1LegacyMode),
+		"discoveryUrl":                          llx.StringDataPtr(props.DiscoveryURL),
+		"mlFlowTrackingUri":                     llx.StringDataPtr(props.MlFlowTrackingURI),
+		"imageBuildCompute":                     llx.StringDataPtr(props.ImageBuildCompute),
+		"encryptionStatus":                      llx.StringData(encryptionStatus),
+		"privateEndpointConnections":            llx.ArrayData(peConns, types.Dict),
+		"keyVaultId":                            llx.StringDataPtr(props.KeyVault),
+		"storageAccountId":                      llx.StringDataPtr(props.StorageAccount),
+		"applicationInsightsId":                 llx.StringDataPtr(props.ApplicationInsights),
+		"containerRegistryId":                   llx.StringDataPtr(props.ContainerRegistry),
 
 		"enableDataIsolation": llx.BoolDataPtr(props.EnableDataIsolation),
 		"hubResourceId":       llx.StringDataPtr(props.HubResourceID),
@@ -346,6 +362,7 @@ func machineLearningWorkspaceToMql(runtime *plugin.Runtime, ws *ml.Workspace) (*
 	mqlWs := resource.(*mqlAzureSubscriptionMachineLearningServiceWorkspace)
 	mqlWs.cacheEncryptionKeyUri = encryptionKeyUri
 	mqlWs.cacheOutboundRules = outboundRules
+	mqlWs.cacheEncryption = orZero(props.Encryption)
 	mqlWs.cacheServerlessComputeSubnetId = serverlessComputeSubnetId
 	mqlWs.cachePrimaryUserAssignedIdentityId = props.PrimaryUserAssignedIdentity
 	mqlWs.cachePrivateEndpointConnections = props.PrivateEndpointConnections
@@ -364,6 +381,49 @@ func (a *mqlAzureSubscriptionMachineLearningServiceWorkspace) encryptionKey() (*
 		return nil, nil
 	}
 	return newKeyVaultKeyResource(a.MqlRuntime, a.cacheEncryptionKeyUri)
+}
+
+func (a *mqlAzureSubscriptionMachineLearningServiceWorkspace) encryptionCosmosDbAccount() (*mqlAzureSubscriptionCosmosDbServiceAccount, error) {
+	id := convert.ToValue(orZero(a.cacheEncryption).CosmosDbResourceID)
+	if id == "" {
+		a.EncryptionCosmosDbAccount.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	res, err := NewResource(a.MqlRuntime, ResourceAzureSubscriptionCosmosDbServiceAccount,
+		map[string]*llx.RawData{"id": llx.StringData(id)})
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlAzureSubscriptionCosmosDbServiceAccount), nil
+}
+
+func (a *mqlAzureSubscriptionMachineLearningServiceWorkspace) encryptionSearchService() (*mqlAzureSubscriptionSearchServiceService, error) {
+	id := convert.ToValue(orZero(a.cacheEncryption).SearchAccountResourceID)
+	if id == "" {
+		a.EncryptionSearchService.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	_, res, err := initFromServiceList(a.MqlRuntime, map[string]*llx.RawData{"id": llx.StringData(id)},
+		ResourceAzureSubscriptionSearchService,
+		(*mqlAzureSubscriptionSearchService).GetServices,
+		ResourceAzureSubscriptionSearchServiceService)
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlAzureSubscriptionSearchServiceService), nil
+}
+
+func (a *mqlAzureSubscriptionMachineLearningServiceWorkspace) encryptionStorageAccount() (*mqlAzureSubscriptionStorageServiceAccount, error) {
+	id := convert.ToValue(orZero(a.cacheEncryption).StorageAccountResourceID)
+	if id == "" {
+		a.EncryptionStorageAccount.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	conn, err := azureConn(a.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	return getStorageAccount(id, a.MqlRuntime, conn)
 }
 
 func (a *mqlAzureSubscriptionMachineLearningServiceWorkspace) keyVault() (*mqlAzureSubscriptionKeyVaultServiceVault, error) {
@@ -656,8 +716,10 @@ func (a *mqlAzureSubscriptionMachineLearningServiceWorkspaceOnlineEndpoint) depl
 			}
 			var endpointComputeType, model, environmentId, instanceType, egressPublicNetworkAccess, description, provisioningState string
 			var appInsightsEnabled bool
+			var startupProbe *ml.ProbeSettings
 			if dep.Properties != nil {
 				if p := dep.Properties.GetOnlineDeploymentProperties(); p != nil {
+					startupProbe = p.StartupProbe
 					if p.EndpointComputeType != nil {
 						endpointComputeType = string(*p.EndpointComputeType)
 					}
@@ -684,6 +746,10 @@ func (a *mqlAzureSubscriptionMachineLearningServiceWorkspaceOnlineEndpoint) depl
 					}
 				}
 			}
+			mqlProbe, err := mlDeploymentProbe(a.MqlRuntime, convert.ToValue(dep.ID)+"/startupProbe", startupProbe)
+			if err != nil {
+				return nil, err
+			}
 			mqlDep, err := CreateResource(a.MqlRuntime, "azure.subscription.machineLearningService.workspace.onlineEndpoint.deployment", map[string]*llx.RawData{
 				"id":                        llx.StringDataPtr(dep.ID),
 				"name":                      llx.StringDataPtr(dep.Name),
@@ -699,6 +765,7 @@ func (a *mqlAzureSubscriptionMachineLearningServiceWorkspaceOnlineEndpoint) depl
 				"appInsightsEnabled":        llx.BoolData(appInsightsEnabled),
 				"egressPublicNetworkAccess": llx.StringData(egressPublicNetworkAccess),
 				"provisioningState":         llx.StringData(provisioningState),
+				"startupProbe":              mqlProbe,
 			})
 			if err != nil {
 				return nil, err
@@ -712,6 +779,26 @@ func (a *mqlAzureSubscriptionMachineLearningServiceWorkspaceOnlineEndpoint) depl
 		}
 	}
 	return res, nil
+}
+
+// mlDeploymentProbe builds the probe resource of an online deployment, or a
+// null value when the deployment does not set the probe.
+func mlDeploymentProbe(runtime *plugin.Runtime, id string, p *ml.ProbeSettings) (*llx.RawData, error) {
+	if p == nil {
+		return llx.NilData, nil
+	}
+	res, err := CreateResource(runtime, ResourceAzureSubscriptionMachineLearningServiceWorkspaceOnlineEndpointDeploymentProbe, map[string]*llx.RawData{
+		"__id":             llx.StringData(id),
+		"initialDelay":     llx.StringDataPtr(p.InitialDelay),
+		"period":           llx.StringDataPtr(p.Period),
+		"timeout":          llx.StringDataPtr(p.Timeout),
+		"failureThreshold": llx.IntDataPtr(p.FailureThreshold),
+		"successThreshold": llx.IntDataPtr(p.SuccessThreshold),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return llx.ResourceData(res, ResourceAzureSubscriptionMachineLearningServiceWorkspaceOnlineEndpointDeploymentProbe), nil
 }
 
 func (a *mqlAzureSubscriptionMachineLearningServiceWorkspace) serverlessEndpoints() ([]any, error) {
@@ -1012,9 +1099,8 @@ type mqlAzureSubscriptionMachineLearningServiceWorkspaceComputeInternal struct {
 	cacheSystemData any
 	cacheSubnetId   *string
 
-	// instanceLock guards the compute instance settings read with a newer API
-	// version than the SDK speaks; one fetch feeds all four idle and schedule
-	// fields.
+	// instanceLock guards the compute instance settings; one detail read feeds
+	// the idle shutdown, schedule, image, patching, and data mount fields.
 	instanceLock    sync.Mutex
 	instanceFetched bool
 	instance        mlComputeInstanceSettings
@@ -1088,7 +1174,7 @@ func (a *mqlAzureSubscriptionMachineLearningServiceWorkspace) diagnosticSettings
 }
 
 func (a *mqlAzureSubscriptionMachineLearningServiceWorkspace) roleAssignments() ([]any, error) {
-	return roleAssignmentsForScope(a.MqlRuntime, a.Id.Data, "machine learning workspace")
+	return roleAssignmentsForScope(a.MqlRuntime, a.Id.Data, &a.RoleAssignments)
 }
 
 type mqlAzureSubscriptionMachineLearningServiceWorkspaceModelInternal struct {
@@ -1111,12 +1197,6 @@ func (a *mqlAzureSubscriptionMachineLearningServiceWorkspaceModel) systemMetadat
 	return systemMetadataFromRaw(a.MqlRuntime, a.Id.Data, a.cacheSystemData, &a.SystemMetadata)
 }
 
-// The armmachinelearning module speaks API version 2024-04-01, which has
-// neither a workspace's system datastore auth mode nor a compute instance's
-// idle shutdown time. Those are read with a request through the azcore ARM
-// pipeline at a newer stable API version (see arm_raw.go).
-const mlRestAPIVersion = "2025-09-01"
-
 // mlSystemDatastoresAuthMode normalizes a workspace's system datastore auth
 // mode. Azure returns it in either case ("identity", "Identity"), and leaves
 // it out on a workspace that never set it, which then uses the storage account
@@ -1130,65 +1210,61 @@ func (a *mqlAzureSubscriptionMachineLearningServiceWorkspace) systemDatastoresAu
 	if err != nil {
 		return "", err
 	}
-	client, err := newRawArmClient(conn, "mql-azure-machinelearning")
+	subscriptionId, resourceGroup, workspaceName, err := mlWorkspaceScope(a.Id.Data)
 	if err != nil {
 		return "", err
 	}
-	var ws struct {
-		Properties *struct {
-			SystemDatastoresAuthMode *string `json:"systemDatastoresAuthMode"`
-		} `json:"properties"`
+	client, err := ml.NewWorkspacesClient(subscriptionId, conn.Token(), &arm.ClientOptions{
+		ClientOptions: conn.ClientOptions(),
+	})
+	if err != nil {
+		return "", err
 	}
-	if err := armGetJSON(context.Background(), client, a.Id.Data, mlRestAPIVersion, &ws); err != nil {
+	ws, err := client.Get(context.Background(), resourceGroup, workspaceName, nil)
+	if err != nil {
 		return "", classifyAzureRefusal(err, "Microsoft.MachineLearningServices/workspaces/read")
 	}
-	var mode *string
-	if ws.Properties != nil {
-		mode = ws.Properties.SystemDatastoresAuthMode
-	}
-	return mlSystemDatastoresAuthMode(mode), nil
+	return mlSystemDatastoresAuthMode((*string)(orZero(ws.Properties).SystemDatastoresAuthMode)), nil
 }
 
-// mlComputeInstanceSettings are the idle shutdown and start/stop schedule
-// settings of a compute instance.
+// mlComputeInstanceSettings are the settings of a compute instance that its
+// detail read returns.
 type mlComputeInstanceSettings struct {
 	idleTimeBeforeShutdown string
 	schedules              []any
+	ssoEnabled             *bool
+	osImage                ml.ImageMetadata
+	osPatching             ml.OsPatchingStatus
+	dataMounts             []*ml.ComputeInstanceDataMount
 }
 
-// mlComputeInstanceResponse is the part of a compute read that carries a
-// compute instance's idle shutdown and schedules.
-type mlComputeInstanceResponse struct {
-	Properties *struct {
-		Properties *struct {
-			IdleTimeBeforeShutdown *string `json:"idleTimeBeforeShutdown"`
-			Schedules              *struct {
-				ComputeStartStop []map[string]any `json:"computeStartStop"`
-			} `json:"schedules"`
-		} `json:"properties"`
-	} `json:"properties"`
-}
-
-// settings extracts the compute instance settings. Absent values mean idle
-// shutdown is off and no schedule is set.
-func (r mlComputeInstanceResponse) settings() mlComputeInstanceSettings {
+// mlComputeInstanceSettingsFrom extracts the compute instance settings. Absent
+// values mean idle shutdown is off and no schedule is set.
+func mlComputeInstanceSettingsFrom(c ml.ComputeClassification) (mlComputeInstanceSettings, error) {
 	out := mlComputeInstanceSettings{schedules: []any{}}
-	if r.Properties == nil || r.Properties.Properties == nil {
-		return out
+	ci, ok := c.(*ml.ComputeInstance)
+	if !ok || ci == nil || ci.Properties == nil {
+		return out, nil
 	}
-	p := r.Properties.Properties
+	p := ci.Properties
 	out.idleTimeBeforeShutdown = convert.ToValue(p.IdleTimeBeforeShutdown)
-	if p.Schedules != nil {
-		for _, s := range p.Schedules.ComputeStartStop {
-			if s == nil {
-				continue
-			}
-			// The schedule key is a deprecated block Azure no longer uses.
-			delete(s, "schedule")
-			out.schedules = append(out.schedules, s)
+	out.ssoEnabled = p.EnableSSO
+	out.osImage = *orZero(p.OSImageMetadata)
+	out.osPatching = *orZero(out.osImage.OSPatchingStatus)
+	out.dataMounts = p.DataMounts
+	for _, s := range orZero(p.Schedules).ComputeStartStop {
+		if s == nil {
+			continue
 		}
+		d, err := convert.JsonToDict(s)
+		if err != nil {
+			return out, err
+		}
+		// The schedule key is a deprecated block Azure no longer uses.
+		delete(d, "schedule")
+		out.schedules = append(out.schedules, d)
 	}
-	return out
+	return out, nil
 }
 
 // isComputeInstance reports whether the compute is a compute instance, the only
@@ -1208,17 +1284,202 @@ func (a *mqlAzureSubscriptionMachineLearningServiceWorkspaceCompute) instanceSet
 	if err != nil {
 		return mlComputeInstanceSettings{}, err
 	}
-	client, err := newRawArmClient(conn, "mql-azure-machinelearning")
+	parsed, err := ParseResourceID(a.Id.Data)
 	if err != nil {
 		return mlComputeInstanceSettings{}, err
 	}
-	var resp mlComputeInstanceResponse
-	if err := armGetJSON(context.Background(), client, a.Id.Data, mlRestAPIVersion, &resp); err != nil {
+	client, err := ml.NewComputeClient(parsed.SubscriptionID, conn.Token(), &arm.ClientOptions{
+		ClientOptions: conn.ClientOptions(),
+	})
+	if err != nil {
+		return mlComputeInstanceSettings{}, err
+	}
+	resp, err := client.Get(context.Background(), parsed.ResourceGroup, parsed.Path["workspaces"], parsed.Path["computes"], nil)
+	if err != nil {
 		return mlComputeInstanceSettings{}, classifyAzureRefusal(err, "Microsoft.MachineLearningServices/workspaces/computes/read")
 	}
-	a.instance = resp.settings()
+	settings, err := mlComputeInstanceSettingsFrom(resp.Properties)
+	if err != nil {
+		return mlComputeInstanceSettings{}, err
+	}
+	a.instance = settings
 	a.instanceFetched = true
 	return a.instance, nil
+}
+
+// computeInstanceOnly returns the compute instance settings, or nil for any
+// other compute type.
+func (a *mqlAzureSubscriptionMachineLearningServiceWorkspaceCompute) computeInstanceOnly() (*mlComputeInstanceSettings, error) {
+	if !a.isComputeInstance() {
+		return nil, nil
+	}
+	s, err := a.instanceSettings()
+	if err != nil {
+		return nil, err
+	}
+	return &s, nil
+}
+
+func (a *mqlAzureSubscriptionMachineLearningServiceWorkspaceCompute) ssoEnabled() (bool, error) {
+	s, err := a.computeInstanceOnly()
+	if err != nil {
+		return false, err
+	}
+	if s == nil || s.ssoEnabled == nil {
+		a.SsoEnabled.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	return *s.ssoEnabled, nil
+}
+
+func (a *mqlAzureSubscriptionMachineLearningServiceWorkspaceCompute) osImageVersion() (string, error) {
+	s, err := a.computeInstanceOnly()
+	if err != nil {
+		return "", err
+	}
+	if s == nil || s.osImage.CurrentImageVersion == nil {
+		a.OsImageVersion.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return *s.osImage.CurrentImageVersion, nil
+}
+
+func (a *mqlAzureSubscriptionMachineLearningServiceWorkspaceCompute) osImageLatestVersion() (string, error) {
+	s, err := a.computeInstanceOnly()
+	if err != nil {
+		return "", err
+	}
+	if s == nil || s.osImage.LatestImageVersion == nil {
+		a.OsImageLatestVersion.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return *s.osImage.LatestImageVersion, nil
+}
+
+func (a *mqlAzureSubscriptionMachineLearningServiceWorkspaceCompute) osImageUpToDate() (bool, error) {
+	s, err := a.computeInstanceOnly()
+	if err != nil {
+		return false, err
+	}
+	if s == nil || s.osImage.IsLatestOsImageVersion == nil {
+		a.OsImageUpToDate.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	return *s.osImage.IsLatestOsImageVersion, nil
+}
+
+func (a *mqlAzureSubscriptionMachineLearningServiceWorkspaceCompute) osRebootPending() (bool, error) {
+	s, err := a.computeInstanceOnly()
+	if err != nil {
+		return false, err
+	}
+	if s == nil || s.osPatching.RebootPending == nil {
+		a.OsRebootPending.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	return *s.osPatching.RebootPending, nil
+}
+
+func (a *mqlAzureSubscriptionMachineLearningServiceWorkspaceCompute) osPatchStatus() (string, error) {
+	s, err := a.computeInstanceOnly()
+	if err != nil {
+		return "", err
+	}
+	if s == nil || s.osPatching.PatchStatus == nil {
+		a.OsPatchStatus.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return string(*s.osPatching.PatchStatus), nil
+}
+
+func (a *mqlAzureSubscriptionMachineLearningServiceWorkspaceCompute) osPatchedAt() (*time.Time, error) {
+	s, err := a.computeInstanceOnly()
+	if err != nil {
+		return nil, err
+	}
+	var t *time.Time
+	if s != nil {
+		t = parseAzureTimestamp(s.osPatching.LatestPatchTime)
+	}
+	if t == nil {
+		a.OsPatchedAt.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return t, nil
+}
+
+func (a *mqlAzureSubscriptionMachineLearningServiceWorkspaceCompute) osRebootScheduledAt() (*time.Time, error) {
+	s, err := a.computeInstanceOnly()
+	if err != nil {
+		return nil, err
+	}
+	var t *time.Time
+	if s != nil {
+		t = parseAzureTimestamp(s.osPatching.ScheduledRebootTime)
+	}
+	if t == nil {
+		a.OsRebootScheduledAt.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return t, nil
+}
+
+func (a *mqlAzureSubscriptionMachineLearningServiceWorkspaceCompute) osPatchErrors() ([]any, error) {
+	s, err := a.computeInstanceOnly()
+	if err != nil {
+		return nil, err
+	}
+	if s == nil {
+		a.OsPatchErrors.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	res := []any{}
+	for _, e := range s.osPatching.OSPatchingErrors {
+		if e != nil && e.Error != nil && e.Error.Message != nil {
+			res = append(res, *e.Error.Message)
+		}
+	}
+	return res, nil
+}
+
+func (a *mqlAzureSubscriptionMachineLearningServiceWorkspaceCompute) dataMounts() ([]any, error) {
+	s, err := a.computeInstanceOnly()
+	if err != nil {
+		return nil, err
+	}
+	if s == nil {
+		a.DataMounts.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return mlDataMountsToMql(a.MqlRuntime, a.Id.Data, s.dataMounts)
+}
+
+// mlDataMountsToMql builds the data mounts of a compute instance. A mount has
+// no ARM id, and two mounts can share a name, so the key carries the path too.
+func mlDataMountsToMql(runtime *plugin.Runtime, computeId string, mounts []*ml.ComputeInstanceDataMount) ([]any, error) {
+	res := []any{}
+	for _, m := range mounts {
+		if m == nil {
+			continue
+		}
+		r, err := CreateResource(runtime, ResourceAzureSubscriptionMachineLearningServiceWorkspaceComputeDataMount, map[string]*llx.RawData{
+			"__id": llx.StringData(subResourceCacheID(nil, computeId, "dataMounts",
+				convert.ToValue(m.MountName)+"/"+convert.ToValue(m.MountPath))),
+			"name":          llx.StringDataPtr(m.MountName),
+			"path":          llx.StringDataPtr(m.MountPath),
+			"mode":          llx.StringDataPtr(stringEnumPtr(m.MountMode)),
+			"state":         llx.StringDataPtr(stringEnumPtr(m.MountState)),
+			"action":        llx.StringDataPtr(stringEnumPtr(m.MountAction)),
+			"source":        llx.StringData(redactEndpoint(convert.ToValue(m.Source))),
+			"sourceType":    llx.StringDataPtr(stringEnumPtr(m.SourceType)),
+			"createdByName": llx.StringDataPtr(m.CreatedBy),
+			"mountedAt":     llx.TimeDataPtr(m.MountedOn),
+			"error":         llx.StringDataPtr(m.Error),
+		})
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, r)
+	}
+	return res, nil
 }
 
 func (a *mqlAzureSubscriptionMachineLearningServiceWorkspaceCompute) idleTimeBeforeShutdown() (string, error) {

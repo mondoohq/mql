@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 package resources
 
@@ -172,6 +172,24 @@ func refusedList(err error, permissions ...string) ([]any, error) {
 		}
 	}
 	return degradedList(err)
+}
+
+// unreadList reports a failed read of a list that every account or zone has, so
+// that it never looks like an empty one. With structured errors on, a 401 or
+// 403 is returned as a classified error naming the permission. Otherwise every
+// response isUnavailable accepts leaves the field null. Other errors propagate
+// unchanged.
+func unreadList(err error, field *plugin.TValue[[]any], permissions ...string) ([]any, error) {
+	if plugin.StructuredErrors() {
+		if refused := classifyRefusal(err, permissions...); llx.KindOf(refused) != llx.KindOf(err) {
+			return nil, refused
+		}
+	}
+	if isUnavailable(err) {
+		field.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return nil, err
 }
 
 // refusedErr classifies a 401 or 403 from an endpoint every plan provides as

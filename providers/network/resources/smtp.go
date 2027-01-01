@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -42,18 +42,18 @@ func initSmtp(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string
 	}
 
 	if target, ok := args["target"]; ok {
-		m := reTarget.FindStringSubmatch(target.Value.(string))
-		if len(m) == 0 {
+		targetAddress, targetPort, ok := splitTarget(target.Value.(string))
+		if !ok {
 			return nil, nil, errors.New("target must be provided in the form of: target:port or target (port 25)")
 		}
-		if len(m[2]) != 0 {
-			rawPort, err := strconv.ParseUint(m[2][1:], 10, 16)
+		if targetPort != "" {
+			rawPort, err := strconv.ParseUint(targetPort, 10, 16)
 			if err != nil {
-				return nil, nil, errors.New("failed to parse port: " + m[2])
+				return nil, nil, errors.New("failed to parse port: " + targetPort)
 			}
 			port = int64(rawPort)
 		}
-		address = m[1]
+		address = targetAddress
 		delete(args, "target")
 	}
 

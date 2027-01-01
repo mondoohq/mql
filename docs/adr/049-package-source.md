@@ -12,6 +12,15 @@ operating system repository, whoever signed it (see "dpkg cases").
 Amended 2026-12-16: a deb package whose version no index lists is a vendor's
 when the version proves it, rather than null (see "dpkg cases").
 
+Amended 2026-12-23: the SUSE Micro platforms have key packages, and a host
+without `awk` no longer reads as a history without repositories. Package Hub
+packages on SLES stay `vendor-repository` on purpose (see "SUSE cases").
+
+Amended 2026-12-24: a deb package whose name only the operating system's
+indexes list is `os` only when the build is the distribution's; otherwise it
+is null (see "dpkg cases"). The reason given for Package Hub packages on SLES
+is corrected too (see "SUSE cases").
+
 Deciders: @tas50, @chris-rock
 
 ## Context
@@ -109,6 +118,8 @@ keys sign that image's packages.
 | `amazonlinux` | `system-release` |
 | `opensuse`, `opensuse-leap`, `opensuse-tumbleweed` | `openSUSE-build-key` |
 | `sles` | `suse-build-key` |
+| `suse-microos` (SUSE Linux Micro 6.x, SUSE Linux Enterprise Micro 5.x) | `suse-build-key` |
+| `opensuse-leap-micro` | `openSUSE-build-key` |
 | `photon` | `photon-repos` |
 | `azurelinux` | `azurelinux-repos-shared` |
 | macOS | Apple's OS signing identity, `macOS Software Signing`, or the sealed system volume |
@@ -151,7 +162,7 @@ spells out every case:
 | only in indexes signed by other keys | `false` |
 | name in no index at all, and every component the sources enable has an index | `false`: installed from a local `.deb` |
 | name in no index at all, and some enabled component has no index | null |
-| version in no index, name only in OS-signed indexes | `true`: an OS package that missed an update. The Debian archive lists only current versions. |
+| version in no index, name only in OS-signed indexes | `true` when the build is the distribution's (a Debian or Ubuntu release revision in the version, or a distribution team as maintainer): an OS package that missed an update. The Debian archive lists only current versions. Null otherwise. |
 | version in no index, name also in a third-party index | null, unless the version's shape and maintainer say it is the vendor's (below) |
 | no indexes on the host | null |
 
@@ -172,6 +183,20 @@ The null rows are also null on purpose. A rule that matched on the name alone
 would send an outdated Debian `nginx` to nginx.org's index and call a Debian
 build third-party: the wrong answer for exactly the case this field exists
 for.
+
+*Amended 2026-12-24.* The row "version in no index, name only in OS-signed
+indexes" used to answer `true` on the name alone. That is the same name match:
+an nginx.org build (`1.29.8-1~trixie`, maintainer NGINX Packaging) on a Debian
+13 host that holds only Debian's indexes, because the vendor repository was
+removed after the install or the `.deb` was installed by hand, was reported as
+Debian's, a confident wrong answer. The row now needs positive evidence that
+the distribution built the installed version: the same check that keeps an
+upgrade leftover from reading as a local install (a Debian or Ubuntu release
+revision in the version, or a distribution team as `Maintainer` or
+`Original-Maintainer`). Without it the answer is null. A Debian package at a
+plain version whose maintainer is not a distribution team (an individual
+maintainer on another domain) moves from `true` to null with it: null is the
+safe side. apk and pacman have the same table row and are not changed here.
 
 *Added 2026-12-16.* A vendor that keeps only its latest build (packages.sury.org
 does) leaves a host that ran `apt update` without `apt upgrade` with a package
@@ -294,6 +319,120 @@ The leaf is a better rule than `obtained_from: apple`. The current comment on
 OS". On the host checked, it also covered the Python bundled with the Command
 Line Tools, which the user installs separately. This ADR corrects that
 comment.
+
+#### SUSE cases
+
+*Added 2026-12-23.* Checked with cnspec 14.24.0 and the containers named
+below, all aarch64.
+
+**Package Hub on SLES.** Package Hub is the openSUSE:Backports project: its
+packages carry release tags such as `bp156`, `bp157` and `bp160`. `icinga2-bin` from
+`openSUSE:Backports:SLE-15-SP6`, `SLE-15-SP7` and `SLE-16.0`, installed in
+`registry.suse.com/bci/bci-base` 15.6, 15.7 and 16.0, is signed by
+`8a49eb0325db7ae0` (15.x) and `488c583d287a0027` (16.0). On Leap
+`openSUSE-build-key` installs those keys, so the packages are `os`. On SLES
+`suse-build-key` does not, so the same binary is `vendor-repository`, with
+the repository alias from the zypper history as its name (`bp` here).
+
+Decided: this stays so on SLES. These are community builds from the openSUSE
+Backports project, not SUSE packages. SUSE's security data does list fixed
+Package Hub versions, but their advisories are openSUSE advisories filed under
+the Package Hub product, not under SLES or its modules. So the advisory data
+that covers SLES and its modules does not cover them. Marking them as
+operating-system packages would tell consumers that the distribution's
+advisories cover them, and they do not. The signature is the rule here as
+everywhere: a package not signed by a key of `suse-build-key` is not the
+operating system's. Leap is the contrast: it ships and patches the Backports
+packages, and its `openSUSE-build-key` installs their keys, so there they are
+`os`. No key list beyond the key package's is kept for SLES. A test pins both
+outcomes with the real headers above.
+
+Also `vendor-repository`: OBS project repositories. `fish` from
+`shells:fish:release:4`, installed on the same 15.6 container, is signed by that
+project's own key (`2ce2ac08d880c8e4`). (Not measured for other OBS projects:
+only this one was installed.)
+
+**Micro platforms.** SUSE Linux Micro, SUSE Linux Enterprise Micro and
+openSUSE Leap Micro had no entry, so every package was `unknown`. Read off
+`registry.suse.com/suse/sl-micro/6.0/toolbox` and `6.1/toolbox`
+(`suse-build-key`; the minimal `base-os-container` has no key package, so its
+packages stay `unknown`) and `registry.opensuse.org/opensuse/leap-micro/6.0/toolbox`
+and `6.1/toolbox` (`openSUSE-build-key`). Not verified on an image: SUSE Linux
+Enterprise Micro 5.x, whose `suse-build-key` is seen only in the 5.5 toolbox
+container (`ID=sles`), and openSUSE MicroOS, for which no image exists. MicroOS
+has no entry and stays `unknown`. The image builder's repository alias
+`obs_repository` (the name of every install in the `base-os-container` log) is
+still reported as the repository name; the `base-os-container` has no key
+package, and the name is the only thing it changes.
+
+**A host without `awk`.** Over SSH the history command piped the zypper log
+through `awk`. The SUSE base containers (`bci-base` 15.6, 15.7 and 16.0) ship
+without it. The command then printed nothing and still exited 0, which read as
+a history with no repository for any package, so every package that is not the
+operating system's became `direct` instead of reading the history files. The
+command now prints zypper's install lines with `grep`, the same parser reads
+them, and a `grep` that fails for any reason except "no match" exits 3, which
+makes the caller read the files like for every other history the command cannot
+answer. A log with no install lines is still a history without installs.
+
+**Amendment 2026-12-24: history that does not reach back to the install.**
+`direct` says the package came from a file. Two gaps made it say so when the
+history only did not reach the install:
+
+- *Rotated zypper logs.* libzypp's logrotate configuration (`zypp-history.lr`
+  in the libzypp sources) sets `size 10M`, `rotate 99`, `maxage 1827`,
+  `dateext`, `compress`, `notifempty`, `missingok` and `nocreate`. A host that
+  installed packages before the last rotation has their lines only in
+  `history-YYYYMMDD` copies, and right after a rotation there is no live log
+  at all. The copies are now read too, oldest first, so the newest entry of a
+  package wins and the live log wins over all of them. The names read are
+  `history-YYYYMMDD` with an `.xz`, `.gz` (logrotate's default `compress`
+  without a `compresscmd`) or no suffix, locally and over SSH alike. Locally
+  the module's existing `xz` dependency and the standard `gzip` read them,
+  line by line: a line over 64 KiB is skipped and a file is read up to 64 MiB
+  decompressed (a real copy is about 10 MB), because an image is untrusted
+  and a few kilobytes of gzip can expand to gigabytes. Over SSH the command
+  decompresses with the host's `xz -dc` or `gzip -dc`, and prints at most
+  16 MiB. Not verified on a SLES host: whether the rotated copies there are
+  `.xz` or `.gz`; both are read.
+- *Removals.* zypper logs a removal as `remove ` (the action padded to seven
+  characters) with name, edition and architecture, and no repository
+  (`HistoryLog::remove` in libzypp's `zypp/HistoryLog.cc`). A removal deletes
+  the package's entry. Without it, a package installed from a vendor
+  repository, removed, and installed again with `rpm -i` (which writes no
+  zypper line) read as `vendor-repository`, the wrong and the harmful answer.
+  The remote command prints the install and the remove lines.
+- *History that is incomplete.* Anything that would make the history shorter
+  than what the host holds is "no answer", never an empty history. Over SSH
+  the command exits 3 (the caller then reads the files) when a copy exists and
+  cannot be read, when a `history-*` file has another name or suffix (`.zst`,
+  `.bz2`), when xz, gzip or grep is missing or grep fails, and when xz or gzip
+  fails on a copy: that failure sits inside a pipeline, whose status is
+  grep's, and `set -o pipefail` is not in every `sh`, so the failing
+  decompressor prints a marker line that the caller checks. Locally, a copy
+  that cannot be decoded, is cut off, is over the size cap, has a line that
+  was skipped, or has an unknown suffix makes the history *partial*. A partial
+  history keeps the repositories it read: a package it names stays
+  `vendor-repository`. A package it does not name is `unknown`, not `direct`,
+  as with no history at all. Residual risk: the copy that was not read may
+  hold a later removal or install of a package the history does name, so a
+  repository read from an older copy can be stale; a partial history cannot
+  exclude that. A copy or log the scan may not open is the same error as an
+  unreadable live log (`/var/log/zypp` is 0750 on SLE 15 SP5 and later): every
+  source depending on the history is that error.
+- *No history at all.* A package manager with no history source (the history
+  deleted from an image, the dnf database unreadable, tdnf, which records
+  none) is no evidence of an install from a file. A package that is not the
+  operating system's is `unknown` then, with `os_provided` false from its
+  signature, in the same spirit as the null rows above. A history that exists
+  and does not name the package stays `direct`, including a history with no
+  install lines.
+
+Still open: a host with both dnf4 and dnf5 history databases reads only the
+first; and a history that exists but starts after the package's install (a
+history database created later, rotation beyond `rotate 99` or `maxage`) is
+still `direct`. Comparing the install time of the package with the first entry
+of the history would catch it.
 
 ### `source.channel`
 

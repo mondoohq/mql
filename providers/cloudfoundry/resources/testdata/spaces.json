@@ -1,0 +1,87 @@
+{
+  "pagination": {
+    "total_results": 3,
+    "total_pages": 1,
+    "next": null
+  },
+  "resources": [
+    {
+      "name": "prod",
+      "guid": "71800a1f-3119-49bb-b0aa-ff1588c6a33b",
+      "created_at": "2026-12-24T16:35:13Z",
+      "updated_at": "2026-12-24T16:35:13Z",
+      "metadata": {
+        "labels": {
+          "korifi.cloudfoundry.org/created_at": "2026-12-24T16-35-13",
+          "korifi.cloudfoundry.org/guid": "71800a1f-3119-49bb-b0aa-ff1588c6a33b",
+          "korifi.cloudfoundry.org/org-guid": "3d29c479-c055-4242-bea0-874f96216ba4",
+          "korifi.cloudfoundry.org/ready": "True",
+          "korifi.cloudfoundry.org/space-name": "96365ba9939b4bbb1113da8d27b91542350b02a91250cff73a5d1085",
+          "korifi.cloudfoundry.org/updated_at": "2026-12-24T16-35-13"
+        },
+        "annotations": {
+          "korifi.cloudfoundry.org/creation-version": "v0.18.0"
+        }
+      },
+      "relationships": {
+        "organization": {
+          "data": {
+            "guid": "3d29c479-c055-4242-bea0-874f96216ba4"
+          }
+        }
+      }
+    },
+    {
+      "name": "dev",
+      "guid": "bccaf4a1-2fa0-4318-8171-5b92b4069c7c",
+      "created_at": "2026-12-24T16:35:14Z",
+      "updated_at": "2026-12-24T16:35:14Z",
+      "metadata": {
+        "labels": {
+          "korifi.cloudfoundry.org/created_at": "2026-12-24T16-35-14",
+          "korifi.cloudfoundry.org/guid": "bccaf4a1-2fa0-4318-8171-5b92b4069c7c",
+          "korifi.cloudfoundry.org/org-guid": "3d29c479-c055-4242-bea0-874f96216ba4",
+          "korifi.cloudfoundry.org/ready": "True",
+          "korifi.cloudfoundry.org/space-name": "8e49e819d24e743f5e1513ef1da79a04c1ae2fb71f1afc06210ed9db",
+          "korifi.cloudfoundry.org/updated_at": "2026-12-24T16-35-14"
+        },
+        "annotations": {
+          "korifi.cloudfoundry.org/creation-version": "v0.18.0"
+        }
+      },
+      "relationships": {
+        "organization": {
+          "data": {
+            "guid": "3d29c479-c055-4242-bea0-874f96216ba4"
+          }
+        }
+      }
+    },
+    {
+      "name": "scratch",
+      "guid": "064c97a1-f699-4800-92c1-5796c7195903",
+      "created_at": "2026-12-24T16:35:14Z",
+      "updated_at": "2026-12-24T16:35:14Z",
+      "metadata": {
+        "labels": {
+          "korifi.cloudfoundry.org/created_at": "2026-12-24T16-35-14",
+          "korifi.cloudfoundry.org/guid": "064c97a1-f699-4800-92c1-5796c7195903",
+          "korifi.cloudfoundry.org/org-guid": "574749e9-5723-42fa-b7f6-c60242b3dfde",
+          "korifi.cloudfoundry.org/ready": "True",
+          "korifi.cloudfoundry.org/space-name": "0d7bac657f5cecc12e46e02bddc23e6c4479f49d1119d5da073240ee",
+          "korifi.cloudfoundry.org/updated_at": "2026-12-24T16-35-14"
+        },
+        "annotations": {
+          "korifi.cloudfoundry.org/creation-version": "v0.18.0"
+        }
+      },
+      "relationships": {
+        "organization": {
+          "data": {
+            "guid": "574749e9-5723-42fa-b7f6-c60242b3dfde"
+          }
+        }
+      }
+    }
+  ]
+}

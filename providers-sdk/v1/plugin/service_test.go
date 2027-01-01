@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package plugin
@@ -13,6 +13,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/utils/syncx"
 	"go.uber.org/goleak"
@@ -500,12 +501,16 @@ func TestHeartbeatWatchdog_SurvivesSuspend(t *testing.T) {
 	armed := make(chan struct{})
 	original := watchdogNow
 	watchdogNow = func() time.Time {
+		// Take the reading before signalling: the test freezes the clock as
+		// soon as armed closes, and a first reading that already included
+		// the hour would hide the suspend from the watchdog.
+		now := time.Now().Add(time.Duration(frozen.Load()))
 		// NewService reads the clock, then Heartbeat, then the watchdog it
 		// starts: the third read is the watchdog's own first reading
 		if calls.Add(1) == 3 {
 			close(armed)
 		}
-		return time.Now().Add(time.Duration(frozen.Load()))
+		return now
 	}
 	t.Cleanup(func() { watchdogNow = original })
 
@@ -547,4 +552,56 @@ func TestHeartbeatWatchdog_StopsOnShutdown(t *testing.T) {
 		t.Fatal("watchdog reported a crash during a graceful shutdown")
 	case <-time.After(minHeartbeatPollInterval * 3):
 	}
+}
+
+type namedTestResource struct{ name, id string }
+
+func (r *namedTestResource) MqlID() string   { return r.id }
+func (r *namedTestResource) MqlName() string { return r.name }
+
+// A relationship stored on another asset names a resource of this one by type
+// and id, and a query that follows it asks for that resource before anything
+// here created it. FindResource answers that, and it is asked before the other
+// runtimes of the provider: a resource with the same id there can belong to
+// another asset.
+func TestGetData_FindResource(t *testing.T) {
+	newRuntime := func(conn Connection, find FindResource) *Runtime {
+		return &Runtime{
+			Connection: conn,
+			Resources:  &syncx.Map[Resource]{},
+			GetData: func(resource Resource, field string, args map[string]*llx.RawData) *DataRes {
+				return &DataRes{Data: llx.StringPrimitive(resource.(*namedTestResource).name + "@" + strconv.Itoa(int(conn.ID())))}
+			},
+			FindResource: find,
+		}
+	}
+
+	s := NewService()
+	found := &namedTestResource{name: "found", id: "terraform.rootModule/live/prod"}
+	_, err := s.AddRuntime(&inventory.Config{}, func(connId uint32) (*Runtime, error) {
+		return newRuntime(newTestConnection(connId), func(runtime *Runtime, name, id string) (Resource, error) {
+			if name == "terraform.rootModule" && id == found.id {
+				return found, nil
+			}
+			return nil, nil
+		}), nil
+	})
+	require.NoError(t, err)
+	other, err := s.AddRuntime(&inventory.Config{}, func(connId uint32) (*Runtime, error) {
+		return newRuntime(newTestConnection(connId), nil), nil
+	})
+	require.NoError(t, err)
+	other.Resources.Set("terraform.rootModule\x00"+found.id, &namedTestResource{name: "other", id: found.id})
+
+	res, err := s.GetData(&DataReq{Connection: 1, Resource: "terraform.rootModule", ResourceId: found.id, Field: "dir"})
+	require.NoError(t, err)
+	assert.Equal(t, "found@1", string(res.Data.Value), "the runtime's own resource, not the other connection's")
+
+	cached, ok := s.runtimes[1].Resources.Get("terraform.rootModule\x00" + found.id)
+	require.True(t, ok, "kept for the next field")
+	assert.Same(t, found, cached)
+
+	_, err = s.GetData(&DataReq{Connection: 1, Resource: "terraform.rootModule", ResourceId: "terraform.rootModule/none", Field: "dir"})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "doesn't exist")
 }

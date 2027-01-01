@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -1168,6 +1168,9 @@ func initGcpProjectDiscoveryEngineServiceDataConnector(runtime *plugin.Runtime, 
 	if err != nil {
 		return nil, nil, err
 	}
+	if cached := cachedByResourceName(runtime, ResourceGcpProjectDiscoveryEngineServiceDataConnector, name); cached != nil {
+		return nil, cached, nil
+	}
 	ctx := context.Background()
 	opts, err := discoveryEngineClientOptions(runtime, discoveryEngineLocationFromName(name))
 	if err != nil {
@@ -1292,15 +1295,7 @@ func (g *mqlGcpProjectDiscoveryEngineServiceDataConnector) iamPolicy() ([]any, e
 // public is null when the IAM policy was not read: an unread policy must not
 // read as "not public".
 func (g *mqlGcpProjectDiscoveryEngineServiceDataConnector) public() (bool, error) {
-	bindings := g.GetIamPolicy()
-	if bindings.Error != nil {
-		return false, bindings.Error
-	}
-	if bindings.Data == nil {
-		g.Public.State = plugin.StateIsSet | plugin.StateIsNull
-		return false, nil
-	}
-	return iamPolicyHasPublicMember(bindings.Data)
+	return publicFromIamPolicy(&g.Public, g.GetIamPolicy())
 }
 
 func (a *mqlGcpProjectDiscoveryEngineServiceDataStore) dataConnector() (*mqlGcpProjectDiscoveryEngineServiceDataConnector, error) {
@@ -1398,15 +1393,7 @@ func (a *mqlGcpProjectDiscoveryEngineServiceDataStore) iamPolicy() ([]any, error
 // public is null when the IAM policy was not read: an unread policy must not
 // read as "not public".
 func (a *mqlGcpProjectDiscoveryEngineServiceDataStore) public() (bool, error) {
-	bindings := a.GetIamPolicy()
-	if bindings.Error != nil {
-		return false, bindings.Error
-	}
-	if bindings.Data == nil {
-		a.Public.State = plugin.StateIsSet | plugin.StateIsNull
-		return false, nil
-	}
-	return iamPolicyHasPublicMember(bindings.Data)
+	return publicFromIamPolicy(&a.Public, a.GetIamPolicy())
 }
 
 // inScope reports whether the data store's own name is in the scanned

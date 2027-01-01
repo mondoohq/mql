@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package connection
@@ -6,10 +6,14 @@ package connection
 import (
 	"errors"
 	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	clientconfig "github.com/siderolabs/talos/pkg/machinery/client/config"
+	"go.mondoo.com/mql/llx"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )
@@ -25,6 +29,31 @@ func TestWrapRefusal(t *testing.T) {
 	}
 	if err := wrap(fmt.Errorf("stream: %w", denied)); !errors.Is(err, ErrNeedsAdmin) {
 		t.Errorf("wrap(wrapped PermissionDenied) = %v, want ErrNeedsAdmin", err)
+	}
+
+	var lerr *llx.Error
+	if err := wrap(denied); !errors.As(err, &lerr) || lerr.Kind != llx.ErrorKind_ERROR_KIND_FORBIDDEN {
+		t.Fatalf("wrap(PermissionDenied) = %v, want Forbidden", err)
+	}
+	if len(lerr.Permissions) != 1 || lerr.Permissions[0] != "os:admin" {
+		t.Errorf("wrap(PermissionDenied) permissions = %v, want [os:admin]", lerr.Permissions)
+	}
+}
+
+// Synthetic: the kinds of the other gRPC codes a node can answer with.
+func TestWrapKinds(t *testing.T) {
+	for code, want := range map[codes.Code]llx.ErrorKind{
+		codes.Unauthenticated: llx.ErrorKind_ERROR_KIND_UNAUTHENTICATED,
+		codes.Unavailable:     llx.ErrorKind_ERROR_KIND_UNAVAILABLE,
+		codes.Unimplemented:   llx.ErrorKind_ERROR_KIND_NOT_APPLICABLE,
+		codes.Internal:        llx.ErrorKind_ERROR_KIND_UNSPECIFIED,
+	} {
+		if got := llx.KindOf(wrap(status.Error(code, "x"))); got != want {
+			t.Errorf("wrap(%s) kind = %s, want %s", code, got, want)
+		}
+	}
+	if err := wrap(status.Error(codes.NotFound, "x")); !IsNotFound(err) {
+		t.Errorf("wrap(NotFound) = %v, want IsNotFound", err)
 	}
 }
 
@@ -72,6 +101,34 @@ func TestEndpointHost(t *testing.T) {
 		if got := endpointHost(tc.in); got != tc.want {
 			t.Errorf("endpointHost(%q) = %q, want %q", tc.in, got, tc.want)
 		}
+	}
+}
+
+// Measured: Talos client library 1.14, 2026-12-23. Its Open creates the file it
+// does not find, with an empty context.
+func TestOpenTalosconfigWritesNothing(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("TALOS_HOME", home)
+	missing := filepath.Join(home, "missing.yaml")
+
+	if _, err := openTalosconfig(missing); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("openTalosconfig(missing) = %v, want a file that does not exist", err)
+	}
+	t.Setenv("TALOSCONFIG", missing)
+	cfg, err := openTalosconfig("")
+	if err != nil || len(cfg.Contexts) != 0 {
+		t.Errorf("openTalosconfig without any file = %v, %v, want an empty talosconfig", cfg, err)
+	}
+	if left, _ := os.ReadDir(home); len(left) != 0 {
+		t.Errorf("reading the talosconfig created %v", left)
+	}
+
+	// TALOSCONFIG names a file that is not there, and the default one is.
+	if err := os.WriteFile(filepath.Join(home, "config"), []byte("context: a\ncontexts:\n  a:\n    endpoints: [192.0.2.1]\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if cfg, err = openTalosconfig(""); err != nil || cfg.Context != "a" {
+		t.Errorf("openTalosconfig with a default file = %v, %v, want its context a", cfg, err)
 	}
 }
 

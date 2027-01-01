@@ -18,6 +18,8 @@ mql shell inwx --user USERNAME --password PASSWORD --shared-secret SHARED_SECRET
 mql shell inwx --ote --user OTE_USERNAME --password OTE_PASSWORD
 ```
 
+Both secrets travel as vault password credentials, never as connection options. An inventory or a hosted scan sends the login as `password{user: <username>, secret: <password>}` and, for a two-factor account, the shared secret as `password{user: "shared-secret", secret: <shared secret>}`. A `shared-secret` connection option, as written by older versions, is still read when no such credential is present.
+
 > Use a dedicated sub-account for the API where you can. `inwx.subaccounts` only works for the main account.
 
 The provider logs in once per connection and logs out when the scan ends. The TAN changes every 30 seconds; if INWX refuses the unlock of a two-factor account, check that the clock of the scanning machine is correct, and if two scans started within the same 30 seconds, run the second one again.

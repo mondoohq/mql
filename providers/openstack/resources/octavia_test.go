@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -176,4 +176,21 @@ func TestLoadBalancerVipSecurityGroups(t *testing.T) {
 		assert.Empty(t, got)
 		assert.NotEqual(t, plugin.StateIsSet|plugin.StateIsNull, r.VipSecurityGroups.State)
 	})
+}
+
+func TestLoadBalancerVipQosPolicy(t *testing.T) {
+	// Synthetic: a load balancer without a VIP QoS policy, which Octavia sends
+	// as JSON null; no target showed this. The field is null and the runtime
+	// (nil here) is not asked for a policy.
+	var lb loadbalancers.LoadBalancer
+	require.NoError(t, json.Unmarshal([]byte(`{"id":"lb-1","vip_qos_policy_id":null}`), &lb))
+	r := &mqlOpenstackOctaviaLoadBalancer{
+		mqlOpenstackOctaviaLoadBalancerInternal: mqlOpenstackOctaviaLoadBalancerInternal{
+			cacheVipQosPolicyID: lb.VipQosPolicyID,
+		},
+	}
+	got, err := r.vipQosPolicy()
+	require.NoError(t, err)
+	assert.Nil(t, got)
+	assert.Equal(t, plugin.StateIsSet|plugin.StateIsNull, r.VipQosPolicy.State)
 }

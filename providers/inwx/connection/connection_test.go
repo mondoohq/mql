@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package connection
@@ -190,6 +190,86 @@ func TestGetCredentials(t *testing.T) {
 	})
 }
 
+func TestGetCredentialsSharedSecret(t *testing.T) {
+	// Generated per run, so no credential-shaped literal is committed.
+	user := testSecret(t, "user")
+	sharedSecretCred := func(secret string) *vault.Credential {
+		return vault.NewPasswordCredential(CredentialSharedSecret, secret)
+	}
+
+	t.Run("credential wins over the old option and the environment", func(t *testing.T) {
+		// Synthetic: all three sources set.
+		clearEnv(t)
+		credSecret, optSecret, envSecret := testSecret(t, "cred"), testSecret(t, "opt"), testSecret(t, "env")
+		t.Setenv(EnvSharedSecret, envSecret)
+		pass := testSecret(t, "pass")
+		conf := &inventory.Config{
+			Credentials: []*vault.Credential{
+				vault.NewPasswordCredential(user, pass),
+				sharedSecretCred(credSecret),
+			},
+			Options: map[string]string{OptionSharedSecret: optSecret},
+		}
+		c := GetCredentials(conf)
+		assert.Equal(t, credSecret, c.SharedSecret)
+		// The shared-secret credential is not the login.
+		assert.Equal(t, user, c.User)
+		assert.Equal(t, pass, c.Password)
+	})
+
+	t.Run("credential before the login credential does not replace the login", func(t *testing.T) {
+		// Synthetic: credential order from a hosted job is not fixed.
+		clearEnv(t)
+		credSecret, pass := testSecret(t, "cred"), testSecret(t, "pass")
+		c := GetCredentials(&inventory.Config{Credentials: []*vault.Credential{
+			sharedSecretCred(credSecret),
+			vault.NewPasswordCredential(user, pass),
+		}})
+		assert.Equal(t, user, c.User)
+		assert.Equal(t, pass, c.Password)
+		assert.Equal(t, credSecret, c.SharedSecret)
+	})
+
+	t.Run("old option of an older inventory wins over the environment", func(t *testing.T) {
+		// Synthetic: inventory written before the shared secret was a credential.
+		clearEnv(t)
+		optSecret, envSecret := testSecret(t, "opt"), testSecret(t, "env")
+		t.Setenv(EnvSharedSecret, envSecret)
+		c := GetCredentials(&inventory.Config{Options: map[string]string{OptionSharedSecret: optSecret}})
+		assert.Equal(t, optSecret, c.SharedSecret)
+	})
+
+	t.Run("environment when neither credential nor option", func(t *testing.T) {
+		// Synthetic.
+		clearEnv(t)
+		envSecret := testSecret(t, "env")
+		t.Setenv(EnvSharedSecret, envSecret)
+		c := GetCredentials(&inventory.Config{})
+		assert.Equal(t, envSecret, c.SharedSecret)
+	})
+
+	t.Run("nil and empty credentials are ignored", func(t *testing.T) {
+		// Synthetic: an empty shared-secret credential must not wipe the option,
+		// and must not become the login.
+		clearEnv(t)
+		optSecret := testSecret(t, "opt")
+		c := GetCredentials(&inventory.Config{
+			Credentials: []*vault.Credential{nil, sharedSecretCred("")},
+			Options:     map[string]string{OptionSharedSecret: optSecret},
+		})
+		assert.Equal(t, optSecret, c.SharedSecret)
+		assert.Empty(t, c.User)
+		assert.Empty(t, c.Password)
+	})
+
+	t.Run("no shared secret anywhere", func(t *testing.T) {
+		// Synthetic: account without two-factor authentication.
+		clearEnv(t)
+		c := GetCredentials(&inventory.Config{Credentials: []*vault.Credential{vault.NewPasswordCredential(user, testSecret(t, "pass"))}})
+		assert.Empty(t, c.SharedSecret)
+	})
+}
+
 func TestBaseURL(t *testing.T) {
 	clearEnv(t)
 	assert.Equal(t, ProductionBaseURL, BaseURL(&inventory.Config{}))
@@ -271,6 +351,7 @@ func TestNewInwxConnection(t *testing.T) {
 		})
 		_, err := newConnection(1, &inventory.Asset{}, testConfig(srv, "u", "p"), time.Now, noSleep)
 		require.Error(t, err)
+		assert.ErrorIs(t, err, llx.ErrUnauthenticated)
 		assert.Contains(t, err.Error(), "--shared-secret")
 		assert.Contains(t, err.Error(), "GOOGLE-AUTH")
 		assert.Equal(t, []string{"account.login", "account.logout"}, f.methods())
@@ -287,7 +368,29 @@ func TestNewInwxConnection(t *testing.T) {
 		conf.Options[OptionSharedSecret] = rfc6238Seed()
 		_, err := newConnection(1, &inventory.Asset{}, conf, time.Now, noSleep)
 		require.Error(t, err)
+		assert.ErrorIs(t, err, llx.ErrUnauthenticated)
 		assert.Contains(t, err.Error(), "two-factor unlock failed")
+	})
+
+	t.Run("missing credentials and an unusable shared secret are login errors", func(t *testing.T) {
+		clearEnv(t)
+		_, srv := newFake(t, map[string]string{"account.login": loginWith2FA, "account.logout": okNoData})
+		_, err := newConnection(1, &inventory.Asset{}, testConfig(srv, "", ""), time.Now, noSleep)
+		assert.ErrorIs(t, err, llx.ErrUnauthenticated)
+
+		conf := testConfig(srv, "u", "p")
+		conf.Options[OptionSharedSecret] = "not base32!"
+		_, err = newConnection(1, &inventory.Asset{}, conf, time.Now, noSleep)
+		assert.ErrorIs(t, err, llx.ErrUnauthenticated)
+	})
+
+	t.Run("an API that cannot be reached is not a login error", func(t *testing.T) {
+		clearEnv(t)
+		_, srv := newFake(t, nil)
+		conf := testConfig(srv, "u", "p")
+		srv.Close()
+		_, err := newConnection(1, &inventory.Asset{}, conf, time.Now, noSleep)
+		assert.Equal(t, llx.ErrorKind_ERROR_KIND_UNAVAILABLE, llx.KindOf(err))
 	})
 
 	t.Run("wrong password is a login error that never echoes the password", func(t *testing.T) {
@@ -296,6 +399,7 @@ func TestNewInwxConnection(t *testing.T) {
 		pass := testSecret(t, "wrong-pass")
 		_, err := newConnection(1, &inventory.Asset{}, testConfig(srv, "u", pass), time.Now, noSleep)
 		require.Error(t, err)
+		assert.ErrorIs(t, err, llx.ErrUnauthenticated)
 		assert.Contains(t, err.Error(), "check the username and password")
 		assert.NotContains(t, err.Error(), pass)
 	})
@@ -340,7 +444,7 @@ func TestCall(t *testing.T) {
 		f, conn := login(t, map[string]string{"account.info": `{"code": 1000}`})
 		f.status["account.info"] = []int{502, 502, 502, 502}
 		err := conn.Call(context.Background(), "account.info", nil, nil)
-		assert.ErrorIs(t, err, llx.ErrTargetUnavailable)
+		assert.Equal(t, llx.ErrorKind_ERROR_KIND_UNSPECIFIED, llx.KindOf(err))
 		assert.Len(t, f.methods(), 4)
 	})
 

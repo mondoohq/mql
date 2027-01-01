@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -218,6 +218,7 @@ func (a *mqlAwsSagemakerEndpointConfig) enableNetworkIsolation() (bool, error) {
 		return false, err
 	}
 	if resp.EnableNetworkIsolation == nil {
+		a.EnableNetworkIsolation.State = plugin.StateIsSet | plugin.StateIsNull
 		return false, nil
 	}
 	return *resp.EnableNetworkIsolation, nil
@@ -355,6 +356,8 @@ func sagemakerBuildEndpointConfigProductionVariants(runtime *plugin.Runtime, par
 				"volumeSizeInGB":                    llx.IntData(volumeSize),
 				"modelDataDownloadTimeoutInSeconds": llx.IntData(downloadTimeout),
 				"acceleratorType":                   llx.StringData(string(v.AcceleratorType)),
+				// SageMaker documents SSM access as disabled by default.
+				"ssmAccessEnabled": llx.BoolData(convert.ToValue(v.EnableSSMAccess)),
 			})
 		if err != nil {
 			return nil, err

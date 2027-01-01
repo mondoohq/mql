@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package client
@@ -32,6 +32,11 @@ type SELInfo struct {
 // selTimestampUnspecified is the reserved value the specification uses for a
 // timestamp that has never been set (§31.2).
 const selTimestampUnspecified uint32 = 0xffffffff
+
+// selTimestampLastRelative is the last value that counts the seconds since the
+// controller started rather than since 1970 (§37.1). A controller whose clock
+// was not set yet records these, and they do not name a date.
+const selTimestampLastRelative uint32 = 0x20000000
 
 // Watchdog is the state of the controller watchdog timer, from Get Watchdog
 // Timer (§27.7).
@@ -102,7 +107,7 @@ func decodeSELInfo(data []byte) (*SELInfo, error) {
 }
 
 func decodeSELTimestamp(ts uint32) *time.Time {
-	if ts == selTimestampUnspecified {
+	if ts == selTimestampUnspecified || ts <= selTimestampLastRelative {
 		return nil
 	}
 	t := time.Unix(int64(ts), 0).UTC()

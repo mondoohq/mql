@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -217,6 +217,29 @@ func Is400AccessDeniedError(err error) bool {
 		return statusCodeMatches && errorMessageMatches
 	}
 	return false
+}
+
+// refusedRead is a field's answer when AWS refused the call it is read from:
+// a Forbidden error naming the permission, or null while structured errors are
+// off. It never answers with the zero value, which would read as a setting
+// that is off or a list that is empty.
+func refusedRead[T any](err error, permission string, field *plugin.TValue[T]) (T, error) {
+	var zero T
+	if plugin.StructuredErrors() {
+		return zero, llx.Forbidden(err, llx.WithPermissions(permission))
+	}
+	field.State = plugin.StateIsSet | plugin.StateIsNull
+	return zero, nil
+}
+
+// readError is a field's answer when the call it is read from failed: the
+// answer of refusedRead when AWS refused the call, and the error otherwise.
+func readError[T any](err error, permission string, field *plugin.TValue[T]) (T, error) {
+	if Is400AccessDeniedError(err) {
+		return refusedRead(err, permission, field)
+	}
+	var zero T
+	return zero, err
 }
 
 // isOrganizationsNotInUseError reports the answer AWS gives a standalone

@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package llx
@@ -194,4 +194,10 @@ func TestMissingValues(t *testing.T) {
 			assert.Equal(t, want, tc.want, "want must not be modified")
 		})
 	}
+}
+
+func TestArraySampleKeepsTheList(t *testing.T) {
+	list := []any{1, 2, 3, 4, 5}
+	assert.Len(t, _arraySample(list, 4), 4)
+	assert.Equal(t, []any{1, 2, 3, 4, 5}, list)
 }

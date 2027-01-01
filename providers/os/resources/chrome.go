@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"path/filepath"
 	"regexp"
 	"strconv"
@@ -15,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/package-url/packageurl-go"
 	"github.com/rs/zerolog/log"
 	"github.com/spf13/afero"
 	"go.mondoo.com/mql/llx"
@@ -113,6 +115,40 @@ const (
 	chromeLocationUnpacked    = 4
 	chromeLocationCommandLine = 8
 )
+
+// chromiumStorePurlTypes maps the update URL that a store writes into the
+// manifest of its extensions to the PURL type of that store. chrome-extension
+// is registered: https://github.com/package-url/purl-spec/blob/main/types/chrome-extension-definition.json
+// edge-extension is proposed: https://github.com/package-url/purl-spec/pull/928
+var chromiumStorePurlTypes = map[string]string{
+	"clients2.google.com/service/update2/crx":         "chrome-extension",
+	"edge.microsoft.com/extensionwebstorebase/v1/crx": "edge-extension",
+}
+
+var chromiumExtensionID = regexp.MustCompile(`^[a-p]{32}$`)
+
+// newChromiumExtensionPurl returns the PURL of an extension, or an empty
+// string if updateURL is not the one of a known store.
+func newChromiumExtensionPurl(extID, version, updateURL string) string {
+	u, err := url.Parse(updateURL)
+	if err != nil || (u.Scheme != "https" && u.Scheme != "http") {
+		return ""
+	}
+	purlType, ok := chromiumStorePurlTypes[strings.ToLower(u.Host)+u.Path]
+	if !ok || !chromiumExtensionID.MatchString(extID) {
+		return ""
+	}
+	return packageurl.NewPackageURL(purlType, "", extID, version, nil, "").String()
+}
+
+// purl returns the extension's PURL. An unpacked extension has none: its code
+// can be changed on disk, whatever its manifest says.
+func (e chromePrefsExtension) purl(extID string) string {
+	if e.Location == chromeLocationUnpacked || e.Location == chromeLocationCommandLine {
+		return ""
+	}
+	return newChromiumExtensionPurl(extID, e.Manifest.Version, e.Manifest.UpdateUrl)
+}
 
 // chromePrefsManifest represents the manifest copy inside the Preferences file
 type chromePrefsManifest struct {
@@ -453,6 +489,7 @@ func (c *mqlChrome) parseProfileExtensions(
 			"browser":             llx.StringData(browserName),
 			"author":              llx.StringData(author),
 			"updateUrl":           llx.StringData(entry.Manifest.UpdateUrl),
+			"purl":                llx.StringData(entry.purl(extID)),
 			"manifestHash":        llx.StringData(manifestHash),
 			"fromWebstore":        llx.BoolData(entry.FromWebstore),
 			"state":               llx.StringData(state),
@@ -572,7 +609,8 @@ func (c *mqlChrome) fallbackManifestScan(
 			"profilePath":         llx.StringData(profileDir),
 			"browser":             llx.StringData(browserName),
 			"author":              llx.StringData(""),
-			"updateUrl":           llx.StringData(""),
+			"updateUrl":           llx.StringData(manifest.UpdateURL),
+			"purl":                llx.StringData(newChromiumExtensionPurl(extensionID, manifest.Version, manifest.UpdateURL)),
 			"manifestHash":        llx.StringData(manifestHash),
 			"fromWebstore":        llx.BoolData(false),
 			"state":               llx.StringData("unknown"),
@@ -787,6 +825,7 @@ type chromeManifest struct {
 	ManifestVersion int      `json:"manifest_version"`
 	Permissions     []string `json:"permissions"`
 	DefaultLocale   string   `json:"default_locale"`
+	UpdateURL       string   `json:"update_url"`
 }
 
 // getPlatformKey returns the platform key for browser configs lookup

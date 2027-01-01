@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"net/url"
 	"slices"
 	"sync"
 	"sync/atomic"
@@ -25,6 +26,7 @@ import (
 	"google.golang.org/api/option"
 	locationpb "google.golang.org/genproto/googleapis/cloud/location"
 	iampb "google.golang.org/genproto/googleapis/iam/v1"
+	"google.golang.org/protobuf/reflect/protoreflect"
 )
 
 type mqlGcpProjectArtifactRegistryServiceRepositoryInternal struct {
@@ -96,8 +98,8 @@ func (g *mqlGcpProjectArtifactRegistryService) repositories() ([]any, error) {
 		return nil, err
 	}
 
-	var repos []any
-	for _, loc := range locations {
+	return fanOutAll(locations, func(loc string) ([]any, error) {
+		var repos []any
 		it := client.ListRepositories(ctx, &artifactregistrypb.ListRepositoriesRequest{
 			Parent: fmt.Sprintf("projects/%s/locations/%s", projectId, loc),
 		})
@@ -117,8 +119,8 @@ func (g *mqlGcpProjectArtifactRegistryService) repositories() ([]any, error) {
 			}
 			repos = append(repos, mqlRepo)
 		}
-	}
-	return repos, nil
+		return repos, nil
+	})
 }
 
 func listArtifactRegistryLocations(ctx context.Context, client *artifactregistry.Client, projectId string) ([]string, error) {
@@ -378,11 +380,7 @@ func (g *mqlGcpProjectArtifactRegistryServiceRepository) iamPolicy() ([]any, err
 }
 
 func (g *mqlGcpProjectArtifactRegistryServiceRepository) public() (bool, error) {
-	bindings := g.GetIamPolicy()
-	if bindings.Error != nil {
-		return false, bindings.Error
-	}
-	return iamPolicyHasPublicMember(bindings.Data)
+	return publicFromIamPolicy(&g.Public, g.GetIamPolicy())
 }
 
 func (g *mqlGcpProjectArtifactRegistryServiceRepository) packages() ([]any, error) {
@@ -735,12 +733,93 @@ func newFormatConfig(runtime *plugin.Runtime, repoPath string, r *artifactregist
 	return res.(*mqlGcpProjectArtifactRegistryServiceRepositoryFormatConfig), nil
 }
 
+// remoteUpstream is where a remote repository gets its artifacts from: either a
+// public repository known to Artifact Registry or a URI.
+type remoteUpstream struct {
+	publicRepository     string
+	publicRepositoryPath string
+	uri                  string
+}
+
+// remoteUpstreamOf reads the upstream of a remote repository. Each package
+// format has its own message for it.
+func remoteUpstreamOf(cfg *artifactregistrypb.RemoteRepositoryConfig) remoteUpstream {
+	switch src := cfg.GetRemoteSource().(type) {
+	case *artifactregistrypb.RemoteRepositoryConfig_DockerRepository_:
+		return remoteUpstream{
+			publicRepository: setEnumName(src.DockerRepository.GetPublicRepository()),
+			uri:              src.DockerRepository.GetCustomRepository().GetUri(),
+		}
+	case *artifactregistrypb.RemoteRepositoryConfig_MavenRepository_:
+		return remoteUpstream{
+			publicRepository: setEnumName(src.MavenRepository.GetPublicRepository()),
+			uri:              src.MavenRepository.GetCustomRepository().GetUri(),
+		}
+	case *artifactregistrypb.RemoteRepositoryConfig_NpmRepository_:
+		return remoteUpstream{
+			publicRepository: setEnumName(src.NpmRepository.GetPublicRepository()),
+			uri:              src.NpmRepository.GetCustomRepository().GetUri(),
+		}
+	case *artifactregistrypb.RemoteRepositoryConfig_PythonRepository_:
+		return remoteUpstream{
+			publicRepository: setEnumName(src.PythonRepository.GetPublicRepository()),
+			uri:              src.PythonRepository.GetCustomRepository().GetUri(),
+		}
+	case *artifactregistrypb.RemoteRepositoryConfig_AptRepository_:
+		return remoteUpstream{
+			publicRepository:     setEnumName(src.AptRepository.GetPublicRepository().GetRepositoryBase()),
+			publicRepositoryPath: src.AptRepository.GetPublicRepository().GetRepositoryPath(),
+			uri:                  src.AptRepository.GetCustomRepository().GetUri(),
+		}
+	case *artifactregistrypb.RemoteRepositoryConfig_YumRepository_:
+		return remoteUpstream{
+			publicRepository:     setEnumName(src.YumRepository.GetPublicRepository().GetRepositoryBase()),
+			publicRepositoryPath: src.YumRepository.GetPublicRepository().GetRepositoryPath(),
+			uri:                  src.YumRepository.GetCustomRepository().GetUri(),
+		}
+	case *artifactregistrypb.RemoteRepositoryConfig_CommonRepository:
+		return remoteUpstream{uri: src.CommonRepository.GetUri()}
+	}
+	return remoteUpstream{}
+}
+
+// setEnumName returns the name of an enum value, or an empty string for the
+// zero value, which every one of these enums uses for "not set".
+func setEnumName(v interface {
+	fmt.Stringer
+	Number() protoreflect.EnumNumber
+}) string {
+	if v.Number() == 0 {
+		return ""
+	}
+	return v.String()
+}
+
+// uriWithoutSecrets drops the parts of a URI that can carry a credential: user
+// info, query and fragment. A URI that cannot be parsed could hold one
+// anywhere, so the result is nil.
+func uriWithoutSecrets(uri string) *string {
+	u, err := url.Parse(uri)
+	if err != nil {
+		return nil
+	}
+	u.User = nil
+	u.RawQuery = ""
+	u.ForceQuery = false
+	u.Fragment = ""
+	u.RawFragment = ""
+	return new(u.String())
+}
+
 func newModeConfig(runtime *plugin.Runtime, repoPath string, r *artifactregistrypb.Repository) (*mqlGcpProjectArtifactRegistryServiceRepositoryModeConfig, error) {
 	id := repoPath + "/modeConfig"
 
 	upstreamPolicies := []any{}
 	var remoteDescription string
 	var disableUpstreamValidation bool
+	var remote remoteUpstream
+	remoteUri := new("")
+	var credentialsConfigured *bool
 
 	switch cfg := r.ModeConfig.(type) {
 	case *artifactregistrypb.Repository_VirtualRepositoryConfig:
@@ -762,6 +841,9 @@ func newModeConfig(runtime *plugin.Runtime, repoPath string, r *artifactregistry
 		if cfg.RemoteRepositoryConfig != nil {
 			remoteDescription = cfg.RemoteRepositoryConfig.Description
 			disableUpstreamValidation = cfg.RemoteRepositoryConfig.DisableUpstreamValidation
+			remote = remoteUpstreamOf(cfg.RemoteRepositoryConfig)
+			remoteUri = uriWithoutSecrets(remote.uri)
+			credentialsConfigured = new(cfg.RemoteRepositoryConfig.GetUpstreamCredentials().GetCredentials() != nil)
 		}
 	}
 
@@ -770,6 +852,10 @@ func newModeConfig(runtime *plugin.Runtime, repoPath string, r *artifactregistry
 		"upstreamPolicies":            llx.ArrayData(upstreamPolicies, types.Resource("gcp.project.artifactRegistryService.repository.upstreamPolicy")),
 		"remoteRepositoryDescription": llx.StringData(remoteDescription),
 		"disableUpstreamValidation":   llx.BoolData(disableUpstreamValidation),
+		"remotePublicRepository":      llx.StringData(remote.publicRepository),
+		"remotePublicRepositoryPath":  llx.StringData(remote.publicRepositoryPath),
+		"remoteUpstreamUri":           llx.StringDataPtr(remoteUri),
+		"remoteCredentialsConfigured": llx.BoolDataPtr(credentialsConfigured),
 	})
 	if err != nil {
 		return nil, err

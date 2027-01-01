@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package connection
@@ -16,6 +16,7 @@ import (
 	"github.com/hashicorp/go-retryablehttp"
 	ldapi "github.com/launchdarkly/api-client-go/v27"
 	"github.com/rs/zerolog/log"
+	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/logger/zerologadapter"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
@@ -64,7 +65,7 @@ func NewLaunchdarklyConnection(id uint32, asset *inventory.Asset, conf *inventor
 		token = os.Getenv(ACCESS_TOKEN_VAR)
 	}
 	if token == "" {
-		return nil, errors.New("a LaunchDarkly API access token is required (set " + ACCESS_TOKEN_VAR + " or use --token)")
+		return nil, llx.Unauthenticated(errors.New("a LaunchDarkly API access token is required (set " + ACCESS_TOKEN_VAR + " or use --token)"))
 	}
 
 	host := ""
@@ -245,10 +246,15 @@ func (c *LaunchdarklyConnection) CallerIdentity(ctx context.Context) (*ldapi.Cal
 	}
 	identity, resp, err := c.client.OtherApi.GetCallerIdentity(ctx).Execute()
 	if err != nil {
+		if resp != nil && resp.StatusCode == http.StatusUnauthorized {
+			// Every valid token may read its own identity, so a 401 here
+			// says that the token itself is not accepted.
+			return nil, llx.Unauthenticated(err, llx.WithScope(llx.ErrorScope_ERROR_SCOPE_ASSET, ""))
+		}
 		return nil, Classify(err, resp, "")
 	}
 	if identity == nil {
-		return nil, errors.New("LaunchDarkly returned no caller identity")
+		return nil, llx.MalformedData(errors.New("LaunchDarkly returned no caller identity"))
 	}
 	c.identity = identity
 	return identity, nil

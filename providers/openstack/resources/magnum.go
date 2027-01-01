@@ -1,10 +1,11 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
 
 import (
 	"crypto/x509"
+	"strings"
 	"sync"
 
 	"github.com/gophercloud/gophercloud/v2/openstack/containerinfra/v1/clusters"
@@ -25,6 +26,9 @@ type mqlOpenstackContainerinfraClusterInternal struct {
 	cacheFixedSubnet       string
 	cacheUserID            string
 	cacheStackID           string
+	// cacheMasterLbFloatingIP is the master_lb_floating_ip_enabled label, nil
+	// when the cluster does not set it.
+	cacheMasterLbFloatingIP *bool
 
 	// The certificate-authority fields share one fetch; see
 	// certificateAuthority in magnum_nodegroups.go.
@@ -84,31 +88,38 @@ func (o *mqlOpenstack) clusters() ([]any, error) {
 	out := make([]any, 0, len(items))
 	for i := range items {
 		cl := &items[i]
+		masterLbFloatingIP := labelBool(cl.Labels, labelMasterLbFloatingIPEnabled)
 		res, err := CreateResource(o.MqlRuntime, "openstack.containerinfra.cluster", map[string]*llx.RawData{
-			"__id":              llx.StringData("openstack.containerinfra.cluster/" + cl.UUID),
-			"id":                llx.StringData(cl.UUID),
-			"name":              llx.StringData(cl.Name),
-			"status":            llx.StringData(cl.Status),
-			"statusReason":      llx.StringData(cl.StatusReason),
-			"healthStatus":      llx.StringData(cl.HealthStatus),
-			"coeVersion":        llx.StringData(cl.COEVersion),
-			"apiAddress":        llx.StringData(cl.APIAddress),
-			"masterCount":       llx.IntData(int64(cl.MasterCount)),
-			"nodeCount":         llx.IntData(int64(cl.NodeCount)),
-			"masterAddresses":   stringSliceData(cl.MasterAddresses),
-			"nodeAddresses":     stringSliceData(cl.NodeAddresses),
-			"dockerVolumeSize":  llx.IntData(int64(cl.DockerVolumeSize)),
-			"floatingIpEnabled": llx.BoolData(cl.FloatingIPEnabled),
-			"masterLbEnabled":   llx.BoolData(cl.MasterLBEnabled),
-			"discoveryUrl":      llx.StringData(cl.DiscoveryURL),
-			"labels":            stringMapData(cl.Labels),
-			"createdAt":         llx.TimeDataPtr(timePtr(cl.CreatedAt)),
-			"updatedAt":         llx.TimeDataPtr(timePtr(cl.UpdatedAt)),
+			"__id":                      llx.StringData("openstack.containerinfra.cluster/" + cl.UUID),
+			"id":                        llx.StringData(cl.UUID),
+			"name":                      llx.StringData(cl.Name),
+			"status":                    llx.StringData(cl.Status),
+			"statusReason":              llx.StringData(cl.StatusReason),
+			"healthStatus":              llx.StringData(cl.HealthStatus),
+			"coeVersion":                llx.StringData(cl.COEVersion),
+			"apiAddress":                llx.StringData(cl.APIAddress),
+			"masterCount":               llx.IntData(int64(cl.MasterCount)),
+			"nodeCount":                 llx.IntData(int64(cl.NodeCount)),
+			"masterAddresses":           stringSliceData(cl.MasterAddresses),
+			"nodeAddresses":             stringSliceData(cl.NodeAddresses),
+			"dockerVolumeSize":          llx.IntData(int64(cl.DockerVolumeSize)),
+			"floatingIpEnabled":         llx.BoolData(cl.FloatingIPEnabled),
+			"masterLbEnabled":           llx.BoolData(cl.MasterLBEnabled),
+			"discoveryUrl":              llx.StringData(cl.DiscoveryURL),
+			"labels":                    stringMapData(cl.Labels),
+			"apiAllowedCidrs":           stringSliceData(labelList(cl.Labels, labelMasterLbAllowedCidrs)),
+			"masterLbFloatingIpEnabled": llx.BoolDataPtr(masterLbFloatingIP),
+			"keystoneAuthEnabled":       llx.BoolDataPtr(labelBool(cl.Labels, "keystone_auth_enabled")),
+			"kubeDashboardEnabled":      llx.BoolDataPtr(labelBool(cl.Labels, "kube_dashboard_enabled")),
+			"autoHealingEnabled":        llx.BoolDataPtr(labelBool(cl.Labels, "auto_healing_enabled")),
+			"createdAt":                 llx.TimeDataPtr(timePtr(cl.CreatedAt)),
+			"updatedAt":                 llx.TimeDataPtr(timePtr(cl.UpdatedAt)),
 		})
 		if err != nil {
 			return nil, err
 		}
 		mqlCluster := res.(*mqlOpenstackContainerinfraCluster)
+		mqlCluster.cacheMasterLbFloatingIP = masterLbFloatingIP
 		mqlCluster.cacheProjectID = cl.ProjectID
 		mqlCluster.cacheClusterTemplateID = cl.ClusterTemplateID
 		mqlCluster.cacheKeyPair = cl.KeyPair
@@ -121,6 +132,42 @@ func (o *mqlOpenstack) clusters() ([]any, error) {
 		out = append(out, mqlCluster)
 	}
 	return out, nil
+}
+
+// Magnum labels that decide who can reach the Kubernetes API.
+const (
+	labelMasterLbAllowedCidrs      = "master_lb_allowed_cidrs"
+	labelMasterLbFloatingIPEnabled = "master_lb_floating_ip_enabled"
+)
+
+// labelBool reads a Magnum label that carries a boolean as the string "true"
+// or "false" (any casing). It returns nil when the label is absent or holds
+// anything else: the cluster then runs on the default of its Magnum release,
+// which the label does not tell us.
+func labelBool(labels map[string]string, key string) *bool {
+	v, ok := labels[key]
+	if !ok {
+		return nil
+	}
+	switch strings.ToLower(strings.TrimSpace(v)) {
+	case "true":
+		return new(true)
+	case "false":
+		return new(false)
+	}
+	return nil
+}
+
+// labelList reads a Magnum label that carries a comma-delimited list. Empty
+// entries are dropped; an absent or empty label gives an empty list.
+func labelList(labels map[string]string, key string) []string {
+	out := []string{}
+	for entry := range strings.SplitSeq(labels[key], ",") {
+		if entry = strings.TrimSpace(entry); entry != "" {
+			out = append(out, entry)
+		}
+	}
+	return out
 }
 
 func (r *mqlOpenstackContainerinfraCluster) clusterTemplate() (*mqlOpenstackContainerinfraClusterTemplate, error) {

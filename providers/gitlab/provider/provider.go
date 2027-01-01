@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package provider
@@ -32,6 +32,7 @@ const (
 
 const (
 	DiscoveryAuto    = "auto"
+	DiscoveryAll     = "all"
 	DiscoveryGroup   = "groups"
 	DiscoveryProject = "projects"
 	// DiscoveryInstance emits one asset for the instance itself. It needs an

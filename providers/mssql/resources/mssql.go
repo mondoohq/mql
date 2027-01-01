@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -28,6 +28,13 @@ func mssqlConnection(runtime *plugin.Runtime) *connection.MssqlConnection {
 // mssqlClient returns the shared database handle for a resource's runtime.
 func mssqlClient(runtime *plugin.Runtime) (*sql.DB, error) {
 	return mssqlConnection(runtime).Client()
+}
+
+// localTimes resolves the {utc:<expression>} markers of a query, which stand for
+// a datetime the server keeps in its own time zone. Pass constant SQL only, and
+// add names afterwards: a database name can contain a marker.
+func localTimes(runtime *plugin.Runtime, client *sql.DB, query string) string {
+	return mssqlConnection(runtime).LocalTimes(mssqlContext(), client, query)
 }
 
 func mssqlContext() context.Context {

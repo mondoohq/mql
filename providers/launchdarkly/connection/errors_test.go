@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package connection
@@ -8,6 +8,7 @@ import (
 	"errors"
 	"net"
 	"net/http"
+	"syscall"
 	"testing"
 	"time"
 
@@ -28,7 +29,7 @@ func TestClassifyByStatus(t *testing.T) {
 		{http.StatusForbidden, llx.ErrorKind_ERROR_KIND_FORBIDDEN},
 		{http.StatusNotFound, llx.ErrorKind_ERROR_KIND_NOT_FOUND},
 		{http.StatusTooManyRequests, llx.ErrorKind_ERROR_KIND_TOO_MANY_REQUESTS},
-		{http.StatusInternalServerError, llx.ErrorKind_ERROR_KIND_UNAVAILABLE},
+		{http.StatusInternalServerError, llx.ErrorKind_ERROR_KIND_UNSPECIFIED},
 		{http.StatusServiceUnavailable, llx.ErrorKind_ERROR_KIND_UNAVAILABLE},
 		{http.StatusBadRequest, llx.ErrorKind_ERROR_KIND_UNSPECIFIED},
 	}
@@ -55,7 +56,7 @@ func TestClassifyNilError(t *testing.T) {
 }
 
 func TestClassifyTransportErrors(t *testing.T) {
-	refused := &net.OpError{Op: "dial", Net: "tcp", Err: errors.New("connection refused")}
+	refused := &net.OpError{Op: "dial", Net: "tcp", Err: syscall.ECONNREFUSED}
 	assert.Equal(t, llx.ErrorKind_ERROR_KIND_UNAVAILABLE, llx.KindOf(Classify(refused, nil, "")))
 
 	dns := &net.DNSError{Err: "no such host", Name: "app.example.invalid"}

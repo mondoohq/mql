@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 import core
@@ -77,6 +77,8 @@ namecheap.domain @defaults("name expiresAt autoRenewEnabled") {
   // closed.
   dnsProviderType() string
   // Whether a PremiumDNS subscription is active for the domain
+  //
+  // Null when Namecheap does not report the subscription.
   premiumDnsEnabled() bool
   // When the domain privacy (WhoisGuard) subscription expires
   privacyExpiresAt() time

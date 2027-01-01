@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -389,6 +389,10 @@ func decodeAuthMethodDetail(m *api.ACLAuthMethod) *authMethodDetail {
 		d.listClaimMappings = c.ListClaimMappings
 	}
 	return d
+}
+
+func (r *mqlNomadAclAuthMethod) id() (string, error) {
+	return r.Name.Data, nil
 }
 
 func (r *mqlNomad) aclAuthMethods() ([]any, error) {

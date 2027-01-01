@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package connection
@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"os"
 	"strconv"
+	"strings"
 	"sync"
 
 	"github.com/elastic/elastic-transport-go/v8/elastictransport"
@@ -45,6 +46,10 @@ type ElasticsearchConnection struct {
 	clientOnce sync.Once
 	client     *elasticsearch.Client
 	clientErr  error
+
+	tlsMu       sync.Mutex
+	tlsObserved bool
+	tlsState    *tls.ConnectionState
 }
 
 func NewElasticsearchConnection(id uint32, asset *inventory.Asset, conf *inventory.Config) (*ElasticsearchConnection, error) {
@@ -86,11 +91,18 @@ func NewElasticsearchConnection(id uint32, asset *inventory.Asset, conf *invento
 		case vault.CredentialType_password:
 			conn.user = cred.User
 			conn.password = string(cred.Secret)
+		case vault.CredentialType_bearer:
+			// The API key (the encoded key, base64 of id:api_key). It is a
+			// credential of its own, so it can stand beside basic auth or
+			// replace it, and a vault can hold it.
+			conn.apiKey = string(cred.Secret)
 		}
 	}
-	// The API key is carried as an option rather than a credential so it can
-	// coexist with (or replace) basic auth.
-	conn.apiKey = conf.Options[OptionAPIKey]
+	// Inventories written before the API key became a credential carry it as
+	// the api-key option.
+	if conn.apiKey == "" {
+		conn.apiKey = conf.Options[OptionAPIKey]
+	}
 
 	if conn.host == "" {
 		return nil, status.Error(codes.InvalidArgument, "missing host for elasticsearch connection")
@@ -205,6 +217,7 @@ func (c *ElasticsearchConnection) Get(path string, out any) error {
 		return err
 	}
 	defer res.Body.Close()
+	c.recordTLS(res.TLS)
 
 	if res.StatusCode == http.StatusUnauthorized || res.StatusCode == http.StatusForbidden {
 		body, _ := io.ReadAll(io.LimitReader(res.Body, 4096))
@@ -212,12 +225,38 @@ func (c *ElasticsearchConnection) Get(path string, out any) error {
 	}
 	if res.StatusCode < 200 || res.StatusCode >= 300 {
 		body, _ := io.ReadAll(io.LimitReader(res.Body, 2048))
-		return fmt.Errorf("elasticsearch GET %s: status %d: %s", path, res.StatusCode, string(body))
+		return &StatusError{Path: path, StatusCode: res.StatusCode, Body: string(body)}
 	}
 	if out == nil {
 		return nil
 	}
 	return json.NewDecoder(res.Body).Decode(out)
+}
+
+// StatusError is any other non-2xx answer of the cluster.
+type StatusError struct {
+	Path       string
+	StatusCode int
+	Body       string
+}
+
+func (e *StatusError) Error() string {
+	return fmt.Sprintf("elasticsearch GET %s: status %d: %s", e.Path, e.StatusCode, e.Body)
+}
+
+// IsNotFound reports whether the cluster answered 404.
+func IsNotFound(err error) bool {
+	var se *StatusError
+	return errors.As(err, &se) && se.StatusCode == http.StatusNotFound
+}
+
+// IsUnrecognizedParameter reports whether the cluster answered 400 because it
+// does not know a query parameter of the request, which a release that
+// predates the parameter does.
+func IsUnrecognizedParameter(err error) bool {
+	var se *StatusError
+	return errors.As(err, &se) && se.StatusCode == http.StatusBadRequest &&
+		strings.Contains(se.Body, "unrecognized parameter")
 }
 
 // PermissionError indicates the connecting credential is not authorized for a

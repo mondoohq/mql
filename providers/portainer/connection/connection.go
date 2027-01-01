@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package connection
@@ -27,6 +27,7 @@ import (
 	"github.com/portainer/client-api-go/v2/pkg/client/roles"
 	"github.com/portainer/client-api-go/v2/pkg/client/settings"
 	"github.com/portainer/client-api-go/v2/pkg/client/stacks"
+	"github.com/portainer/client-api-go/v2/pkg/client/system"
 	"github.com/portainer/client-api-go/v2/pkg/client/users"
 	"github.com/portainer/client-api-go/v2/pkg/client/webhooks"
 	"github.com/portainer/client-api-go/v2/pkg/models"
@@ -53,6 +54,7 @@ type PortainerConnection struct {
 	instanceID string
 	version    string
 	hostname   string
+	address    string
 
 	// Instance-wide lists are shared by many resources (e.g. user.teams and
 	// team.members both walk memberships/users/teams). Cache them on the
@@ -71,10 +73,18 @@ type PortainerConnection struct {
 	edgeJobs       cachedList[*models.PortainerEdgeJob]
 	roles          cachedList[*models.PortainereeRole]
 
+	versionLock sync.Mutex
+	versionInfo *VersionInfo
+
 	// endpointSecurityOpt holds, per environment id, the
 	// allowSecurityOptForRegularUsers override that the generated endpoint
 	// model does not carry. Written by the endpoints fetch, under its lock.
 	endpointSecurityOpt map[int64]*bool
+
+	// userDetails holds the accounts whose full record is known, by id: those
+	// the user list carried in full, and those read one by one since.
+	userDetailsLock sync.Mutex
+	userDetails     map[int64]*models.PortainereeUser
 }
 
 // cachedList memoizes a single API list call (including its error) so callers
@@ -139,6 +149,7 @@ func NewPortainerConnection(id uint32, asset *inventory.Asset, conf *inventory.C
 	if err != nil {
 		return nil, err
 	}
+	conn.address = scheme + "://" + host + strings.TrimSuffix(basePath, "/api")
 	// the bare hostname (no scheme, no port) is used to label the asset
 	conn.hostname = host
 	if h, _, splitErr := net.SplitHostPort(host); splitErr == nil {
@@ -235,8 +246,66 @@ func (c *PortainerConnection) Client() *client.PortainerClient {
 }
 
 // Users returns all Portainer users, fetched once and cached on the connection.
+//
+// Newer servers list only the id, name and role of each account. Read anything
+// else through UserDetails.
 func (c *PortainerConnection) Users() ([]*models.PortainereeUser, error) {
-	return c.users.get(c.client.ListUsers)
+	return c.users.get(func() ([]*models.PortainereeUser, error) {
+		body, err := c.getJSON("UserList", "/users", users.NewUserListParams())
+		if err != nil {
+			return nil, fmt.Errorf("failed to list users: %w", err)
+		}
+		list, complete, err := decodeUsers(body)
+		if err != nil {
+			return nil, err
+		}
+		c.userDetailsLock.Lock()
+		defer c.userDetailsLock.Unlock()
+		c.userDetails = complete
+		return list, nil
+	})
+}
+
+// decodeUsers reads a GET /users body and, keyed by id, the accounts the
+// server listed in full. An entry that leaves out UseCache, which has no
+// omitted state in the server's own model, is a summary.
+func decodeUsers(body []byte) ([]*models.PortainereeUser, map[int64]*models.PortainereeUser, error) {
+	var list []*models.PortainereeUser
+	if err := json.Unmarshal(body, &list); err != nil {
+		return nil, nil, fmt.Errorf("failed to decode Portainer users: %w", err)
+	}
+	var reported []struct{ UseCache *bool }
+	if err := json.Unmarshal(body, &reported); err != nil {
+		return nil, nil, fmt.Errorf("failed to decode Portainer users: %w", err)
+	}
+	complete := map[int64]*models.PortainereeUser{}
+	for i, u := range list {
+		if u != nil && reported[i].UseCache != nil {
+			complete[u.ID] = u
+		}
+	}
+	return list, complete, nil
+}
+
+// UserDetails returns the full record of one account. It costs a call per
+// account on servers that list only a summary, and none on the others.
+func (c *PortainerConnection) UserDetails(id int64) (*models.PortainereeUser, error) {
+	if _, err := c.Users(); err != nil {
+		return nil, err
+	}
+	c.userDetailsLock.Lock()
+	defer c.userDetailsLock.Unlock()
+	if u, ok := c.userDetails[id]; ok {
+		return u, nil
+	}
+	params := users.NewUserInspectParams()
+	params.ID = id
+	res, err := c.apiClient.Users.UserInspect(params, nil)
+	if err != nil {
+		return nil, err
+	}
+	c.userDetails[id] = res.Payload
+	return res.Payload, nil
 }
 
 // Teams returns all Portainer teams, fetched once and cached on the connection.
@@ -546,4 +615,38 @@ func (c *PortainerConnection) APIKeys(userID int64) ([]*models.PortainerAPIKey, 
 		return nil, err
 	}
 	return res.Payload, nil
+}
+
+// Address returns the address the connection was made to, without user info.
+func (c *PortainerConnection) Address() string {
+	return c.address
+}
+
+// VersionInfo is the part of GET /system/version that the status call, which
+// a connection makes first, does not carry.
+type VersionInfo struct {
+	// Edition is CE or EE.
+	Edition string `json:"ServerEdition"`
+	// Support is STS or LTS.
+	Support string `json:"VersionSupport"`
+}
+
+// VersionInfo returns the version details of the server. Only a successful
+// answer is kept, so a transient failure is retried on the next call.
+func (c *PortainerConnection) VersionInfo() (*VersionInfo, error) {
+	c.versionLock.Lock()
+	defer c.versionLock.Unlock()
+	if c.versionInfo != nil {
+		return c.versionInfo, nil
+	}
+	body, err := c.getJSON("SystemVersion", "/system/version", system.NewSystemVersionParams())
+	if err != nil {
+		return nil, err
+	}
+	info := &VersionInfo{}
+	if err := json.Unmarshal(body, info); err != nil {
+		return nil, fmt.Errorf("failed to decode the Portainer version: %w", err)
+	}
+	c.versionInfo = info
+	return info, nil
 }

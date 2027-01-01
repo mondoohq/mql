@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -141,8 +141,6 @@ type userProfile struct {
 }
 
 func newUserProfile(u slack.UserProfile) userProfile {
-	statusExpiration := time.Unix(int64(u.StatusExpiration), 0)
-
 	return userProfile{
 		FirstName:             u.FirstName,
 		LastName:              u.LastName,
@@ -160,7 +158,7 @@ func newUserProfile(u slack.UserProfile) userProfile {
 		AlwaysActive:          u.AlwaysActive,
 		StatusText:            u.StatusText,
 		StatusEmoji:           u.StatusEmoji,
-		StatusExpiration:      &statusExpiration,
+		StatusExpiration:      unixTimePtr(int64(u.StatusExpiration)),
 		StartDate:             u.StartDate,
 		GuestInvitedBy:        u.GuestInvitedBy,
 		Team:                  u.Team,

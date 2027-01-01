@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package provider
@@ -34,6 +34,10 @@ func (s *Service) discover(conn *connection.MssqlConnection) (*inventory.Invento
 	if err != nil {
 		return nil, err
 	}
+	version, err := conn.Version()
+	if err != nil {
+		return nil, err
+	}
 
 	// state = 0 is ONLINE; only online databases can be queried.
 	rows, err := client.QueryContext(context.Background(),
@@ -63,7 +67,7 @@ func (s *Service) discover(conn *connection.MssqlConnection) (*inventory.Invento
 		in.Spec.Assets = append(in.Spec.Assets, &inventory.Asset{
 			PlatformIds: []string{id},
 			Name:        db,
-			Platform:    connection.NewMssqlDatabasePlatform(instanceID, db),
+			Platform:    connection.NewMssqlDatabasePlatform(instanceID, db, version),
 			Labels:      map[string]string{},
 			Connections: []*inventory.Config{dbConf},
 		})

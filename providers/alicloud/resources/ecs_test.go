@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -7,11 +7,15 @@ import (
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 
 	ecsclient "github.com/alibabacloud-go/ecs-20140526/v7/client"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
 
 func TestEcsMetadataEndpointEnabled(t *testing.T) {
@@ -169,4 +173,295 @@ func TestEcsKeyPairArgs(t *testing.T) {
 	assert.Equal(t, "89:f0:ba:62:ac:6c:a8:8c:40:6c:1b:4e:0c:d4:5c:47", args["keyPairFingerPrint"].Value)
 	assert.Equal(t, "rg-amnhr7u7c7hj****", args["resourceGroupId"].Value)
 	assert.Equal(t, "cn-hangzhou", args["regionId"].Value)
+}
+
+// TestEcsSecuritygroupInnerAccessPolicy covers the policy that
+// DescribeSecurityGroupAttribute reports next to the rules.
+func TestEcsSecuritygroupInnerAccessPolicy(t *testing.T) {
+	const rule = `{"Permission":[{"SecurityGroupRuleId":"sgr-example","Direction":"ingress","Policy":"Accept","IpProtocol":"TCP","PortRange":"22/22","SourceCidrIp":"10.0.0.0/8"}]}`
+	group := func(t *testing.T, status int, body string) (*mqlAlicloudEcsSecuritygroup, *int) {
+		t.Helper()
+		calls := new(int)
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			*calls++
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(status)
+			_, _ = w.Write([]byte(body))
+		}))
+		t.Cleanup(srv.Close)
+		client, err := ecsclient.NewClient(testOpenAPIConfig(srv))
+		require.NoError(t, err)
+		sg := &mqlAlicloudEcsSecuritygroup{MqlRuntime: testRuntime(nil, map[string]any{"ecs/cn-shanghai": client})}
+		sg.RegionId = plugin.TValue[string]{Data: "cn-shanghai", State: plugin.StateIsSet}
+		sg.SecurityGroupId = plugin.TValue[string]{Data: "sg-example", State: plugin.StateIsSet}
+		return sg, calls
+	}
+
+	for _, tc := range []struct {
+		name, body, want string
+		null             bool
+	}{
+		// Synthetic: a basic group, whose members reach each other by default.
+		{"accept", `{"SecurityGroupId":"sg-example","InnerAccessPolicy":"Accept","Permissions":` + rule + `}`, "Accept", false},
+		// Synthetic: an isolated group that has no rules at all.
+		{"drop without rules", `{"SecurityGroupId":"sg-example","InnerAccessPolicy":"Drop","Permissions":{"Permission":[]}}`, "Drop", false},
+		// Synthetic: an answer that leaves the policy out.
+		{"absent", `{"SecurityGroupId":"sg-example","Permissions":` + rule + `}`, "", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			sg, calls := group(t, 200, tc.body)
+			v := sg.GetInnerAccessPolicy()
+			require.NoError(t, v.Error)
+			assert.Equal(t, tc.null, v.IsNull())
+			assert.Equal(t, tc.want, v.Data)
+			require.NoError(t, sg.GetPermissions().Error)
+			assert.Equal(t, 1, *calls, "the policy and the rules share one call")
+		})
+	}
+
+	// Synthetic: a failed call is an error, not an empty policy.
+	t.Run("call failed", func(t *testing.T) {
+		sg, _ := group(t, 503, `{"Code":"ServiceUnavailable","Message":"m","RequestId":"r"}`)
+		require.Error(t, sg.GetInnerAccessPolicy().Error)
+	})
+}
+
+// TestEcsInstanceHardeningDecode decodes the image options and network
+// interface blocks of a DescribeInstances record through the SDK's JSON tags.
+func TestEcsInstanceHardeningDecode(t *testing.T) {
+	decode := func(t *testing.T, raw string) *ecsclient.DescribeInstancesResponseBodyInstancesInstance {
+		var inst ecsclient.DescribeInstancesResponseBodyInstancesInstance
+		require.NoError(t, json.Unmarshal([]byte(raw), &inst))
+		return &inst
+	}
+
+	// Synthetic: shape from the SDK response model; no live instance was
+	// available.
+	t.Run("non-root login set", func(t *testing.T) {
+		got := ecsNonRootLoginEnabled(decode(t, `{"ImageOptions": {"LoginAsNonRoot": true}}`).ImageOptions)
+		require.NotNil(t, got)
+		assert.True(t, *got)
+	})
+
+	// Synthetic: an explicit false is a measured fact and must not read null.
+	t.Run("root login", func(t *testing.T) {
+		got := ecsNonRootLoginEnabled(decode(t, `{"ImageOptions": {"LoginAsNonRoot": false}}`).ImageOptions)
+		require.NotNil(t, got)
+		assert.False(t, *got)
+	})
+
+	// Synthetic: an instance without the block, or with the flag left out, must
+	// read null rather than claim either logon mode; no target showed this.
+	t.Run("absent image options stay null", func(t *testing.T) {
+		assert.Nil(t, ecsNonRootLoginEnabled(decode(t, `{"InstanceId": "i-1"}`).ImageOptions))
+		assert.Nil(t, ecsNonRootLoginEnabled(decode(t, `{"ImageOptions": {}}`).ImageOptions))
+	})
+
+	// Synthetic: two interfaces, one of them without IPv6, one address listed
+	// twice and one nil-valued entry; no target showed this.
+	t.Run("ipv6 addresses across interfaces", func(t *testing.T) {
+		inst := decode(t, `{"NetworkInterfaces": {"NetworkInterface": [
+			{"NetworkInterfaceId": "eni-1", "Ipv6Sets": {"Ipv6Set": [
+				{"Ipv6Address": "2408:4005:3d6:4f00::1"}, {"Ipv6Address": "2408:4005:3d6:4f00::2"}, {}]}},
+			{"NetworkInterfaceId": "eni-2"},
+			null,
+			{"NetworkInterfaceId": "eni-3", "Ipv6Sets": {"Ipv6Set": [
+				{"Ipv6Address": "2408:4005:3d6:4f00::2"}, {"Ipv6Address": "2408:4005:3d6:4f00::3"}]}}
+		]}}`)
+		assert.Equal(t,
+			[]string{"2408:4005:3d6:4f00::1", "2408:4005:3d6:4f00::2", "2408:4005:3d6:4f00::3"},
+			ecsInstanceIpv6Addresses(inst.NetworkInterfaces))
+	})
+
+	// Synthetic: an IPv4-only instance lists no IPv6 address.
+	t.Run("no network interfaces", func(t *testing.T) {
+		assert.Empty(t, ecsInstanceIpv6Addresses(decode(t, `{"InstanceId": "i-1"}`).NetworkInterfaces))
+	})
+}
+
+// TestEcsInstanceMetadataAndLockDecode decodes the metadata options, operation
+// locks and CPU options of a DescribeInstances record through the SDK's JSON
+// tags.
+func TestEcsInstanceMetadataAndLockDecode(t *testing.T) {
+	decode := func(t *testing.T, raw string) *ecsclient.DescribeInstancesResponseBodyInstancesInstance {
+		var inst ecsclient.DescribeInstancesResponseBodyInstancesInstance
+		require.NoError(t, json.Unmarshal([]byte(raw), &inst))
+		return &inst
+	}
+
+	// Synthetic: shape from the SDK response model; no live instance was
+	// available. HttpEndpoint and InstanceMetadataTags are set to opposite
+	// values so that reading the wrong one of the three fails.
+	t.Run("tokens required, tags off", func(t *testing.T) {
+		opts := decode(t, `{"MetadataOptions": {"HttpEndpoint": "enabled", "HttpTokens": "required", "InstanceMetadataTags": "disabled"}}`).MetadataOptions
+		required := ecsMetadataTokensRequired(opts)
+		require.NotNil(t, required)
+		assert.True(t, *required)
+		tags := ecsMetadataTagsEnabled(opts)
+		require.NotNil(t, tags)
+		assert.False(t, *tags)
+	})
+
+	// Synthetic: an explicit optional is a fact and must read false, not null.
+	t.Run("tokens optional, tags on", func(t *testing.T) {
+		opts := decode(t, `{"MetadataOptions": {"HttpEndpoint": "disabled", "HttpTokens": "optional", "InstanceMetadataTags": "enabled"}}`).MetadataOptions
+		required := ecsMetadataTokensRequired(opts)
+		require.NotNil(t, required)
+		assert.False(t, *required)
+		tags := ecsMetadataTagsEnabled(opts)
+		require.NotNil(t, tags)
+		assert.True(t, *tags)
+	})
+
+	// Synthetic: an instance without the block, with the values left out, or
+	// with a value outside the documented set must read null rather than
+	// claim plain requests are accepted; no target showed this.
+	t.Run("absent or unrecognized metadata options stay null", func(t *testing.T) {
+		for _, raw := range []string{
+			`{"InstanceId": "i-1"}`,
+			`{"MetadataOptions": {}}`,
+			`{"MetadataOptions": {"HttpEndpoint": "enabled"}}`,
+			`{"MetadataOptions": {"HttpTokens": "", "InstanceMetadataTags": ""}}`,
+			`{"MetadataOptions": {"HttpTokens": "Required", "InstanceMetadataTags": "on"}}`,
+		} {
+			opts := decode(t, raw).MetadataOptions
+			assert.Nil(t, ecsMetadataTokensRequired(opts), raw)
+			assert.Nil(t, ecsMetadataTagsEnabled(opts), raw)
+		}
+	})
+
+	// Synthetic: two locks, one reason listed twice, one entry without a
+	// reason and one nil entry; no target showed this.
+	t.Run("operation lock reasons", func(t *testing.T) {
+		inst := decode(t, `{"OperationLocks": {"LockReason": [
+			{"LockReason": "security", "LockMsg": "locked"},
+			{"LockMsg": "no reason given"},
+			null,
+			{"LockReason": "financial"},
+			{"LockReason": "security"}
+		]}}`)
+		assert.Equal(t, []string{"security", "financial"}, ecsOperationLockReasons(inst.OperationLocks))
+	})
+
+	// Synthetic: an unlocked instance lists no reason, with or without the
+	// block.
+	t.Run("no operation locks", func(t *testing.T) {
+		assert.Empty(t, ecsOperationLockReasons(decode(t, `{"InstanceId": "i-1"}`).OperationLocks))
+		assert.Empty(t, ecsOperationLockReasons(decode(t, `{"OperationLocks": {"LockReason": []}}`).OperationLocks))
+	})
+
+	// Synthetic: CoreCount differs from ThreadsPerCore so that reading the
+	// wrong one fails.
+	t.Run("threads per core", func(t *testing.T) {
+		got := ecsCpuThreadsPerCore(decode(t, `{"CpuOptions": {"CoreCount": 4, "ThreadsPerCore": 1}}`).CpuOptions)
+		require.NotNil(t, got)
+		assert.Equal(t, int32(1), *got)
+	})
+
+	// Synthetic: an instance without CPU options must read null, not zero
+	// threads; no target showed this.
+	t.Run("absent cpu options stay null", func(t *testing.T) {
+		assert.Nil(t, ecsCpuThreadsPerCore(decode(t, `{"InstanceId": "i-1"}`).CpuOptions))
+		assert.Nil(t, ecsCpuThreadsPerCore(decode(t, `{"CpuOptions": {"CoreCount": 4}}`).CpuOptions))
+	})
+}
+
+// TestEcsDiskAttachedInstanceIDs decodes the attachment data of a
+// DescribeDisks record through the SDK's JSON tags.
+func TestEcsDiskAttachedInstanceIDs(t *testing.T) {
+	decode := func(t *testing.T, raw string) *ecsclient.DescribeDisksResponseBodyDisksDisk {
+		var disk ecsclient.DescribeDisksResponseBodyDisksDisk
+		require.NoError(t, json.Unmarshal([]byte(raw), &disk))
+		return &disk
+	}
+
+	// Synthetic: shape from the SDK response model; no live disk was available.
+	t.Run("single attachment is not listed twice", func(t *testing.T) {
+		disk := decode(t, `{"DiskId": "d-1", "InstanceId": "i-1",
+			"Attachments": {"Attachment": [{"InstanceId": "i-1", "Device": "/dev/xvda"}]}}`)
+		assert.Equal(t, []string{"i-1"}, ecsDiskAttachedInstanceIDs(disk))
+	})
+
+	// Synthetic: a multi-attach disk leaves its own instance ID empty and names
+	// the instances in the attachment list; no target showed this.
+	t.Run("multi-attach disk", func(t *testing.T) {
+		disk := decode(t, `{"DiskId": "d-2", "InstanceId": "", "MultiAttach": "Enabled",
+			"Attachments": {"Attachment": [{"InstanceId": "i-1"}, null, {"InstanceId": "i-2"}, {}]}}`)
+		assert.Equal(t, []string{"i-1", "i-2"}, ecsDiskAttachedInstanceIDs(disk))
+	})
+
+	// Synthetic: a detached disk is attached to nothing.
+	t.Run("detached disk", func(t *testing.T) {
+		assert.Empty(t, ecsDiskAttachedInstanceIDs(decode(t, `{"DiskId": "d-3", "Status": "Available"}`)))
+	})
+}
+
+// testEcsDisk builds a disk resource the way the disk lister leaves it, with
+// encrypted nil standing for a record that carried no Encrypted value.
+func testEcsDisk(region, diskID string, encrypted *bool, instanceIDs ...string) *mqlAlicloudEcsDisk {
+	disk := &mqlAlicloudEcsDisk{}
+	disk.DiskId = plugin.TValue[string]{Data: diskID, State: plugin.StateIsSet}
+	disk.Encrypted = plugin.TValue[bool]{State: plugin.StateIsSet | plugin.StateIsNull}
+	if encrypted != nil {
+		disk.Encrypted = plugin.TValue[bool]{Data: *encrypted, State: plugin.StateIsSet}
+	}
+	disk.cacheRegion = region
+	disk.cacheAttachedInstanceIDs = instanceIDs
+	return disk
+}
+
+func TestEcsDisksAttachedTo(t *testing.T) {
+	// Synthetic: no live account was available. The same instance ID in a
+	// second region and a detached disk must stay out of the result.
+	own := testEcsDisk("cn-hangzhou", "d-own", new(true), "i-1")
+	shared := testEcsDisk("cn-hangzhou", "d-shared", new(false), "i-2", "i-1")
+	disks := []any{
+		own,
+		testEcsDisk("cn-hangzhou", "d-other", new(true), "i-2"),
+		shared,
+		testEcsDisk("cn-beijing", "d-region", new(true), "i-1"),
+		testEcsDisk("cn-hangzhou", "d-detached", new(true)),
+	}
+
+	assert.Equal(t, []any{own, shared}, ecsDisksAttachedTo(disks, "cn-hangzhou", "i-1"))
+	assert.Empty(t, ecsDisksAttachedTo(disks, "cn-hangzhou", "i-none"))
+	// Synthetic: an instance without an ID must not collect the detached disks.
+	assert.Empty(t, ecsDisksAttachedTo(disks, "cn-hangzhou", ""))
+}
+
+func TestEcsAllDisksEncrypted(t *testing.T) {
+	enc := testEcsDisk("cn-hangzhou", "d-enc", new(true), "i-1")
+	plain := testEcsDisk("cn-hangzhou", "d-plain", new(false), "i-1")
+	unknown := testEcsDisk("cn-hangzhou", "d-unknown", nil, "i-1")
+
+	// Synthetic: no live account was available.
+	t.Run("every disk encrypted", func(t *testing.T) {
+		got := ecsAllDisksEncrypted([]any{enc, enc})
+		require.NotNil(t, got)
+		assert.True(t, *got)
+	})
+
+	// Synthetic: one unencrypted disk decides the answer, whatever else is
+	// attached and in whatever order.
+	t.Run("one unencrypted disk", func(t *testing.T) {
+		for _, disks := range [][]any{{enc, plain}, {plain, enc}, {unknown, plain}, {plain}} {
+			got := ecsAllDisksEncrypted(disks)
+			require.NotNil(t, got)
+			assert.False(t, *got)
+		}
+	})
+
+	// Synthetic: an instance whose disks were not visible must read null, not
+	// encrypted; no target showed this.
+	t.Run("no disks stays null", func(t *testing.T) {
+		assert.Nil(t, ecsAllDisksEncrypted(nil))
+		assert.Nil(t, ecsAllDisksEncrypted([]any{}))
+	})
+
+	// Synthetic: a disk without an encryption state must not be counted as
+	// encrypted; no target showed this.
+	t.Run("unknown encryption state stays null", func(t *testing.T) {
+		assert.Nil(t, ecsAllDisksEncrypted([]any{unknown}))
+		assert.Nil(t, ecsAllDisksEncrypted([]any{enc, unknown}))
+	})
 }

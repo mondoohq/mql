@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -7,15 +7,32 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"github.com/Azure/azure-sdk-for-go/sdk/azcore/to"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"io"
 	"net/http"
 	"net/url"
 	"testing"
+	"time"
 
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore"
 	cosmos "github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/cosmos/armcosmos/v4"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
+
+// Synthetic: the policy shapes the SDK models.
+func TestCosmosContinuousBackupTier(t *testing.T) {
+	tier := cosmosContinuousBackupTier(&cosmos.ContinuousModeBackupPolicy{
+		ContinuousModeProperties: &cosmos.ContinuousModeProperties{Tier: new(cosmos.ContinuousTierContinuous7Days)},
+	})
+	require.NotNil(t, tier)
+	assert.Equal(t, "Continuous7Days", *tier)
+
+	assert.Nil(t, cosmosContinuousBackupTier(&cosmos.ContinuousModeBackupPolicy{}))
+	assert.Nil(t, cosmosContinuousBackupTier(&cosmos.PeriodicModeBackupPolicy{}))
+	assert.Nil(t, cosmosContinuousBackupTier(nil))
+}
 
 // newAzureResponseError builds an *azcore.ResponseError populated as the
 // azcore runtime would after parsing a real ARM JSON error body. The
@@ -229,14 +246,42 @@ func TestCosmosNetworkConsistency(t *testing.T) {
 	})
 }
 
-func TestIsCosmosForbiddenError(t *testing.T) {
-	t.Run("nil error", func(t *testing.T) {
-		assert.False(t, isCosmosForbiddenError(nil))
-	})
-	t.Run("403 azcore.ResponseError", func(t *testing.T) {
-		assert.True(t, isCosmosForbiddenError(&azcore.ResponseError{StatusCode: http.StatusForbidden}))
-	})
-	t.Run("404 not treated as forbidden", func(t *testing.T) {
-		assert.False(t, isCosmosForbiddenError(&azcore.ResponseError{StatusCode: http.StatusNotFound}))
-	})
+func TestCosmosBackupRetentionLock(t *testing.T) {
+	// Synthetic: both backup modes, locked and unlocked; no target showed this.
+	until := time.Date(2027, 1, 2, 0, 0, 0, 0, time.UTC)
+	assert.Equal(t, &until, cosmosBackupRetentionLock(&cosmos.ContinuousModeBackupPolicy{BackupRetentionLockExpirationTimestamp: &until}))
+	assert.Equal(t, &until, cosmosBackupRetentionLock(&cosmos.PeriodicModeBackupPolicy{BackupRetentionLockExpirationTimestamp: &until}))
+	assert.Nil(t, cosmosBackupRetentionLock(&cosmos.PeriodicModeBackupPolicy{}))
+	assert.Nil(t, cosmosBackupRetentionLock(nil))
+}
+
+func TestCosmosThroughputBuckets(t *testing.T) {
+	// Synthetic: bucket 1 set on two containers; no target showed this.
+	runtime := azureTestRuntime()
+	bucket := func(parent string, percent int32) *mqlAzureSubscriptionCosmosDbServiceAccountSqlDatabaseThroughputBucket {
+		var field plugin.TValue[[]any]
+		res, err := cosmosThroughputBucketsToMql(runtime, parent, &field, throughputBucketsFromResource(&cosmos.ThroughputSettingsGetProperties{
+			Resource: &cosmos.ThroughputSettingsGetPropertiesResource{ThroughputBuckets: []*cosmos.ThroughputBucketResource{
+				nil, {ID: to.Ptr[int32](1), MaxThroughputPercentage: &percent, IsDefaultBucket: to.Ptr(true)},
+			}},
+		}))
+		require.NoError(t, err)
+		require.Len(t, res, 1)
+		return res[0].(*mqlAzureSubscriptionCosmosDbServiceAccountSqlDatabaseThroughputBucket)
+	}
+	assert.Equal(t, int64(20), bucket("a", 20).MaxThroughputPercent.Data)
+	assert.Equal(t, int64(60), bucket("b", 60).MaxThroughputPercent.Data)
+
+	// Synthetic: an offer that was read and has no buckets; no target showed this.
+	var read plugin.TValue[[]any]
+	res, err := cosmosThroughputBucketsToMql(runtime, "c", &read, throughputBucketsFromResource(nil))
+	require.NoError(t, err)
+	assert.Equal(t, []any{}, res)
+	assert.False(t, read.IsNull())
+
+	// Synthetic: an offer that could not be read; no target showed this.
+	var unread plugin.TValue[[]any]
+	_, err = cosmosThroughputBucketsToMql(runtime, "d", &unread, nil)
+	require.NoError(t, err)
+	assert.True(t, unread.IsNull())
 }

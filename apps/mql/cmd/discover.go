@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package cmd
@@ -18,6 +18,7 @@ import (
 	"go.mondoo.com/mql/providers"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/utils/stringx"
 )
 
 func init() {
@@ -127,6 +128,6 @@ func printPlatformSummary(assets []*inventory.Asset) {
 
 	fmt.Println("Discovered assets:")
 	for _, name := range names {
-		fmt.Printf("%s: %d\n", name, counts[name])
+		fmt.Printf("%s: %d\n", stringx.EscapeControl(name), counts[name])
 	}
 }

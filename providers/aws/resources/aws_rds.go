@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -501,6 +501,19 @@ func newMqlAwsRdsParameterGroupParameter(runtime *plugin.Runtime, groupArn strin
 	return mqlParameter, nil
 }
 
+// rdsInstancePort returns the port a DB instance accepts connections on. AWS
+// reports it on the endpoint and leaves DbInstancePort at 0, and it reports no
+// endpoint while the instance is being created.
+func rdsInstancePort(dbInstance rds_types.DBInstance) *int32 {
+	if dbInstance.Endpoint != nil && dbInstance.Endpoint.Port != nil {
+		return dbInstance.Endpoint.Port
+	}
+	if dbInstance.DbInstancePort != nil && *dbInstance.DbInstancePort != 0 {
+		return dbInstance.DbInstancePort
+	}
+	return nil
+}
+
 func newMqlAwsRdsInstance(runtime *plugin.Runtime, region string, accountID string, dbInstance rds_types.DBInstance) (*mqlAwsRdsDbinstance, error) {
 	stringSliceInterface := []any{}
 	for _, logExport := range dbInstance.EnabledCloudwatchLogsExports {
@@ -557,7 +570,7 @@ func newMqlAwsRdsInstance(runtime *plugin.Runtime, region string, accountID stri
 			"masterUsername":                     llx.StringDataPtr(dbInstance.MasterUsername),
 			"multiAZ":                            llx.BoolDataPtr(dbInstance.MultiAZ),
 			"name":                               llx.StringDataPtr(dbInstance.DBName),
-			"port":                               llx.IntDataDefault(dbInstance.DbInstancePort, 0),
+			"port":                               llx.IntDataPtr(rdsInstancePort(dbInstance)),
 			"publiclyAccessible":                 llx.BoolDataPtr(dbInstance.PubliclyAccessible),
 			"region":                             llx.StringData(region),
 			"status":                             llx.StringDataPtr(dbInstance.DBInstanceStatus),
@@ -900,6 +913,35 @@ func (a *mqlAwsRdsDbinstance) dbCluster() (*mqlAwsRdsDbcluster, error) {
 		return nil, nil
 	}
 	return res.(*mqlAwsRdsDbcluster), nil
+}
+
+// isClusterWriter reports whether the instance is its cluster's writer. The
+// role is in the cluster's member list, so it is read from the listed clusters.
+func (a *mqlAwsRdsDbinstance) isClusterWriter() (bool, error) {
+	if clusterID := a.DbClusterIdentifier.Data; clusterID != "" {
+		parent, err := rdsGetParent(a.MqlRuntime)
+		if err != nil {
+			return false, err
+		}
+		clusters := parent.GetClusters()
+		if clusters.Error != nil {
+			return false, clusters.Error
+		}
+		for _, raw := range clusters.Data {
+			cluster, ok := raw.(*mqlAwsRdsDbcluster)
+			// A cluster identifier is unique only within its Region.
+			if !ok || cluster.Id.Data != clusterID || cluster.Region.Data != a.Region.Data {
+				continue
+			}
+			for _, m := range cluster.cacheMembers {
+				if convert.ToValue(m.DBInstanceIdentifier) == a.DbInstanceIdentifier.Data && m.IsClusterWriter != nil {
+					return *m.IsClusterWriter, nil
+				}
+			}
+		}
+	}
+	a.IsClusterWriter.State = plugin.StateIsSet | plugin.StateIsNull
+	return false, nil
 }
 
 // resolveSubnetRefs turns subnet ids into aws.vpc.subnet references, skipping any
@@ -1478,6 +1520,7 @@ type mqlAwsRdsDbclusterInternal struct {
 	cacheMonitoringRoleArn      string
 	cacheParameterGroupName     string
 	cacheAssociatedRoles        []rds_types.DBClusterRole
+	cacheMembers                []rds_types.DBClusterMember
 }
 
 func (a *mqlAwsRdsDbcluster) id() (string, error) {
@@ -1533,6 +1576,7 @@ func newMqlAwsRdsCluster(runtime *plugin.Runtime, region string, accountID strin
 			"createdAt":                          llx.TimeDataPtr(cluster.ClusterCreateTime),
 			"databaseInsightsMode":               llx.StringData(string(cluster.DatabaseInsightsMode)),
 			"deletionProtection":                 llx.BoolDataPtr(cluster.DeletionProtection),
+			"enabledCloudwatchLogsExports":       llx.ArrayData(stringSliceToAny(cluster.EnabledCloudwatchLogsExports), types.String),
 			"endpoint":                           llx.StringDataPtr(cluster.Endpoint),
 			"engine":                             llx.StringDataPtr(cluster.Engine),
 			"engineLifecycleSupport":             llx.StringDataPtr(cluster.EngineLifecycleSupport),
@@ -1591,6 +1635,7 @@ func newMqlAwsRdsCluster(runtime *plugin.Runtime, region string, accountID strin
 	mqlDbCluster.cacheMonitoringRoleArn = convert.ToValue(cluster.MonitoringRoleArn)
 	mqlDbCluster.cacheParameterGroupName = convert.ToValue(cluster.DBClusterParameterGroup)
 	mqlDbCluster.cacheAssociatedRoles = cluster.AssociatedRoles
+	mqlDbCluster.cacheMembers = cluster.DBClusterMembers
 	mqlDbCluster.setSecurityGroupArns(sgsArns)
 	return mqlDbCluster, nil
 }

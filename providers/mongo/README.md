@@ -1,6 +1,6 @@
 # MongoDB Provider
 
-The `mongo` provider connects to a self-hosted MongoDB server and inventories it through read-only administrative commands (`buildInfo`, `getCmdLineOpts`, `getParameter`, `usersInfo`, `rolesInfo`, `listDatabases`). It exposes the server configuration, users, roles and their privileges, and databases, so you can audit the server's security posture (the CIS MongoDB benchmark) without touching the data.
+The `mongo` provider connects to a self-hosted MongoDB server and inventories it through read-only administrative commands (`buildInfo`, `getCmdLineOpts`, `getParameter`, `usersInfo`, `rolesInfo`, `listDatabases`, `hello`, `replSetGetStatus`). It exposes the server configuration, users, roles and their privileges, and databases, so you can audit the server's security posture (the CIS MongoDB benchmark) without touching the data.
 
 It supports MongoDB 4.4 and later (the minimum the Go driver speaks); an older server fails to connect with a wire-version error. This is the provider for MongoDB servers you run yourself. For MongoDB Atlas (the managed SaaS) use the `mongodbatlas` provider, and for local `mongod.conf` file analysis use the `os` provider's `mongodb` resource.
 
@@ -23,7 +23,7 @@ Arguments:
 mql shell mongo db.contoso.com --user admin --ask-pass
 ```
 
-> Prefer a least-privileged account for auditing. The built-in `clusterMonitor` role covers the server configuration (`getCmdLineOpts`, `getParameter`, `listDatabases`), but it cannot read the user or role catalog. Users and roles also need `viewUser` on the cluster and `viewRole` on every database, which no read-only built-in role grants:
+> Prefer a least-privileged account for auditing. The built-in `clusterMonitor` role covers the server configuration (`getCmdLineOpts`, `getParameter`, `listDatabases`, `replSetGetStatus`), but it cannot read the user or role catalog. Users and roles also need `viewUser` on the cluster and `viewRole` on every database, which no read-only built-in role grants:
 >
 > ```javascript
 > db.getSiblingDB("admin").createRole({

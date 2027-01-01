@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -887,23 +887,32 @@ func newMqlVertexaiPipelineJob(runtime *plugin.Runtime, job *aiplatformpb.Pipeli
 		reservedIpRanges = append(reservedIpRanges, r)
 	}
 
+	dnsPeerings, err := newMqlVertexaiPipelineDnsPeerings(runtime, job)
+	if err != nil {
+		return nil, err
+	}
+
 	mqlJob, err := CreateResource(runtime, "gcp.project.vertexaiService.pipelineJob", map[string]*llx.RawData{
-		"name":             llx.StringData(job.Name),
-		"location":         llx.StringData(locationFromResourceName(job.Name)),
-		"displayName":      llx.StringData(job.DisplayName),
-		"state":            llx.StringData(job.State.String()),
-		"pipelineSpec":     llx.DictData(pipelineSpec),
-		"runtimeConfig":    llx.DictData(runtimeConfig),
-		"encryptionSpec":   llx.DictData(encryptionSpec),
-		"templateUri":      llx.StringData(job.TemplateUri),
-		"templateMetadata": llx.DictData(templateMetadata),
-		"error":            llx.DictData(errDict),
-		"reservedIpRanges": llx.ArrayData(reservedIpRanges, types.String),
-		"labels":           llx.MapData(convert.MapToInterfaceMap(job.Labels), types.String),
-		"createdAt":        llx.TimeDataPtr(timestampAsTimePtr(job.CreateTime)),
-		"updatedAt":        llx.TimeDataPtr(timestampAsTimePtr(job.UpdateTime)),
-		"startTime":        llx.TimeDataPtr(timestampAsTimePtr(job.StartTime)),
-		"endTime":          llx.TimeDataPtr(timestampAsTimePtr(job.EndTime)),
+		"name":              llx.StringData(job.Name),
+		"location":          llx.StringData(locationFromResourceName(job.Name)),
+		"displayName":       llx.StringData(job.DisplayName),
+		"state":             llx.StringData(job.State.String()),
+		"pipelineSpec":      llx.DictData(pipelineSpec),
+		"runtimeConfig":     llx.DictData(runtimeConfig),
+		"encryptionSpec":    llx.DictData(encryptionSpec),
+		"templateUri":       llx.StringData(job.TemplateUri),
+		"templateMetadata":  llx.DictData(templateMetadata),
+		"error":             llx.DictData(errDict),
+		"reservedIpRanges":  llx.ArrayData(reservedIpRanges, types.String),
+		"networkAttachment": llx.StringData(job.GetPscInterfaceConfig().GetNetworkAttachment()),
+		"dnsPeerings":       llx.ArrayData(dnsPeerings, types.Resource("gcp.project.vertexaiService.pipelineJob.dnsPeering")),
+		"tasks":             llx.NilData,
+		"taskCount":         llx.NilData,
+		"labels":            llx.MapData(convert.MapToInterfaceMap(job.Labels), types.String),
+		"createdAt":         llx.TimeDataPtr(timestampAsTimePtr(job.CreateTime)),
+		"updatedAt":         llx.TimeDataPtr(timestampAsTimePtr(job.UpdateTime)),
+		"startTime":         llx.TimeDataPtr(timestampAsTimePtr(job.StartTime)),
+		"endTime":           llx.TimeDataPtr(timestampAsTimePtr(job.EndTime)),
 	})
 	if err != nil {
 		return nil, err
@@ -915,6 +924,119 @@ func newMqlVertexaiPipelineJob(runtime *plugin.Runtime, job *aiplatformpb.Pipeli
 	res.cacheKmsKeyName = job.GetEncryptionSpec().GetKmsKeyName()
 	res.cacheScheduleName = job.ScheduleName
 	return res, nil
+}
+
+// maxPipelineTasks bounds the steps kept per pipeline job. A pipeline with
+// loops can run thousands.
+const maxPipelineTasks = 500
+
+// setTasks fills in the steps from a GetPipelineJob response. A list response
+// leaves them out, and CreateResource returns a job that was already listed
+// unchanged, so they are set on the resource itself.
+func (g *mqlGcpProjectVertexaiServicePipelineJob) setTasks(job *aiplatformpb.PipelineJob) error {
+	if job.JobDetail == nil {
+		return nil
+	}
+	details := job.JobDetail.TaskDetails
+	tasks := []any{}
+	for _, t := range limitPipelineTasks(details, maxPipelineTasks) {
+		var errorMessage *string
+		if t.Error != nil {
+			errorMessage = &t.Error.Message
+		}
+		task, err := CreateResource(g.MqlRuntime, "gcp.project.vertexaiService.pipelineJob.task", map[string]*llx.RawData{
+			"__id":         llx.StringData(fmt.Sprintf("%s/tasks/%d", job.Name, t.TaskId)),
+			"id":           llx.IntData(t.TaskId),
+			"name":         llx.StringData(t.TaskName),
+			"state":        llx.StringData(t.State.String()),
+			"startedAt":    llx.TimeDataPtr(timestampAsTimePtr(t.StartTime)),
+			"endedAt":      llx.TimeDataPtr(timestampAsTimePtr(t.EndTime)),
+			"errorMessage": llx.StringDataPtr(errorMessage),
+		})
+		if err != nil {
+			return err
+		}
+		tasks = append(tasks, task)
+	}
+	g.Tasks = plugin.TValue[[]any]{Data: tasks, State: plugin.StateIsSet}
+	g.TaskCount = plugin.TValue[int64]{Data: int64(len(details)), State: plugin.StateIsSet}
+	return nil
+}
+
+// limitPipelineTasks returns at most limit tasks in their original order. When
+// some have to go, failed and cancelled tasks are kept before the others.
+func limitPipelineTasks(tasks []*aiplatformpb.PipelineTaskDetail, limit int) []*aiplatformpb.PipelineTaskDetail {
+	if len(tasks) <= limit {
+		return tasks
+	}
+	failed := func(t *aiplatformpb.PipelineTaskDetail) bool {
+		return t.GetState() == aiplatformpb.PipelineTaskDetail_FAILED || t.GetState() == aiplatformpb.PipelineTaskDetail_CANCELLED
+	}
+	failures := 0
+	for _, t := range tasks {
+		if failed(t) {
+			failures++
+		}
+	}
+	others := max(limit-failures, 0)
+	res := make([]*aiplatformpb.PipelineTaskDetail, 0, limit)
+	for _, t := range tasks {
+		if len(res) == limit {
+			break
+		}
+		if !failed(t) {
+			if others == 0 {
+				continue
+			}
+			others--
+		}
+		res = append(res, t)
+	}
+	return res
+}
+
+func newMqlVertexaiPipelineDnsPeerings(runtime *plugin.Runtime, job *aiplatformpb.PipelineJob) ([]any, error) {
+	configs := job.GetPscInterfaceConfig().GetDnsPeeringConfigs()
+	res := make([]any, 0, len(configs))
+	for _, c := range configs {
+		peering, err := CreateResource(runtime, "gcp.project.vertexaiService.pipelineJob.dnsPeering", map[string]*llx.RawData{
+			"__id":            llx.StringData(fmt.Sprintf("%s/dnsPeerings/%s/%s/%s", job.Name, c.GetDomain(), c.GetTargetProject(), c.GetTargetNetwork())),
+			"domain":          llx.StringData(c.GetDomain()),
+			"targetProjectId": llx.StringData(c.GetTargetProject()),
+		})
+		if err != nil {
+			return nil, err
+		}
+		peering.(*mqlGcpProjectVertexaiServicePipelineJobDnsPeering).cacheTargetNetwork = pipelineDnsPeeringNetwork(c)
+		res = append(res, peering)
+	}
+	return res, nil
+}
+
+// pipelineDnsPeeringNetwork returns the resource name of the VPC network a DNS
+// peering points at. The API gives the network as a bare name within the
+// target project.
+func pipelineDnsPeeringNetwork(c *aiplatformpb.DnsPeeringConfig) string {
+	network := c.GetTargetNetwork()
+	if network == "" || strings.Contains(network, "/") {
+		return network
+	}
+	return fmt.Sprintf("projects/%s/global/networks/%s", c.GetTargetProject(), network)
+}
+
+type mqlGcpProjectVertexaiServicePipelineJobDnsPeeringInternal struct {
+	cacheTargetNetwork string
+}
+
+func (g *mqlGcpProjectVertexaiServicePipelineJobDnsPeering) targetNetwork() (*mqlGcpProjectComputeServiceNetwork, error) {
+	n, err := getNetworkByUrl(g.cacheTargetNetwork, g.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	if n == nil {
+		g.TargetNetwork.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return n, nil
 }
 
 func (g *mqlGcpProjectVertexaiServicePipelineJob) id() (string, error) {
@@ -1333,6 +1455,9 @@ func initGcpProjectVertexaiServiceCustomJob(runtime *plugin.Runtime, args map[st
 		fullName = fmt.Sprintf("projects/%s/locations/%s/customJobs/%s", projectId, region, name)
 	}
 
+	if cached := cachedByResourceName(runtime, ResourceGcpProjectVertexaiServiceCustomJob, fullName); cached != nil {
+		return nil, cached, nil
+	}
 	// Ask whether the API is on before paying for a Get that cannot succeed
 	// without it. The answer is memoized per project, so this is free after the
 	// first caller.
@@ -1401,6 +1526,9 @@ func initGcpProjectVertexaiServiceEndpoint(runtime *plugin.Runtime, args map[str
 		return nil, nil, errors.New(`gcp.project.vertexaiService.endpoint requires a non-empty "name" argument`)
 	}
 
+	if cached := cachedByResourceName(runtime, ResourceGcpProjectVertexaiServiceEndpoint, name); cached != nil {
+		return args, cached, nil
+	}
 	region := vertexaiRegionFromName(name)
 	if region == "" {
 		return nil, nil, errors.New("vertexai endpoint init: could not determine region from name " + name)
@@ -1478,6 +1606,9 @@ func initGcpProjectVertexaiServicePipelineJob(runtime *plugin.Runtime, args map[
 		return nil, nil, errors.New(`gcp.project.vertexaiService.pipelineJob requires a non-empty "name" argument`)
 	}
 
+	if cached := cachedByResourceName(runtime, ResourceGcpProjectVertexaiServicePipelineJob, name); cached != nil {
+		return args, cached, nil
+	}
 	region := vertexaiRegionFromName(name)
 	if region == "" {
 		return nil, nil, errors.New("vertexai pipeline job init: could not determine region from name " + name)
@@ -1524,6 +1655,9 @@ func initGcpProjectVertexaiServicePipelineJob(runtime *plugin.Runtime, args map[
 	if err != nil {
 		return nil, nil, err
 	}
+	if err := res.setTasks(job); err != nil {
+		return nil, nil, err
+	}
 	return args, res, nil
 }
 
@@ -1555,6 +1689,9 @@ func initGcpProjectVertexaiServiceNotebookRuntimeTemplate(runtime *plugin.Runtim
 		return nil, nil, errors.New(`gcp.project.vertexaiService.notebookRuntimeTemplate requires a non-empty "name" argument`)
 	}
 
+	if cached := cachedByResourceName(runtime, ResourceGcpProjectVertexaiServiceNotebookRuntimeTemplate, name); cached != nil {
+		return args, cached, nil
+	}
 	region := vertexaiRegionFromName(name)
 	if region == "" {
 		return nil, nil, errors.New("vertexai notebook runtime template init: could not determine region from name " + name)
@@ -1647,6 +1784,9 @@ func initGcpProjectVertexaiServiceNotebookRuntime(runtime *plugin.Runtime, args 
 	if err != nil {
 		return nil, nil, err
 	}
+	if cached := cachedByResourceName(runtime, ResourceGcpProjectVertexaiServiceNotebookRuntime, name); cached != nil {
+		return nil, cached, nil
+	}
 	opts, err := vertexaiInitClientOptions(runtime, name)
 	if err != nil {
 		return nil, nil, err
@@ -1680,6 +1820,9 @@ func initGcpProjectVertexaiServiceIndexEndpoint(runtime *plugin.Runtime, args ma
 	if err != nil {
 		return nil, nil, err
 	}
+	if cached := cachedByResourceName(runtime, ResourceGcpProjectVertexaiServiceIndexEndpoint, name); cached != nil {
+		return nil, cached, nil
+	}
 	opts, err := vertexaiInitClientOptions(runtime, name)
 	if err != nil {
 		return nil, nil, err
@@ -1712,6 +1855,9 @@ func initGcpProjectVertexaiServiceReasoningEngine(runtime *plugin.Runtime, args 
 	name, err := resourceNameForInit(runtime, args, "gcp.project.vertexaiService.reasoningEngine", "reasoningEngines")
 	if err != nil {
 		return nil, nil, err
+	}
+	if cached := cachedByResourceName(runtime, ResourceGcpProjectVertexaiServiceReasoningEngine, name); cached != nil {
+		return nil, cached, nil
 	}
 	opts, err := vertexaiInitClientOptions(runtime, name)
 	if err != nil {
@@ -2306,6 +2452,7 @@ func newMqlVertexaiNotebookRuntime(runtime *plugin.Runtime, projectId string, rt
 	mqlRtTyped.cacheProjectId = projectId
 	mqlRtTyped.cacheNetwork = rt.GetNetworkSpec().GetNetwork()
 	mqlRtTyped.cacheSubnetwork = rt.GetNetworkSpec().GetSubnetwork()
+	mqlRtTyped.cacheNotebookRuntimeTemplateName = rt.GetNotebookRuntimeTemplateRef().GetNotebookRuntimeTemplate()
 	return mqlRtTyped, nil
 }
 
@@ -3224,23 +3371,32 @@ func (a *mqlGcpProjectVertexaiServiceSchedule) network() (*mqlGcpProjectComputeS
 }
 
 func (a *mqlGcpProjectVertexaiServiceSchedule) notebookRuntimeTemplate() (*mqlGcpProjectVertexaiServiceNotebookRuntimeTemplate, error) {
-	name := a.cacheNotebookRuntimeTemplateName
+	return vertexaiNotebookRuntimeTemplateRef(a.MqlRuntime, &a.NotebookRuntimeTemplate, a.cacheNotebookRuntimeTemplateName)
+}
+
+// vertexaiNotebookRuntimeTemplateRef resolves a notebook runtime template by
+// its resource name. The field is null when no template is named or the
+// template no longer exists.
+func vertexaiNotebookRuntimeTemplateRef(runtime *plugin.Runtime, field *plugin.TValue[*mqlGcpProjectVertexaiServiceNotebookRuntimeTemplate], name string) (*mqlGcpProjectVertexaiServiceNotebookRuntimeTemplate, error) {
 	if name == "" {
-		a.NotebookRuntimeTemplate.State = plugin.StateIsSet | plugin.StateIsNull
+		field.State = plugin.StateIsSet | plugin.StateIsNull
 		return nil, nil
 	}
 	// NewResource runs the template's init, one Get, before it looks at the
-	// cache, and schedules commonly share a template.
-	if cached, ok := cachedResource(a.MqlRuntime, ResourceGcpProjectVertexaiServiceNotebookRuntimeTemplate, name).(*mqlGcpProjectVertexaiServiceNotebookRuntimeTemplate); ok {
+	// cache, and schedules and runtimes commonly share a template.
+	if cached, ok := cachedResource(runtime, ResourceGcpProjectVertexaiServiceNotebookRuntimeTemplate, name).(*mqlGcpProjectVertexaiServiceNotebookRuntimeTemplate); ok {
 		return cached, nil
 	}
-	res, err := NewResource(a.MqlRuntime, ResourceGcpProjectVertexaiServiceNotebookRuntimeTemplate, map[string]*llx.RawData{
+	res, err := NewResource(runtime, ResourceGcpProjectVertexaiServiceNotebookRuntimeTemplate, map[string]*llx.RawData{
 		"name": llx.StringData(name),
 	})
 	if err != nil {
 		if s, ok := grpcStatusOf(err); ok && s.Code() == codes.NotFound {
-			a.NotebookRuntimeTemplate.State = plugin.StateIsSet | plugin.StateIsNull
+			field.State = plugin.StateIsSet | plugin.StateIsNull
 			return nil, nil
+		}
+		if rerr := classifyRefusal(err, "aiplatform.notebookRuntimeTemplates.get"); rerr != nil {
+			return nil, rerr
 		}
 		return nil, err
 	}
@@ -4089,7 +4245,7 @@ func (a *mqlGcpProjectVertexaiServiceModel) iamPolicy() ([]any, error) {
 		Resource: name,
 		Options:  &iampb.GetPolicyOptions{RequestedPolicyVersion: 3},
 	})
-	return vertexaiIamPolicyBindings(a.MqlRuntime, name, policy, err)
+	return vertexaiIamPolicyBindings(a.MqlRuntime, &a.IamPolicy, name, policy, err)
 }
 
 func (a *mqlGcpProjectVertexaiServiceModel) public() (bool, error) {
@@ -4235,11 +4391,16 @@ func vertexaiServiceAccountRef(runtime *plugin.Runtime, field *plugin.TValue[*mq
 }
 
 type mqlGcpProjectVertexaiServiceNotebookRuntimeInternal struct {
-	cacheKmsKeyName          string
-	cacheServiceAccountEmail string
-	cacheProjectId           string
-	cacheNetwork             string
-	cacheSubnetwork          string
+	cacheKmsKeyName                  string
+	cacheServiceAccountEmail         string
+	cacheProjectId                   string
+	cacheNetwork                     string
+	cacheSubnetwork                  string
+	cacheNotebookRuntimeTemplateName string
+}
+
+func (a *mqlGcpProjectVertexaiServiceNotebookRuntime) notebookRuntimeTemplate() (*mqlGcpProjectVertexaiServiceNotebookRuntimeTemplate, error) {
+	return vertexaiNotebookRuntimeTemplateRef(a.MqlRuntime, &a.NotebookRuntimeTemplate, a.cacheNotebookRuntimeTemplateName)
 }
 
 func (a *mqlGcpProjectVertexaiServiceNotebookRuntime) kmsKey() (*mqlGcpProjectKmsServiceKeyringCryptokey, error) {
@@ -4299,7 +4460,7 @@ func (a *mqlGcpProjectVertexaiServiceNotebookRuntimeTemplate) iamPolicy() ([]any
 		Resource: name,
 		Options:  &iampb.GetPolicyOptions{RequestedPolicyVersion: 3},
 	})
-	return vertexaiIamPolicyBindings(a.MqlRuntime, name, policy, err)
+	return vertexaiIamPolicyBindings(a.MqlRuntime, &a.IamPolicy, name, policy, err)
 }
 
 func (a *mqlGcpProjectVertexaiServiceNotebookRuntimeTemplate) public() (bool, error) {
@@ -4315,11 +4476,12 @@ func (a *mqlGcpProjectVertexaiServiceNotebookRuntimeTemplate) public() (bool, er
 // call is Forbidden, and a resource type that has no IAM policy
 // (Unimplemented) is NotApplicable; through v14 both read as null, as a
 // refusal did in v13.
-func vertexaiIamPolicyBindings(runtime *plugin.Runtime, name string, policy *iampb.Policy, err error, permissions ...string) ([]any, error) {
+func vertexaiIamPolicyBindings(runtime *plugin.Runtime, field *plugin.TValue[[]any], name string, policy *iampb.Policy, err error, permissions ...string) ([]any, error) {
 	if err != nil {
 		s, isStatus := status.FromError(err)
 		unimplemented := isStatus && s.Code() == codes.Unimplemented
 		if !plugin.StructuredErrors() && isStatus && (s.Code() == codes.PermissionDenied || unimplemented) {
+			field.State = plugin.StateIsSet | plugin.StateIsNull
 			return nil, nil
 		}
 		if rerr := classifyRefusal(err, permissions...); rerr != nil {
@@ -4366,7 +4528,7 @@ func (a *mqlGcpProjectVertexaiServiceEndpoint) iamPolicy() ([]any, error) {
 	}
 	defer client.Close()
 	policy, err := client.GetIamPolicy(ctx, vertexaiIamPolicyRequest(name))
-	return vertexaiIamPolicyBindings(a.MqlRuntime, name, policy, err, "aiplatform.endpoints.getIamPolicy")
+	return vertexaiIamPolicyBindings(a.MqlRuntime, &a.IamPolicy, name, policy, err, "aiplatform.endpoints.getIamPolicy")
 }
 
 func (a *mqlGcpProjectVertexaiServiceEndpoint) public() (bool, error) {
@@ -4397,7 +4559,7 @@ func (a *mqlGcpProjectVertexaiServiceReasoningEngine) iamPolicy() ([]any, error)
 	}
 	defer client.Close()
 	policy, err := client.GetIamPolicy(ctx, vertexaiIamPolicyRequest(name))
-	return vertexaiIamPolicyBindings(a.MqlRuntime, name, policy, err, "aiplatform.reasoningEngines.getIamPolicy")
+	return vertexaiIamPolicyBindings(a.MqlRuntime, &a.IamPolicy, name, policy, err, "aiplatform.reasoningEngines.getIamPolicy")
 }
 
 func (a *mqlGcpProjectVertexaiServiceReasoningEngine) public() (bool, error) {
@@ -4428,7 +4590,7 @@ func (a *mqlGcpProjectVertexaiServiceFeatureOnlineStore) iamPolicy() ([]any, err
 	}
 	defer client.Close()
 	policy, err := client.GetIamPolicy(ctx, vertexaiIamPolicyRequest(name))
-	return vertexaiIamPolicyBindings(a.MqlRuntime, name, policy, err, "aiplatform.featureOnlineStores.getIamPolicy")
+	return vertexaiIamPolicyBindings(a.MqlRuntime, &a.IamPolicy, name, policy, err, "aiplatform.featureOnlineStores.getIamPolicy")
 }
 
 func (a *mqlGcpProjectVertexaiServiceFeatureOnlineStore) public() (bool, error) {
@@ -4459,7 +4621,7 @@ func (a *mqlGcpProjectVertexaiServiceFeatureGroup) iamPolicy() ([]any, error) {
 	}
 	defer client.Close()
 	policy, err := client.GetIamPolicy(ctx, vertexaiIamPolicyRequest(name))
-	return vertexaiIamPolicyBindings(a.MqlRuntime, name, policy, err, "aiplatform.featureGroups.getIamPolicy")
+	return vertexaiIamPolicyBindings(a.MqlRuntime, &a.IamPolicy, name, policy, err, "aiplatform.featureGroups.getIamPolicy")
 }
 
 func (a *mqlGcpProjectVertexaiServiceFeatureGroup) public() (bool, error) {

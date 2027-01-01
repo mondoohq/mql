@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/google/go-github/v93/github"
+	"github.com/google/go-github/v94/github"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/llx"
@@ -324,4 +324,15 @@ func TestSshKeyArgs(t *testing.T) {
 			}
 		})
 	}
+}
+
+// Measured: a predefined role on api.github.com, 2026-12-24 (id, name, source).
+func TestCustomRoleSource(t *testing.T) {
+	org := &mqlGithubOrganization{Login: setValue("acme"), MqlRuntime: runtimeOr404(t, map[string]githubReply{
+		"/api/v3/orgs/acme/organization-roles": {http.StatusOK, `{"roles":[{"id":138,"name":"security_manager","source":"Predefined"}]}`},
+	})}
+	roles := org.GetCustomRoles()
+	require.NoError(t, roles.Error)
+	require.Len(t, roles.Data, 1)
+	assert.Equal(t, "Predefined", roles.Data[0].(*mqlGithubOrganizationCustomRole).Source.Data)
 }

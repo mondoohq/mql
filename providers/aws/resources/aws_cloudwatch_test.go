@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -324,4 +324,40 @@ func TestUrlHostScheme(t *testing.T) {
 	host, scheme = urlHostScheme("://bad")
 	assert.Nil(t, host)
 	assert.Nil(t, scheme)
+}
+
+func TestAlarmsForMetricInput(t *testing.T) {
+	dim := func(name, value string) any {
+		return &mqlAwsCloudwatchMetricdimension{
+			Name:  plugin.TValue[string]{Data: name, State: plugin.StateIsSet},
+			Value: plugin.TValue[string]{Data: value, State: plugin.StateIsSet},
+		}
+	}
+
+	got := alarmsForMetricInput("AWS/EC2", "CPUUtilization", []any{dim("InstanceId", "i-1"), dim("Zone", "a")})
+	assert.Equal(t, "AWS/EC2", *got.Namespace)
+	assert.Equal(t, "CPUUtilization", *got.MetricName)
+	assert.Equal(t, []cloudwatchtypes.Dimension{
+		{Name: aws.String("InstanceId"), Value: aws.String("i-1")},
+		{Name: aws.String("Zone"), Value: aws.String("a")},
+	}, got.Dimensions)
+
+	assert.Empty(t, alarmsForMetricInput("App", "Errors", nil).Dimensions)
+}
+
+func TestMetricFilterMetricArgs(t *testing.T) {
+	mt := cloudwatchlogstypes.MetricTransformation{
+		MetricName:      aws.String("RootLogins"),
+		MetricNamespace: aws.String("CloudTrail"),
+	}
+
+	args := metricFilterMetricArgs("us-east-1", mt)
+	assert.Equal(t, "RootLogins", args["name"].Value)
+	assert.Equal(t, "CloudTrail", args["namespace"].Value)
+	assert.Equal(t, "us-east-1", args["region"].Value)
+	assert.Equal(t, []any{}, args["dimensions"].Value)
+
+	// The values of these dimensions come from the log events.
+	mt.Dimensions = map[string]string{"User": "$.userIdentity.userName"}
+	assert.NotContains(t, metricFilterMetricArgs("us-east-1", mt), "dimensions")
 }

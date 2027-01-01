@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 import core
@@ -40,6 +40,22 @@ opensearch.cluster @defaults("name version healthStatus") {
   nodeCount int
   // Number of data nodes in the cluster
   dataNodeCount int
+  // Number of replica shards that no node holds
+  //
+  // Each one is a copy of the data that is missing, so losing the node that
+  // holds the primary shard loses data. A cluster with a single node cannot
+  // place any replica. Requires the cluster_monitor permission.
+  unassignedReplicaShardCount() int
+  // Number of indices in the cluster
+  //
+  // Includes system and hidden indices, but not an index that no node holds a
+  // shard of. Null when a node did not answer, which leaves the total unknown. Requires the cluster_monitor permission.
+  indexCount() int
+  // Size on disk of all shards in the cluster, in bytes
+  //
+  // Counts primary and replica shards. Null when a node did not answer, which
+  // leaves the total unknown. Requires the cluster_monitor permission.
+  indexStoreSizeBytes() int
   // Certificate chain the REST endpoint presented to the scan
   //
   // Certificates from the TLS handshake of the scan's own connection to the
@@ -97,6 +113,23 @@ opensearch.cluster @defaults("name version healthStatus") {
   //
   // Read from the nodes info API. Requires the cluster_monitor permission.
   nodes() []opensearch.node
+  // Snapshot repositories registered on the cluster
+  //
+  // Requires the cluster:admin/repository/get permission.
+  snapshotRepositories() []opensearch.snapshotRepository
+}
+
+// OpenSearch snapshot repository
+//
+// A place the cluster can store snapshots in, by name and type. An empty list
+// means no snapshot can be taken through the snapshot API. The name field
+// selects the repository, for example
+// opensearch.cluster.snapshotRepositories.where(name == "nightly").
+opensearch.snapshotRepository @defaults("name type") {
+  // Repository name
+  name string
+  // Repository type, for example "fs", "s3", "azure", "gcs", or "url"
+  type string
 }
 
 // OpenSearch node
@@ -123,6 +156,17 @@ opensearch.node @defaults("name roles version") {
   roles []string
   // OpenSearch version the node runs
   version string
+  // Addresses and ports the REST API is bound to
+  //
+  // For example "127.0.0.1:9200", or "[::]:9200" when the node listens on every
+  // interface. Null when the node does not report its REST API.
+  httpBoundAddresses []string
+  // Address and port of the REST API the node publishes to clients
+  //
+  // For example "10.0.0.11:9200", or "node-0.example.com/10.0.0.11:9200" when
+  // the node is configured with a host name. Null when the node does not report
+  // its REST API.
+  httpPublishAddress string
   // Memory limit for indexing requests on the node, in bytes
   indexingPressureLimitBytes() int
   // Memory in use by indexing requests on the node, in bytes
@@ -203,7 +247,8 @@ opensearch.security @defaults("anonymousAccessEnabled auditLoggingEnabled") {
   // The enabled flag of the audit configuration. It does not show whether an
   // audit sink is configured: plugins.security.audit.type in opensearch.yml
   // is not readable over the API, and without it the cluster writes no audit
-  // events even when this is true.
+  // events even when this is true. Null when the connecting user may not read
+  // the audit configuration.
   auditLoggingEnabled bool
   // Whether authorization failures are hidden
   //
@@ -352,10 +397,23 @@ opensearch.roleMapping @defaults("name") {
   // Whether the mapping is hidden from the security APIs
   isHidden bool
   // Users the role is mapped to
+  //
+  // User names or patterns. "*" maps the role to every user that
+  // authenticates, including the anonymous user when anonymous access is on.
   users []string
   // Backend roles the role is mapped to
+  //
+  // Names or patterns. A user holding any one of them gets the role.
   backendRoles []string
+  // Backend roles a user must all hold to get the role
+  //
+  // Names or patterns. Unlike backendRoles, holding only some of them does not
+  // map the role. Empty when the mapping has no such condition.
+  andBackendRoles []string
   // Hosts the role is mapped to
+  //
+  // Client addresses, host names, or patterns. Every user that connects from a
+  // matching host gets the role.
   hosts []string
   // Human-readable description, when set
   description string

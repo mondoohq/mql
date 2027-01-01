@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 import core
@@ -160,7 +160,7 @@ digitalocean @root {
   // Spaces (S3-compatible object storage) buckets
   //
   // Requires Spaces credentials (DIGITALOCEAN_SPACES_KEY /
-  // DIGITALOCEAN_SPACES_SECRET) to be configured.
+  // DIGITALOCEAN_SPACES_SECRET) to be configured. Null without them.
   spacesBuckets() []digitalocean.spacesBucket
   // Bring-your-own-IP prefixes advertised into the account
   byoipPrefixes() []digitalocean.byoipPrefix
@@ -4095,7 +4095,7 @@ private digitalocean.spacesKey.grant @defaults("bucketName permission") {
 digitalocean.spacesBucket @defaults("name region encryptionEnabled versioningStatus") {
   // Bucket name (globally unique within DigitalOcean Spaces)
   name string
-  // Spaces region the bucket lives in (e.g., "nyc3", "sfo3", "ams3", "sgp1", "fra1", "syd1", "tor1", "blr1")
+  // Spaces region the bucket lives in (for example nyc3, sfo3, ams3, fra1 or lon1)
   region string
   // Time the bucket was created
   createdAt time
@@ -4195,6 +4195,28 @@ digitalocean.spacesBucket @defaults("name region encryptionEnabled versioningSta
   // Null when the lifecycle configuration could not be read, as distinct
   // from an empty list.
   lifecycleRules []dict
+  // Whether access logging is switched on for the bucket
+  //
+  // Access logs record who read or wrote the bucket's objects, and are
+  // what an investigation of a leaked key or a public object relies on.
+  // False when the service answered that the bucket has no logging
+  // configuration, which is a real answer. Null when the service does not
+  // implement the bucket logging call, so a setting that could not be read
+  // is not reported as switched off. A read the credentials are not
+  // allowed to make is an error.
+  loggingEnabled() bool
+  // Bucket the access logs are delivered to
+  //
+  // Resolved by name from the Spaces buckets of the account. Null when
+  // logging is off or could not be read, and also when the target bucket
+  // is not among the buckets the credentials and the region scope list.
+  // A bucket that logs into itself returns itself.
+  loggingTargetBucket() digitalocean.spacesBucket
+  // Key prefix the access log objects are written under
+  //
+  // Empty when logs are written to the root of the target bucket. Null
+  // when logging is off or could not be read.
+  loggingTargetPrefix() string
   // Whether the bucket's contents are reachable by anyone on the internet
   //
   // True when an ACL grant targets the all-users or authenticated-users
@@ -4441,6 +4463,21 @@ private digitalocean.function.action @defaults("name runtime updatedAt") {
   updatedAt time
   // Web endpoint the action is published on; empty when the action is not web-exported
   webUrl string
+  // Names of the default parameters bound to the action
+  //
+  // The parameters passed to every invocation, sorted by name. Only the
+  // names are exposed, never the values, because parameters routinely
+  // hold API keys and database passwords. Use the names to find
+  // credentials stored on a function, for example
+  // `parameterNames.none(/(?i)secret|token|password/)`. Parameters
+  // inherited from the package are not included.
+  parameterNames() []string
+  // Names of the environment variables set on the action
+  //
+  // The variables the runtime exports to the function when it starts,
+  // sorted by name. Only the names are exposed, never the values, because
+  // environment variables routinely hold API keys and database passwords.
+  environmentVariableNames() []string
   // Whether anyone on the internet can invoke the action
   //
   // True when the action is web-exported and does not require an API key,
@@ -4754,7 +4791,8 @@ digitalocean.dropletAutoscalePool @defaults("id name status") {
   //
   // Deprecated in favor of template. Keys: `size`, `region`, `image`,
   // `tags`, `sshKeys`, `vpcUuid`, `projectId`, `ipv6`, `withDropletAgent`,
-  // `publicNetworking`, and `userData`.
+  // `publicNetworking`, and `userDataConfigured`. The user data script
+  // is not included, since it often holds credentials.
   dropletTemplate @maturity("deprecated") @replaced_by("digitalocean.dropletAutoscalePool.template") dict
   // Droplet template new members are created from; null when the API reports none
   template() digitalocean.dropletAutoscalePool.template
@@ -4778,7 +4816,8 @@ digitalocean.dropletAutoscalePool @defaults("id name status") {
 // its size, region, and image, the SSH keys that grant root access, the
 // VPC and project it joins, its tags, and whether it gets a public
 // address, IPv6, and the droplet agent. The user data script is not
-// exposed because bootstrap scripts routinely carry credentials.
+// exposed because bootstrap scripts routinely carry credentials;
+// `userDataConfigured` reports only whether the template has one.
 private digitalocean.dropletAutoscalePool.template @defaults("size region image") {
   // Size slug of new members
   size string
@@ -4804,6 +4843,14 @@ private digitalocean.dropletAutoscalePool.template @defaults("size region image"
   publicNetworking bool
   // Whether the droplet agent is installed on new members
   withDropletAgent bool
+  // Whether the template carries a user data script
+  //
+  // The script runs on every new member at first boot. Its content is
+  // withheld because bootstrap scripts routinely embed tokens and
+  // passwords, the same reason a droplet does not expose its user data.
+  // True means there is a script to review at the source for credentials
+  // in plaintext.
+  userDataConfigured bool
 }
 
 // Scaling event of a DigitalOcean droplet autoscale pool

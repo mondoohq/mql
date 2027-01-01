@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package connection
@@ -36,6 +36,10 @@ type CassandraConnection struct {
 	sessionOnce sync.Once
 	session     *gocql.Session
 	sessionErr  error
+
+	productLock sync.Mutex
+	// isScyllaDB is nil until the product is known.
+	isScyllaDB *bool
 }
 
 func NewCassandraConnection(id uint32, asset *inventory.Asset, conf *inventory.Config) (*CassandraConnection, error) {

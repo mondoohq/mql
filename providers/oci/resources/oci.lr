@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 import network
@@ -420,6 +420,13 @@ private oci.identity.domain.identityProvider @defaults("name type enabled") {
   jitUserProvGroupSAMLAttributeName string
   // Groups every provisioned user is added to
   jitUserProvAssignedGroups() []oci.identity.domain.group
+  // Mappings from groups asserted by the provider to domain groups
+  //
+  // One entry per explicit mapping: a user whose assertion names `idpGroup` is
+  // added to `group` when just-in-time provisioning runs. A mapping to an
+  // administrative group grants that access to whoever controls membership of
+  // the external group. Empty when the provider declares no mappings.
+  jitUserProvGroupMappings() []oci.identity.domain.identityProvider.groupMapping
   // Signing certificate of the provider, parsed
   //
   // The certificate the domain verifies the provider's signed assertions
@@ -432,6 +439,20 @@ private oci.identity.domain.identityProvider @defaults("name type enabled") {
   encryptionCertificate() network.certificate
   // When the provider was created
   created time
+}
+
+// Group mapping of an Oracle Cloud Infrastructure (OCI) identity domain identity provider
+//
+// Mapping from one group asserted by a federated identity provider to a group
+// of the identity domain. `idpGroup` is the group name as the provider sends
+// it, and `group` is the domain group its members are added to.
+private oci.identity.domain.identityProvider.groupMapping @defaults("idpGroup") {
+  // Group name as the identity provider asserts it
+  idpGroup string
+  // Domain group that members of the asserted group are added to
+  //
+  // Null when the mapped group is no longer in the domain.
+  group() oci.identity.domain.group
 }
 
 // Oracle Cloud Infrastructure (OCI) identity domain user
@@ -569,6 +590,19 @@ private oci.identity.domain.group @defaults("displayName") {
   description string
   // Number of members in the group
   memberCount int
+  // Users that are members of the group
+  //
+  // The domain users the group lists as members, so that the holders of a
+  // privileged group such as Administrators can be audited, for example
+  // `groups.where(displayName == "Administrators") { members { userName mfaStatus } }`.
+  // Only direct members of type User are listed. A member of any other type,
+  // and a member whose user the domain's user list does not return, is left
+  // out, so `memberCount` exceeds the length of this list when that happens.
+  // Applications are granted to a group rather than added as members and are
+  // not part of this list. The service refuses to return a group's members
+  // when a group has more than 10,000 of them, and reading the domain's
+  // groups then fails rather than reporting a shortened list.
+  members() []oci.identity.domain.user
   // Whether the group can be requested through an access-request workflow
   isRequestable bool
   // When the group was created
@@ -742,7 +776,10 @@ private oci.identity.domain.authenticationFactorSettings @defaults("mfaEnrollmen
 // public, or trusted, which decides whether a client secret is expected
 // to be kept private. `allowedGrants` lists the OAuth grant types the
 // app may use, so an app permitted the resource-owner password grant is
-// distinguishable from one restricted to authorization code.
+// distinguishable from one restricted to authorization code. The OAuth client
+// configuration covers `redirectUris`, `trustScope`, `allowedScopes`,
+// `grantedAppRoles`, token lifetimes and the network perimeters token
+// requests may come from. The client secret is never exposed.
 private oci.identity.domain.app @defaults("displayName isOAuthClient active") {
   // Application SCIM identifier
   id string
@@ -805,6 +842,83 @@ private oci.identity.domain.app @defaults("displayName isOAuthClient active") {
   // RSA-v1.5 or RSA-OAEP. Empty when the application is not a SAML service
   // provider.
   samlKeyEncryptionAlgorithm string
+  // Creation time
+  createdAt time
+  // Protocol used to sign users in to the application
+  //
+  // OIDC, SAML, FORMFILL, or RADIUS. Null when the application has no sign-in
+  // protocol configured.
+  loginMechanism string
+  // Redirect URIs the application may receive authorization responses on
+  //
+  // The addresses an authorization code or token may be sent to. A URI with a
+  // wildcard, a plain http scheme, or a host the application's owner does not
+  // control lets someone else receive the response. Empty when none are
+  // registered.
+  redirectUris []string
+  // Whether redirect URIs may use any URL scheme
+  //
+  // True when the domain accepts every scheme in `redirectUris` and does not
+  // check that each value is a well-formed URI. Null when the application
+  // does not report the setting.
+  allUrlSchemesAllowed bool
+  // URIs the application may be redirected to after sign-out
+  postLogoutRedirectUris []string
+  // URI the domain calls to sign the application out during a global sign-out
+  //
+  // Null when none is registered.
+  logoutUri string
+  // Scope of resources the application is trusted to access as an OAuth client
+  //
+  // Explicit limits the application to the scopes listed in `allowedScopes`.
+  // Account lets it obtain any scope of any resource application in the
+  // account, and Tags any scope of a resource application carrying a matching
+  // tag. Default applies the trust scope configured for the whole domain.
+  // Null when the application does not report a trust scope.
+  trustScope string
+  // Fully qualified scopes the application may request as an OAuth client
+  //
+  // The scopes of this and other applications that were granted to the
+  // application, each as the audience of the resource application followed by
+  // the scope name. Only these apply when `trustScope` is Explicit.
+  allowedScopes []string
+  // Scopes the application defines as an OAuth resource
+  //
+  // Each entry carries `value` with the scope name, `fqs` with the fully
+  // qualified scope, `displayName`, `description`, and `requiresConsent`.
+  scopes []dict
+  // Application roles of other applications granted to the application
+  //
+  // The roles the application holds when it calls other applications with
+  // its own credentials. Each entry carries `id` and `name` of the role,
+  // `appId` and `appName` of the application defining it, `adminRole`
+  // telling whether the role confers administrative privilege, and `type`
+  // as direct or indirect. An application holding an administrator role with
+  // the client credentials grant can administer the domain without a user.
+  grantedAppRoles []dict
+  // Whether user consent is skipped for every scope
+  //
+  // Null when the application does not report the setting.
+  bypassConsent bool
+  // Lifetime of access tokens issued for the application, in seconds
+  //
+  // Null when the application sets no lifetime of its own.
+  accessTokenExpirySeconds int
+  // Lifetime of refresh tokens issued for the application, in seconds
+  //
+  // Null when the application sets no lifetime of its own.
+  refreshTokenExpirySeconds int
+  // Whether client addresses are checked against network perimeters
+  //
+  // anywhere accepts token requests from any address, whitelisted only from
+  // the perimeters in `allowedNetworkPerimeters`. Null when the application
+  // does not report the setting.
+  clientIpChecking string
+  // Network perimeters the application may request tokens from
+  //
+  // The perimeters applied when `clientIpChecking` is whitelisted. Empty when
+  // none are assigned.
+  allowedNetworkPerimeters() []oci.identity.domain.networkPerimeter
 }
 
 
@@ -1482,16 +1596,17 @@ private oci.network.exposure @defaults("internetReachable hasPublicIp") {
   // or ranges as wide, such as `0.0.0.0/1` in one rule plus `128.0.0.0/1` in
   // another). A single public `/8` is not as wide. ICMP rules do not count.
   //
-  // True also when no NSG is attached (OCI's default open posture). For compute,
-  // the subnet's internet-ingress policy is applied only to internetReachable,
-  // not here.
+  // Null when no NSG is attached, since the subnet's security lists alone then
+  // decide. An instance is true when the groups of any of its VNICs admit the
+  // internet, and otherwise null when one of its VNICs has no group. For
+  // compute, the subnet's internet-ingress policy is applied only to
+  // internetReachable, not here.
   securityGroupAllowsIngress bool
   // Whether the subnet's security list admits inbound traffic from the internet
   //
   // The ingress rules of all the subnet's security lists are judged together
   // per protocol and destination port, as for `securityGroupAllowsIngress`.
-  // True also when no security list is resolvable, matching the network
-  // security group default. OCI evaluates the union of security list and NSG
+  // True also when no security list is resolvable. OCI evaluates the union of security list and NSG
   // rules, so either layer admitting the internet opens ingress.
   securityListAllowsIngress bool
   // Whether the subnet routes a default route to an enabled internet gateway
@@ -3542,7 +3657,11 @@ private oci.objectStorage.bucket {
   region oci.region
   // OCID of the principal that created the bucket
   createdBy() string
-  // User that created the bucket, when the creating principal is an IAM user
+  // User that created the bucket
+  //
+  // Null when the bucket was created by a principal that is not an IAM user,
+  // for example an instance principal or a federated identity, and when the
+  // user is no longer in the tenancy.
   createdByUser() oci.identity.user
   // Public access type (NoPublicAccess, ObjectRead, ObjectReadWithoutList)
   publicAccessType() string
@@ -6628,6 +6747,21 @@ private oci.queue.queue @defaults("name state") {
   timeoutInSeconds() int
   // Delivery attempts before a message moves to the dead-letter queue
   deadLetterQueueDeliveryCount() int
+  // Queue type: STANDARD, or FIFO for ordered delivery
+  type string
+  // Whether a FIFO queue detects duplicates by the content of the message
+  //
+  // When true, a message without a deduplication ID is compared by its
+  // payload. Null for a queue that is not FIFO.
+  contentBasedDeduplicationEnabled bool
+  // How long a FIFO queue remembers a message to detect duplicates, in seconds
+  //
+  // Null for a queue that is not FIFO.
+  deduplicationWindowSeconds int
+  // Messages a FIFO queue lets be in flight at once per channel
+  //
+  // Null for a queue that is not FIFO.
+  maxInflightPerChannel int
   // Capabilities enabled on the queue (CONSUMER_GROUPS, LARGE_MESSAGES)
   capabilities []string
   // Lifecycle state (CREATING, UPDATING, ACTIVE, INACTIVE, DELETING, DELETED, FAILED)
@@ -7692,6 +7826,11 @@ private oci.networkFirewall.policy @defaults("name") {
   // Named groups of URL patterns evaluated against the HTTP(S) request target
   // of decrypted traffic.
   urlLists() []oci.networkFirewall.policy.urlList
+  // URL filtering profiles the policy's security rules apply
+  //
+  // Each profile allows, alerts on or blocks traffic by URL list and by
+  // predefined URL category. A security rule names the profile it applies.
+  urlFilteringProfiles() []oci.networkFirewall.policy.urlFilteringProfile
   // Services the policy's rules match on
   //
   // Named TCP or UDP port ranges. Together with applications these define the
@@ -7781,6 +7920,10 @@ private oci.networkFirewall.policy.securityRule @defaults("name action inspectio
   services() []oci.networkFirewall.policy.service
   // URL pattern lists the rule matches
   urlLists() []oci.networkFirewall.policy.urlList
+  // URL filtering profile the rule applies to matching traffic
+  //
+  // Null when the rule applies none.
+  urlFilteringProfile() oci.networkFirewall.policy.urlFilteringProfile
 }
 
 // Named group of addresses in a network firewall policy
@@ -7824,6 +7967,42 @@ private oci.networkFirewall.policy.urlList @defaults("name totalUrls") {
   // Each entry: {type, pattern}, where a `SIMPLE` type pattern may use `*` as
   // a leading wildcard for subdomains and a trailing wildcard for paths.
   urls() []dict
+}
+
+// OCI network firewall URL filtering profile
+//
+// What happens to web traffic by URL list and predefined URL category, along
+// with safe search enforcement and what is logged. A profile has an effect
+// only through the security rules that apply it.
+private oci.networkFirewall.policy.urlFilteringProfile @defaults("name safeSearchEnabled") {
+  // Name of the profile, unique within its policy
+  name string
+  // Description of the profile
+  description string
+  // Actions the profile takes, one for each URL list or predefined category
+  categoryActions() []oci.networkFirewall.policy.urlFilteringProfile.categoryAction
+  // Whether search results are blocked unless the strictest safe search is on
+  safeSearchEnabled() bool
+  // Whether only the main page is logged, without the pages it embeds
+  containerPageOnlyLoggingEnabled() bool
+  // HTTP request headers that are logged, for example User-Agent
+  loggedHttpHeaders() []string
+}
+
+// Action of an OCI URL filtering profile on one URL list or predefined category
+private oci.networkFirewall.policy.urlFilteringProfile.categoryAction @defaults("type name action") {
+  // What the name refers to: URL_LIST or PRE_DEFINED_CATEGORY
+  //
+  // When both match a URL, the URL_LIST entry takes precedence.
+  type string
+  // Name of the URL list or predefined category
+  name string
+  // Action on matching traffic: ALLOW, ALERT, or BLOCK
+  action string
+  // URL pattern list the action applies to
+  //
+  // Null when the action applies to a predefined category.
+  urlList() oci.networkFirewall.policy.urlList
 }
 
 // TCP or UDP service in a network firewall policy
@@ -7995,6 +8174,18 @@ private oci.networkFirewall.policy.decryptionRule @defaults("name action decrypt
   decryptionProfile string
   // Name of the mapped secret holding the certificate used to decrypt
   secret string
+  // URL pattern lists the rule matches
+  //
+  // Empty when the rule matches on none of them, which means that URL lists
+  // don't restrict the rule.
+  urlLists() []oci.networkFirewall.policy.urlList
+  // Predefined URL categories the rule matches
+  predefinedUrlCategories() []string
+  // Service lists the rule matches
+  //
+  // Empty when the rule matches on none of them, which means that the rule
+  // applies to every service.
+  serviceLists() []oci.networkFirewall.policy.serviceList
   // Position in the policy's evaluation order
   priorityOrder int
   // Rule description
@@ -8215,7 +8406,8 @@ private oci.oke.cluster @defaults("name") {
   // User that created the cluster
   //
   // Null when the cluster was created by a principal that is not an IAM user,
-  // for example an instance principal or a federated identity.
+  // for example an instance principal or a federated identity, and when the
+  // user is no longer in the tenancy.
   createdByUser() oci.identity.user
   // Last time the cluster was updated
   timeUpdated time
@@ -8223,7 +8415,8 @@ private oci.oke.cluster @defaults("name") {
   //
   // Null when the cluster was never updated after creation, or when the
   // updating principal is not an IAM user, for example an instance principal
-  // or a federated identity.
+  // or a federated identity. Null also when the user is no longer in the
+  // tenancy.
   updatedByUser() oci.identity.user
   // Expiry of the cluster's own credentials
   //
@@ -8920,6 +9113,15 @@ private oci.containerInstances.instance @defaults("name") {
   // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
   // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
+  // Volumes the instance offers to its containers
+  //
+  // Each entry has `name` and `type` (EMPTYDIR, CONFIGFILE or
+  // OCI_FSS_FILE_SYSTEM). An EMPTYDIR volume adds `backingStore`
+  // (EPHEMERAL_STORAGE or MEMORY). A CONFIGFILE volume adds `configFiles`, a
+  // list of `fileName` and `path` for each file it holds. The file contents
+  // are never read, since configuration files often hold secrets. An
+  // OCI_FSS_FILE_SYSTEM volume adds `isEncryptedInTransit`.
+  volumes() []dict
   // Containers running on this instance
   containers() []oci.containerInstances.container
 }
@@ -8998,6 +9200,29 @@ private oci.containerInstances.container @defaults("name") {
   addedCapabilities []string
   // Linux capabilities dropped from the container's default set
   droppedCapabilities []string
+  // Names of the environment variables set on the container
+  //
+  // Variable names only, sorted. The values often hold secrets such as
+  // passwords and API keys, so they are never read into a query result. A
+  // name such as `DB_PASSWORD` shows that a credential is passed in plain
+  // text instead of through a vault secret.
+  environmentVariableNames() []string
+  // Command that replaces the image's ENTRYPOINT
+  //
+  // Empty when the container runs the ENTRYPOINT its image defines.
+  command() []string
+  // Arguments passed to the container's ENTRYPOINT process
+  arguments() []string
+  // Working directory of the container process
+  //
+  // Null when the container uses the working directory its image defines.
+  workingDirectory() string
+  // Volumes mounted into the container
+  //
+  // Each entry has `mountPath`, `volumeName` (a volume of the container
+  // instance), `subPath`, `isReadOnly` and `partition`. An `isReadOnly` that
+  // is null or false means the volume is mounted with write access.
+  volumeMounts() []dict
   // Creation time
   created time
   // Last update time
@@ -9866,6 +10091,77 @@ private oci.database.autonomousDatabase @defaults("name") {
   // public internet. Non-null is itself the exposure signal: it means those
   // consoles answer from outside the tenancy's network.
   publicManagementUrls() oci.database.autonomousDatabase.consoleUrls
+  // Private endpoint host name
+  //
+  // The fully qualified domain name clients inside the virtual cloud network
+  // connect to. Null when the database has no private endpoint.
+  privateEndpointFqdn string
+  // Connection string profiles the database offers
+  //
+  // Each entry describes one way a client can connect: {name, protocol,
+  // tlsAuthentication, consumerGroup, hostFormat, sessionMode, syntaxFormat,
+  // isRegional, value}. `protocol` is TCP or TCPS. `tlsAuthentication` is
+  // MUTUAL when the client must present a certificate from the database
+  // wallet, and SERVER when one-way TLS without a wallet is accepted, so an
+  // entry with SERVER means the database can be reached with a user name and
+  // password alone. `consumerGroup` is the service level, such as HIGH,
+  // MEDIUM, LOW, TP, or TPURGENT. `value` is the connect descriptor, which
+  // names the host, port and service and carries no credentials. A key is
+  // null when OCI does not report it. Null when OCI reports no profiles,
+  // which says nothing about which connections are accepted.
+  connectionProfiles []dict
+  // Built-in database tools and whether each is enabled
+  //
+  // Each entry: {name, isEnabled, computeCount, maxIdleTimeInMinutes}. `name`
+  // identifies the tool, for example APEX, DATABASE_ACTIONS, GRAPH_STUDIO,
+  // OML, DATA_TRANSFORMS, ORDS, MONGODB_API, or SPATIAL_STUDIO. Read it with
+  // publicManagementUrls to see which enabled tools have an interface on the
+  // public endpoint. `isEnabled` is null when OCI does not report it, which
+  // is not the same as disabled. Null when OCI reports no tool list.
+  databaseTools []dict
+  // Email addresses Oracle notifies about this database
+  //
+  // The customer contacts that receive Oracle's operational notices, such as
+  // maintenance announcements and security bulletins. An empty list means no
+  // one is notified. Null when OCI does not report the contacts.
+  customerContacts []string
+  // Maintenance schedule the database follows
+  //
+  // EARLY applies patches ahead of the regular cycle, REGULAR follows it.
+  // Applies to serverless databases. Null when OCI does not report a
+  // schedule type.
+  maintenanceScheduleType string
+  // Status of Operations Insights for the database
+  //
+  // One of ENABLING, ENABLED, DISABLING, NOT_ENABLED, FAILED_ENABLING, or
+  // FAILED_DISABLING. Null when OCI does not report a status.
+  operationsInsightsStatus string
+  // Status of Database Management for the database
+  //
+  // One of ENABLING, ENABLED, DISABLING, NOT_ENABLED, FAILED_ENABLING, or
+  // FAILED_DISABLING. Null when OCI does not report a status.
+  databaseManagementStatus string
+  // Whether storage auto-scaling is enabled
+  //
+  // When true the database grows its allocated storage on its own. Null
+  // when OCI does not report the setting.
+  storageAutoScalingEnabled bool
+  // Local disaster recovery type
+  //
+  // ADG keeps an Autonomous Data Guard standby in the same region for fast
+  // failover, BACKUP_BASED recovers from backups with a longer recovery time.
+  // Null when OCI does not report a type.
+  localDisasterRecoveryType string
+  // Whether the database runs a preview version
+  //
+  // Preview versions are released for evaluation ahead of general
+  // availability. Null when OCI does not report it.
+  preview bool
+  // Security attributes applied to this resource, resolved
+  //
+  // Each labelling as a row carrying its namespace, its definition and whether
+  // that namespace enforces or only audits.
+  appliedSecurityAttributes() []oci.securityAttributes.applied
   // Lifecycle state
   //
   // For example: PROVISIONING, AVAILABLE, STOPPING, STOPPED, STARTING, TERMINATING, TERMINATED, UNAVAILABLE, RESTORE_IN_PROGRESS, RESTORE_FAILED, BACKUP_IN_PROGRESS, SCALE_IN_PROGRESS, AVAILABLE_NEEDS_ATTENTION, UPDATING, MAINTENANCE_IN_PROGRESS, RESTARTING, RECREATING, ROLE_CHANGE_IN_PROGRESS, UPGRADING, INACCESSIBLE, STANDBY.
@@ -10018,7 +10314,7 @@ private oci.apigateway.deployment @defaults("name pathPrefix") {
   corsAllowedOrigins() []string
   // Whether CORS requests may include credentials
   corsAllowCredentials() bool
-  // Maximum number of requests per second allowed (0 if rate limiting is not configured)
+  // Maximum number of requests per second allowed (null if rate limiting is not configured)
   rateLimitPerSecond() int
   // Rate limiting grouping key (e.g., CLIENT_IP); empty when not configured
   rateLimitKey() string
@@ -12263,6 +12559,10 @@ private oci.ai.dataScience.notebookSession @defaults("name state") {
   //
   // Null when the session is not reached through a private endpoint.
   privateEndpoint() oci.ai.dataScience.privateEndpoint
+  // Public keys, in OpenSSH format, that may open an SSH connection to the session
+  sshPublicKeys() []string
+  // Ports of the session exposed over its URL, keyed by URI path prefix
+  portMappings() map[string]int
   // URL used to access the session
   notebookSessionUrl string
   // Lifecycle state (e.g., CREATING, ACTIVE, DELETING, DELETED, FAILED, INACTIVE, UPDATING)
@@ -15569,7 +15869,8 @@ private oci.cloudGuard.managedList @defaults("name listType feedProvider") {
 // A session of a bastion, keyed by its OCID: managed SSH to an instance, port
 // forwarding to a private IP address and port, or dynamic port forwarding
 // (a SOCKS proxy into the target subnet), with its target, operating system
-// user, time to live, and state.
+// user, time to live, expiry, state, and the type and fingerprint of the SSH
+// public key allowed to use it.
 private oci.bastion.session @defaults("name sessionType state") {
   // Session OCID
   id string
@@ -15591,4 +15892,50 @@ private oci.bastion.session @defaults("name sessionType state") {
   targetUser string
   // Creation time
   created time
+  // Message describing the lifecycle state
+  //
+  // The service's explanation of the current state, such as the reason a
+  // session failed. Null when the service reports none.
+  stateDetails string
+  // Last update time
+  //
+  // Null when the service reports none.
+  updatedAt time
+  // Time the session expires
+  //
+  // The creation time plus the time to live. A session in the ACTIVE state
+  // whose expiry is still ahead is a tunnel that can be used right now, for
+  // example `sessions.where(state == "ACTIVE" && expiresAt > time.now)`. Null
+  // when the service reports no creation time or no time to live.
+  expiresAt time
+  // Display name of the target resource
+  //
+  // The name of the instance the session connects to, as recorded on the
+  // session. Null when the target is an IP address or a domain name, or the
+  // session is dynamic port forwarding.
+  targetDisplayName string
+  // Fully qualified domain name the session connects to
+  //
+  // Null unless a port forwarding session names its target by domain name.
+  targetFqdn string
+  // User name for connecting to the bastion
+  //
+  // The user name of the SSH connection to the bastion itself, which is not
+  // the operating system user on the target. Null when the service reports
+  // none.
+  bastionUserName() string
+  // Algorithm of the SSH public key of the session
+  //
+  // The key algorithm named in the OpenSSH public key registered for the
+  // session, for example ssh-rsa or ssh-ed25519. Only the public half of the
+  // key pair is ever read; the private key stays with the person who opened
+  // the session. Null when the key does not parse.
+  sshPublicKeyType() string
+  // SHA-256 fingerprint of the SSH public key of the session
+  //
+  // The fingerprint in the form OpenSSH prints, `SHA256:` followed by the
+  // unpadded base64 digest, which identifies the key pair that may use the
+  // session and matches the same key across sessions. A fingerprint of a
+  // public key is not a secret. Null when the key does not parse.
+  sshPublicKeyFingerprint() string
 }

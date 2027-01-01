@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package cmd
@@ -25,6 +25,7 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers-sdk/v1/upstream"
+	"go.mondoo.com/mql/utils/stringx"
 )
 
 func init() {
@@ -200,7 +201,7 @@ func StartShell(runtime *providers.Runtime, conf *ShellConfig) error {
 	if connectAsset.Runtime != nil && connectAsset.Runtime.Provider.Connection != nil &&
 		connectAsset.Runtime.Provider.Connection.Asset != nil &&
 		connectAsset.Runtime.Provider.Connection.Asset.Platform != nil {
-		log.Info().Msgf("connected to %s", connectAsset.Runtime.Provider.Connection.Asset.Platform.Title)
+		log.Info().Msgf("connected to %s", stringx.EscapeControl(connectAsset.Runtime.Provider.Connection.Asset.Platform.Title))
 	}
 
 	onCloseHandler := func() {

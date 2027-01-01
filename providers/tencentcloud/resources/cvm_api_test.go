@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -195,4 +195,88 @@ func TestFetchCvmImageSharedAccounts(t *testing.T) {
 	accounts, err := fetchCvmImageSharedAccounts(api.cvmClient(t), "img-private1")
 	require.NoError(t, err)
 	assert.Equal(t, []string{"100000000099"}, accounts)
+}
+
+func TestFetchCvmKeyPairsPaginates(t *testing.T) {
+	// Synthetic: from https://www.tencentcloud.com/document/api/213/15699
+	// (DescribeKeyPairs, KeyPairSet), 2 key pairs over two pages; the fixture
+	// shrinks the pages by reporting TotalCount 2 with 1 per page. No target
+	// showed this.
+	api := newFakeAPI(t, func(action string, params map[string]any) string {
+		require.Equal(t, "DescribeKeyPairs", action)
+		assert.EqualValues(t, regionalPageSize, params["Limit"])
+		if offsetParam(params) == 0 {
+			return `{"TotalCount":2,"KeyPairSet":[{"KeyId":"skey-example1","KeyName":"ops","ProjectId":0,
+				"Description":"shared ops key","PublicKey":"ssh-rsa AAAAexample skey-example1",
+				"AssociatedInstanceIds":["ins-example1"],"CreatedTime":"2023-11-02T08:30:00Z",
+				"Tags":[{"Key":"team","Value":"ops"}]}],"RequestId":"r"}`
+		}
+		return `{"TotalCount":2,"KeyPairSet":[{"KeyId":"skey-second"}],"RequestId":"r"}`
+	})
+	keyPairs, err := fetchCvmKeyPairs(api.cvmClient(t))
+	require.NoError(t, err)
+	require.Len(t, keyPairs, 2)
+	assert.Equal(t, 100, offsetParam(api.calls[1].params), "the second page starts after the first full page")
+
+	args := cvmKeyPairArgs(keyPairs[0])
+	assert.Equal(t, "tencentcloud.cvm.keyPair/skey-example1", args["__id"].Value)
+	assert.Equal(t, "skey-example1", args["keyId"].Value)
+	assert.Equal(t, "ops", args["name"].Value)
+	assert.Equal(t, "shared ops key", args["description"].Value)
+	assert.Equal(t, int64(0), args["projectId"].Value)
+	assert.Equal(t, "ssh-rsa AAAAexample skey-example1", args["publicKey"].Value)
+	assert.Equal(t, map[string]any{"team": "ops"}, args["tags"].Value)
+	assert.Equal(t, time.Date(2023, 11, 2, 8, 30, 0, 0, time.UTC), *args["createdAt"].Value.(*time.Time))
+
+	bare := cvmKeyPairArgs(keyPairs[1])
+	assert.Nil(t, bare["name"].Value)
+	assert.Nil(t, bare["projectId"].Value, "an absent project is null, not the default project 0")
+	assert.Nil(t, bare["createdAt"].Value)
+}
+
+func TestFetchCvmUserDataPresence(t *testing.T) {
+	// Synthetic: from https://www.tencentcloud.com/document/api/213/107981
+	// (DescribeInstancesAttributes, InstanceSet): one instance with user data
+	// (Base64), one with an empty value, one without the attribute, and one
+	// the service does not answer for. No target showed this.
+	api := newFakeAPI(t, func(action string, params map[string]any) string {
+		require.Equal(t, "DescribeInstancesAttributes", action)
+		assert.Equal(t, []any{"UserData"}, params["Attributes"])
+		assert.Equal(t, []any{"ins-script", "ins-empty", "ins-none", "ins-gone"}, params["InstanceIds"])
+		return `{"InstanceSet":[
+			{"InstanceId":"ins-script","Attributes":{"UserData":"QUJD"}},
+			{"InstanceId":"ins-empty","Attributes":{"UserData":""}},
+			{"InstanceId":"ins-none","Attributes":{}}
+		],"RequestId":"r"}`
+	})
+	present, err := fetchCvmUserDataPresence(api.cvmClient(t), []string{"ins-script", "ins-empty", "ins-none", "ins-gone"})
+	require.NoError(t, err)
+	assert.Equal(t, map[string]bool{"ins-script": true, "ins-empty": false, "ins-none": false}, present,
+		"an instance without an answer has no entry, so it reads as null")
+}
+
+func TestFetchCvmUserDataPresenceBatchesByHundred(t *testing.T) {
+	// Synthetic: 130 instances in one region; no target showed this.
+	ids := make([]string, 130)
+	for i := range ids {
+		ids[i] = fmt.Sprintf("ins-%03d", i)
+	}
+	api := newFakeAPI(t, func(_ string, params map[string]any) string {
+		return `{"InstanceSet":[],"RequestId":"r"}`
+	})
+	_, err := fetchCvmUserDataPresence(api.cvmClient(t), ids)
+	require.NoError(t, err)
+	require.Len(t, api.calls, 2)
+	assert.Len(t, api.calls[0].params["InstanceIds"], 100)
+	assert.Len(t, api.calls[1].params["InstanceIds"], 30)
+}
+
+func TestFetchCvmUserDataPresenceNoInstancesNoCall(t *testing.T) {
+	// Synthetic: a region without instances must not call the API, which
+	// rejects an empty InstanceIds list. No target showed this.
+	api := newFakeAPI(t, func(string, map[string]any) string { return `{"RequestId":"r"}` })
+	present, err := fetchCvmUserDataPresence(api.cvmClient(t), nil)
+	require.NoError(t, err)
+	assert.Empty(t, present)
+	assert.Empty(t, api.calls)
 }

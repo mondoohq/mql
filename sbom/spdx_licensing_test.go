@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package sbom
@@ -169,4 +169,12 @@ func TestSPDXDecoderKeepsAConclusionWithNoDeclaration(t *testing.T) {
 	assert.Equal(t, LicenseAcquisition_LICENSE_ACQUISITION_CONCLUDED, licenses[0].GetAcquisition())
 	assert.Equal(t, "Apache-2.0", licenses[0].GetSpdxId())
 	assert.Equal(t, "Apache-2.0", back.Packages[0].License, "the scalar falls back to the conclusion")
+}
+
+// Synthetic: a license reference with a line break; no target showed this.
+func TestSPDXLicenseReferenceWithALineBreak(t *testing.T) {
+	extracted := extractedLicenseSet{}
+	assert.Equal(t, "MIT OR LicenseRef-a-b", spdxListedExpression("MIT OR LicenseRef-a\nb", extracted))
+	assert.Equal(t, extractedLicenseSet{"LicenseRef-a-b": "LicenseRef-a\nb"}, extracted)
+	assert.Equal(t, "LicenseRef-a_b", spdxListedExpression("LicenseRef-a_b", extracted))
 }
