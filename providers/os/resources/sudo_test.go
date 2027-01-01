@@ -762,6 +762,35 @@ func TestSudoValidateNullWithoutSiblingVisudo(t *testing.T) {
 	assert.True(t, validate.IsNull())
 }
 
+// Synthetic: the NixOS layout, where sudo is a wrapper and its visudo is in
+// the system profile; no target showed this.
+func TestSudoValidateFindsVisudoOfTheDetectedSudo(t *testing.T) {
+	const sudo, visudo = "/run/wrappers/bin/sudo", "/run/current-system/sw/bin/visudo"
+	conn, err := mock.New(0, &inventory.Asset{Platform: &inventory.Platform{
+		Name:   "nixos",
+		Family: []string{"linux", "unix", "os"},
+	}}, mock.WithData(&mock.TomlData{
+		Files: map[string]*mock.MockFileData{
+			sudo:   {Path: sudo, Content: "binary"},
+			visudo: {Path: visudo, Content: "binary"},
+		},
+		Commands: map[string]*mock.Command{
+			"sh -c 'command -v sudo'":       {Stdout: sudo + "\n"},
+			"sh -c 'command -v visudo'":     {Stdout: visudo + "\n"},
+			buildVisudoCheckCommand(visudo): {Stdout: visudoCOK},
+		},
+	}))
+	require.NoError(t, err)
+	runtime := &plugin.Runtime{Connection: conn, Resources: &syncx.Map[plugin.Resource]{}}
+
+	res, err := NewResource(runtime, "sudo", map[string]*llx.RawData{})
+	require.NoError(t, err)
+	validate := res.(*mqlSudo).GetValidate()
+	require.NoError(t, validate.Error)
+	require.NotNil(t, validate.Data)
+	assert.True(t, validate.Data.Valid.Data)
+}
+
 func TestSudoIDIncludesExplicitPath(t *testing.T) {
 	runtime := sudoValidateRuntime(t, debian13SudoFiles)
 

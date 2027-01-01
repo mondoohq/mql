@@ -414,7 +414,9 @@ func (s *mqlSudo) validate() (*mqlSudoValidation, error) {
 	sudoPath := s.GetPath().Data
 
 	visudo := visudoForSudo(&afero.Afero{Fs: conn.FileSystem()}, sudoPath)
-	if visudo == "" && isCommonSudoPath(sudoPath) {
+	// The sudo the host itself resolves may have its visudo elsewhere, as on
+	// NixOS: /run/wrappers/bin/sudo and /run/current-system/sw/bin/visudo.
+	if visudo == "" && (isCommonSudoPath(sudoPath) || sudoPath == lookupSudoViaCommand(conn)) {
 		visudo = resolveVisudoPath(conn)
 	}
 	if visudo == "" {
