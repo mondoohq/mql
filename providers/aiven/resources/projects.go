@@ -116,10 +116,14 @@ func (p *mqlAivenProject) billingGroup() (*mqlAivenBillingGroup, error) {
 		setNull(&p.BillingGroup)
 		return nil, nil
 	}
-	res, err := CreateResource(p.MqlRuntime, "aiven.billingGroup", map[string]*llx.RawData{
-		"__id": llx.StringData(p.billingGroupID),
-		"id":   llx.StringData(p.billingGroupID),
-		"name": llx.StringData(p.billingGroupName),
+	return newBillingGroup(p.MqlRuntime, p.billingGroupID, p.billingGroupName)
+}
+
+func newBillingGroup(runtime *plugin.Runtime, id, name string) (*mqlAivenBillingGroup, error) {
+	res, err := CreateResource(runtime, "aiven.billingGroup", map[string]*llx.RawData{
+		"__id": llx.StringData(id),
+		"id":   llx.StringData(id),
+		"name": llx.StringData(name),
 	})
 	if err != nil {
 		return nil, err

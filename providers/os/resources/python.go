@@ -599,7 +599,7 @@ type mqlPythonPackageInternal struct {
 }
 
 func (r *mqlPythonPackage) dependencies() ([]any, error) {
-	obj, err := CreateResource(r.MqlRuntime, "python", nil)
+	obj, err := NewResource(r.MqlRuntime, "python", map[string]*llx.RawData{"path": llx.StringData(r.siteDir)})
 	if err != nil {
 		return nil, err
 	}

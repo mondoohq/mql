@@ -4,9 +4,13 @@
 package resources
 
 import (
+	"fmt"
 	"testing"
 	"time"
 
+	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/service/guardduty"
+	"github.com/aws/aws-sdk-go-v2/service/guardduty/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -223,4 +227,54 @@ func TestParseAwsTimestampRejectsGarbage(t *testing.T) {
 	} {
 		assert.Nil(t, parseAwsTimestamp(input), "must not parse %q", input)
 	}
+}
+
+func TestGuarddutyDetectorAdministrator(t *testing.T) {
+	stub := func(t *testing.T, calls *int, answer any) *mqlAwsGuarddutyDetector {
+		rt := testRuntime()
+		rt.Connection = stubAwsConn(t, func(params any) (any, error) {
+			if _, ok := params.(*guardduty.GetAdministratorAccountInput); !ok {
+				return nil, fmt.Errorf("unexpected call %T", params)
+			}
+			*calls++
+			if err, ok := answer.(error); ok {
+				return nil, err
+			}
+			return answer, nil
+		})
+		return &mqlAwsGuarddutyDetector{MqlRuntime: rt, Region: setString("us-east-1"), Id: setString("d1")}
+	}
+
+	// Synthetic: a member account; no target showed this.
+	t.Run("administrator", func(t *testing.T) {
+		calls := 0
+		detector := stub(t, &calls, &guardduty.GetAdministratorAccountOutput{Administrator: &types.Administrator{
+			AccountId: aws.String("210987654321"), RelationshipStatus: aws.String("Enabled"),
+		}})
+		account := detector.GetAdministratorAccount()
+		require.NoError(t, account.Error)
+		assert.Equal(t, "210987654321", account.Data.Id.Data)
+		assert.Equal(t, "Enabled", detector.GetAdministratorRelationshipStatus().Data)
+		assert.Equal(t, 1, calls)
+	})
+
+	// Measured: an account without an administrator reads as null, eu-west-3, 2026-12-29.
+	// Synthetic: the answer with an empty record.
+	for name, admin := range map[string]*types.Administrator{"absent": nil, "empty": {}} {
+		t.Run(name, func(t *testing.T) {
+			calls := 0
+			detector := stub(t, &calls, &guardduty.GetAdministratorAccountOutput{Administrator: admin})
+			assert.True(t, detector.GetAdministratorAccount().IsNull())
+			assert.True(t, detector.GetAdministratorRelationshipStatus().IsNull())
+		})
+	}
+
+	// Synthetic: the refusal of a role without guardduty:GetAdministratorAccount.
+	t.Run("refused", func(t *testing.T) {
+		enableStructuredErrors(t)
+		calls := 0
+		detector := stub(t, &calls, awsAPIErr(403, "AccessDeniedException", "User is not authorized to perform: guardduty:GetAdministratorAccount"))
+		requireForbidden(t, detector.GetAdministratorAccount().Error, "guardduty:GetAdministratorAccount")
+		requireForbidden(t, detector.GetAdministratorRelationshipStatus().Error, "guardduty:GetAdministratorAccount")
+	})
 }

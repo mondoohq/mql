@@ -124,6 +124,7 @@ func (r *mqlAlicloudSlb) serverCertificates() ([]any, error) {
 	}
 
 	res := []any{}
+	sweep := newRegionSweep("CLB server certificate", "slb:DescribeServerCertificates")
 	for _, region := range regions {
 		client, err := conn.SlbClient(region)
 		if err != nil {
@@ -133,9 +134,12 @@ func (r *mqlAlicloudSlb) serverCertificates() ([]any, error) {
 			RegionId: new(region),
 		})
 		if err != nil {
-			logSkippedRegion(err, "CLB server certificate", region)
+			if err := sweep.failed(region, err); err != nil {
+				return nil, err
+			}
 			continue
 		}
+		sweep.answered(region)
 		if resp == nil || resp.Body == nil || resp.Body.ServerCertificates == nil {
 			continue
 		}
@@ -151,7 +155,7 @@ func (r *mqlAlicloudSlb) serverCertificates() ([]any, error) {
 			res = append(res, resource)
 		}
 	}
-	return res, nil
+	return sweep.result(res, &r.ServerCertificates)
 }
 
 // caCertificates lists the CLB CA certificates of every scanned region, with
@@ -164,6 +168,7 @@ func (r *mqlAlicloudSlb) caCertificates() ([]any, error) {
 	}
 
 	res := []any{}
+	sweep := newRegionSweep("CLB CA certificate", "slb:DescribeCACertificates")
 	for _, region := range regions {
 		client, err := conn.SlbClient(region)
 		if err != nil {
@@ -173,9 +178,12 @@ func (r *mqlAlicloudSlb) caCertificates() ([]any, error) {
 			RegionId: new(region),
 		})
 		if err != nil {
-			logSkippedRegion(err, "CLB CA certificate", region)
+			if err := sweep.failed(region, err); err != nil {
+				return nil, err
+			}
 			continue
 		}
+		sweep.answered(region)
 		if resp == nil || resp.Body == nil || resp.Body.CACertificates == nil {
 			continue
 		}
@@ -190,7 +198,7 @@ func (r *mqlAlicloudSlb) caCertificates() ([]any, error) {
 			res = append(res, resource)
 		}
 	}
-	return res, nil
+	return sweep.result(res, &r.CaCertificates)
 }
 
 func (r *mqlAlicloudSlbServerCertificate) casCertificate() (*mqlAlicloudCasCertificate, error) {

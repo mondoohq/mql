@@ -323,7 +323,7 @@ func classifyBags(bags []p12SafeBag) ([]Entry, error) {
 				chain = append(chain, certs[next].der)
 				cur = certs[next].cert
 			}
-			entries = append(entries, Entry{Alias: c.alias, Trusted: false, Certs: chain})
+			entries = append(entries, Entry{Alias: c.alias, Trusted: false, Certs: chain, KeyCert: c.der})
 		}
 	}
 	return entries, nil

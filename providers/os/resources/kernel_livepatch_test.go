@@ -10,6 +10,7 @@ import (
 	"github.com/spf13/afero"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
 )
 
 func TestParseCanonicalLivepatchStatusApplied(t *testing.T) {
@@ -133,8 +134,104 @@ func TestLivepatchProvider(t *testing.T) {
 	canonical := []kernelLivepatch{{name: "lkp_Ubuntu_6_8_0_1047_50_aws_121", enabled: true}}
 	other := []kernelLivepatch{{name: "kpatch_cve_2026_1234", enabled: true}}
 
-	assert.Equal(t, "canonical-livepatch", livepatchProvider(canonical, false))
-	assert.Equal(t, "canonical-livepatch", livepatchProvider(nil, true), "client installed, nothing applied")
-	assert.Equal(t, "klp", livepatchProvider(other, false))
-	assert.Equal(t, "", livepatchProvider([]kernelLivepatch{}, false))
+	ksplice := []kernelLivepatch{{name: "ksplice_3wzc8k2f", enabled: true}}
+
+	assert.Equal(t, "canonical-livepatch", livepatchProvider(canonical, false, false))
+	assert.Equal(t, "canonical-livepatch", livepatchProvider(nil, true, false), "client installed, nothing applied")
+	assert.Equal(t, "ksplice", livepatchProvider(ksplice, false, false))
+	assert.Equal(t, "ksplice", livepatchProvider(nil, false, true), "client installed, nothing applied")
+	assert.Equal(t, "ksplice", livepatchProvider(other, false, true), "the installed client names the provider")
+	assert.Equal(t, "klp", livepatchProvider(other, false, false))
+	assert.Equal(t, "", livepatchProvider([]kernelLivepatch{}, false, false))
+}
+
+func TestReadKspliceUpdates(t *testing.T) {
+	afs := livepatchFs(t, map[string]string{
+		"/sys/kernel/ksplice/3wzc8k2f/stage": "applied\n",
+		"/sys/kernel/ksplice/9x1ab7qd/stage": "preparing\n",
+		"/sys/kernel/ksplice/b2r5t0mn/stage": "reversed\n",
+		"/sys/kernel/ksplice/uevent":         "",
+	}, "/sys/kernel/ksplice/nostage1")
+
+	updates, err := readKspliceUpdates(afs)
+	require.NoError(t, err)
+	assert.Equal(t, []kernelLivepatch{
+		{name: "ksplice_3wzc8k2f", enabled: true, objects: []string{}},
+		{name: "ksplice_9x1ab7qd", transition: true, objects: []string{}},
+		{name: "ksplice_b2r5t0mn", objects: []string{}},
+		{name: "ksplice_nostage1", objects: []string{}},
+	}, updates)
+
+	t.Run("kernel that never loaded a Ksplice update", func(t *testing.T) {
+		updates, err := readKspliceUpdates(livepatchFs(t, nil, "/sys/kernel"))
+		require.NoError(t, err)
+		assert.Empty(t, updates)
+	})
+}
+
+// Synthetic: the standalone layout of the public Ksplice source.
+func TestReadKspliceUpdatesStandalone(t *testing.T) {
+	updates, err := readKspliceUpdates(livepatchFs(t, map[string]string{
+		"/sys/module/ksplice_3wzc8k2f/ksplice/stage": "applied\n",
+		// loaded with the shared core: its module has no ksplice directory
+		"/sys/module/ksplice_9x1ab7qd/refcnt": "0\n",
+		"/sys/kernel/ksplice/9x1ab7qd/stage":  "preparing\n",
+		// a module that is not an update
+		"/sys/module/ksplice_helper/refcnt": "0\n",
+		"/sys/module/ext4/refcnt":           "1\n",
+	}))
+	require.NoError(t, err)
+	assert.Equal(t, []kernelLivepatch{
+		{name: "ksplice_3wzc8k2f", enabled: true, objects: []string{}},
+		{name: "ksplice_9x1ab7qd", transition: true, objects: []string{}},
+	}, updates)
+}
+
+// Synthetic: the stage file has mode 0600 in the public Ksplice source, so a
+// scan that is not root is refused.
+func TestKspliceStageUnreadable(t *testing.T) {
+	const stage = "/sys/kernel/ksplice/3wzc8k2f/stage"
+	livepatch := func(t *testing.T, files map[string]string) *mqlKernelLivepatch {
+		files[stage] = "applied\n"
+		rt := memFSRuntime(t, &permissionDeniedFs{Fs: livepatchFs(t, files).Fs, path: stage})
+		k, err := CreateResource(rt, "kernel", map[string]*llx.RawData{})
+		require.NoError(t, err)
+		lp := k.(*mqlKernel).GetLivepatch()
+		require.NoError(t, lp.Error)
+		return lp.Data
+	}
+
+	t.Run("the state is unknown, the rest is reported", func(t *testing.T) {
+		lp := livepatch(t, map[string]string{})
+		assert.ErrorIs(t, lp.GetActive().Error, llx.ErrForbidden)
+		assert.Equal(t, "ksplice", lp.GetProvider().Data)
+		require.NoError(t, lp.GetEffectiveVersion().Error)
+
+		require.Len(t, lp.GetPatches().Data, 1)
+		p := lp.GetPatches().Data[0].(*mqlKernelLivepatchPatch)
+		assert.Equal(t, "ksplice_3wzc8k2f", p.GetName().Data)
+		assert.ErrorIs(t, p.GetEnabled().Error, llx.ErrForbidden)
+		assert.ErrorIs(t, p.GetTransition().Error, llx.ErrForbidden)
+	})
+	t.Run("another applied update settles active", func(t *testing.T) {
+		lp := livepatch(t, map[string]string{"/sys/kernel/ksplice/9x1ab7qd/stage": "applied\n"})
+		require.NoError(t, lp.GetActive().Error)
+		assert.True(t, lp.GetActive().Data)
+	})
+}
+
+func TestKspliceClient(t *testing.T) {
+	assert.Equal(t, "", kspliceClient(livepatchFs(t, nil)))
+	assert.Equal(t, "/usr/bin/uptrack-uname -r",
+		kspliceClient(livepatchFs(t, map[string]string{"/usr/bin/uptrack-uname": "", "/usr/sbin/ksplice": ""})),
+		"the Uptrack client is asked first")
+	assert.Equal(t, "/usr/sbin/ksplice kernel uname -r",
+		kspliceClient(livepatchFs(t, map[string]string{"/usr/sbin/ksplice": ""})))
+}
+
+func TestParseKspliceEffectiveVersion(t *testing.T) {
+	assert.Equal(t, "5.15.0-209.161.7.2.el8uek.x86_64", parseKspliceEffectiveVersion("5.15.0-209.161.7.2.el8uek.x86_64\n"))
+	assert.Equal(t, "5.15.0-209.161.7.2.el8uek.x86_64",
+		parseKspliceEffectiveVersion("Your kernel is not fully up to date.\n5.15.0-209.161.7.2.el8uek.x86_64\n"))
+	assert.Equal(t, "", parseKspliceEffectiveVersion("\n"))
 }

@@ -30,6 +30,7 @@ var discoveryPlatformNames = []string{
 	"aws-opensearch-domain", "aws-rds-dbcluster", "aws-rds-dbinstance", "aws-redshift-cluster",
 	"aws-route53-hostedzone", "aws-s3-bucket", "aws-sagemaker-endpoint", "aws-sagemaker-notebookinstance",
 	"aws-sagemaker-processingjob", "aws-sagemaker-trainingjob", "aws-secretsmanager-secret",
+	"aws-elasticbeanstalk-environment", "aws-glue-job", "aws-kinesis-stream", "aws-route53-domain",
 	"aws-security-group", "aws-sns-topic", "aws-sqs-queue", "aws-ssm-instance", "aws-vpc",
 }
 
@@ -81,6 +82,13 @@ func TestGetPlatformForObjectParity(t *testing.T) {
 		assert.Equal(t, []string{"aws", acc, "bedrock"}, GetPlatformForObject(name, acc).TechnologyUrlSegments, name)
 	}
 	assert.Equal(t, []string{"aws", acc, "sagemaker"}, GetPlatformForObject("aws-sagemaker-endpoint", acc).TechnologyUrlSegments)
+
+	for name, service := range map[string]string{
+		"aws-elasticbeanstalk-environment": "elasticbeanstalk", "aws-glue-job": "glue",
+		"aws-kinesis-stream": "kinesis", "aws-route53-domain": "route53",
+	} {
+		assert.Equal(t, []string{"aws", acc, service}, GetPlatformForObject(name, acc).TechnologyUrlSegments, name)
+	}
 
 	// ECS clusters share the ecs segment with containers, instances and task definitions
 	assert.Equal(t, []string{"aws", acc, "ecs"}, GetPlatformForObject("aws-ecs-cluster", acc).TechnologyUrlSegments)

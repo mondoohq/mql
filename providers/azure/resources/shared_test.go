@@ -4,6 +4,7 @@
 package resources
 
 import (
+	"github.com/stretchr/testify/assert"
 	"testing"
 	"time"
 )
@@ -50,4 +51,11 @@ func TestParseAzureTimestamp(t *testing.T) {
 			t.Fatalf("expected %v (UTC), got %v", want, got.UTC())
 		}
 	})
+}
+
+func TestEnabledStatePtr(t *testing.T) {
+	// Synthetic: the two-state spelling ARM uses; no target showed this.
+	assert.Equal(t, new(true), enabledStatePtr(new("Enabled")))
+	assert.Equal(t, new(false), enabledStatePtr(new("Disabled")))
+	assert.Nil(t, enabledStatePtr[string](nil), "an absent state is unknown, not disabled")
 }

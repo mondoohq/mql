@@ -322,15 +322,15 @@ func ResolveSystemPkgManagers(conn shared.Connection) ([]OperatingSystemPkgManag
 		}
 		pms = append(pms, pm)
 	case asset.Platform.Name == "solaris":
-		pms = append(pms, &SolarisPkgManager{conn: conn})
+		pms = append(pms, &SolarisPkgManager{conn: conn, platform: asset.Platform})
 	case asset.Platform.Name == "cos":
 		pms = append(pms, &CosPkgManager{conn: conn, platform: asset.Platform})
 	case asset.Platform.Name == "freebsd" || asset.Platform.Name == "dragonflybsd": // both use pkg cli
 		pms = append(pms, &FreeBSDPkgManager{conn: conn, platform: asset.Platform})
 	case asset.Platform.Name == "netbsd":
-		pms = append(pms, &NetBSDPkgManager{conn: conn})
+		pms = append(pms, &NetBSDPkgManager{conn: conn, platform: asset.Platform})
 	case asset.Platform.Name == "openbsd":
-		pms = append(pms, &OpenBSDPkgManager{conn: conn})
+		pms = append(pms, &OpenBSDPkgManager{conn: conn, platform: asset.Platform})
 	case asset.Platform.Name == "aix":
 		pms = append(pms, &AixPkgManager{conn: conn, platform: asset.Platform})
 		// lslpp lists installp filesets only. The AIX Toolbox installs open

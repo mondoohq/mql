@@ -209,3 +209,66 @@ func TestRedactCopilotMcpConfig_Absent(t *testing.T) {
 	// Synthetic: the API returns null when no MCP configuration is set.
 	assert.Nil(t, redactCopilotMcpConfig(nil))
 }
+
+// Synthetic: shaped after the REST reference; no target had a Copilot Space.
+func TestCopilotSpaceAccess(t *testing.T) {
+	const space = "/api/v3/orgs/acme/copilot-spaces/1"
+	runtime := runtimeOr404(t, map[string]githubReply{
+		space + "/collaborators": {http.StatusOK, `{"collaborators":[
+			{"actor_type":"User","role":"admin","id":4,"login":"octocat","type":"User"},
+			{"actor_type":"Team","role":"reader","id":4,"name":"Sec","slug":"sec","type":"Team"}]}`},
+		space + "/resources": {http.StatusOK, `{"resources":[
+			{"id":1,"resource_type":"github_file","metadata":{"repository_id":77,"file_path":"README.md"},"created_at":"2026-10-01T00:00:00Z"},
+			{"id":2,"resource_type":"free_text","metadata":{"name":"notes","text":"do not collect"}}]}`},
+		"/api/v3/repositories/77": {http.StatusOK, `{"id":77,"name":"docs","full_name":"acme/docs"}`},
+	})
+	r := &mqlGithubOrganizationCopilotSpace{MqlRuntime: runtime, __id: "space", Number: setValue(int64(1))}
+	r.cacheOrgLogin = "acme"
+
+	collaborators := r.GetCollaborators()
+	require.NoError(t, collaborators.Error)
+	require.Len(t, collaborators.Data, 2)
+	user := collaborators.Data[0].(*mqlGithubCopilotSpaceCollaborator)
+	assert.Equal(t, "octocat", user.GetUser().Data.Login.Data)
+	assert.True(t, user.GetTeam().IsNull())
+	team := collaborators.Data[1].(*mqlGithubCopilotSpaceCollaborator)
+	assert.Equal(t, "reader", team.Role.Data, "a team with the id of a user stays distinct")
+	assert.Equal(t, "sec", team.GetTeam().Data.Slug.Data)
+	assert.True(t, team.GetUser().IsNull())
+
+	resources := r.GetResources()
+	require.NoError(t, resources.Error)
+	require.Len(t, resources.Data, 2)
+	file := resources.Data[0].(*mqlGithubCopilotSpaceResource)
+	assert.Equal(t, "README.md", file.FilePath.Data)
+	assert.Equal(t, "acme/docs", file.GetRepository().Data.FullName.Data)
+	text := resources.Data[1].(*mqlGithubCopilotSpaceResource)
+	assert.Equal(t, "notes", text.Name.Data)
+	assert.True(t, text.GetRepository().IsNull())
+	assert.True(t, text.CreatedAt.IsNull())
+}
+
+func TestCodingAgentRepositories(t *testing.T) {
+	const path = "/api/v3/orgs/acme/copilot/coding-agent/permissions"
+	copilot := func(replies map[string]githubReply) *mqlGithubOrganizationCopilot {
+		return &mqlGithubOrganizationCopilot{MqlRuntime: runtimeOr404(t, replies), __id: "github.organization.copilot/acme"}
+	}
+	// Measured: api.github.com, 2026-12-24.
+	c := copilot(map[string]githubReply{path: {http.StatusOK, `{"enabled_repositories":"all"}`}})
+	assert.Equal(t, "all", c.GetCodingAgentEnabledRepositories().Data)
+	assert.True(t, c.GetCodingAgentSelectedRepositories().IsNull(), "all is not an empty selection")
+
+	// Synthetic: a selection without repositories, and a refused read.
+	c = copilot(map[string]githubReply{
+		path:                   {http.StatusOK, `{"enabled_repositories":"selected"}`},
+		path + "/repositories": {http.StatusOK, `{"total_count":0,"repositories":[]}`},
+	})
+	selected := c.GetCodingAgentSelectedRepositories()
+	require.NoError(t, selected.Error)
+	assert.False(t, selected.IsNull())
+	assert.Empty(t, selected.Data)
+
+	c = copilot(map[string]githubReply{path: {http.StatusForbidden, `{"message":"Forbidden"}`}})
+	require.NoError(t, c.GetCodingAgentEnabledRepositories().Error)
+	assert.True(t, c.GetCodingAgentEnabledRepositories().IsNull())
+}

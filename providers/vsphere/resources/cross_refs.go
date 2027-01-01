@@ -195,6 +195,23 @@ func (v *mqlVsphereVm) datastores() ([]any, error) {
 	return inv.resolveDatastores(v.vm.Datastore), nil
 }
 
+// vms resolves the virtual machines registered on the host against
+// vsphere.datacenters[].vms.
+func (v *mqlVsphereHost) vms() ([]any, error) {
+	info, err := v.hostInfo()
+	if err != nil {
+		return nil, err
+	}
+	if info == nil {
+		return []any{}, nil
+	}
+	inv, err := loadVsphereInventory(v.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	return inv.resolveVms(info.Vm), nil
+}
+
 // cluster resolves the host's parent cluster against
 // vsphere.datacenters[].clusters. Null for standalone hosts (whose parent is a
 // ComputeResource, not a ClusterComputeResource).

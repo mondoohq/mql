@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
@@ -61,7 +62,7 @@ func NewPlanetscaleConnection(id uint32, asset *inventory.Asset, conf *inventory
 
 	conn.tokenID, conn.token = serviceToken(conf)
 	if conn.token == "" {
-		return nil, errors.New("a PlanetScale service token is required (set " + EnvServiceTokenID + " and " + EnvServiceToken + ", or use --token-id and --token)")
+		return nil, llx.Unauthenticated(errors.New("a PlanetScale service token is required (set " + EnvServiceTokenID + " and " + EnvServiceToken + ", or use --token-id and --token)"))
 	}
 
 	conn.organization = conf.Options[OptionOrganization]
@@ -97,6 +98,11 @@ func serviceToken(conf *inventory.Config) (string, string) {
 func (c *PlanetscaleConnection) soleOrganization(ctx context.Context) (string, error) {
 	orgs, err := GetPaged[Organization](ctx, c, "/organizations", nil)
 	if err != nil {
+		err = Classify(err, "read_organization")
+		if errors.Is(err, llx.ErrUnauthenticated) {
+			// Naming the organization does not help a token that is wrong.
+			return "", fmt.Errorf("PlanetScale does not accept the service token: %w", err)
+		}
 		return "", fmt.Errorf("cannot list PlanetScale organizations, set --organization: %w", err)
 	}
 	switch len(orgs) {

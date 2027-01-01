@@ -372,6 +372,9 @@ func initGcpProjectMemorystoreServiceInstance(runtime *plugin.Runtime, args map[
 		fullName = fmt.Sprintf("projects/%s/locations/%s/instances/%s", projectId, location, name)
 	}
 
+	if cached := cachedByResourceName(runtime, ResourceGcpProjectMemorystoreServiceInstance, fullName); cached != nil {
+		return nil, cached, nil
+	}
 	// Ask whether the API is on before paying for a Get that cannot succeed
 	// without it. Placed here rather than earlier because projectId is only
 	// known once the name has been resolved. Memoized per project.

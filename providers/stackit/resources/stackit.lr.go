@@ -31,6 +31,7 @@ const (
 	ResourceStackitAffinityGroup                           string = "stackit.affinityGroup"
 	ResourceStackitImage                                   string = "stackit.image"
 	ResourceStackitNetwork                                 string = "stackit.network"
+	ResourceStackitNetworkArea                             string = "stackit.networkArea"
 	ResourceStackitRoutingTable                            string = "stackit.routingTable"
 	ResourceStackitRoutingTableRoute                       string = "stackit.routingTable.route"
 	ResourceStackitNic                                     string = "stackit.nic"
@@ -237,6 +238,10 @@ func init() {
 		"stackit.network": {
 			Init:   initStackitNetwork,
 			Create: createStackitNetwork,
+		},
+		"stackit.networkArea": {
+			// to override args, implement: initStackitNetworkArea(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createStackitNetworkArea,
 		},
 		"stackit.routingTable": {
 			// to override args, implement: initStackitRoutingTable(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -1047,6 +1052,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"stackit.ufw.rule.etherType": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitUfwRule).GetEtherType()).ToDataRes(types.String)
 	},
+	"stackit.ufw.rule.icmpType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitUfwRule).GetIcmpType()).ToDataRes(types.Int)
+	},
+	"stackit.ufw.rule.icmpCode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitUfwRule).GetIcmpCode()).ToDataRes(types.Int)
+	},
 	"stackit.ufw.rule.stateful": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitUfwRule).GetStateful()).ToDataRes(types.Bool)
 	},
@@ -1115,6 +1126,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"stackit.project.vpcId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitProject).GetVpcId()).ToDataRes(types.String)
+	},
+	"stackit.project.networkArea": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitProject).GetNetworkArea()).ToDataRes(types.Resource("stackit.networkArea"))
 	},
 	"stackit.project.quotas": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitProject).GetQuotas()).ToDataRes(types.Array(types.Resource("stackit.project.quota")))
@@ -1580,6 +1594,51 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"stackit.network.nics": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitNetwork).GetNics()).ToDataRes(types.Array(types.Resource("stackit.nic")))
+	},
+	"stackit.networkArea.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitNetworkArea).GetId()).ToDataRes(types.String)
+	},
+	"stackit.networkArea.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitNetworkArea).GetName()).ToDataRes(types.String)
+	},
+	"stackit.networkArea.projectCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitNetworkArea).GetProjectCount()).ToDataRes(types.Int)
+	},
+	"stackit.networkArea.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitNetworkArea).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"stackit.networkArea.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitNetworkArea).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"stackit.networkArea.labels": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitNetworkArea).GetLabels()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"stackit.networkArea.projectIds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitNetworkArea).GetProjectIds()).ToDataRes(types.Array(types.String))
+	},
+	"stackit.networkArea.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitNetworkArea).GetState()).ToDataRes(types.String)
+	},
+	"stackit.networkArea.networkRanges": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitNetworkArea).GetNetworkRanges()).ToDataRes(types.Array(types.String))
+	},
+	"stackit.networkArea.transferNetwork": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitNetworkArea).GetTransferNetwork()).ToDataRes(types.String)
+	},
+	"stackit.networkArea.defaultNameservers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitNetworkArea).GetDefaultNameservers()).ToDataRes(types.Array(types.String))
+	},
+	"stackit.networkArea.defaultPrefixLength": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitNetworkArea).GetDefaultPrefixLength()).ToDataRes(types.Int)
+	},
+	"stackit.networkArea.minPrefixLength": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitNetworkArea).GetMinPrefixLength()).ToDataRes(types.Int)
+	},
+	"stackit.networkArea.maxPrefixLength": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitNetworkArea).GetMaxPrefixLength()).ToDataRes(types.Int)
+	},
+	"stackit.networkArea.routes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitNetworkArea).GetRoutes()).ToDataRes(types.Array(types.Resource("stackit.routingTable.route")))
 	},
 	"stackit.routingTable.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitRoutingTable).GetId()).ToDataRes(types.String)
@@ -5905,6 +5964,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlStackitUfwRule).EtherType, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"stackit.ufw.rule.icmpType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitUfwRule).IcmpType, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"stackit.ufw.rule.icmpCode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitUfwRule).IcmpCode, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
 	"stackit.ufw.rule.stateful": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlStackitUfwRule).Stateful, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
@@ -5999,6 +6066,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"stackit.project.vpcId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlStackitProject).VpcId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.project.networkArea": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitProject).NetworkArea, ok = plugin.RawToTValue[*mqlStackitNetworkArea](v.Value, v.Error)
 		return
 	},
 	"stackit.project.quotas": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -6663,6 +6734,70 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"stackit.network.nics": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlStackitNetwork).Nics, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"stackit.networkArea.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitNetworkArea).__id, ok = v.Value.(string)
+		return
+	},
+	"stackit.networkArea.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitNetworkArea).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.networkArea.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitNetworkArea).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.networkArea.projectCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitNetworkArea).ProjectCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"stackit.networkArea.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitNetworkArea).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"stackit.networkArea.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitNetworkArea).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"stackit.networkArea.labels": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitNetworkArea).Labels, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"stackit.networkArea.projectIds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitNetworkArea).ProjectIds, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"stackit.networkArea.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitNetworkArea).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.networkArea.networkRanges": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitNetworkArea).NetworkRanges, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"stackit.networkArea.transferNetwork": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitNetworkArea).TransferNetwork, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.networkArea.defaultNameservers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitNetworkArea).DefaultNameservers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"stackit.networkArea.defaultPrefixLength": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitNetworkArea).DefaultPrefixLength, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"stackit.networkArea.minPrefixLength": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitNetworkArea).MinPrefixLength, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"stackit.networkArea.maxPrefixLength": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitNetworkArea).MaxPrefixLength, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"stackit.networkArea.routes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitNetworkArea).Routes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"stackit.routingTable.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -13549,6 +13684,8 @@ type mqlStackitUfwRule struct {
 	PortRange           plugin.TValue[string]
 	Protocol            plugin.TValue[string]
 	EtherType           plugin.TValue[string]
+	IcmpType            plugin.TValue[int64]
+	IcmpCode            plugin.TValue[int64]
 	Stateful            plugin.TValue[bool]
 	Status              plugin.TValue[string]
 	ErrorMessage        plugin.TValue[string]
@@ -13640,6 +13777,14 @@ func (c *mqlStackitUfwRule) GetEtherType() *plugin.TValue[string] {
 	return &c.EtherType
 }
 
+func (c *mqlStackitUfwRule) GetIcmpType() *plugin.TValue[int64] {
+	return &c.IcmpType
+}
+
+func (c *mqlStackitUfwRule) GetIcmpCode() *plugin.TValue[int64] {
+	return &c.IcmpCode
+}
+
 func (c *mqlStackitUfwRule) GetStateful() *plugin.TValue[bool] {
 	return &c.Stateful
 }
@@ -13719,6 +13864,7 @@ type mqlStackitProject struct {
 	InternetAccess plugin.TValue[bool]
 	ProjectType    plugin.TValue[string]
 	VpcId          plugin.TValue[string]
+	NetworkArea    plugin.TValue[*mqlStackitNetworkArea]
 	Quotas         plugin.TValue[[]any]
 	PublicIpRanges plugin.TValue[[]any]
 }
@@ -13843,6 +13989,22 @@ func (c *mqlStackitProject) GetProjectType() *plugin.TValue[string] {
 func (c *mqlStackitProject) GetVpcId() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.VpcId, func() (string, error) {
 		return c.vpcId()
+	})
+}
+
+func (c *mqlStackitProject) GetNetworkArea() *plugin.TValue[*mqlStackitNetworkArea] {
+	return plugin.GetOrCompute[*mqlStackitNetworkArea](&c.NetworkArea, func() (*mqlStackitNetworkArea, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("stackit.project", c.__id, "networkArea")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlStackitNetworkArea), nil
+			}
+		}
+
+		return c.networkArea()
 	})
 }
 
@@ -15522,6 +15684,153 @@ func (c *mqlStackitNetwork) GetNics() *plugin.TValue[[]any] {
 		}
 
 		return c.nics()
+	})
+}
+
+// mqlStackitNetworkArea for the stackit.networkArea resource
+type mqlStackitNetworkArea struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlStackitNetworkAreaInternal
+	Id                  plugin.TValue[string]
+	Name                plugin.TValue[string]
+	ProjectCount        plugin.TValue[int64]
+	CreatedAt           plugin.TValue[*time.Time]
+	UpdatedAt           plugin.TValue[*time.Time]
+	Labels              plugin.TValue[map[string]any]
+	ProjectIds          plugin.TValue[[]any]
+	State               plugin.TValue[string]
+	NetworkRanges       plugin.TValue[[]any]
+	TransferNetwork     plugin.TValue[string]
+	DefaultNameservers  plugin.TValue[[]any]
+	DefaultPrefixLength plugin.TValue[int64]
+	MinPrefixLength     plugin.TValue[int64]
+	MaxPrefixLength     plugin.TValue[int64]
+	Routes              plugin.TValue[[]any]
+}
+
+// createStackitNetworkArea creates a new instance of this resource
+func createStackitNetworkArea(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlStackitNetworkArea{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("stackit.networkArea", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlStackitNetworkArea) MqlName() string {
+	return "stackit.networkArea"
+}
+
+func (c *mqlStackitNetworkArea) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlStackitNetworkArea) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlStackitNetworkArea) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlStackitNetworkArea) GetProjectCount() *plugin.TValue[int64] {
+	return &c.ProjectCount
+}
+
+func (c *mqlStackitNetworkArea) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlStackitNetworkArea) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlStackitNetworkArea) GetLabels() *plugin.TValue[map[string]any] {
+	return &c.Labels
+}
+
+func (c *mqlStackitNetworkArea) GetProjectIds() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ProjectIds, func() ([]any, error) {
+		return c.projectIds()
+	})
+}
+
+func (c *mqlStackitNetworkArea) GetState() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.State, func() (string, error) {
+		return c.state()
+	})
+}
+
+func (c *mqlStackitNetworkArea) GetNetworkRanges() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.NetworkRanges, func() ([]any, error) {
+		return c.networkRanges()
+	})
+}
+
+func (c *mqlStackitNetworkArea) GetTransferNetwork() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.TransferNetwork, func() (string, error) {
+		return c.transferNetwork()
+	})
+}
+
+func (c *mqlStackitNetworkArea) GetDefaultNameservers() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.DefaultNameservers, func() ([]any, error) {
+		return c.defaultNameservers()
+	})
+}
+
+func (c *mqlStackitNetworkArea) GetDefaultPrefixLength() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.DefaultPrefixLength, func() (int64, error) {
+		return c.defaultPrefixLength()
+	})
+}
+
+func (c *mqlStackitNetworkArea) GetMinPrefixLength() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.MinPrefixLength, func() (int64, error) {
+		return c.minPrefixLength()
+	})
+}
+
+func (c *mqlStackitNetworkArea) GetMaxPrefixLength() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.MaxPrefixLength, func() (int64, error) {
+		return c.maxPrefixLength()
+	})
+}
+
+func (c *mqlStackitNetworkArea) GetRoutes() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Routes, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("stackit.networkArea", c.__id, "routes")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.routes()
 	})
 }
 

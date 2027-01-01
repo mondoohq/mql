@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/vault"
 	"go.mondoo.com/mql/providers/ovhcloud/connection"
@@ -31,6 +32,17 @@ func TestParseFlagsKeepsSecretsOutOfOptions(t *testing.T) {
 		got[c.User] = string(c.Secret)
 	}
 	assert.Equal(t, map[string]string{connection.CredApplicationSecret: "as", connection.CredConsumerKey: "ck"}, got)
+}
+
+func TestParseFlagsAccessToken(t *testing.T) {
+	conf := ParseFlags("ovhcloud", map[string]*llx.Primitive{
+		"access-token": llx.StringPrimitive("token"),
+		"endpoint":     llx.StringPrimitive("ovh-us"),
+	})
+	assert.Equal(t, map[string]string{"endpoint": "ovh-us"}, conf.Options)
+	require.Len(t, conf.Credentials, 1)
+	assert.Equal(t, connection.CredAccessToken, conf.Credentials[0].User)
+	assert.Equal(t, "token", string(conf.Credentials[0].Secret))
 }
 
 func TestParseFlagsOAuth2(t *testing.T) {

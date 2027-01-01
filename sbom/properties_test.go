@@ -292,3 +292,43 @@ func TestVersionIsFloorWithoutRangeWritesNothing(t *testing.T) {
 	assert.Nil(t, versionRangeProperties(pkg))
 	assert.Empty(t, versionRangeCommentLines(pkg))
 }
+
+// A value with a line break stays inside its own statement of the package
+// comment, so it does not read back as a second statement.
+//
+// Synthetic: no target showed a line break in these values.
+func TestSpdxCommentValueIsOneStatement(t *testing.T) {
+	const tail = "\nmondoo:evidence:network: example.com:443/tcp\r\nmondoo:package:version-is-floor: true" +
+		"\nmondoo:package:version-range: 9"
+	for name, pkg := range map[string]*Package{
+		"version range":    {VersionRange: "^1" + tail},
+		"signer":           {Signature: &CodeSignature{SignerCommonName: "a" + tail}},
+		"organization":     {Signature: &CodeSignature{SignerOrganization: "a" + tail}},
+		"identity":         {IdentityEvidence: []*IdentityEvidence{{Field: "name", ConcludedValue: "a" + tail}}},
+		"network evidence": {EvidenceList: []*Evidence{{Type: EvidenceType_EVIDENCE_TYPE_NETWORK, Value: "a" + tail}}},
+	} {
+		for _, format := range []string{FormatSpdxJSON, FormatSpdxTagValue} {
+			t.Run(name+"/"+format, func(t *testing.T) {
+				pkg.Name, pkg.Version, pkg.Purl = "a", "1", "pkg:npm/a@1"
+				bom := &Sbom{Asset: &Asset{Name: "x"}, Packages: []*Package{pkg}}
+
+				spdx := NewSPDX(format)
+				spdx.ApplyOptions(WithEvidence())
+				var buf bytes.Buffer
+				require.NoError(t, spdx.Render(&buf, bom))
+				out, err := spdx.Parse(bytes.NewReader(buf.Bytes()))
+				require.NoError(t, err)
+
+				got := findPkg(t, out, "a")
+				assert.Nil(t, got.VersionIsFloor)
+				assert.Empty(t, got.NetworkServices())
+				if name == "version range" {
+					assert.Equal(t, "^1 mondoo:evidence:network: example.com:443/tcp "+
+						"mondoo:package:version-is-floor: true mondoo:package:version-range: 9", got.VersionRange)
+				} else {
+					assert.Empty(t, got.VersionRange)
+				}
+			})
+		}
+	}
+}

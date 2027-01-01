@@ -291,3 +291,37 @@ func TestRefusedCollection(t *testing.T) {
 		assert.False(t, field.IsSet(), "the error carries the answer; the field is left for GetOrCompute")
 	})
 }
+
+func TestListPagedWithPermission(t *testing.T) {
+	list := func(status int, field *plugin.TValue[[]any]) ([]any, error) {
+		pager := &fakePager{pages: []fakePage{{}}, errs: []error{armError(status, "")}}
+		return listPagedWithPermission(nil, field, "things", "Microsoft.Things/things/read", pager, fakePageItems, stubCreate)
+	}
+	// Synthetic: ARM status codes without a body; no target showed this.
+	t.Run("a refusal is null, not an empty list", func(t *testing.T) {
+		var field plugin.TValue[[]any]
+		res, err := list(http.StatusForbidden, &field)
+		require.NoError(t, err)
+		assert.Nil(t, res)
+		assert.True(t, field.IsNull())
+	})
+	t.Run("an absent resource provider is an empty list", func(t *testing.T) {
+		var field plugin.TValue[[]any]
+		res, err := list(http.StatusNotFound, &field)
+		require.NoError(t, err)
+		assert.Equal(t, []any{}, res)
+		assert.False(t, field.IsNull())
+	})
+	t.Run("a throttled call surfaces", func(t *testing.T) {
+		var field plugin.TValue[[]any]
+		_, err := list(http.StatusTooManyRequests, &field)
+		assert.Error(t, err)
+	})
+	t.Run("pages are walked", func(t *testing.T) {
+		var field plugin.TValue[[]any]
+		pager := &fakePager{pages: []fakePage{{values: items("a")}, {values: items("b")}}}
+		res, err := listPagedWithPermission(nil, &field, "things", "p", pager, fakePageItems, stubCreate)
+		require.NoError(t, err)
+		assert.Equal(t, []string{"a", "b"}, ids(t, res))
+	})
+}

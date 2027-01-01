@@ -4,6 +4,8 @@
 package dnsshake
 
 import (
+	"crypto"
+	"crypto/ed25519"
 	"crypto/rsa"
 	"crypto/x509"
 	"encoding/base64"
@@ -39,7 +41,7 @@ func (pkr *DkimPublicKeyRepresentation) Valid() (bool, []string, []string) {
 		errorMsg = append(errorMsg, "If version is specified, this tag MUST be set to \"DKIM1\"")
 	}
 
-	if pkr.KeyType != "" && pkr.KeyType != "rsa" {
+	if pkr.KeyType != "" && pkr.KeyType != "rsa" && pkr.KeyType != "ed25519" {
 		// according to RFC, wrong types should be ignored but since it would not match with the public key
 		// we throw an error here
 		errorMsg = append(errorMsg, "Unrecognized key types")
@@ -61,20 +63,68 @@ func (pkr *DkimPublicKeyRepresentation) Valid() (bool, []string, []string) {
 	return len(errorMsg) == 0, errorMsg, warningMsg
 }
 
-func (pkr *DkimPublicKeyRepresentation) PublicKey() (*rsa.PublicKey, error) {
+// PublicKey decodes the public key of the record: an *rsa.PublicKey, or an
+// ed25519.PublicKey for the key type "ed25519" (RFC 8463).
+func (pkr *DkimPublicKeyRepresentation) PublicKey() (crypto.PublicKey, error) {
 	if pkr.PublicKeyData == "" {
 		return nil, errors.New("public key has been revoked")
 	}
-	pem64, err := base64.StdEncoding.DecodeString(pkr.PublicKeyData)
+	// RFC 6376 section 3.2: whitespace in a base64 value is ignored. Long keys
+	// are often published with some where the value was folded.
+	keyData, err := base64.StdEncoding.DecodeString(strings.Join(strings.Fields(pkr.PublicKeyData), ""))
 	if err != nil {
 		return nil, errors.New("could not parse public key data")
 	}
 
-	pk, _ := x509.ParsePKIXPublicKey(pem64)
+	if pkr.KeyType == "ed25519" {
+		// RFC 8463 section 4: the bare key, not wrapped in a
+		// SubjectPublicKeyInfo as an rsa key is
+		if len(keyData) != ed25519.PublicKeySize {
+			return nil, errors.New("invalid ed25519 key")
+		}
+		return ed25519.PublicKey(keyData), nil
+	}
+
+	pk, _ := x509.ParsePKIXPublicKey(keyData)
 	if pk, ok := pk.(*rsa.PublicKey); ok {
 		return pk, nil
 	}
 	return nil, errors.New("invalid rsa key")
+}
+
+// IsDkimRecord reports whether a TXT record published at fqdn is a DKIM key
+// record. The version tag makes it one at any name. RFC 6376 section 3.6.1 only
+// recommends that tag, so a tag list without it counts as well when it has the
+// required p= tag, but only below a _domainkey label, where section 3.6.2.1
+// puts all keys: elsewhere it can be any other TXT record.
+func IsDkimRecord(fqdn string, txt string) bool {
+	hasKey := false
+	for i, tag := range strings.Split(txt, ";") {
+		name, value, ok := strings.Cut(tag, "=")
+		name = strings.TrimSpace(name)
+		if !ok {
+			if name == "" && i > 0 {
+				continue // a trailing semicolon
+			}
+			return false
+		}
+		switch strings.ToLower(name) {
+		case "v":
+			// the version is only valid as the first tag
+			return i == 0 && strings.TrimSpace(value) == "DKIM1"
+		case "p":
+			hasKey = true
+		}
+	}
+	if !hasKey {
+		return false
+	}
+	for label := range strings.SplitSeq(fqdn, ".") {
+		if strings.EqualFold(label, "_domainkey") {
+			return true
+		}
+	}
+	return false
 }
 
 // NewDkimPublicKeyRepresentation parses DNS DKIM record

@@ -117,6 +117,7 @@ func (r *mqlAlicloudSlb) acls() ([]any, error) {
 	}
 
 	res := []any{}
+	sweep := newRegionSweep("CLB access control list", "slb:DescribeAccessControlLists")
 	for _, region := range regions {
 		client, err := conn.SlbClient(region)
 		if err != nil {
@@ -132,10 +133,12 @@ func (r *mqlAlicloudSlb) acls() ([]any, error) {
 				PageSize:   tea.Int32(lbPageSize),
 			})
 			if err != nil {
-				log.Debug().Err(err).Str("region", region).
-					Msg("alicloud> could not list CLB access control lists")
+				if err := sweep.failed(region, err); err != nil {
+					return nil, err
+				}
 				break
 			}
+			sweep.answered(region)
 			if resp == nil || resp.Body == nil || resp.Body.Acls == nil {
 				break
 			}
@@ -174,7 +177,7 @@ func (r *mqlAlicloudSlb) acls() ([]any, error) {
 			pageNumber++
 		}
 	}
-	return res, nil
+	return sweep.result(res, &r.Acls)
 }
 
 // aclEntries reads the list's address entries once. The entries come from a
@@ -303,6 +306,7 @@ func (r *mqlAlicloudAlb) securityPolicies() ([]any, error) {
 	}
 
 	res := []any{}
+	sweep := newRegionSweep("ALB security policy", "alb:ListSecurityPolicies")
 	for _, region := range regions {
 		client, err := conn.AlbClient(region)
 		if err != nil {
@@ -313,10 +317,12 @@ func (r *mqlAlicloudAlb) securityPolicies() ([]any, error) {
 		for {
 			resp, err := client.ListSecurityPolicies(req)
 			if err != nil {
-				log.Debug().Err(err).Str("region", region).
-					Msg("alicloud> could not list ALB security policies")
+				if err := sweep.failed(region, err); err != nil {
+					return nil, err
+				}
 				break
 			}
+			sweep.answered(region)
 			if resp == nil || resp.Body == nil {
 				break
 			}
@@ -356,7 +362,7 @@ func (r *mqlAlicloudAlb) securityPolicies() ([]any, error) {
 			req.NextToken = resp.Body.NextToken
 		}
 	}
-	return res, nil
+	return sweep.result(res, &r.SecurityPolicies)
 }
 
 // albSystemPolicyArgs builds the alicloud.alb.securityPolicy arguments for a
@@ -389,6 +395,7 @@ func (r *mqlAlicloudAlb) systemSecurityPolicies() ([]any, error) {
 	}
 
 	res := []any{}
+	sweep := newRegionSweep("ALB system security policy", "alb:ListSystemSecurityPolicies")
 	for _, region := range regions {
 		client, err := conn.AlbClient(region)
 		if err != nil {
@@ -396,10 +403,12 @@ func (r *mqlAlicloudAlb) systemSecurityPolicies() ([]any, error) {
 		}
 		resp, err := client.ListSystemSecurityPolicies()
 		if err != nil {
-			log.Debug().Err(err).Str("region", region).
-				Msg("alicloud> could not list ALB system security policies")
+			if err := sweep.failed(region, err); err != nil {
+				return nil, err
+			}
 			continue
 		}
+		sweep.answered(region)
 		if resp == nil || resp.Body == nil {
 			continue
 		}
@@ -414,7 +423,7 @@ func (r *mqlAlicloudAlb) systemSecurityPolicies() ([]any, error) {
 			res = append(res, resource)
 		}
 	}
-	return res, nil
+	return sweep.result(res, &r.SystemSecurityPolicies)
 }
 
 // securityPolicy resolves the TLS policy an ALB listener names. Custom policies
@@ -478,6 +487,7 @@ func (r *mqlAlicloudNlb) securityPolicies() ([]any, error) {
 	}
 
 	res := []any{}
+	sweep := newRegionSweep("NLB security policy", "nlb:ListSecurityPolicy")
 	for _, region := range regions {
 		client, err := conn.NlbClient(region)
 		if err != nil {
@@ -491,10 +501,12 @@ func (r *mqlAlicloudNlb) securityPolicies() ([]any, error) {
 		for {
 			resp, err := client.ListSecurityPolicy(req)
 			if err != nil {
-				log.Debug().Err(err).Str("region", region).
-					Msg("alicloud> could not list NLB security policies")
+				if err := sweep.failed(region, err); err != nil {
+					return nil, err
+				}
 				break
 			}
+			sweep.answered(region)
 			if resp == nil || resp.Body == nil {
 				break
 			}
@@ -536,7 +548,7 @@ func (r *mqlAlicloudNlb) securityPolicies() ([]any, error) {
 			req.NextToken = resp.Body.NextToken
 		}
 	}
-	return res, nil
+	return sweep.result(res, &r.SecurityPolicies)
 }
 
 // nlbSystemPolicyArgs builds the alicloud.nlb.securityPolicy arguments for a
@@ -569,6 +581,7 @@ func (r *mqlAlicloudNlb) systemSecurityPolicies() ([]any, error) {
 	}
 
 	res := []any{}
+	sweep := newRegionSweep("NLB system security policy", "nlb:ListSystemSecurityPolicy")
 	for _, region := range regions {
 		client, err := conn.NlbClient(region)
 		if err != nil {
@@ -578,10 +591,12 @@ func (r *mqlAlicloudNlb) systemSecurityPolicies() ([]any, error) {
 			RegionId: new(region),
 		})
 		if err != nil {
-			log.Debug().Err(err).Str("region", region).
-				Msg("alicloud> could not list NLB system security policies")
+			if err := sweep.failed(region, err); err != nil {
+				return nil, err
+			}
 			continue
 		}
+		sweep.answered(region)
 		if resp == nil || resp.Body == nil {
 			continue
 		}
@@ -596,7 +611,7 @@ func (r *mqlAlicloudNlb) systemSecurityPolicies() ([]any, error) {
 			res = append(res, resource)
 		}
 	}
-	return res, nil
+	return sweep.result(res, &r.SystemSecurityPolicies)
 }
 
 // securityPolicy resolves the TLS policy an NLB listener names. Custom policies

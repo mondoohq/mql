@@ -151,6 +151,26 @@ func TestIsForbidden(t *testing.T) {
 	}
 }
 
+func TestIsRefused(t *testing.T) {
+	// Synthetic: status codes; no target showed a refusal here.
+	cases := map[int]bool{
+		http.StatusOK:                  false,
+		http.StatusNotFound:            false,
+		http.StatusTooManyRequests:     false,
+		http.StatusInternalServerError: false,
+		http.StatusUnauthorized:        true,
+		http.StatusForbidden:           true,
+	}
+	for code, want := range cases {
+		if got := isRefused(&http.Response{StatusCode: code}); got != want {
+			t.Errorf("isRefused(%d) = %v, want %v", code, got, want)
+		}
+	}
+	if isRefused(nil) {
+		t.Error("expected false for a nil response")
+	}
+}
+
 // --- Synthetics Tests ---
 
 // syntheticsTestPage renders n API tests whose public IDs start at offset.

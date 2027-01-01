@@ -472,6 +472,14 @@ func newHclConnection(id uint32, path string, asset *inventory.Asset) (*Connecti
 		dialect:         dialect,
 		lockFileDir:     lockFileDir,
 	}
+	if value, ok := confOptions[OptionRootModules]; ok {
+		roots, err := parseRootModulesOption(value, filepath.Clean(conn.RootDir()), conn.configDirs())
+		if err != nil {
+			return nil, err
+		}
+		conn.namedRootModules = roots
+	}
+
 	// The lock file was read for detection; keep it, so it is not read twice.
 	conn.lockFileOnce.Do(func() {
 		conn.lockFile, conn.lockFileErr = lockFile, lockFileErr

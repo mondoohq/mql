@@ -177,7 +177,7 @@ func (r *mqlAzuredevopsRepository) tree() ([]connection.Item, error) {
 func (r *mqlAzuredevopsRepository) files() ([]any, error) {
 	items, err := r.tree()
 	if err != nil {
-		return nil, classifyForbidden(err)
+		return nil, connection.Classify(err)
 	}
 	return newFiles(r.MqlRuntime, r.ProjectName.Data, r.Id.Data, childrenOf(items, "/"))
 }
@@ -185,7 +185,7 @@ func (r *mqlAzuredevopsRepository) files() ([]any, error) {
 func (r *mqlAzuredevopsRepository) allFiles() ([]any, error) {
 	items, err := r.tree()
 	if err != nil {
-		return nil, classifyForbidden(err)
+		return nil, connection.Classify(err)
 	}
 	all := make([]connection.Item, 0, len(items))
 	for _, it := range items {
@@ -199,7 +199,7 @@ func (r *mqlAzuredevopsRepository) allFiles() ([]any, error) {
 func (r *mqlAzuredevopsRepository) securityFile() (*mqlAzuredevopsFile, error) {
 	items, err := r.tree()
 	if err != nil {
-		return nil, classifyForbidden(err)
+		return nil, connection.Classify(err)
 	}
 	for _, want := range securityFilePaths {
 		for _, it := range items {
@@ -214,7 +214,7 @@ func (r *mqlAzuredevopsRepository) securityFile() (*mqlAzuredevopsFile, error) {
 func (r *mqlAzuredevopsRepository) pipelineFiles() ([]any, error) {
 	items, err := r.tree()
 	if err != nil {
-		return nil, classifyForbidden(err)
+		return nil, connection.Classify(err)
 	}
 	var found []connection.Item
 	for _, it := range items {
@@ -231,7 +231,7 @@ func (f *mqlAzuredevopsFile) files() ([]any, error) {
 	}
 	items, err := connectionOf(f.MqlRuntime).Client().Tree(apiContext(), f.projectName, f.repoID)
 	if err != nil {
-		return nil, classifyForbidden(err)
+		return nil, connection.Classify(err)
 	}
 	return newFiles(f.MqlRuntime, f.projectName, f.repoID, childrenOf(items, f.Path.Data))
 }
@@ -243,7 +243,7 @@ func (f *mqlAzuredevopsFile) content() (string, error) {
 	}
 	item, err := connectionOf(f.MqlRuntime).Client().ItemContent(apiContext(), f.projectName, f.repoID, f.Path.Data)
 	if err != nil {
-		return "", classifyForbidden(err)
+		return "", connection.Classify(err)
 	}
 	return item.Content, nil
 }

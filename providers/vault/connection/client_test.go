@@ -318,3 +318,22 @@ func TestClientTLS(t *testing.T) {
 		assert.ErrorContains(t, err, "cannot read the CA certificate")
 	})
 }
+
+// Synthetic: the message Vault's router gives for an unknown mount; no fixture
+// was captured. An empty list has no message (see pki_empty-certs.json).
+func TestNotFoundWithMessageIsNotEmpty(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusNotFound)
+		_, _ = w.Write([]byte(`{"errors":["no handler for route \"gone/keys\". route entry not found."]}`))
+	}))
+	defer srv.Close()
+	client, err := NewClient(ClientOptions{Address: srv.URL, Token: "t"})
+	require.NoError(t, err)
+
+	_, err = client.List(context.Background(), "gone/keys")
+	assert.ErrorIs(t, err, llx.ErrNotFound, "a mount that does not exist is not an empty one")
+	assert.True(t, IsNotFound(err))
+
+	_, err = client.AuthConfig(context.Background(), "gone/")
+	assert.ErrorIs(t, err, llx.ErrNotFound, "a method that does not exist is not an unconfigured one")
+}

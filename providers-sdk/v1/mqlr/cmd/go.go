@@ -269,7 +269,10 @@ func reportPeerDeps(lrFile string, providersRoot string, ast *lrcore.LR) []lrcor
 		return nil
 	}
 
-	configPath := path.Join(providersRoot, path.Base(path.Dir(path.Dir(lrFile))), "config", "config.go")
+	// The provider's own config sits next to its schema. That is not always
+	// below providersRoot: a provider kept in another repository names the
+	// root that holds its peers, and is not in it.
+	configPath := path.Join(path.Dir(path.Dir(lrFile)), "config", "config.go")
 	var declared []lrcore.DeclaredDep
 	if raw, err := os.ReadFile(configPath); err == nil {
 		declared, err = lrcore.ParseDeclaredRequires(configPath, raw)

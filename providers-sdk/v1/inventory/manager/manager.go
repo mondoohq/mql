@@ -42,7 +42,9 @@ type imOption func(*inventoryManager) error
 // passes a pre-parsed asset inventory into the Inventory Manager
 func WithInventory(inventory *inventory.Inventory, runtime llx.Runtime) imOption {
 	return func(im *inventoryManager) error {
-		logger.DebugDumpJSON("inventory-unresolved", inventory)
+		if log.Debug().Enabled() {
+			logger.DebugDumpJSON("inventory-unresolved", inventory.CloneWithoutCredentials())
+		}
 		return im.loadInventory(inventory, runtime)
 	}
 }

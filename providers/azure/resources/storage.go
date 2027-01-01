@@ -123,8 +123,20 @@ func (a *mqlAzureSubscriptionStorageServiceAccount) id() (string, error) {
 	return a.Id.Data, nil
 }
 
+// roleAssignments lists the role assignments ARM reports for the storage account scope.
+// See roleAssignmentsForScope for what that covers.
+func (a *mqlAzureSubscriptionStorageServiceAccount) roleAssignments() ([]any, error) {
+	return roleAssignmentsForScope(a.MqlRuntime, a.Id.Data, &a.RoleAssignments)
+}
+
 func (a *mqlAzureSubscriptionStorageServiceAccountContainer) id() (string, error) {
 	return a.Id.Data, nil
+}
+
+// roleAssignments lists the role assignments ARM reports for the container scope.
+// See roleAssignmentsForScope for what that covers.
+func (a *mqlAzureSubscriptionStorageServiceAccountContainer) roleAssignments() ([]any, error) {
+	return roleAssignmentsForScope(a.MqlRuntime, a.Id.Data, &a.RoleAssignments)
 }
 
 type mqlAzureSubscriptionStorageServiceAccountContainerInternal struct {
@@ -520,6 +532,46 @@ func (a *mqlAzureSubscriptionStorageServiceAccount) diagnosticSettings() ([]any,
 		return nil, errors.New("invalid connection provided, it is not an Azure connection")
 	}
 	return getDiagnosticSettings(a.Id.Data, a.MqlRuntime, conn)
+}
+
+// storageServiceResourceID returns the ARM ID of one service of a storage
+// account, which is the resource its Azure Monitor resource logs are
+// configured on. service is the ARM collection name: blobServices,
+// queueServices, tableServices, or fileServices. Every account has exactly one
+// instance of each, named default.
+func storageServiceResourceID(accountID, service string) string {
+	return strings.TrimRight(accountID, "/") + "/" + service + "/default"
+}
+
+// serviceDiagnosticSettings lists the diagnostic settings of one service of
+// the account. A refused read is returned as the error it is, as for the
+// account's own diagnosticSettings: an empty list would claim the service has
+// no setting.
+func (a *mqlAzureSubscriptionStorageServiceAccount) serviceDiagnosticSettings(service string) ([]any, error) {
+	if a.Id.Error != nil {
+		return nil, a.Id.Error
+	}
+	conn, ok := a.MqlRuntime.Connection.(*connection.AzureConnection)
+	if !ok {
+		return nil, errors.New("invalid connection provided, it is not an Azure connection")
+	}
+	return getDiagnosticSettings(storageServiceResourceID(a.Id.Data, service), a.MqlRuntime, conn)
+}
+
+func (a *mqlAzureSubscriptionStorageServiceAccount) blobDiagnosticSettings() ([]any, error) {
+	return a.serviceDiagnosticSettings("blobServices")
+}
+
+func (a *mqlAzureSubscriptionStorageServiceAccount) queueDiagnosticSettings() ([]any, error) {
+	return a.serviceDiagnosticSettings("queueServices")
+}
+
+func (a *mqlAzureSubscriptionStorageServiceAccount) tableDiagnosticSettings() ([]any, error) {
+	return a.serviceDiagnosticSettings("tableServices")
+}
+
+func (a *mqlAzureSubscriptionStorageServiceAccount) fileDiagnosticSettings() ([]any, error) {
+	return a.serviceDiagnosticSettings("fileServices")
 }
 
 func (a *mqlAzureSubscriptionStorageServiceAccount) diagnosticSettingsCategories() ([]any, error) {
@@ -1183,6 +1235,7 @@ func storageAccountToMql(runtime *plugin.Runtime, account *storage.Account) (*mq
 	if account.Kind != nil {
 		kind = string(*account.Kind)
 	}
+	collaboration := orZero(orZero(account.Properties).DataCollaborationPolicyProperties)
 	args := map[string]*llx.RawData{
 		"id":                                   llx.StringDataPtr(account.ID),
 		"name":                                 llx.StringDataPtr(account.Name),
@@ -1201,6 +1254,10 @@ func storageAccountToMql(runtime *plugin.Runtime, account *storage.Account) (*mq
 		"allowSharedKeyAccess":                 llx.BoolDataPtr(allowSharedKeyAccess),
 		"allowCrossTenantReplication":          llx.BoolDataPtr(allowCrossTenantReplication),
 		"allowCrossTenantDelegationSas":        llx.BoolDataPtr(allowCrossTenantDelegationSas),
+		"allowBlobAccessPoints":                llx.BoolDataPtr(collaboration.AllowBlobAccessPoints),
+		"allowCrossTenantDataSharing":          llx.BoolDataPtr(collaboration.AllowCrossTenantDataSharing),
+		"allowStorageConnectors":               llx.BoolDataPtr(collaboration.AllowStorageConnectors),
+		"allowStorageDataShares":               llx.BoolDataPtr(collaboration.AllowStorageDataShares),
 		"isLocalUserEnabled":                   llx.BoolDataPtr(isLocalUserEnabled),
 		"isSftpEnabled":                        llx.BoolDataPtr(isSftpEnabled),
 		"isHnsEnabled":                         llx.BoolDataPtr(isHnsEnabled),
@@ -1331,6 +1388,15 @@ func getStorageAccount(id string, runtime *plugin.Runtime, azureConnection *conn
 	if subscriptionID == "" {
 		subscriptionID = azureConnection.SubId()
 	}
+
+	// One account often receives the diagnostic settings of a whole
+	// subscription, so answer from the account list, which one call returns.
+	if listed, ok := lookupInServiceList(runtime, ResourceAzureSubscriptionStorageService,
+		func(s *mqlAzureSubscriptionStorageService) *plugin.TValue[[]any] { return s.GetAccounts() },
+		id).(*mqlAzureSubscriptionStorageServiceAccount); ok {
+		return listed, nil
+	}
+
 	client, err := storage.NewAccountsClient(subscriptionID, azureConnection.Token(), &arm.ClientOptions{
 		ClientOptions: azureConnection.ClientOptions(),
 	})

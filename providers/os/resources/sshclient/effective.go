@@ -119,7 +119,9 @@ func EffectiveCommand(path string, win bool, shellEscape func(string) string) (s
 		// WinRM runs commands under cmd.exe and a local scan under
 		// PowerShell. Both strip double quotes; inside them cmd.exe still
 		// expands %VAR% and PowerShell expands $var, $(...) and backticks.
-		if strings.ContainsAny(path, "\"%$`") {
+		// PowerShell also reads the typographic quotes U+201C to U+201E as
+		// double quotes, and a line break ends the command for cmd.exe.
+		if strings.ContainsAny(path, "\"%$`\r\n\u201c\u201d\u201e") {
 			return "", fmt.Errorf("cannot run ssh -G for %q: the path contains a character the Windows shell would expand", path)
 		}
 		cmd += `"` + path + `"`

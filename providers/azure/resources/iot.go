@@ -18,6 +18,8 @@ import (
 )
 
 type mqlAzureSubscriptionIotServiceIotHubInternal struct {
+	cacheDeviceRegistryIdentityId   string
+	cacheEventStreams               []*armiothub.RoutingEventStreamProperties
 	cacheSystemData                 any
 	cacheUserAssignedIdentityIds    []string
 	cachePrivateEndpointConnections []*armiothub.PrivateEndpointConnection
@@ -194,6 +196,8 @@ func (a *mqlAzureSubscriptionIotService) iotHubs() ([]any, error) {
 				userAssignedIdentityIds = sortedUserAssignedIdentityIDs(hub.Identity.UserAssignedIdentities)
 			}
 
+			hubProps := orZero(hub.Properties)
+			registry := orZero(hubProps.DeviceRegistry)
 			args := map[string]*llx.RawData{
 				"id":                            llx.StringDataPtr(hub.ID),
 				"name":                          llx.StringDataPtr(hub.Name),
@@ -204,6 +208,14 @@ func (a *mqlAzureSubscriptionIotService) iotHubs() ([]any, error) {
 				"provisioningState":             llx.StringData(provisioningState),
 				"state":                         llx.StringData(state),
 				"hostName":                      llx.StringData(hostName),
+				"deviceHostName":                llx.StringDataPtr(hubProps.DeviceHostName),
+				"serviceHostName":               llx.StringDataPtr(hubProps.ServiceHostName),
+				"deviceRegistryNamespaceId":     llx.StringDataPtr(registry.NamespaceResourceID),
+				"deviceRegistryNamespaceUuid":   llx.StringDataPtr(registry.NamespaceUUID),
+				"deviceRegistryHostName":        llx.StringDataPtr(registry.DataPlaneHostName),
+				"deviceRegistryLinkState":       llx.StringDataPtr(stringEnumPtr(orZero(registry.LinkingProperties).State)),
+				"deviceRegistryLinkError":       llx.StringDataPtr(orZero(orZero(registry.LinkingProperties).Error).Message),
+				"deviceRegistryIdentityType":    llx.StringDataPtr(stringEnumPtr(orZero(registry.Identity).Type)),
 				"disableLocalAuth":              llx.BoolDataPtr(disableLocalAuth),
 				"disableDeviceSAS":              llx.BoolDataPtr(disableDeviceSAS),
 				"disableModuleSAS":              llx.BoolDataPtr(disableModuleSAS),
@@ -232,6 +244,8 @@ func (a *mqlAzureSubscriptionIotService) iotHubs() ([]any, error) {
 			}
 			mqlHubRes := mqlHub.(*mqlAzureSubscriptionIotServiceIotHub)
 			mqlHubRes.cacheSystemData = sysData
+			mqlHubRes.cacheDeviceRegistryIdentityId = convert.ToValue(orZero(registry.Identity).UserAssignedIdentity)
+			mqlHubRes.cacheEventStreams = orZero(orZero(hubProps.Routing).Endpoints).EventStreams
 			mqlHubRes.cacheUserAssignedIdentityIds = userAssignedIdentityIds
 			if hub.Properties != nil {
 				mqlHubRes.cachePrivateEndpointConnections = hub.Properties.PrivateEndpointConnections
@@ -239,6 +253,44 @@ func (a *mqlAzureSubscriptionIotService) iotHubs() ([]any, error) {
 			}
 			res = append(res, mqlHub)
 		}
+	}
+	return res, nil
+}
+
+func (a *mqlAzureSubscriptionIotServiceIotHub) deviceRegistryIdentity() (*mqlAzureSubscriptionManagedIdentity, error) {
+	return userAssignedIdentityRef(a.MqlRuntime, a.cacheDeviceRegistryIdentityId, &a.DeviceRegistryIdentity)
+}
+
+type mqlAzureSubscriptionIotServiceIotHubEventStreamEndpointInternal struct {
+	cacheIdentityId string
+}
+
+func (a *mqlAzureSubscriptionIotServiceIotHubEventStreamEndpoint) identity() (*mqlAzureSubscriptionManagedIdentity, error) {
+	return userAssignedIdentityRef(a.MqlRuntime, a.cacheIdentityId, &a.Identity)
+}
+
+func (a *mqlAzureSubscriptionIotServiceIotHub) eventStreamEndpoints() ([]any, error) {
+	res := []any{}
+	for _, e := range a.cacheEventStreams {
+		if e == nil {
+			continue
+		}
+		// Endpoint names are unique within a hub, and only there.
+		r, err := CreateResource(a.MqlRuntime, ResourceAzureSubscriptionIotServiceIotHubEventStreamEndpoint, map[string]*llx.RawData{
+			"__id":               llx.StringData(subResourceCacheID(nil, a.Id.Data, "eventStreamEndpoints", convert.ToValue(e.Name))),
+			"name":               llx.StringDataPtr(e.Name),
+			"endpointHost":       llx.StringData(endpointHostname(convert.ToValue(e.EndpointURI))),
+			"entityPath":         llx.StringDataPtr(e.EntityPath),
+			"authenticationType": llx.StringDataPtr(stringEnumPtr(e.AuthenticationType)),
+			"workspaceId":        llx.StringDataPtr(e.WorkspaceID),
+			"eventStreamId":      llx.StringDataPtr(e.EventStreamID),
+			"sourceId":           llx.StringDataPtr(e.SourceID),
+		})
+		if err != nil {
+			return nil, err
+		}
+		r.(*mqlAzureSubscriptionIotServiceIotHubEventStreamEndpoint).cacheIdentityId = convert.ToValue(orZero(e.Identity).UserAssignedIdentity)
+		res = append(res, r)
 	}
 	return res, nil
 }
@@ -335,18 +387,20 @@ func (a *mqlAzureSubscriptionIotServiceIotHub) certificates() ([]any, error) {
 // without properties reports null rather than zero values.
 func iotHubCertificateArgs(c *armiothub.CertificateDescription) map[string]*llx.RawData {
 	args := map[string]*llx.RawData{
-		"id":         llx.StringDataPtr(c.ID),
-		"name":       llx.StringDataPtr(c.Name),
-		"subject":    llx.NilData,
-		"thumbprint": llx.NilData,
-		"isVerified": llx.NilData,
-		"expiry":     llx.NilData,
-		"created":    llx.NilData,
-		"updated":    llx.NilData,
+		"id":                     llx.StringDataPtr(c.ID),
+		"name":                   llx.StringDataPtr(c.Name),
+		"subject":                llx.NilData,
+		"thumbprint":             llx.NilData,
+		"certificateAuthorityId": llx.NilData,
+		"isVerified":             llx.NilData,
+		"expiry":                 llx.NilData,
+		"created":                llx.NilData,
+		"updated":                llx.NilData,
 	}
 	if p := c.Properties; p != nil {
 		args["subject"] = llx.StringDataPtr(p.Subject)
 		args["thumbprint"] = llx.StringDataPtr(p.Thumbprint)
+		args["certificateAuthorityId"] = llx.StringDataPtr(p.CertificateAuthorityResourceID)
 		args["isVerified"] = llx.BoolDataPtr(p.IsVerified)
 		args["expiry"] = llx.TimeDataPtr(p.Expiry)
 		args["created"] = llx.TimeDataPtr(p.Created)

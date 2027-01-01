@@ -23,6 +23,15 @@ type matcher struct {
 	trailingAll bool
 }
 
+// add appends a segment. Consecutive `**` segments match what one does, so
+// only the first is kept.
+func (m *matcher) add(seg segment) {
+	if n := len(m.segs); seg.doubleStar && n > 0 && m.segs[n-1].doubleStar {
+		return
+	}
+	m.segs = append(m.segs, seg)
+}
+
 // segment is one `/`-separated part of a pattern.
 type segment struct {
 	// doubleStar is a `**` segment that matches zero or more path segments.
@@ -80,7 +89,7 @@ func compileGitHub(pattern string) *matcher {
 		parts = append([]string{"**"}, parts...)
 	}
 	for _, part := range parts {
-		m.segs = append(m.segs, compileSegment(part, false))
+		m.add(compileSegment(part, false))
 	}
 	m.descend = len(parts) == 0 || parts[len(parts)-1] != "*"
 	return m
@@ -100,10 +109,10 @@ func compileGitLab(pattern string) *matcher {
 	for i, part := range parts {
 		if part == "**" && i == len(parts)-1 {
 			// fnmatch: `**` not followed by `/` is a plain `*`.
-			m.segs = append(m.segs, compileSegment("*", true))
+			m.add(compileSegment("*", true))
 			continue
 		}
-		m.segs = append(m.segs, compileSegment(part, true))
+		m.add(compileSegment(part, true))
 	}
 	return m
 }
@@ -180,6 +189,8 @@ func compileSegment(s string, gitlab bool) segment {
 		return segment{literal: true, text: s}
 	}
 	seg := segment{text: s}
+	// Once a bracket has no closing one, no later bracket has one either.
+	unclosed := false
 	for i := 0; i < len(s); {
 		r, size := utf8.DecodeRuneInString(s[i:])
 		switch {
@@ -197,10 +208,13 @@ func compileSegment(s string, gitlab bool) segment {
 			seg.toks = append(seg.toks, token{kind: tokChar, r: e})
 			i += size + esize
 		case gitlab && r == '[':
-			if tok, n, ok := parseClass(s[i:]); ok {
-				seg.toks = append(seg.toks, tok)
-				i += n
-				continue
+			if !unclosed {
+				if tok, n, ok := parseClass(s[i:]); ok {
+					seg.toks = append(seg.toks, tok)
+					i += n
+					continue
+				}
+				unclosed = true
 			}
 			// An unclosed bracket is a literal.
 			seg.toks = append(seg.toks, token{kind: tokChar, r: r})
@@ -406,7 +420,15 @@ func (m *matcher) matchStep(pi, si int, segs []string, failed *failedSet) bool {
 				return si < len(segs)
 			}
 		}
+		// Failing here also means failing from every later path segment, so
+		// each is tried once per `**` over the whole match.
 		for k := si; k <= len(segs); k++ {
+			if failed != nil {
+				if failed.has(pi, k) {
+					break
+				}
+				failed.add(pi, k)
+			}
 			if m.matchFrom(pi+1, k, segs, failed) {
 				return true
 			}

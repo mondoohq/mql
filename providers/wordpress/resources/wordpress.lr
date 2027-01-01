@@ -1,0 +1,105 @@
+// Copyright Mondoo, Inc. 2024, 2026
+// SPDX-License-Identifier: BUSL-1.1
+
+import core
+
+option provider = "go.mondoo.com/mql/providers/wordpress"
+option go_package = "go.mondoo.com/mql/providers/wordpress/resources"
+option root = "wordpress"
+
+// WordPress site
+//
+// A WordPress installation: its core version, the constants of wp-config.php,
+// its site options, the PHP runtime it runs on, a summary of its users, and
+// its plugins and themes. The same fields are filled from inside the site,
+// as a recording, or from outside over the WordPress REST API. A field the
+// REST API does not serve is an error that says so. Users are only counted:
+// no logins, emails or secret values are exposed.
+wordpress @defaults("url version") @root {
+  // Home URL of the site (the home option)
+  url string
+  // URL of the WordPress files (the siteurl option), which differs from url when WordPress lives in a subdirectory
+  siteUrl string
+  // WordPress core version, e.g. 6.7.1
+  version string
+  // Whether the installation is a multisite network
+  multisite bool
+  // Environment type, as returned by wp_get_environment_type(): production, staging, development or local
+  environmentType string
+  // Whether WP_DEBUG is enabled
+  debugEnabled bool
+  // Whether debug output is displayed: true when WP_DEBUG is on and WP_DEBUG_DISPLAY is not set to false
+  debugDisplayEnabled bool
+  // Whether WP_DEBUG_LOG is truthy
+  debugLogEnabled bool
+  // Whether SCRIPT_DEBUG is enabled
+  scriptDebugEnabled bool
+  // Whether the plugin and theme file editor is available: false when DISALLOW_FILE_EDIT or DISALLOW_FILE_MODS is set
+  fileEditorEnabled bool
+  // Whether plugins and themes can be installed, updated and deleted from the dashboard: false when DISALLOW_FILE_MODS is set
+  fileModsEnabled bool
+  // Whether FORCE_SSL_ADMIN is enabled
+  forceSslAdminEnabled bool
+  // Whether all 8 authentication keys and salts are set, non-empty, not the placeholder phrase, and pairwise distinct
+  authKeysSet bool
+  // Database table prefix ($table_prefix)
+  tablePrefix string
+  // WP_AUTO_UPDATE_CORE as a string: true, false, minor, beta, rc, development or branch-development; minor when undefined
+  coreAutoUpdate string
+  // Whether anyone can register an account (the users_can_register option)
+  registrationEnabled bool
+  // Role given to newly registered users (the default_role option)
+  defaultRole string
+  // Whether XML-RPC is enabled (the xmlrpc_enabled filter)
+  xmlrpcEnabled bool
+  // Whether application passwords are available
+  applicationPasswordsEnabled bool
+  // PHP version the site runs on (PHP_VERSION)
+  phpVersion string
+  // Whether PHP's display_errors setting is on for the site, as ini_get reads it
+  phpDisplayErrorsEnabled bool
+  // Whether PHP's expose_php setting is on, which sends the PHP version in the X-Powered-By header
+  phpExposePhpEnabled bool
+  // Whether PHP's allow_url_include setting is on for the site, as ini_get reads it
+  phpAllowUrlIncludeEnabled bool
+  // Number of users with the administrator role (super admins on multisite)
+  administratorCount int
+  // Whether a user with the login "admin" exists
+  adminLoginExists bool
+  // Installed plugins, including inactive ones
+  plugins() []wordpress.plugin
+  // Installed themes, including inactive ones
+  themes() []wordpress.theme
+}
+
+// WordPress plugin
+private wordpress.plugin @defaults("file version active") {
+  // Plugin file relative to the plugins directory, as WordPress names it, e.g. akismet/akismet.php
+  file string
+  // Plugin name from its header
+  name string
+  // Plugin version from its header
+  version string
+  // Whether the plugin is active on the site, including network-wide activation
+  active bool
+  // Whether the plugin is activated for every site of a multisite network
+  networkActive bool
+  // Whether WordPress updates the plugin automatically
+  autoUpdateEnabled bool
+}
+
+// WordPress theme
+private wordpress.theme @defaults("stylesheet version active") {
+  // Theme directory name (the stylesheet), e.g. twentytwentyfive
+  stylesheet string
+  // Theme name from its header
+  name string
+  // Theme version from its header
+  version string
+  // Whether the theme is the site's active theme
+  active bool
+  // Whether the theme is the parent of the active theme, which the active theme needs
+  parentOfActive bool
+  // Whether WordPress updates the theme automatically
+  autoUpdateEnabled bool
+}

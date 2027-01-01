@@ -99,6 +99,17 @@ func newKeyVaultVaultResource(runtime *plugin.Runtime, vaultID string, field *pl
 	return res.(*mqlAzureSubscriptionKeyVaultServiceVault), nil
 }
 
+// keyVaultNameFromVaultURL returns the vault name of a vault URL such as
+// https://myvault.vault.azure.net/, or "" when the URL does not point at a key
+// vault.
+func keyVaultNameFromVaultURL(vaultURL string) string {
+	name, rest, found := strings.Cut(endpointHostname(vaultURL), ".")
+	if !found || !strings.HasPrefix(rest, "vault.") {
+		return ""
+	}
+	return name
+}
+
 // keyVaultNameFromKeyURL returns the vault name of a Key Vault key URL such as
 // https://myvault.vault.azure.net/keys/mykey/<version>, or "" when the URL
 // does not point at a key vault.

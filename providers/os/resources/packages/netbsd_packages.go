@@ -12,7 +12,9 @@ import (
 
 	"github.com/rs/zerolog/log"
 
+	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers/os/connection/shared"
+	"go.mondoo.com/mql/providers/os/resources/purl"
 )
 
 const (
@@ -34,7 +36,7 @@ type NetBSDPackage struct {
 
 // ParseNetBSDPackages parses the output of 'pkg_info -X -a'
 // The format is key=value pairs separated by empty lines for each package
-func ParseNetBSDPackages(r io.Reader) ([]Package, error) {
+func ParseNetBSDPackages(pf *inventory.Platform, r io.Reader) ([]Package, error) {
 	pkgs := []Package{}
 	scanner := bufio.NewScanner(r)
 
@@ -48,7 +50,7 @@ func ParseNetBSDPackages(r io.Reader) ([]Package, error) {
 		// Empty line indicates end of package entry
 		if line == "" {
 			if len(currentPkg) > 0 {
-				pkg, err := convertNetBSDPackage(currentPkg)
+				pkg, err := convertNetBSDPackage(pf, currentPkg)
 				if err != nil {
 					log.Debug().Err(err).Msg("skipping invalid netbsd package entry")
 				} else {
@@ -88,7 +90,7 @@ func ParseNetBSDPackages(r io.Reader) ([]Package, error) {
 
 	// Handle last package if file doesn't end with empty line
 	if len(currentPkg) > 0 {
-		pkg, err := convertNetBSDPackage(currentPkg)
+		pkg, err := convertNetBSDPackage(pf, currentPkg)
 		if err != nil {
 			log.Debug().Err(err).Msg("skipping invalid netbsd package entry")
 		} else {
@@ -104,7 +106,7 @@ func ParseNetBSDPackages(r io.Reader) ([]Package, error) {
 }
 
 // convertNetBSDPackage converts a map of package fields to a Package struct
-func convertNetBSDPackage(fields map[string]string) (Package, error) {
+func convertNetBSDPackage(pf *inventory.Platform, fields map[string]string) (Package, error) {
 	pkgName := fields["PKGNAME"]
 	if pkgName == "" {
 		return Package{}, fmt.Errorf("missing PKGNAME field")
@@ -136,11 +138,17 @@ func convertNetBSDPackage(fields map[string]string) (Package, error) {
 		Format:      NetbsdPkgFormat,
 	}
 
+	// purl has no pkgsrc type, so the generic type carries the name and version.
+	pkg.PUrl = purl.NewPackageURL(pf, purl.TypeGeneric, pkg.Name, pkg.Version,
+		purl.WithArch(pkg.Arch),
+	).String()
+
 	return pkg, nil
 }
 
 type NetBSDPkgManager struct {
-	conn shared.Connection
+	conn     shared.Connection
+	platform *inventory.Platform
 }
 
 func (n *NetBSDPkgManager) Name() string {
@@ -157,7 +165,7 @@ func (n *NetBSDPkgManager) List() ([]Package, error) {
 		return nil, fmt.Errorf("could not read netbsd package list")
 	}
 
-	return ParseNetBSDPackages(cmd.Stdout)
+	return ParseNetBSDPackages(n.platform, cmd.Stdout)
 }
 
 func (n *NetBSDPkgManager) Available() (map[string]PackageUpdate, error) {

@@ -90,6 +90,12 @@ message Asset {
 
   // Resource-anchored relationships to other assets (ADR 030). Each edge
   // names the counterparty asset and the resource on it that anchors the edge.
+  //
+  // This is a record of the relationships discovery found when it created
+  // this asset, and nothing more. It is not a resolver and it is not
+  // complete: a reference that only shows in a resource field is not in it,
+  // a link from another asset to this one is not in it, and nothing adds to
+  // it after discovery.
   repeated AssetRelationship relationships = 39;
 
   // Preview: may still change (cnspec ADR-0006).
@@ -152,19 +158,6 @@ message AssetClaim {
   string signature = 3;
 }
 
-// RelationshipEvidence is how the producer knows that a relationship holds.
-enum RelationshipEvidence {
-  RELATIONSHIP_EVIDENCE_UNSPECIFIED = 0;
-  // A signed statement of the relationship, verified by the producer.
-  RELATIONSHIP_EVIDENCE_ATTESTED = 1;
-  // Both ends were matched by the exact digest of the same content.
-  RELATIONSHIP_EVIDENCE_DIGEST_EXACT = 2;
-  // A system of record lists the relationship (an API, a log, a state file).
-  RELATIONSHIP_EVIDENCE_RECORDED = 3;
-  // A configuration or a source file states it, and nothing confirmed it.
-  RELATIONSHIP_EVIDENCE_DECLARED = 4;
-}
-
 // AssetRelationship is a directed edge from the asset that carries it to
 // another asset. An edge has two ends, and an anchor resource is meaningless
 // without the asset that owns it, so the message names the other end's asset
@@ -175,6 +168,12 @@ enum RelationshipEvidence {
 // producer has: its MRN, its platform ids, or kind-tagged claims when it has
 // no canonical id. AssetRelationship.Validate checks the rules.
 message AssetRelationship {
+  // Field 7 was evidence, a class word for how the producer knew the edge
+  // held. A record that still carries it decodes, with the value kept as an
+  // unknown field.
+  reserved 7;
+  reserved "evidence";
+
   // the asset at the other end of the edge (e.g. the parent/host that owns the
   // anchor resource), referenced as an Asset stub
   Asset asset = 1;
@@ -189,7 +188,6 @@ message AssetRelationship {
   // the edge
   string from_resource_type = 5;
   string from_resource_id = 6;
-  RelationshipEvidence evidence = 7;
   // per-kind attributes, with the keys and types the kind registers; at most
   // 4 KiB serialized
   google.protobuf.Struct attributes = 8;

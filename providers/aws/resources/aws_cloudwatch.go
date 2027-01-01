@@ -360,6 +360,34 @@ func initAwsCloudwatchMetricstatistics(runtime *plugin.Runtime, args map[string]
 	return args, nil, nil
 }
 
+// metricDimensionsInput converts a metric's dimension resources to the form the
+// CloudWatch API takes.
+func metricDimensionsInput(dimensions []any) []cloudwatchtypes.Dimension {
+	res := make([]cloudwatchtypes.Dimension, 0, len(dimensions))
+	for _, d := range dimensions {
+		dimension, ok := d.(*mqlAwsCloudwatchMetricdimension)
+		if !ok {
+			continue
+		}
+		res = append(res, cloudwatchtypes.Dimension{
+			Name:  aws.String(dimension.Name.Data),
+			Value: aws.String(dimension.Value.Data),
+		})
+	}
+	return res
+}
+
+// alarmsForMetricInput asks for the alarms of one metric. CloudWatch matches the
+// dimensions exactly: for a metric that has them, a request without them
+// returns the alarms of the metric of the same name that has none.
+func alarmsForMetricInput(namespace, name string, dimensions []any) *cloudwatch.DescribeAlarmsForMetricInput {
+	return &cloudwatch.DescribeAlarmsForMetricInput{
+		Namespace:  &namespace,
+		MetricName: &name,
+		Dimensions: metricDimensionsInput(dimensions),
+	}
+}
+
 func (a *mqlAwsCloudwatchMetric) statistics() (*mqlAwsCloudwatchMetricstatistics, error) {
 	metricName := a.Name.Data
 	namespace := a.Namespace.Data
@@ -372,19 +400,10 @@ func (a *mqlAwsCloudwatchMetric) statistics() (*mqlAwsCloudwatchMetricstatistics
 
 	now := time.Now()
 	dayAgo := time.Now().Add(-24 * time.Hour)
-	typedDimensions := make([]cloudwatchtypes.Dimension, len(dimensions))
-	for i, d := range dimensions {
-		dimension := d.(*mqlAwsCloudwatchMetricdimension)
-		name := dimension.Name.Data
-		val := dimension.Value.Data
-
-		typedDimensions[i].Name = &name
-		typedDimensions[i].Value = &val
-	}
 	params := &cloudwatch.GetMetricStatisticsInput{
 		MetricName: &metricName,
 		Namespace:  &namespace,
-		Dimensions: typedDimensions,
+		Dimensions: metricDimensionsInput(dimensions),
 		StartTime:  &dayAgo,
 		EndTime:    &now,
 		Period:     aws.Int32(3600),
@@ -467,12 +486,8 @@ func (a *mqlAwsCloudwatchMetric) alarms() ([]any, error) {
 	svc := conn.Cloudwatch(regionVal)
 	ctx := context.Background()
 
-	params := &cloudwatch.DescribeAlarmsForMetricInput{
-		MetricName: &metricName,
-		Namespace:  &namespace,
-	}
 	// no pagination required
-	alarmsResp, err := svc.DescribeAlarmsForMetric(ctx, params)
+	alarmsResp, err := svc.DescribeAlarmsForMetric(ctx, alarmsForMetricInput(namespace, metricName, a.Dimensions.Data))
 	if err != nil {
 		return nil, errors.Wrap(err, "could not gather AWS CloudWatch alarms")
 	}
@@ -949,6 +964,25 @@ func parseLogGroupArn(arnValue string) (region string, groupName string) {
 	return
 }
 
+// metricFilterMetricArgs describes the metric a log metric filter publishes.
+//
+// Without dimensions in the transformation the metric has none, which is stated
+// here so that nothing looks them up and finds another publisher's series of
+// the same name. A transformation with dimensions takes their values from the
+// log events, so the filter does not say which series exist and the field stays
+// unset.
+func metricFilterMetricArgs(region string, mt cloudwatchlogstypes.MetricTransformation) map[string]*llx.RawData {
+	args := map[string]*llx.RawData{
+		"name":      llx.StringDataPtr(mt.MetricName),
+		"namespace": llx.StringDataPtr(mt.MetricNamespace),
+		"region":    llx.StringData(region),
+	}
+	if len(mt.Dimensions) == 0 {
+		args["dimensions"] = llx.ArrayData([]any{}, types.Resource("aws.cloudwatch.metricdimension"))
+	}
+	return args
+}
+
 func (a *mqlAwsCloudwatchLoggroup) metricsFilters() ([]any, error) {
 	arnValue := a.Arn.Data
 
@@ -970,12 +1004,7 @@ func (a *mqlAwsCloudwatchLoggroup) metricsFilters() ([]any, error) {
 			mqlCloudwatchMetrics := []any{}
 			transformations := make([]any, 0, len(m.MetricTransformations))
 			for _, mt := range m.MetricTransformations {
-				mqlAwsMetric, err := CreateResource(a.MqlRuntime, "aws.cloudwatch.metric",
-					map[string]*llx.RawData{
-						"name":      llx.StringDataPtr(mt.MetricName),
-						"namespace": llx.StringDataPtr(mt.MetricNamespace),
-						"region":    llx.StringData(region),
-					})
+				mqlAwsMetric, err := CreateResource(a.MqlRuntime, "aws.cloudwatch.metric", metricFilterMetricArgs(region, mt))
 				if err != nil {
 					return nil, err
 				}

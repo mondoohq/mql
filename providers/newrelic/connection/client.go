@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
 
 // Client issues NerdGraph queries against one New Relic region.
@@ -259,7 +260,7 @@ func classify(err error, header http.Header) error {
 			}
 			return llx.TooManyRequests(err, opts...)
 		case statusErr.StatusCode >= 500:
-			return llx.Unavailable(err)
+			return plugin.ClassifyHTTPStatus(err, statusErr.StatusCode, header)
 		}
 		return err
 	}

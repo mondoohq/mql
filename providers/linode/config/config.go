@@ -16,7 +16,7 @@ var Config = plugin.Provider{
 	// Every kind this provider hands out as its own asset is a root (ADR 031).
 	Root:    "linode",
 	ID:      "go.mondoo.com/mql/providers/linode",
-	Version: "14.1.1",
+	Version: "14.3.0",
 	// Every root carries `asset`, which core owns (ADR 042).
 	Requires: []plugin.ProviderDep{
 		{ID: "go.mondoo.com/mql/providers/core", Name: "core", MinVersion: "13.0.0"},
@@ -31,7 +31,8 @@ var Config = plugin.Provider{
 			Long: fmt.Sprintf(`
 Use the linode provider to query the account settings, users, access tokens,
 instances, Cloud Firewalls, LKE clusters, NodeBalancers, Object Storage,
-volumes, domains, and events of a Linode (Akamai Cloud Computing) account.
+volumes, managed databases, domains, and events of a Linode (Akamai Cloud
+Computing) account.
 
 Authenticate with a personal access token. Read-only scopes are enough:
 

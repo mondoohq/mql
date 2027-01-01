@@ -174,6 +174,36 @@ func TestNetworkProbe(t *testing.T) {
 		assert.Zero(t, fp.connects.Load(), "no CONNECT is sent for an http destination")
 	})
 
+	t.Run("proxy whose response headers do not end", func(t *testing.T) {
+		// Synthetic; no proxy showed this.
+		ln, err := net.Listen("tcp", "127.0.0.1:0")
+		require.NoError(t, err)
+		defer ln.Close()
+		sent := make(chan int, 1)
+		go func() {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			defer c.Close()
+			_, _ = http.ReadRequest(bufio.NewReader(c))
+			_, _ = c.Write([]byte("HTTP/1.1 200 OK\r\n"))
+			line := []byte("X: " + strings.Repeat("a", 1000) + "\r\n")
+			total := 0
+			for total < 64<<20 {
+				n, err := c.Write(line)
+				total += n
+				if err != nil {
+					break
+				}
+			}
+			sent <- total
+		}()
+		err = trusting.networkProbe(ctx, &url.URL{Scheme: "http", Host: ln.Addr().String()}, target)
+		assert.ErrorContains(t, err, "longer than 1048576 bytes")
+		assert.Less(t, <-sent, 64<<20, "the probe stops reading")
+	})
+
 	t.Run("socks proxy is only checked for reachability", func(t *testing.T) {
 		fp := startFakeProxy(t, "407 Proxy Authentication Required", cert)
 		socks := fp.url("")

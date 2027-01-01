@@ -468,6 +468,13 @@ var awsPermissionOverrides = map[string]string{
 	// Reference lists the GetAwsOrganizationsFeatureState operation but maps it
 	// to no action, and has no action of that name (checked 2026-12-11).
 	"ec2:GetAwsOrganizationsFeatureState": "",
+
+	// Cognito managed login styles and terms documents: AWS's Service Reference
+	// lists these operations but maps them to no action, and has no action of
+	// these names (checked 2026-12-28).
+	"cognito-idp:ListManagedLoginBrandingAssociations": "",
+	"cognito-idp:ListManagedLoginBrandings":            "",
+	"cognito-idp:ListTermsAssociations":                "",
 }
 
 // awsAdditionalPermissions lists, by the IAM action derived for an operation,
@@ -787,6 +794,14 @@ func awsConnectionMethodToService(method string) string {
 		"inspector2":               "inspector2",
 		"inspector":                "inspector2",
 		"kafka":                    "kafka",
+		"amplify":                  "amplify",
+		"kafkaconnect":             "kafkaconnect",
+		"dlm":                      "dlm",
+		"rolesanywhere":            "rolesanywhere",
+		"wellarchitected":          "wellarchitected",
+		"oam":                      "oam",
+		"schemas":                  "schemas",
+		"servicecatalog":           "servicecatalog",
 		"keyspaces":                "keyspaces",
 		"lightsail":                "lightsail",
 		"macie2":                   "macie2",
@@ -2098,6 +2113,9 @@ var azurePathOperationOverrides = map[string]string{
 	// path convention drops the "default" singleton segment, the registered
 	// name keeps it.
 	"microsoft.subscription/policies/read": "Microsoft.Subscription/Policies/default/read",
+	// PostgreSQL registers the read of maintenance events with an extra segment
+	// that the API path does not have.
+	"microsoft.dbforpostgresql/flexibleservers/maintenanceevents/read": "Microsoft.DBforPostgreSQL/flexibleServers/maintenanceEvents/GetMaintenanceEvent/read",
 }
 
 // azureUnregisteredOperations lists, lower-cased, the operations the provider
@@ -2129,6 +2147,8 @@ var azureUnregisteredOperations = map[string]string{
 	"microsoft.documentdb/databaseaccounts/tableroledefinitions/read":                    "preview data-plane RBAC API",
 	"microsoft.fileshares/fileshares/filesharesnapshots/read":                            "preview",
 	"microsoft.storage/storageaccounts/blobaccesspointconfigurations/read":               "preview, not registered as of 2026-10-19",
+	"microsoft.containerinstance/sandboxgroups/read":                                     "new API, not registered as of 2026-12-30",
+	"microsoft.machinelearningservices/workspaces/capabilityhosts/read":                  "not registered as of 2026-12-30",
 	"microsoft.web/aigateways/read":                                                      "GA API 2026-08-01, but Microsoft.Web registers no aigateways operation as of 2026-12-18",
 	// Microsoft.Cdn's registry has listed only its diagnostic-settings
 	// operations since at least 2026-10-19, and a custom role naming

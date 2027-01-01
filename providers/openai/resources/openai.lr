@@ -36,7 +36,15 @@ openai @defaults("organization") @maturity("preview") @root {
   // Vector stores
   vectorStores() []openai.vectorStore
   // Projects in the organization
+  //
+  // Leaves out archived projects, which archivedProjects lists.
   projects() []openai.project
+  // Archived projects in the organization (requires admin API key)
+  //
+  // Projects that have been archived, which the projects field leaves out.
+  // Query their apiKeys and serviceAccounts to find credentials that
+  // outlived the project.
+  archivedProjects() []openai.project
   // Organization users (requires admin API key)
   users() []openai.organizationUser
   // Pending invites (requires admin API key)
@@ -825,6 +833,13 @@ openai.project @defaults("id name status") @maturity("preview") {
   // residency configuration, in which case data is not pinned to any
   // region.
   residency string
+  // Access the project has to models for cybersecurity work
+  //
+  // One of standard, daybreak_blue, daybreak_red, or organization_managed.
+  // The value organization_managed means the organization sets the access,
+  // which is always the case for the default project. Null when the API does
+  // not report it.
+  cyberAccessProgram string
   // API keys in this project (requires admin API key)
   apiKeys() []openai.project.apiKey
   // Service accounts in this project (requires admin API key)

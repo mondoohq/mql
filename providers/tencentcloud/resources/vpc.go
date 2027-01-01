@@ -32,9 +32,16 @@ type mqlTencentcloudVpcInternal struct {
 	subnetIdx idIndex[*mqlTencentcloudVpcSubnet]
 	sgIdx     idIndex[*mqlTencentcloudVpcSecurityGroup]
 	aclIdx    idIndex[*mqlTencentcloudVpcNetworkAcl]
+	eipIdx    idIndex[*mqlTencentcloudVpcEip]
+
+	routeTableIdx        idIndex[*mqlTencentcloudVpcRouteTable]
+	natGatewayIdx        idIndex[*mqlTencentcloudVpcNatGateway]
+	vpnGatewayIdx        idIndex[*mqlTencentcloudVpcVpnGateway]
+	peeringConnectionIdx idIndex[*mqlTencentcloudVpcPeeringConnection]
 
 	subnetsByVpc     multiIndex[*mqlTencentcloudVpcSubnet]
 	flowLogsByVpc    multiIndex[*mqlTencentcloudVpcFlowLog]
+	endpointsByVpc   multiIndex[*mqlTencentcloudVpcEndpoint]
 	instancesByGroup multiIndex[*mqlTencentcloudCvmInstance]
 }
 
@@ -192,11 +199,22 @@ func (r *mqlTencentcloudVpcVpc) flowLogs() ([]any, error) {
 	}, r.VpcId.Data)
 }
 
+func (r *mqlTencentcloudVpcVpc) endpoints() ([]any, error) {
+	root, err := vpcRoot(r.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	return root.endpointsByVpc.lookup(root.GetEndpoints(), func(e *mqlTencentcloudVpcEndpoint) []string {
+		return []string{e.cacheVpcID}
+	}, r.VpcId.Data)
+}
+
 // ---- subnets ----
 
 type mqlTencentcloudVpcSubnetInternal struct {
 	cacheVpcID        string
 	cacheNetworkAclID string
+	cacheRouteTableID string
 }
 
 func (r *mqlTencentcloudVpc) subnets() ([]any, error) {
@@ -208,6 +226,7 @@ func (r *mqlTencentcloudVpc) subnets() ([]any, error) {
 		sub := res.(*mqlTencentcloudVpcSubnet)
 		sub.cacheVpcID = strVal(s.VpcId)
 		sub.cacheNetworkAclID = strVal(s.NetworkAclId)
+		sub.cacheRouteTableID = strVal(s.RouteTableId)
 		return sub, nil
 	})
 }
@@ -582,6 +601,83 @@ func (r *mqlTencentcloudVpcEip) instance() (*mqlTencentcloudCvmInstance, error) 
 		r.Instance.State = plugin.StateIsSet | plugin.StateIsNull
 	}
 	return inst, nil
+}
+
+// ---- endpoints ----
+
+type mqlTencentcloudVpcEndpointInternal struct {
+	cacheVpcID            string
+	cacheSubnetID         string
+	cacheSecurityGroupIDs []string
+}
+
+func (r *mqlTencentcloudVpc) endpoints() ([]any, error) {
+	return listVpcResources(r.MqlRuntime, "vpc:DescribeVpcEndPoint", fetchEndpoints, func(region string, e *vpc.EndPoint) (plugin.Resource, error) {
+		res, err := CreateResource(r.MqlRuntime, "tencentcloud.vpc.endpoint", endpointArgs(region, e))
+		if err != nil {
+			return nil, err
+		}
+		ep := res.(*mqlTencentcloudVpcEndpoint)
+		ep.cacheVpcID = strVal(e.VpcId)
+		ep.cacheSubnetID = strVal(e.SubnetId)
+		for _, sg := range e.GroupSet {
+			if id := strVal(sg); id != "" {
+				ep.cacheSecurityGroupIDs = append(ep.cacheSecurityGroupIDs, id)
+			}
+		}
+		return ep, nil
+	})
+}
+
+func endpointArgs(region string, e *vpc.EndPoint) map[string]*llx.RawData {
+	return map[string]*llx.RawData{
+		"__id":                      llx.StringData("tencentcloud.vpc.endpoint/" + region + "/" + strVal(e.EndPointId)),
+		"endpointId":                llx.StringDataPtr(e.EndPointId),
+		"name":                      llx.StringDataPtr(e.EndPointName),
+		"region":                    llx.StringData(region),
+		"state":                     llx.StringDataPtr(e.State),
+		"ownerAppId":                llx.StringDataPtr(e.EndPointOwner),
+		"vip":                       llx.StringDataPtr(e.EndPointVip),
+		"serviceId":                 llx.StringDataPtr(e.EndPointServiceId),
+		"serviceName":               llx.StringDataPtr(e.ServiceName),
+		"serviceVip":                llx.StringDataPtr(e.ServiceVip),
+		"deletionProtectionEnabled": llx.BoolDataPtr(e.TerminationProtection),
+		"trafficProtectionEnabled":  llx.BoolDataPtr(e.TrafficProtection),
+		"createdAt":                 llx.TimeDataPtr(parseTencentTime(e.CreateTime)),
+		"tags":                      vpcTags(e.TagSet),
+	}
+}
+
+func (r *mqlTencentcloudVpcEndpoint) vpc() (*mqlTencentcloudVpcVpc, error) {
+	v, err := vpcByID(r.MqlRuntime, r.cacheVpcID)
+	if err != nil {
+		return nil, err
+	}
+	if v == nil {
+		r.Vpc.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return v, nil
+}
+
+func (r *mqlTencentcloudVpcEndpoint) subnet() (*mqlTencentcloudVpcSubnet, error) {
+	s, err := subnetByID(r.MqlRuntime, r.cacheSubnetID)
+	if err != nil {
+		return nil, err
+	}
+	if s == nil {
+		r.Subnet.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return s, nil
+}
+
+func (r *mqlTencentcloudVpcEndpoint) securityGroups() ([]any, error) {
+	return securityGroupsByID(r.MqlRuntime, r.cacheSecurityGroupIDs)
+}
+
+func initTencentcloudVpcEndpoint(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
+	return selectFromList("tencentcloud.vpc.endpoint", args, vpcList(runtime, (*mqlTencentcloudVpc).GetEndpoints),
+		selector[*mqlTencentcloudVpcEndpoint]{"endpointId", func(e *mqlTencentcloudVpcEndpoint) any { return e.EndpointId.Data }},
+	)
 }
 
 // ---- flow logs ----

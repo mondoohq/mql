@@ -429,3 +429,282 @@ func TestBucketLogging(t *testing.T) {
 		})
 	})
 }
+
+func TestBucketVersioningFlags(t *testing.T) {
+	newBucket := func(t *testing.T, out *s3.GetBucketVersioningOutput, err error) (*mqlAwsS3Bucket, *int) {
+		calls := 0
+		rt := testRuntime()
+		rt.Connection = stubAwsConn(t, func(params any) (any, error) {
+			if _, ok := params.(*s3.GetBucketVersioningInput); !ok {
+				return nil, fmt.Errorf("unexpected operation %T", params)
+			}
+			calls++
+			return out, err
+		})
+		return &mqlAwsS3Bucket{
+			MqlRuntime: rt, Name: setString("acme-logs"), Location: setString("us-east-1"),
+			Exists: plugin.TValue[bool]{Data: true, State: plugin.StateIsSet},
+		}, &calls
+	}
+
+	tests := []struct {
+		name                string
+		out                 *s3.GetBucketVersioningOutput
+		versioning, mfaLock bool
+	}{
+		// Synthetic: the three states S3 documents for GetBucketVersioning; no target showed them.
+		{"enabled with MFA delete", &s3.GetBucketVersioningOutput{
+			Status: s3types.BucketVersioningStatusEnabled, MFADelete: s3types.MFADeleteStatusEnabled,
+		}, true, true},
+		{"enabled without MFA delete", &s3.GetBucketVersioningOutput{
+			Status: s3types.BucketVersioningStatusEnabled, MFADelete: s3types.MFADeleteStatusDisabled,
+		}, true, false},
+		{"suspended", &s3.GetBucketVersioningOutput{Status: s3types.BucketVersioningStatusSuspended}, false, false},
+		// Synthetic: S3 leaves both values out for a bucket that never had versioning.
+		{"never configured", &s3.GetBucketVersioningOutput{}, false, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			b, calls := newBucket(t, tt.out, nil)
+			enabled, mfa := b.GetVersioningEnabled(), b.GetMfaDeleteEnabled()
+			require.NoError(t, enabled.Error)
+			require.NoError(t, mfa.Error)
+			assert.False(t, enabled.IsNull())
+			assert.False(t, mfa.IsNull())
+			assert.Equal(t, tt.versioning, enabled.Data)
+			assert.Equal(t, tt.mfaLock, mfa.Data)
+			require.NoError(t, b.GetVersioning().Error)
+			assert.Equal(t, 1, *calls, "the map and both flags share one read")
+		})
+	}
+
+	// Synthetic: nothing was read, so the state is unknown and not off.
+	t.Run("bucket whose region is not known", func(t *testing.T) {
+		b, calls := newBucket(t, &s3.GetBucketVersioningOutput{Status: s3types.BucketVersioningStatusEnabled}, nil)
+		b.Location = setString("")
+		for name, got := range map[string]*plugin.TValue[bool]{"versioningEnabled": b.GetVersioningEnabled(), "mfaDeleteEnabled": b.GetMfaDeleteEnabled()} {
+			require.NoError(t, got.Error, name)
+			assert.True(t, got.IsNull(), name)
+		}
+		assert.Zero(t, *calls)
+	})
+
+	// Synthetic: the refusal of a role without s3:GetBucketVersioning. It is an
+	// error with structured errors off as well, as it was for versioning.
+	denied := awsAPIErr(403, "AccessDenied", "Access Denied")
+	t.Run("refused, structured errors off", func(t *testing.T) {
+		requireStructuredErrorsOff(t)
+		b, _ := newBucket(t, nil, denied)
+		require.Error(t, b.GetVersioningEnabled().Error)
+		require.Error(t, b.GetMfaDeleteEnabled().Error)
+	})
+	t.Run("refused, structured errors on", func(t *testing.T) {
+		enableStructuredErrors(t)
+		b, _ := newBucket(t, nil, denied)
+		requireForbidden(t, b.GetVersioningEnabled().Error, "s3:GetBucketVersioning")
+		requireForbidden(t, b.GetMfaDeleteEnabled().Error, "s3:GetBucketVersioning")
+		requireForbidden(t, b.GetVersioning().Error, "s3:GetBucketVersioning")
+	})
+}
+
+func TestBucketLoggingFlags(t *testing.T) {
+	newBucket := func(t *testing.T, answer func(params any) (any, error)) *mqlAwsS3Bucket {
+		rt := testRuntime()
+		rt.Connection = stubAwsConn(t, answer)
+		return &mqlAwsS3Bucket{
+			MqlRuntime: rt, Name: setString("acme-data"), Location: setString("us-east-1"),
+			Exists: plugin.TValue[bool]{Data: true, State: plugin.StateIsSet},
+		}
+	}
+	logging := func(out *s3.GetBucketLoggingOutput, calls *int) func(params any) (any, error) {
+		return func(params any) (any, error) {
+			switch params.(type) {
+			case *s3.GetBucketLoggingInput:
+				*calls++
+				return out, nil
+			case *s3.HeadBucketInput:
+				return &s3.HeadBucketOutput{}, nil
+			}
+			return nil, fmt.Errorf("unexpected operation %T", params)
+		}
+	}
+
+	// Synthetic: a bucket that delivers its access logs to another bucket.
+	t.Run("on", func(t *testing.T) {
+		calls := 0
+		b := newBucket(t, logging(&s3.GetBucketLoggingOutput{LoggingEnabled: &s3types.LoggingEnabled{
+			TargetBucket: new("acme-access-logs"), TargetPrefix: new("s3/"),
+		}}, &calls))
+		enabled := b.GetLoggingEnabled()
+		require.NoError(t, enabled.Error)
+		assert.True(t, enabled.Data)
+
+		target := b.GetLoggingTargetBucket()
+		require.NoError(t, target.Error)
+		require.NotNil(t, target.Data)
+		assert.Equal(t, "acme-access-logs", target.Data.Name.Data)
+		assert.Equal(t, "arn:aws:s3:::acme-access-logs", target.Data.Arn.Data)
+		assert.Equal(t, 1, calls, "the map, the flag and the reference share one read")
+	})
+
+	// Synthetic: a bucket that was read and has logging off.
+	t.Run("off", func(t *testing.T) {
+		calls := 0
+		b := newBucket(t, logging(&s3.GetBucketLoggingOutput{}, &calls))
+		enabled := b.GetLoggingEnabled()
+		require.NoError(t, enabled.Error)
+		assert.False(t, enabled.IsNull())
+		assert.False(t, enabled.Data)
+
+		target := b.GetLoggingTargetBucket()
+		require.NoError(t, target.Error)
+		assert.True(t, target.IsNull())
+		assert.Nil(t, target.Data)
+	})
+
+	// Synthetic: nothing was read, so logging is unknown and not off.
+	t.Run("not read", func(t *testing.T) {
+		b := newBucket(t, func(any) (any, error) {
+			return nil, awsAPIErr(404, "NoSuchBucket", "The specified bucket does not exist")
+		})
+		enabled := b.GetLoggingEnabled()
+		require.NoError(t, enabled.Error)
+		assert.True(t, enabled.IsNull())
+		assert.True(t, b.GetLoggingTargetBucket().IsNull())
+	})
+
+	t.Run("refused", func(t *testing.T) {
+		testRefusedRead(t, "s3:GetBucketLogging", refuseAll, func(rt *plugin.Runtime) *plugin.TValue[bool] {
+			b := newBucket(t, nil)
+			b.MqlRuntime = rt
+			return b.GetLoggingEnabled()
+		})
+		testRefusedRead(t, "s3:GetBucketLogging", refuseAll, func(rt *plugin.Runtime) *plugin.TValue[*mqlAwsS3Bucket] {
+			b := newBucket(t, nil)
+			b.MqlRuntime = rt
+			return b.GetLoggingTargetBucket()
+		})
+	})
+}
+
+func TestReadS3ReplicationRuleSettings(t *testing.T) {
+	// Synthetic: a rule that sets none of the optional structures, so every
+	// setting is off and there is no replica key.
+	assert.Equal(t, s3ReplicationRuleSettings{}, readS3ReplicationRuleSettings(s3types.ReplicationRule{
+		Status:      s3types.ReplicationRuleStatusEnabled,
+		Destination: &s3types.Destination{Bucket: new("arn:aws:s3:::acme-replica")},
+	}))
+	// Synthetic: a rule without a destination must not panic.
+	assert.Equal(t, s3ReplicationRuleSettings{}, readS3ReplicationRuleSettings(s3types.ReplicationRule{}))
+
+	// Synthetic: a cross-account rule with every setting on.
+	keyArn := "arn:aws:kms:eu-west-1:111122223333:key/replica"
+	assert.Equal(t, s3ReplicationRuleSettings{
+		replicaKmsKeyId:               keyArn,
+		sseKmsEncryptedObjects:        true,
+		ownerOverride:                 true,
+		replicationTimeControlEnabled: true,
+	}, readS3ReplicationRuleSettings(s3types.ReplicationRule{
+		SourceSelectionCriteria: &s3types.SourceSelectionCriteria{
+			SseKmsEncryptedObjects: &s3types.SseKmsEncryptedObjects{Status: s3types.SseKmsEncryptedObjectsStatusEnabled},
+		},
+		Destination: &s3types.Destination{
+			Bucket:                   new("arn:aws:s3:::acme-replica"),
+			EncryptionConfiguration:  &s3types.EncryptionConfiguration{ReplicaKmsKeyID: new(keyArn)},
+			AccessControlTranslation: &s3types.AccessControlTranslation{Owner: s3types.OwnerOverrideDestination},
+			ReplicationTime:          &s3types.ReplicationTime{Status: s3types.ReplicationTimeStatusEnabled},
+		},
+	}))
+
+	// Synthetic: structures that are present with the setting off.
+	assert.Equal(t, s3ReplicationRuleSettings{}, readS3ReplicationRuleSettings(s3types.ReplicationRule{
+		SourceSelectionCriteria: &s3types.SourceSelectionCriteria{
+			SseKmsEncryptedObjects: &s3types.SseKmsEncryptedObjects{Status: s3types.SseKmsEncryptedObjectsStatusDisabled},
+		},
+		Destination: &s3types.Destination{
+			ReplicationTime: &s3types.ReplicationTime{Status: s3types.ReplicationTimeStatusDisabled},
+		},
+	}))
+}
+
+func TestBucketReplicationReferences(t *testing.T) {
+	newBucket := func(t *testing.T, config *s3types.ReplicationConfiguration, refuse error) *mqlAwsS3Bucket {
+		rt := testRuntime()
+		rt.Connection = stubAwsConn(t, func(params any) (any, error) {
+			switch params.(type) {
+			case *s3.GetBucketReplicationInput:
+				if refuse != nil {
+					return nil, refuse
+				}
+				return &s3.GetBucketReplicationOutput{ReplicationConfiguration: config}, nil
+			case *s3.HeadBucketInput:
+				return &s3.HeadBucketOutput{}, nil
+			}
+			return nil, fmt.Errorf("unexpected operation %T", params)
+		})
+		return &mqlAwsS3Bucket{
+			MqlRuntime: rt, Name: setString("acme-data"), Arn: setString("arn:aws:s3:::acme-data"), Location: setString("us-east-1"),
+			Exists: plugin.TValue[bool]{Data: true, State: plugin.StateIsSet},
+		}
+	}
+
+	// Synthetic: a bucket without a replication configuration has no role.
+	t.Run("no configuration", func(t *testing.T) {
+		b := newBucket(t, nil, awsAPIErr(404, "ReplicationConfigurationNotFoundError", "The replication configuration was not found"))
+		role := b.GetReplicationIamRole()
+		require.NoError(t, role.Error)
+		assert.True(t, role.IsNull())
+	})
+
+	// Synthetic: one rule that replicates to another bucket without a replica key.
+	t.Run("rule", func(t *testing.T) {
+		b := newBucket(t, &s3types.ReplicationConfiguration{
+			Role: new("arn:aws:iam::111122223333:role/acme-replication"),
+			Rules: []s3types.ReplicationRule{{
+				ID: new("all"), Status: s3types.ReplicationRuleStatusEnabled,
+				Destination: &s3types.Destination{
+					Bucket:                   new("arn:aws:s3:::acme-replica"),
+					AccessControlTranslation: &s3types.AccessControlTranslation{Owner: s3types.OwnerOverrideDestination},
+				},
+			}},
+		}, nil)
+		rules := b.GetReplicationRules()
+		require.NoError(t, rules.Error)
+		require.Len(t, rules.Data, 1)
+		rule := rules.Data[0].(*mqlAwsS3BucketReplicationRule)
+		assert.True(t, rule.OwnerOverrideEnabled.Data)
+		assert.False(t, rule.SseKmsEncryptedObjectsReplicated.Data)
+		assert.False(t, rule.ReplicationTimeControlEnabled.Data)
+
+		replica := rule.GetReplicaBucket()
+		require.NoError(t, replica.Error)
+		require.NotNil(t, replica.Data)
+		assert.Equal(t, "acme-replica", replica.Data.Name.Data)
+
+		key := rule.GetReplicaKmsKey()
+		require.NoError(t, key.Error)
+		assert.True(t, key.IsNull())
+	})
+
+	// Synthetic: the refusal of a role without s3:GetReplicationConfiguration.
+	t.Run("refused, structured errors on", func(t *testing.T) {
+		enableStructuredErrors(t)
+		b := newBucket(t, nil, awsAPIErr(403, "AccessDenied", "Access Denied"))
+		requireForbidden(t, b.GetReplicationIamRole().Error, "s3:GetReplicationConfiguration")
+	})
+}
+
+func TestS3AccessPointExternalAccountPrincipals(t *testing.T) {
+	// Synthetic: no target showed these policies; the cases are in
+	// checkExternalAccountPrincipals.
+	checkExternalAccountPrincipals(t, func(doc, account string) externalAccountsSubject {
+		r := &mqlAwsS3BucketAccessPoint{
+			MqlRuntime: testRuntime(),
+			Arn:        setString("arn:aws:s3:us-east-1:" + account + ":accesspoint/shared"),
+		}
+		// GetAccessPointPolicy already answered with doc.
+		r.policyOnce.Do(func() {})
+		r.policyDoc = doc
+		return externalAccountsSubject{r.externalAccountPrincipals, &r.ExternalAccountPrincipals, &r.PolicyStatements}
+	})
+}

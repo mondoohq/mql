@@ -180,6 +180,11 @@ type mqlAwsDirectoryserviceDirectoryInternal struct {
 	clientLdapsFetched bool
 	clientLdaps        *dstypes.LDAPSSettingInfo
 	clientLdapsErr     error
+
+	snapshotLimitsLock    sync.Mutex
+	snapshotLimitsFetched bool
+	snapshotLimits        *dstypes.SnapshotLimits
+	snapshotLimitsErr     error
 }
 
 func (a *mqlAwsDirectoryserviceDirectory) id() (string, error) {
@@ -794,4 +799,106 @@ func (a *mqlAwsDirectoryserviceConnectSettings) subnets() ([]any, error) {
 		res = append(res, mqlSubnet)
 	}
 	return res, nil
+}
+
+type mqlAwsDirectoryserviceDirectoryEventTopicInternal struct {
+	cacheTopicArn *string
+}
+
+func (a *mqlAwsDirectoryserviceDirectory) eventTopics() ([]any, error) {
+	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
+	resp, err := conn.DirectoryService(a.Region.Data).DescribeEventTopics(context.Background(), &directoryservice.DescribeEventTopicsInput{
+		DirectoryId: aws.String(a.DirectoryId.Data),
+	})
+	if err != nil {
+		if isDirectoryServiceUnsupported(err) {
+			return []any{}, nil
+		}
+		return readError(err, "ds:DescribeEventTopics", &a.EventTopics)
+	}
+	res := []any{}
+	for _, topic := range resp.EventTopics {
+		r, err := CreateResource(a.MqlRuntime, ResourceAwsDirectoryserviceDirectoryEventTopic, map[string]*llx.RawData{
+			"__id":      llx.StringData(a.childId("eventTopic", topic.TopicName)),
+			"name":      llx.StringDataPtr(topic.TopicName),
+			"status":    llx.StringDataPtr(nonEmptyEnum(topic.Status)),
+			"createdAt": llx.TimeDataPtr(topic.CreatedDateTime),
+		})
+		if err != nil {
+			return nil, err
+		}
+		r.(*mqlAwsDirectoryserviceDirectoryEventTopic).cacheTopicArn = topic.TopicArn
+		res = append(res, r)
+	}
+	return res, nil
+}
+
+func (a *mqlAwsDirectoryserviceDirectoryEventTopic) topic() (*mqlAwsSnsTopic, error) {
+	if aws.ToString(a.cacheTopicArn) == "" {
+		a.Topic.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	res, err := NewResource(a.MqlRuntime, ResourceAwsSnsTopic, map[string]*llx.RawData{"arn": llx.StringDataPtr(a.cacheTopicArn)})
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlAwsSnsTopic), nil
+}
+
+// fetchSnapshotLimits reads the snapshot limits once for the three fields they
+// back. The answer is nil when the directory type has no snapshots.
+func (a *mqlAwsDirectoryserviceDirectory) fetchSnapshotLimits() (*dstypes.SnapshotLimits, error) {
+	a.snapshotLimitsLock.Lock()
+	defer a.snapshotLimitsLock.Unlock()
+	if a.snapshotLimitsFetched {
+		return a.snapshotLimits, a.snapshotLimitsErr
+	}
+	a.snapshotLimitsFetched = true
+	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
+	resp, err := conn.DirectoryService(a.Region.Data).GetSnapshotLimits(context.Background(), &directoryservice.GetSnapshotLimitsInput{
+		DirectoryId: aws.String(a.DirectoryId.Data),
+	})
+	switch {
+	case err == nil:
+		a.snapshotLimits = resp.SnapshotLimits
+	case isDirectoryServiceUnsupported(err):
+	default:
+		a.snapshotLimitsErr = err
+	}
+	return a.snapshotLimits, a.snapshotLimitsErr
+}
+
+// snapshotLimitsField answers one field from the snapshot limits, null when the
+// directory type has no snapshots.
+func snapshotLimitsField[T any](a *mqlAwsDirectoryserviceDirectory, field *plugin.TValue[T], value func(*dstypes.SnapshotLimits) *T) (T, error) {
+	limits, err := a.fetchSnapshotLimits()
+	if err != nil {
+		return readError(err, "ds:GetSnapshotLimits", field)
+	}
+	if limits != nil {
+		if v := value(limits); v != nil {
+			return *v, nil
+		}
+	}
+	var zero T
+	field.State = plugin.StateIsSet | plugin.StateIsNull
+	return zero, nil
+}
+
+func (a *mqlAwsDirectoryserviceDirectory) manualSnapshotCount() (int64, error) {
+	return snapshotLimitsField(a, &a.ManualSnapshotCount, func(l *dstypes.SnapshotLimits) *int64 {
+		return int32PtrToInt64Ptr(l.ManualSnapshotsCurrentCount)
+	})
+}
+
+func (a *mqlAwsDirectoryserviceDirectory) manualSnapshotLimit() (int64, error) {
+	return snapshotLimitsField(a, &a.ManualSnapshotLimit, func(l *dstypes.SnapshotLimits) *int64 {
+		return int32PtrToInt64Ptr(l.ManualSnapshotsLimit)
+	})
+}
+
+func (a *mqlAwsDirectoryserviceDirectory) manualSnapshotLimitReached() (bool, error) {
+	return snapshotLimitsField(a, &a.ManualSnapshotLimitReached, func(l *dstypes.SnapshotLimits) *bool {
+		return &l.ManualSnapshotsLimitReached
+	})
 }

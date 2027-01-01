@@ -6,6 +6,8 @@ package resources
 import (
 	"context"
 	"errors"
+	"math"
+	"reflect"
 	"time"
 
 	"github.com/gophercloud/gophercloud/v2"
@@ -116,10 +118,98 @@ func stringMapData(in map[string]string) *llx.RawData {
 
 // dictSliceData wraps a slice of map[string]any (or nil) as a []dict field.
 func dictSliceData(in []any) *llx.RawData {
-	if in == nil {
-		in = []any{}
+	return llx.ArrayData(dictSlice(in), types.Dict)
+}
+
+// dictData wraps a map (or nil) as a dict field.
+func dictData(in map[string]any) *llx.RawData {
+	return llx.DictData(dictMap(in))
+}
+
+// dictMap returns a copy of in that a dict field can hold. Nil becomes an
+// empty map.
+func dictMap(in map[string]any) map[string]any {
+	out := make(map[string]any, len(in))
+	for k, v := range in {
+		out[k] = dictValue(v)
 	}
-	return llx.ArrayData(in, types.Dict)
+	return out
+}
+
+// dictSlice returns a copy of in that a []dict field can hold. Nil becomes an
+// empty slice.
+func dictSlice(in []any) []any {
+	out := make([]any, len(in))
+	for i, v := range in {
+		out[i] = dictValue(v)
+	}
+	return out
+}
+
+// dictValue converts v into a value a dict can hold. A dict takes only bool,
+// int64, float64, string, []any and map[string]any, and fails on anything
+// else when the field is read, while the SDK structs carry int and time.Time.
+// Integers of every width become int64, floats float64, and a time its
+// RFC 3339 text, since a dict has no time type; a zero time is null.
+func dictValue(v any) any {
+	switch x := v.(type) {
+	case nil, bool, int64, float64, string:
+		return x
+	case time.Time:
+		if x.IsZero() {
+			return nil
+		}
+		return x.UTC().Format(time.RFC3339)
+	case *time.Time:
+		if x == nil {
+			return nil
+		}
+		return dictValue(*x)
+	case map[string]any:
+		return dictMap(x)
+	case []any:
+		return dictSlice(x)
+	}
+
+	rv := reflect.ValueOf(v)
+	switch rv.Kind() {
+	case reflect.Bool:
+		return rv.Bool()
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
+		return rv.Int()
+	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
+		// A value above the int64 range would flip its sign; keep its
+		// magnitude as a float instead.
+		if u := rv.Uint(); u > math.MaxInt64 {
+			return float64(u)
+		}
+		return int64(rv.Uint())
+	case reflect.Float32, reflect.Float64:
+		return rv.Float()
+	case reflect.String:
+		return rv.String()
+	case reflect.Pointer:
+		if rv.IsNil() {
+			return nil
+		}
+		return dictValue(rv.Elem().Interface())
+	case reflect.Slice, reflect.Array:
+		out := make([]any, rv.Len())
+		for i := range out {
+			out[i] = dictValue(rv.Index(i).Interface())
+		}
+		return out
+	case reflect.Map:
+		if rv.Type().Key().Kind() != reflect.String {
+			return v
+		}
+		out := make(map[string]any, rv.Len())
+		for _, k := range rv.MapKeys() {
+			out[k.String()] = dictValue(rv.MapIndex(k).Interface())
+		}
+		return out
+	}
+	return v
 }
 
 // timePtr returns a pointer to t, or nil if t is the zero value. OpenStack
@@ -129,6 +219,17 @@ func timePtr(t time.Time) *time.Time {
 		return nil
 	}
 	return &t
+}
+
+// expiredAt reports whether an expiry has passed at now. It returns nil for the
+// zero time, which is how an unset expiry arrives, so that a credential without
+// an expiry reads as unknown instead of "not expired".
+func expiredAt(expiresAt, now time.Time) *bool {
+	if expiresAt.IsZero() {
+		return nil
+	}
+	expired := !expiresAt.After(now)
+	return &expired
 }
 
 // stringArg returns a string argument from an init args map. Returns

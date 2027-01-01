@@ -4,19 +4,25 @@
 package resources
 
 import (
+	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
-	"github.com/google/go-github/v93/github"
+	"github.com/google/go-github/v94/github"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers-sdk/v1/vault"
 	"go.mondoo.com/mql/providers/github/connection"
 )
 
@@ -252,11 +258,11 @@ func TestSecretLocationData(t *testing.T) {
 	assert.Equal(t, llx.NilData, secretLocationData(nil))
 
 	commit := secretLocationData(&github.SecretScanningAlertLocationDetails{
-		Path:      github.Ptr("config/prod.env"),
-		Startline: github.Ptr(4),
-		EndLine:   github.Ptr(4),
-		CommitSHA: github.Ptr("f00d"),
-		BlobSHA:   github.Ptr("beef"),
+		Path:      new("config/prod.env"),
+		Startline: new(4),
+		EndLine:   new(4),
+		CommitSHA: new("f00d"),
+		BlobSHA:   new("beef"),
 	})
 	got := commit.Value.(map[string]any)
 	assert.Equal(t, "config/prod.env", got["path"])
@@ -268,7 +274,7 @@ func TestSecretLocationData(t *testing.T) {
 	assert.Nil(t, got["pullRequestCommentUrl"])
 
 	comment := secretLocationData(&github.SecretScanningAlertLocationDetails{
-		PullRequestCommentURL: github.Ptr("https://api.github.com/repos/acme/app/issues/comments/1"),
+		PullRequestCommentURL: new("https://api.github.com/repos/acme/app/issues/comments/1"),
 	})
 	got = comment.Value.(map[string]any)
 	assert.Equal(t, "https://api.github.com/repos/acme/app/issues/comments/1", got["pullRequestCommentUrl"])
@@ -280,7 +286,7 @@ func TestSecretLocationData(t *testing.T) {
 // and position.
 func TestReleaseAssetID(t *testing.T) {
 	assert.Equal(t, "github.releaseAsset/42",
-		releaseAssetID(&github.ReleaseAsset{ID: github.Ptr(int64(42))}, "https://github.com/acme/app/releases/tag/v1", 0))
+		releaseAssetID(&github.ReleaseAsset{ID: new(int64(42))}, "https://github.com/acme/app/releases/tag/v1", 0))
 	assert.Equal(t, "github.releaseAsset/https://github.com/acme/app/releases/tag/v1/2",
 		releaseAssetID(&github.ReleaseAsset{}, "https://github.com/acme/app/releases/tag/v1", 2))
 }
@@ -291,14 +297,14 @@ func TestReleaseAssetsToMql(t *testing.T) {
 	res, err := releaseAssetsToMql(runtime, "acme", "app", "https://github.com/acme/app/releases/tag/v1", []*github.ReleaseAsset{
 		nil,
 		{
-			ID:            github.Ptr(int64(1)),
-			Name:          github.Ptr("app-linux-amd64.tar.gz"),
-			State:         github.Ptr("uploaded"),
-			Size:          github.Ptr(1024),
-			DownloadCount: github.Ptr(7),
-			Digest:        github.Ptr("sha256:abc"),
+			ID:            new(int64(1)),
+			Name:          new("app-linux-amd64.tar.gz"),
+			State:         new("uploaded"),
+			Size:          new(1024),
+			DownloadCount: new(7),
+			Digest:        new("sha256:abc"),
 		},
-		{ID: github.Ptr(int64(2)), Name: github.Ptr("old.zip")},
+		{ID: new(int64(2)), Name: new("old.zip")},
 	})
 	require.NoError(t, err)
 	require.Len(t, res, 2)
@@ -321,13 +327,13 @@ func TestReleaseAssetsToMql(t *testing.T) {
 // no connection, so a second Get fails the test.
 func TestRepositoryDetailFromGet(t *testing.T) {
 	runtime := prefetchRuntime()
-	upstream := &github.Repository{ID: github.Ptr(int64(100)), Name: github.Ptr("upstream"), FullName: github.Ptr("other/upstream")}
+	upstream := &github.Repository{ID: new(int64(100)), Name: new("upstream"), FullName: new("other/upstream")}
 	repo, err := newMqlGithubRepositoryFromGet(runtime, &github.Repository{
-		ID:                  github.Ptr(int64(200)),
-		Name:                github.Ptr("fork"),
+		ID:                  new(int64(200)),
+		Name:                new("fork"),
 		Parent:              upstream,
 		Source:              upstream,
-		DeleteBranchOnMerge: github.Ptr(true),
+		DeleteBranchOnMerge: new(true),
 	})
 	require.NoError(t, err)
 
@@ -385,6 +391,21 @@ func runtimeWithReplies(t *testing.T, replies map[string]githubReply) *plugin.Ru
 	runtime := prefetchRuntime()
 	runtime.Connection = conn
 	return runtime
+}
+
+// runtimeOr404 is runtimeWithReplies for code that also looks up accounts: a
+// path without a reply is answered 404, as GitHub does for a bot's profile.
+func runtimeOr404(t *testing.T, replies map[string]githubReply) *plugin.Runtime {
+	t.Helper()
+	return testServerRuntime(t, func(w http.ResponseWriter, r *http.Request) {
+		reply, ok := replies[r.URL.Path]
+		if !ok {
+			reply = githubReply{http.StatusNotFound, `{"message":"Not Found"}`}
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(reply.status)
+		fmt.Fprint(w, reply.body)
+	})
 }
 
 func setStructuredErrors(t *testing.T, on bool) {
@@ -562,4 +583,179 @@ func TestNewMqlGithubRepository_SecurityAndAnalysis(t *testing.T) {
 	assert.False(t, isNull(&repo.SecretScanningEnabled), "a stated off stays off")
 	assert.False(t, repo.SecretScanningEnabled.Data)
 	assert.True(t, isNull(&repo.AdvancedSecurityEnabled))
+}
+
+// testServerRuntime returns a runtime whose GitHub connection talks to handler.
+func testServerRuntime(t *testing.T, handler http.HandlerFunc) *plugin.Runtime {
+	t.Helper()
+	srv := httptest.NewServer(handler)
+	t.Cleanup(srv.Close)
+	conn, err := connection.NewGithubConnection(0, &inventory.Asset{
+		Connections: []*inventory.Config{{
+			Options:     map[string]string{connection.OPTION_ENTERPRISE_URL: srv.URL},
+			Credentials: []*vault.Credential{{Type: vault.CredentialType_password, Secret: []byte("super_secret")}},
+		}},
+	})
+	require.NoError(t, err)
+	runtime := prefetchRuntime()
+	runtime.Connection = conn
+	return runtime
+}
+
+func testServerRepo(runtime *plugin.Runtime) *mqlGithubRepository {
+	return &mqlGithubRepository{
+		MqlRuntime: runtime,
+		Name:       plugin.TValue[string]{Data: "r", State: plugin.StateIsSet},
+		Owner: plugin.TValue[*mqlGithubUser]{
+			Data:  &mqlGithubUser{MqlRuntime: runtime, Login: plugin.TValue[string]{Data: "o", State: plugin.StateIsSet}},
+			State: plugin.StateIsSet,
+		},
+	}
+}
+
+// Synthetic: a protection that requires status checks but names none.
+func TestRequiredStatusChecksDict(t *testing.T) {
+	decode := func(raw string) map[string]any {
+		var rsc *github.RequiredStatusChecks
+		require.NoError(t, json.Unmarshal([]byte(raw), &rsc))
+		res, err := requiredStatusChecksDict(rsc)
+		require.NoError(t, err)
+		return res
+	}
+	assert.Equal(t, map[string]any{"strict": true, "contexts": []any{}, "checks": []any{}},
+		decode(`{"strict": true, "contexts": [], "checks": []}`))
+	assert.Equal(t, map[string]any{"strict": false, "contexts": []any{"ci"}},
+		decode(`{"strict": false, "contexts": ["ci"]}`), "an absent list stays absent")
+	assert.Nil(t, decode(`null`))
+}
+
+// sbomServers starts an API server that answers pending reads of the report
+// with 202 before it redirects to a storage server, which runs storage.
+func sbomServers(t *testing.T, pending int, storage http.HandlerFunc) *github.Client {
+	t.Helper()
+	store := httptest.NewTLSServer(storage)
+	t.Cleanup(store.Close)
+	old := storageHTTPClient
+	client := *old
+	client.Transport = store.Client().Transport
+	storageHTTPClient = &client
+	t.Cleanup(func() { storageHTTPClient = old })
+
+	var reads atomic.Int64
+	runtime := testServerRuntime(t, func(w http.ResponseWriter, r *http.Request) {
+		switch strings.TrimPrefix(r.URL.Path, "/api/v3/repos/o/r/dependency-graph/sbom/") {
+		case "generate-report":
+			w.WriteHeader(http.StatusCreated)
+			_, _ = w.Write([]byte(`{"sbom_url": "https://api.github.com/repos/o/r/dependency-graph/sbom/fetch-report/some-uuid"}`))
+		case "fetch-report/some-uuid":
+			if reads.Add(1) <= int64(pending) {
+				w.WriteHeader(http.StatusAccepted)
+				return
+			}
+			http.Redirect(w, r, store.URL+"/report.json?sig=SIGNATURE", http.StatusFound)
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	})
+	return runtime.Connection.(*connection.GithubConnection).Client()
+}
+
+// The sequence was measured on api.github.com on 2026-12-24: 201 with the
+// report URL, 202 while GitHub generates it, then 302 to a pre-signed blob
+// storage URL that serves the bare SPDX document. The document is synthetic.
+func TestFetchSBOM(t *testing.T) {
+	client := sbomServers(t, 2, func(w http.ResponseWriter, r *http.Request) {
+		assert.Empty(t, r.Header.Get("Authorization"), "storage must not get the token")
+		_, _ = w.Write([]byte(`{"spdxVersion": "SPDX-2.3", "packages": [{"name": "a"}]}`))
+	})
+	info, err := fetchSBOM(context.Background(), client, "o", "r", time.Millisecond, time.Minute)
+	require.NoError(t, err)
+	assert.Equal(t, "SPDX-2.3", info.GetSPDXVersion())
+	assert.Len(t, info.Packages, 1)
+}
+
+// Synthetic: GitHub never finishes the report.
+func TestFetchSBOM_NeverReady(t *testing.T) {
+	client := sbomServers(t, 1000, func(http.ResponseWriter, *http.Request) {})
+	_, err := fetchSBOM(context.Background(), client, "o", "r", time.Millisecond, 20*time.Millisecond)
+	assert.Equal(t, llx.ErrorKind_ERROR_KIND_UNAVAILABLE, llx.KindOf(err))
+}
+
+// Synthetic: a storage refusal is not GitHub denying access to the repository,
+// and its error must not carry the signature.
+func TestFetchSBOM_StorageFailure(t *testing.T) {
+	client := sbomServers(t, 0, func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusForbidden) })
+	_, err := fetchSBOM(context.Background(), client, "o", "r", time.Millisecond, time.Minute)
+	require.Error(t, err)
+	assert.False(t, isAccessDeniedOrNotFound(err))
+
+	client = sbomServers(t, 0, func(http.ResponseWriter, *http.Request) { panic(http.ErrAbortHandler) })
+	_, err = fetchSBOM(context.Background(), client, "o", "r", time.Millisecond, time.Minute)
+	assert.Equal(t, llx.ErrorKind_ERROR_KIND_UNAVAILABLE, llx.KindOf(err))
+	assert.NotContains(t, err.Error(), "SIGNATURE")
+}
+
+func TestDependabotAlertDismissalRequest(t *testing.T) {
+	runtime := runtimeOr404(t, map[string]githubReply{
+		"/api/v3/repos/o/r/dependabot/alerts": {http.StatusOK, `[
+			{"number": 1, "state": "open", "assignees": [{"id": 1, "login": "octocat"}],
+			 "dismissal_request": {"id": 5, "status": "pending", "requester": {"id": 2, "login": "hubot"}, "created_at": "2026-12-01T00:00:00Z"}},
+			{"number": 2, "state": "open", "assignees": null, "dismissal_request": null}]`},
+	})
+	alerts := testServerRepo(runtime).GetDependabotAlerts()
+	require.NoError(t, alerts.Error)
+	require.Len(t, alerts.Data, 2)
+
+	// Synthetic: no target had an alert with a dismissal request.
+	requested := alerts.Data[0].(*mqlGithubDependabotAlert)
+	assert.Equal(t, "pending", requested.DismissalRequestStatus.Data)
+	assert.Equal(t, 2026, requested.DismissalRequestedAt.Data.Year())
+	assert.Equal(t, "hubot", requested.GetDismissalRequestedBy().Data.Login.Data)
+	assert.Len(t, requested.GetAssignees().Data, 1)
+
+	// Measured: alerts on api.github.com, 2026-12-24, have both keys as null.
+	plain := alerts.Data[1].(*mqlGithubDependabotAlert)
+	assert.True(t, plain.DismissalRequestStatus.IsNull())
+	assert.True(t, plain.DismissalRequestedAt.IsNull())
+	assert.True(t, plain.GetDismissalRequestedBy().IsNull())
+	assert.Empty(t, plain.GetAssignees().Data)
+}
+
+func TestCodeScanningAlertPeople(t *testing.T) {
+	runtime := runtimeOr404(t, map[string]githubReply{
+		"/api/v3/repos/o/r/code-scanning/alerts": {http.StatusOK, `[
+			{"number": 1, "state": "dismissed", "dismissal_approved_by": {"id": 1, "login": "octocat"},
+			 "assignees": [{"id": 2, "login": "hubot"}], "linked_pull_requests": [{"id": 70, "number": 7}]},
+			{"number": 2, "state": "dismissed", "dismissal_approved_by": null, "assignees": [], "linked_pull_requests": []}]`},
+		"/api/v3/repos/o/r/pulls/7": {http.StatusOK, `{"id": 70, "number": 7, "title": "fix it", "state": "open"}`},
+	})
+	alerts := testServerRepo(runtime).GetCodeScanningAlerts()
+	require.NoError(t, alerts.Error)
+	require.Len(t, alerts.Data, 2)
+
+	// Synthetic: no target had an approver, an assignee or a linked pull request.
+	approved := alerts.Data[0].(*mqlGithubCodeScanningAlert)
+	assert.Equal(t, "octocat", approved.GetDismissalApprovedBy().Data.Login.Data)
+	assert.Len(t, approved.GetAssignees().Data, 1)
+	linked := approved.GetLinkedMergeRequests()
+	require.NoError(t, linked.Error)
+	require.Len(t, linked.Data, 1)
+	assert.Equal(t, "fix it", linked.Data[0].(*mqlGithubMergeRequest).Title.Data, "read in full, not from the alert's copy")
+
+	// Measured: a dismissed alert on api.github.com, 2026-12-24.
+	plain := alerts.Data[1].(*mqlGithubCodeScanningAlert)
+	assert.True(t, plain.GetDismissalApprovedBy().IsNull())
+	assert.Empty(t, plain.GetAssignees().Data)
+	assert.Empty(t, plain.GetLinkedMergeRequests().Data)
+}
+
+func TestHashAlgorithm(t *testing.T) {
+	// Measured: api.github.com, 2026-12-24.
+	runtime := runtimeOr404(t, map[string]githubReply{"/api/v3/repos/o/r/hash-algorithm": {http.StatusOK, `{"hash_algorithm":"sha1"}`}})
+	assert.Equal(t, "sha1", testServerRepo(runtime).GetHashAlgorithm().Data)
+
+	// Synthetic: a server that does not know the endpoint.
+	got := testServerRepo(runtimeOr404(t, nil)).GetHashAlgorithm()
+	require.NoError(t, got.Error)
+	assert.True(t, got.IsNull())
 }

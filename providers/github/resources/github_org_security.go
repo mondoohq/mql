@@ -4,14 +4,48 @@
 package resources
 
 import (
+	"context"
 	"errors"
+	"net/http"
+	"sync"
+	"time"
 
-	"github.com/google/go-github/v93/github"
+	"github.com/google/go-github/v94/github"
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/github/connection"
 )
+
+// securityManagerRole is the name of GitHub's predefined security manager role
+// in the organization role list. An organization can define roles of its own, so
+// the source tells the predefined one apart.
+const (
+	securityManagerRole  = "security_manager"
+	predefinedRoleSource = "Predefined"
+)
+
+// errNoSecurityManagerRole means the organization role list has no security
+// manager role, so who holds it is unknown. It is not an empty answer.
+var errNoSecurityManagerRole = errors.New("the organization has no predefined security manager role")
+
+// listSecurityManagerTeams resolves the security manager role and lists the
+// teams assigned to it.
+func listSecurityManagerTeams(ctx context.Context, client *github.Client, orgLogin string) ([]*github.Team, error) {
+	roles, _, err := client.Organizations.ListRoles(ctx, orgLogin)
+	if err != nil {
+		return nil, err
+	}
+	for _, role := range roles.CustomRepoRoles {
+		if role.GetName() != securityManagerRole || role.GetSource() != predefinedRoleSource {
+			continue
+		}
+		return collectPages(func(opts *github.ListOptions) ([]*github.Team, *github.Response, error) {
+			return client.Organizations.ListTeamsAssignedToOrgRole(ctx, orgLogin, role.GetID(), opts)
+		})
+	}
+	return nil, errNoSecurityManagerRole
+}
 
 // securityManagerTeams returns the teams holding the organization's security
 // manager role. The role grants read on every repository in the organization
@@ -29,23 +63,21 @@ func (g *mqlGithubOrganization) securityManagerTeams() ([]any, error) {
 	}
 	orgLogin := g.Login.Data
 
-	// This endpoint takes no ListOptions and so cannot be paged: the SDK
-	// signature is ListSecurityManagerTeams(ctx, org), and GitHub returns the
-	// whole set. collectPages has nothing to iterate here.
-	//
-	// The method is marked deprecated in favour of ListTeamsAssignedToOrgRole,
-	// which does page. Migrating is not a like-for-like swap: that call is keyed
-	// on a numeric role id, so it first needs the security-manager role resolved
-	// out of the org role list by name. Getting that name wrong returns an empty
-	// list rather than an error, which would report "no security managers" as
-	// fact, so the swap wants verifying against a live org before it lands.
-	teams, _, err := conn.Client().Organizations.ListSecurityManagerTeams(conn.Context(), orgLogin)
+	teams, err := listSecurityManagerTeams(conn.Context(), conn.Client(), orgLogin)
+	if errors.Is(err, errNoSecurityManagerRole) || githubResponseStatus(err) == http.StatusNotFound {
+		// A GitHub Enterprise Server release without predefined organization
+		// roles still has the older endpoint, whose sunset date on GitHub.com was
+		// 2026-01-01.
+		if enterprise, verErr := conn.IsEnterpriseServer(); verErr == nil && enterprise {
+			teams, _, err = conn.Client().Organizations.ListSecurityManagerTeams(conn.Context(), orgLogin) //nolint:staticcheck // SA1019: see above
+		}
+	}
 	if err != nil {
 		switch {
 		case githubForbidden(err):
 			log.Warn().Err(err).Str("org", orgLogin).
 				Msg("permission denied reading security manager teams; reporting them as unknown")
-		case githubNotAvailable(err):
+		case githubNotAvailable(err), errors.Is(err, errNoSecurityManagerRole):
 			log.Debug().Err(err).Str("org", orgLogin).
 				Msg("security manager teams are not available for this organization")
 		default:
@@ -170,4 +202,70 @@ func (g *mqlGithubOrganizationImmutableReleases) selectedRepositories() ([]any, 
 		return nil, err
 	}
 	return reposToMql(g.MqlRuntime, all)
+}
+
+// ---------- Announcement banner ----------
+
+// orgAnnouncement caches the announcement banner for the fields that report it.
+type orgAnnouncement struct {
+	once   sync.Once
+	banner *github.AnnouncementBanner
+	err    error
+}
+
+// readAnnouncement returns the banner of the organization, or nil when there is
+// none or it cannot be read.
+func (g *mqlGithubOrganization) readAnnouncement() (*github.AnnouncementBanner, error) {
+	if g.Login.Error != nil {
+		return nil, g.Login.Error
+	}
+	a := &g.announcementBanner
+	a.once.Do(func() {
+		conn := g.MqlRuntime.Connection.(*connection.GithubConnection)
+		banner, _, err := conn.Client().Organizations.GetAnnouncementBanner(conn.Context(), g.Login.Data)
+		if err != nil {
+			a.err = classifyReadErr(err, "announcement banner", g.Login.Data)
+			return
+		}
+		// GitHub answers with an empty text when no banner is set.
+		if banner.GetAnnouncement() != "" {
+			a.banner = banner
+		}
+	})
+	return a.banner, a.err
+}
+
+func (g *mqlGithubOrganization) announcement() (string, error) {
+	banner, err := g.readAnnouncement()
+	if err != nil {
+		return "", err
+	}
+	if banner == nil {
+		return optionalString(nil, &g.Announcement)
+	}
+	return *banner.Announcement, nil
+}
+
+func (g *mqlGithubOrganization) announcementExpiresAt() (*time.Time, error) {
+	banner, err := g.readAnnouncement()
+	if err != nil {
+		return nil, err
+	}
+	if banner == nil || githubTime(banner.ExpiresAt) == nil {
+		g.AnnouncementExpiresAt.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return githubTime(banner.ExpiresAt), nil
+}
+
+func (g *mqlGithubOrganization) announcementUserDismissible() (bool, error) {
+	banner, err := g.readAnnouncement()
+	if err != nil {
+		return false, err
+	}
+	if banner == nil || banner.UserDismissible == nil {
+		g.AnnouncementUserDismissible.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	return *banner.UserDismissible, nil
 }

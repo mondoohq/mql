@@ -6,6 +6,7 @@ package resources
 import (
 	"context"
 
+	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
@@ -77,7 +78,7 @@ func Discover(runtime *plugin.Runtime, opts map[string]string) (*inventory.Inven
 	for _, proj := range projects {
 		if want(connection.DiscoveryVaultClusters) {
 			clusters, err := listMqlHcpVaultClusters(runtime, oid, proj.id)
-			if err != nil {
+			if err != nil && !skipRefused(err, proj.id, "Vault clusters") {
 				return nil, err
 			}
 			for _, c := range clusters {
@@ -88,7 +89,7 @@ func Discover(runtime *plugin.Runtime, opts map[string]string) (*inventory.Inven
 		}
 		if want(connection.DiscoveryConsulClusters) {
 			clusters, err := listMqlHcpConsulClusters(runtime, oid, proj.id)
-			if err != nil {
+			if err != nil && !skipRefused(err, proj.id, "Consul clusters") {
 				return nil, err
 			}
 			for _, c := range clusters {
@@ -99,7 +100,7 @@ func Discover(runtime *plugin.Runtime, opts map[string]string) (*inventory.Inven
 		}
 		if want(connection.DiscoveryBoundaryClusters) {
 			clusters, err := listMqlHcpBoundaryClusters(runtime, oid, proj.id)
-			if err != nil {
+			if err != nil && !skipRefused(err, proj.id, "Boundary clusters") {
 				return nil, err
 			}
 			for _, c := range clusters {
@@ -114,7 +115,7 @@ func Discover(runtime *plugin.Runtime, opts map[string]string) (*inventory.Inven
 				return nil, err
 			}
 			reg, err := mqlProj.packerRegistry()
-			if err != nil {
+			if err != nil && !skipRefused(err, proj.id, "Packer registry") {
 				return nil, err
 			}
 			if reg != nil {
@@ -124,7 +125,7 @@ func Discover(runtime *plugin.Runtime, opts map[string]string) (*inventory.Inven
 		}
 		if want(connection.DiscoveryWaypointApplications) {
 			apps, err := listMqlHcpWaypointApplications(runtime, oid, proj.id)
-			if err != nil {
+			if err != nil && !skipRefused(err, proj.id, "Waypoint applications") {
 				return nil, err
 			}
 			for _, a := range apps {
@@ -136,6 +137,19 @@ func Discover(runtime *plugin.Runtime, opts map[string]string) (*inventory.Inven
 	}
 
 	return in, nil
+}
+
+// skipRefused reports whether discovery goes on without the resources of one
+// product in one project because HCP refused to list them. The other products
+// and projects are still discovered.
+func skipRefused(err error, projectID, what string) bool {
+	if !isServiceUnavailable(err) {
+		return false
+	}
+	// A classified error logs its kind in place of its message.
+	log.Warn().Str("error", err.Error()).Str("project", projectID).Str("resources", what).
+		Msg("hcp: skipped discovery (service unavailable or permission denied)")
+	return true
 }
 
 // childAsset clones the connection config, scopes it to a discovered resource,

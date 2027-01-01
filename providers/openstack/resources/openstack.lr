@@ -42,6 +42,12 @@ openstack @root {
   scopedDomain() openstack.domain
   // Region the connection is targeting
   region() openstack.identity.region
+  // User the connection's token was issued to
+  //
+  // Reaches the applicationCredentials, ec2Credentials, delegatedTrusts and
+  // receivedTrusts of the connecting user without listing users. Null when
+  // the token names no user.
+  authenticatedUser() openstack.user
 
   // Keystone projects visible to the authenticated user (admin scope returns all)
   projects() []openstack.project
@@ -57,12 +63,34 @@ openstack @root {
   credentials() []openstack.credential
   // Keystone trusts delegating authorization between users (typically admin-only)
   trusts() []openstack.trust
+  // Keystone OAuth1 consumers
+  //
+  // The clients that users can authorize to act for them through OAuth1 access tokens.
+  oauthConsumers() []openstack.oauthConsumer
   // Keystone service-catalog services (typically admin-only)
   identityServices() []openstack.identity.service
   // Keystone service-catalog endpoints (typically admin-only)
   identityEndpoints() []openstack.identity.endpoint
   // Keystone regions
   regions() []openstack.identity.region
+  // Keystone registered limits
+  //
+  // The default limits of the unified limits API: one entry per service,
+  // region and resource name.
+  identityRegisteredLimits() []openstack.identity.registeredLimit
+  // Keystone limits of projects and domains
+  //
+  // The limits of the unified limits API that override a registered limit
+  // for one project or one domain.
+  identityLimits() []openstack.identity.limit
+  // Name of the enforcement model Keystone applies to unified limits
+  //
+  // For example `flat`. Null when Keystone reports no model.
+  identityLimitEnforcementModelName() string
+  // Description of the enforcement model Keystone applies to unified limits
+  //
+  // Null when Keystone reports no model.
+  identityLimitEnforcementModelDescription() string
   // Keystone role assignments showing which principals hold which roles at which scope (typically admin-only)
   roleAssignments() []openstack.identity.roleAssignment
   // Keystone role inference rules mapping a prior role to an implied role (typically admin-only)
@@ -113,6 +141,11 @@ openstack @root {
   securityGroups() []openstack.securityGroup
   // Neutron address groups referenced by security group rules
   addressGroups() []openstack.network.addressGroup
+  // Rule templates Neutron copies into every newly created security group
+  //
+  // Empty on a cloud without the security-groups-default-rules extension
+  // (Neutron releases before 2023.2).
+  securityGroupDefaultRules() []openstack.securityGroup.defaultRule
 
   // Cinder block-storage volumes in the scoped project
   volumes() []openstack.blockstorage.volume
@@ -146,6 +179,10 @@ openstack @root {
   l7Policies() []openstack.octavia.l7Policy
   // Octavia amphorae backing the load balancers
   amphorae() []openstack.octavia.amphora
+  // Octavia flavors a load balancer can be created with
+  loadBalancerFlavors() []openstack.octavia.flavor
+  // Octavia flavor profiles that hold the provider settings of the flavors
+  loadBalancerFlavorProfiles() []openstack.octavia.flavorProfile
   // Neutron subnet pools (admin-allocated CIDR ranges) visible to the scoped project
   subnetPools() []openstack.subnetPool
   // Neutron address scopes grouping subnet pools into a single routable address namespace
@@ -199,6 +236,10 @@ openstack @root {
   shareNetworks() []openstack.sharedfilesystem.shareNetwork
   // Pending Manila share ownership transfers
   shareTransfers() []openstack.sharedfilesystem.transfer
+  // Manila share types visible to the scoped project
+  shareTypes() []openstack.sharedfilesystem.shareType
+  // Manila share snapshots in the scoped project
+  shareSnapshots() []openstack.sharedfilesystem.snapshot
 
   // Magnum container-orchestration clusters (Kubernetes, Docker Swarm) in the scoped project
   clusters() []openstack.containerinfra.cluster
@@ -249,6 +290,14 @@ private openstack.project @defaults("id name enabled") {
   domain() openstack.domain
   // Parent project; null for top-level projects
   parent() openstack.project
+  // Endpoints associated with this project through the endpoint filter extension (OS-EP-FILTER)
+  //
+  // Resolved through identityEndpoints, so an endpoint that list does not hold is left out.
+  endpoints() []openstack.identity.endpoint
+  // Keystone limits set for this project
+  //
+  // The entries of identityLimits whose project is this one.
+  identityLimits() []openstack.identity.limit
 }
 
 // OpenStack Keystone user
@@ -305,6 +354,21 @@ private openstack.user @defaults("id name enabled") {
   applicationCredentials() []openstack.applicationCredential
   // EC2-compatible access credentials owned by this user
   ec2Credentials() []openstack.ec2Credential
+  // Trusts in which this user is the trustor
+  //
+  // The delegations this user has handed out: each one lets its trustee act
+  // with the roles of this user that the trust names.
+  delegatedTrusts() []openstack.trust
+  // Trusts in which this user is the trustee
+  //
+  // The delegations this user holds: each one lets this user act with roles
+  // of the trustor.
+  receivedTrusts() []openstack.trust
+  // OAuth1 access tokens this user has authorized
+  //
+  // Each token lets its consumer act as this user on the project of the
+  // token, with the roles of the token.
+  oauthAccessTokens() []openstack.oauthAccessToken
 }
 
 // OpenStack Keystone role
@@ -351,6 +415,23 @@ private openstack.domain @defaults("id name enabled") {
   groups() []openstack.group
   // Projects in this domain
   projects() []openstack.project
+  // Regular expression that new passwords must match (Keystone option `password_regex` of the `security_compliance` group)
+  //
+  // Null when the deployment sets no password strength requirement. Keystone
+  // serves the value only for the default domain, to any authenticated user,
+  // and refuses the request for every other domain. The other options of the
+  // group, such as the lockout threshold and the password expiry, are not
+  // readable through the Keystone API.
+  passwordRegex() string
+  // Description of the password requirements in plain language (Keystone option `password_regex_description`)
+  //
+  // Null when the deployment sets none. Keystone serves the value only for the
+  // default domain and refuses the request for every other domain.
+  passwordRegexDescription() string
+  // Keystone limits set for this domain
+  //
+  // The entries of identityLimits whose domain is this one.
+  identityLimits() []openstack.identity.limit
 }
 
 // OpenStack Keystone group
@@ -1053,6 +1134,62 @@ private openstack.securityGroup.rule @defaults("id direction protocol portRangeM
   project() openstack.project
 }
 
+// OpenStack Neutron default security group rule template
+//
+// Rule that Neutron copies into a security group at the moment the group is
+// created. The operator maintains one set of templates for the whole cloud:
+// usedInDefaultSecurityGroup marks the rules each project's `default` group
+// starts with, and usedInCustomSecurityGroups the rules every other new group
+// starts with. Audit the templates to find a cloud where new groups start
+// open: includesPublicSource flags a template whose source or destination
+// reaches the public internet. A template scopes its remote endpoint by at
+// most one of remoteIpPrefix (a CIDR), matchesOwnGroup (the members of the
+// group the rule is copied into), remoteGroup (another security group), or
+// remoteAddressGroup (an address group). Changing a template does not change
+// the security groups that already exist.
+private openstack.securityGroup.defaultRule @defaults("id direction ethertype protocol portRangeMin portRangeMax") {
+  // Template ID (UUID)
+  id string
+  // Direction (ingress, egress)
+  direction string
+  // Ethertype (IPv4, IPv6)
+  ethertype string
+  // Protocol (tcp, udp, icmp, ...; empty matches any)
+  protocol string
+  // Lower bound of the matched port range
+  //
+  // Null when the template sets no port range, which matches every port. For ICMP this is the ICMP type.
+  portRangeMin int
+  // Upper bound of the matched port range
+  //
+  // Null when the template sets no port range, which matches every port. For ICMP this is the ICMP code.
+  portRangeMax int
+  // Remote IP prefix (CIDR; empty when the template sets none)
+  remoteIpPrefix string
+  // Description
+  description string
+  // Whether the rule matches the members of the security group it is copied into
+  //
+  // True for a template whose remote group is the placeholder `PARENT`, which Neutron replaces with the new group's own ID. This is how the stock templates let the members of a group reach each other.
+  matchesOwnGroup bool
+  // Remote security group the template names by ID; null when it names none or matches its own group
+  remoteGroup() openstack.securityGroup
+  // Remote address group the template matches; null when it names none
+  remoteAddressGroup() openstack.network.addressGroup
+  // Whether Neutron copies the rule into the `default` security group of each project
+  //
+  // Null when the cloud does not report the attribute.
+  usedInDefaultSecurityGroup bool
+  // Whether Neutron copies the rule into every newly created security group other than a project's `default` group
+  //
+  // Null when the cloud does not report the attribute.
+  usedInCustomSecurityGroups bool
+  // Whether the template's source reaches the public internet
+  //
+  // True when remoteIpPrefix admits the internet (0.0.0.0/0, ::/0, or a range as wide, such as 0.0.0.0/1; a single public /8 is not as wide), when the template matches a remote address group whose members together admit the internet, or when the template is unscoped (no remote IP prefix, no remote group, and no remote address group), which Neutron treats as any source. A template scoped to its own group or to a remote security group is not public. Null when remoteIpPrefix cannot be read as an address range, or when the remote address group cannot be read. Direction-agnostic, so it also classifies egress destinations: the stock egress templates are unscoped and read true.
+  includesPublicSource() bool
+}
+
 // OpenStack Cinder block-storage volume
 //
 // Cinder block-storage volume backing compute servers or held as
@@ -1377,8 +1514,10 @@ private openstack.octavia.loadBalancer @defaults("id name provisioningStatus ope
   vipAddress string
   // Octavia provider (amphora, ovn, ...)
   provider string
-  // Octavia flavor ID; empty when no flavor is set
-  flavorId string
+  // Octavia flavor ID
+  //
+  // Deprecated in favor of flavor. Empty when no flavor is set.
+  flavorId @maturity("deprecated") string
   // Octavia availability zone; empty when not specified
   availabilityZone string
   // Additional VIPs ([{subnet_id, ip_address}]); microversion 2.26+
@@ -1397,6 +1536,10 @@ private openstack.octavia.loadBalancer @defaults("id name provisioningStatus ope
   vipNetwork() openstack.network
   // Neutron subnet the VIP is allocated from
   vipSubnet() openstack.subnet
+  // QoS policy applied to the VIP; null when none is set
+  vipQosPolicy() openstack.qosPolicy
+  // Flavor set on the load balancer; null when none is set
+  flavor() openstack.octavia.flavor
   // Listeners attached to this load balancer
   listeners() []openstack.octavia.listener
   // Pools attached to this load balancer
@@ -1411,6 +1554,46 @@ private openstack.octavia.loadBalancer @defaults("id name provisioningStatus ope
   //
   // Neutron security groups Octavia applies to the VIP instead of its default group, which restrict the clients that can reach the listeners. Empty when no custom groups are set. Null on Octavia releases before API version 2.29 (OpenStack 2025.1), which do not report them.
   vipSecurityGroups() []openstack.securityGroup
+}
+
+// OpenStack Octavia load balancer flavor
+//
+// A flavor a load balancer can be created with. The `enabled` field says
+// whether the flavor is available for use, and `profile` is the flavor profile
+// that applies to it, which holds the provider and the flavor data. Query it to
+// audit which flavors are offered, for example
+// `openstack.loadBalancerFlavors.where(enabled)`, or reach it from a load
+// balancer through its flavor field.
+private openstack.octavia.flavor @defaults("id name enabled") {
+  // Flavor ID
+  id string
+  // Flavor name
+  name string
+  // Description
+  description string
+  // Whether the flavor is available for use
+  enabled bool
+  // Flavor profile that applies to this flavor
+  profile() openstack.octavia.flavorProfile
+}
+
+// OpenStack Octavia flavor profile
+//
+// Provider settings behind load balancer flavors: the name of the provider
+// and the flavor data, which holds metadata such as the topology. Query it to
+// audit what the flavors of a cloud configure, for example
+// `openstack.loadBalancerFlavorProfiles { name providerName flavorData }`.
+private openstack.octavia.flavorProfile @defaults("id name providerName") {
+  // Flavor profile ID
+  id string
+  // Flavor profile name
+  name string
+  // Name of the provider
+  providerName string
+  // Flavor data of the profile
+  //
+  // Decoded from the JSON text the API returns, for example `{"loadbalancer_topology": "ACTIVE_STANDBY"}`. Null when the profile carries no flavor data.
+  flavorData() dict
 }
 
 // OpenStack Octavia load balancer internet exposure
@@ -1460,6 +1643,8 @@ private openstack.octavia.listener @defaults("id name protocol protocolPort prov
   connectionLimit int
   // Provisioning status (ACTIVE, PENDING_*, ERROR)
   provisioningStatus string
+  // Operating status of the listener
+  operatingStatus string
   // OpenSSL-format colon-separated cipher list applied to TLS-terminated listeners
   tlsCiphers string
   // Allowed TLS protocol versions (e.g. TLSv1.2, TLSv1.3); microversion 2.17+
@@ -2222,7 +2407,9 @@ private openstack.vpn.siteConnection @defaults("id name status peerAddress admin
 // every container. There is one account per scoped project. Compare
 // quotaBytes against bytesUsed for capacity planning, and check
 // tempUrlKeySet to confirm whether a temporary-URL signing key is
-// configured on the account.
+// configured on the account. adminAcl, readWriteAcl and readOnlyAcl list
+// the identities an account ACL lets into every container, bypassing the
+// container ACLs.
 private openstack.objectstorage.account @defaults("bytesUsed containerCount objectCount") {
   // Account identifier (Swift account URL path, e.g. AUTH_<project_id>)
   id string
@@ -2237,7 +2424,30 @@ private openstack.objectstorage.account @defaults("bytesUsed containerCount obje
   // Whether an X-Account-Meta-Temp-URL-Key is configured (presence only; value not exposed)
   tempUrlKeySet bool
   // Free-form account metadata (X-Account-Meta-* headers, without the prefix)
+  //
+  // The temporary-URL signing keys are left out, tempUrlKeySet reports their presence.
   metadata map[string]string
+  // Identities with full administrative access to the account (admin level of X-Account-Access-Control)
+  //
+  // Each entry can read and write every container and object in the account, change
+  // container ACLs and change the account ACL itself, whatever the container ACLs say.
+  // Null when the account did not return the header. Swift returns it only to callers
+  // with owner rights on the account, and only when the cluster's auth system implements
+  // account ACLs, so null does not mean that no grant exists. An empty list means the
+  // header was returned and grants this level to nobody.
+  adminAcl() []string
+  // Identities with read and write access to every container in the account (read-write level of X-Account-Access-Control)
+  //
+  // Each entry can read, create, overwrite and delete objects and containers in the
+  // account, whatever the container ACLs say. Null when the account did not return the
+  // header, which does not mean that no grant exists (see adminAcl).
+  readWriteAcl() []string
+  // Identities with read access to every container in the account (read-only level of X-Account-Access-Control)
+  //
+  // Each entry can list and read every container and object in the account, whatever the
+  // container ACLs say. Null when the account did not return the header, which does not
+  // mean that no grant exists (see adminAcl).
+  readOnlyAcl() []string
 }
 
 // OpenStack Swift object-storage container
@@ -2295,6 +2505,33 @@ private openstack.objectstorage.container @defaults("name objectCount bytes publ
   metadata() map[string]string
   // Whether the container's read ACL grants unauthenticated read access (i.e. contains ".r:*")
   public() bool
+  // Index object the static web middleware serves for the container (X-Container-Meta-Web-Index)
+  //
+  // Name of the object returned for the container root and for each pseudo-directory, for
+  // example index.html. Null when unset. It takes effect only on clusters that run the
+  // static web middleware, and only for requests the read ACL allows.
+  webIndex() string
+  // Whether the container metadata turns on static web listings (X-Container-Meta-Web-Listings)
+  //
+  // When true, the static web middleware renders a browsable HTML index of the objects for
+  // requests the read ACL allows. False does not mean the object list is private: a
+  // .rlistings entry in readACL lets anonymous clients list the container through the
+  // API without this setting.
+  webListingsEnabled() bool
+  // Origins the container metadata allows for cross-origin browser requests (X-Container-Meta-Access-Control-Allow-Origin)
+  //
+  // A `*` entry allows every origin. Empty when the container sets none. The cluster can
+  // allow further origins for all containers in its proxy configuration, which the API
+  // does not report, so an empty list does not prove that no origin is allowed.
+  corsAllowedOrigins() []string
+  // Maximum total size of the container in bytes (X-Container-Meta-Quota-Bytes)
+  //
+  // Null when no byte quota is set. Enforced only on clusters that run the container quotas middleware.
+  quotaBytes() int
+  // Maximum number of objects in the container (X-Container-Meta-Quota-Count)
+  //
+  // Null when no object count quota is set. Enforced only on clusters that run the container quotas middleware.
+  quotaObjectCount() int
   // Objects in this container (lazy; full listing can be expensive)
   objects() []openstack.objectstorage.object
 }
@@ -2365,6 +2602,39 @@ private openstack.dns.zone @defaults("id name type ttl status") {
   project() openstack.project
   // Recordsets in this zone
   recordsets() []openstack.dns.recordset
+  // Whether the zone is shared with at least one other project (Designate `shared`)
+  //
+  // Null when the cloud does not report the attribute, which Designate added
+  // together with shared zones in 2023.1.
+  shared bool
+  // Projects this zone is shared with
+  //
+  // A project the zone is shared with can create and manage its own recordsets
+  // in the zone. Empty when the zone is not shared, and on a cloud whose
+  // Designate has no shared zones.
+  shares() []openstack.dns.zone.share
+}
+
+// OpenStack Designate shared zone
+//
+// A grant that shares one DNS zone with one other project, which can then
+// create and manage its own recordsets in the zone. Audit the shares of a zone
+// to see which projects besides the owner can publish names under it:
+// targetProject is the project the zone is shared with, and createdAt tells
+// when the share was made.
+private openstack.dns.zone.share @defaults("id targetProjectId") {
+  // Share ID (UUID)
+  id string
+  // ID of the project the zone is shared with
+  //
+  // The only handle on the project when the credentials cannot read it, which
+  // is the usual case for a project other than the scoped one. Prefer
+  // targetProject when it resolves.
+  targetProjectId string
+  // Project the zone is shared with; null when the credentials cannot read that project
+  targetProject() openstack.project
+  // Creation timestamp
+  createdAt time
 }
 
 // OpenStack Designate DNS recordset (one or more records sharing a name and type)
@@ -2620,6 +2890,10 @@ private openstack.applicationCredential @defaults("id name unrestricted expiresA
   accessRules []dict
   // Expiration timestamp; null when the credential never expires
   expiresAt time
+  // Whether expiresAt has passed
+  //
+  // Null when the credential has no expiry.
+  expired bool
   // Owning user
   user() openstack.user
   // Project the credential is scoped to
@@ -2696,6 +2970,12 @@ private openstack.trust @defaults("id impersonation") {
   remainingUses int
   // Expiration timestamp; null when the trust never expires
   expiresAt time
+  // Whether expiresAt has passed
+  //
+  // Null when the trust has no expiry.
+  expired bool
+  // Deletion timestamp; null when Keystone reports none
+  deletedAt time
   // Trustee user (the principal granted authorization)
   trustee() openstack.user
   // Trustor user (the principal delegating authorization)
@@ -2704,6 +2984,51 @@ private openstack.trust @defaults("id impersonation") {
   project() openstack.project
   // Trust this one was re-delegated from; null when not re-delegated
   redelegated() openstack.trust
+}
+
+// OpenStack Keystone OAuth1 consumer
+//
+// Client registered with Keystone for OAuth1 delegation. A user authorizes a
+// consumer through an access token, which lets the consumer act as that user.
+// The consumer secret is not exposed. The oauthAccessTokens field of a user
+// lists the tokens that name a consumer.
+private openstack.oauthConsumer @defaults("id description") {
+  // Consumer ID
+  id string
+  // Description
+  description string
+}
+
+// OpenStack Keystone OAuth1 access token
+//
+// Delegation a user has authorized for an OAuth1 consumer. `consumer` is the
+// client that holds the token, `authorizingUser` the user it acts as,
+// `project` the project it is scoped to, and `roles` the roles it carries.
+// `expired` reports whether `expiresAt` has passed. The token secret is not
+// exposed.
+private openstack.oauthAccessToken @defaults("id expiresAt") {
+  // Access token ID
+  id string
+  // Expiration timestamp; null when the token has no expiry
+  expiresAt time
+  // Whether expiresAt has passed
+  //
+  // Null when the token has no expiry.
+  expired bool
+  // Consumer the token was issued to
+  //
+  // Resolved through oauthConsumers. Null when that list does not hold the consumer.
+  consumer() openstack.oauthConsumer
+  // User who authorized the token
+  authorizingUser() openstack.user
+  // Project the token is scoped to
+  project() openstack.project
+  // Names of the roles the token carries
+  roleNames() []string
+  // Roles the token carries
+  //
+  // Empty when the role catalog is not readable, in which case roleNames still carries the names.
+  roles() []openstack.role
 }
 
 // OpenStack Keystone service-catalog service
@@ -2772,6 +3097,57 @@ private openstack.identity.region @defaults("id parentRegionId") {
   parentRegionId string
   // Parent region; null for a top-level region
   parentRegion() openstack.identity.region
+}
+
+// OpenStack Keystone registered limit
+//
+// Default limit of the unified limits API for one resource of a service,
+// optionally in one region. `resourceName` names the resource, `defaultLimit`
+// is the limit, and `service` and `region` say where it applies. The
+// identityLimits list holds the limits that override it for single projects
+// and domains.
+private openstack.identity.registeredLimit @defaults("id resourceName defaultLimit") {
+  // Registered limit ID
+  id string
+  // Name of the resource the limit applies to
+  resourceName string
+  // Default limit for the resource
+  //
+  // A number with no unit of its own: what it counts depends on the resource named by resourceName.
+  defaultLimit int
+  // Description
+  description string
+  // Service the limit applies to
+  service() openstack.identity.service
+  // Region the limit applies to; null when the limit names no region
+  region() openstack.identity.region
+}
+
+// OpenStack Keystone limit of a project or domain
+//
+// Limit of the unified limits API that overrides a registered limit for one
+// project or one domain. `resourceName` names the resource, `resourceLimit` is
+// the limit, and `service` and `region` say where it applies. `project` is set
+// for the limit of a project and `domain` for the limit of a domain.
+private openstack.identity.limit @defaults("id resourceName resourceLimit") {
+  // Limit ID
+  id string
+  // Name of the resource the limit applies to
+  resourceName string
+  // Limit for the resource
+  //
+  // A number with no unit of its own: what it counts depends on the resource named by resourceName.
+  resourceLimit int
+  // Description
+  description string
+  // Service the limit applies to
+  service() openstack.identity.service
+  // Region the limit applies to; null when the limit names no region
+  region() openstack.identity.region
+  // Project the limit applies to; null when the limit names no project
+  project() openstack.project
+  // Domain the limit applies to; null when the limit names no domain
+  domain() openstack.domain
 }
 
 // OpenStack Nova host aggregate
@@ -2994,6 +3370,12 @@ private openstack.sharedfilesystem.share @defaults("id name shareProto status si
   project() openstack.project
   // Access rules granting clients access to the share
   accessRules() []openstack.sharedfilesystem.share.accessRule
+  // Share type of the share; null when the share type is not among the listed share types
+  type() openstack.sharedfilesystem.shareType
+  // Snapshot the share was created from; null when the share was not created from a snapshot or the snapshot is not among the listed snapshots
+  sourceSnapshot() openstack.sharedfilesystem.snapshot
+  // Snapshots taken of the share
+  snapshots() []openstack.sharedfilesystem.snapshot
 }
 
 // OpenStack Manila share access rule
@@ -3102,6 +3484,75 @@ private openstack.sharedfilesystem.shareNetwork @defaults("id name networkType c
   project() openstack.project
 }
 
+// OpenStack Manila share type
+//
+// Share type that Manila shares are created with. `extraSpecs` and
+// `requiredExtraSpecs` hold the specifications of the type, and
+// `driverHandlesShareServers` and `snapshotSupport` report two of them as
+// booleans. `isPublic` separates the types every project can use from the
+// private ones, `accessProjects` lists the projects a private type is shared
+// with, and `shares` lists the shares that use the type.
+private openstack.sharedfilesystem.shareType @defaults("id name isPublic") {
+  // Share type ID
+  id string
+  // Share type name
+  name string
+  // Description; null when the API reports none
+  description string
+  // Whether the share type is publicly accessible; null when the API does not report it
+  isPublic bool
+  // Whether the share type is the default one; null when the API does not report it
+  isDefault bool
+  // Required extra specifications of the share type
+  requiredExtraSpecs map[string]string
+  // Extra specifications of the share type
+  extraSpecs map[string]string
+  // Whether the driver handles share servers
+  //
+  // Value of the `driver_handles_share_servers` specification, which sets the driver mode for the life cycle management of share servers. It is read from `requiredExtraSpecs` and, when it is not set there, from `extraSpecs`. Null when the specification is absent or is neither true nor false.
+  driverHandlesShareServers bool
+  // Whether the share type asks for back ends that support share snapshots
+  //
+  // Value of the `snapshot_support` specification in `extraSpecs`. Null when the specification is absent or is neither true nor false.
+  snapshotSupport bool
+  // IDs of the projects the share type is shared with; empty for a public share type
+  accessProjectIds() []string
+  // Projects the share type is shared with
+  //
+  // Holds the projects that the credentials can read. `accessProjectIds` names every project the share type is shared with, including the ones that cannot be read. Empty for a public share type.
+  accessProjects() []openstack.project
+  // Shares that use the share type (filtered from the listed shares)
+  shares() []openstack.sharedfilesystem.share
+}
+
+// OpenStack Manila share snapshot
+//
+// Snapshot of a Manila shared file system. `share` leads to the share the
+// snapshot was created from, `size` and `shareSize` report the size of the
+// snapshot and of its share, and `status` reports the snapshot status.
+private openstack.sharedfilesystem.snapshot @defaults("id name status size") {
+  // Snapshot ID (UUID)
+  id string
+  // Snapshot name
+  name string
+  // Description
+  description string
+  // Snapshot status
+  status string
+  // Shared file system protocol
+  shareProto string
+  // Size of the snapshot in GB
+  size int
+  // Size of the share the snapshot was created from, in GB
+  shareSize int
+  // Creation timestamp
+  createdAt time
+  // Share the snapshot was created from; null when the share is not among the listed shares
+  share() openstack.sharedfilesystem.share
+  // Project the snapshot was created in
+  project() openstack.project
+}
+
 // OpenStack Magnum cluster
 //
 // Container-orchestration cluster (typically Kubernetes) provisioned by Magnum
@@ -3144,10 +3595,38 @@ private openstack.containerinfra.cluster @defaults("id name status nodeCount mas
   discoveryUrl string
   // Labels (key/value tuning and feature flags) applied to the cluster
   labels map[string]string
+  // Address ranges allowed to reach the Kubernetes API load balancer (label `master_lb_allowed_cidrs`)
+  //
+  // Empty when the label is not set, which leaves the load balancer open to every
+  // address. The label only takes effect when `masterLbEnabled` is true.
+  apiAllowedCidrs []string
+  // Whether the Kubernetes API load balancer gets a floating IP (label `master_lb_floating_ip_enabled`)
+  //
+  // Null when the label is not set or is not `true` or `false`. Magnum then
+  // falls back to `floatingIpEnabled`. The label only takes effect when
+  // `masterLbEnabled` is true.
+  masterLbFloatingIpEnabled bool
+  // Whether Kubernetes authenticates and authorizes users through Keystone (label `keystone_auth_enabled`)
+  //
+  // Null when the label is not set or is not `true` or `false`, so the default
+  // of the Magnum release applies.
+  keystoneAuthEnabled bool
+  // Whether the Kubernetes dashboard is deployed in the cluster (label `kube_dashboard_enabled`)
+  //
+  // Null when the label is not set or is not `true` or `false`, so the default
+  // of the Magnum release applies.
+  kubeDashboardEnabled bool
+  // Whether failed nodes are repaired automatically (label `auto_healing_enabled`)
+  //
+  // Null when the label is not set or is not `true` or `false`, so the default
+  // of the Magnum release applies.
+  autoHealingEnabled bool
   // Creation timestamp
   createdAt time
   // Last update timestamp
   updatedAt time
+  // Internet-exposure summary for the cluster's Kubernetes API endpoint
+  exposure() openstack.containerinfra.cluster.exposure
   // Template the cluster was created from
   clusterTemplate() openstack.containerinfra.clusterTemplate
   // SSH key pair injected into the nodes
@@ -3183,6 +3662,39 @@ private openstack.containerinfra.cluster @defaults("id name status nodeCount mas
   // authority is not readable, an error when Magnum returns a certificate that
   // does not parse.
   caCertificate() network.certificate
+}
+
+// OpenStack Magnum cluster Kubernetes API internet exposure
+//
+// Summary of whether the Kubernetes API endpoint of a Magnum cluster is
+// reachable from the public internet, judged from the cluster's API address,
+// its floating IP settings and the address ranges allowed on the API load
+// balancer. Each answer is null when the cluster does not report enough to
+// decide, so a null is never a statement that the endpoint is closed.
+private openstack.containerinfra.cluster.exposure @defaults("internetReachable publiclyAccessible") {
+  // Whether the API endpoint is reachable from the internet
+  //
+  // True when the endpoint is publicly accessible and `openToWorld` is true.
+  // False when either one is false. Null when neither is false and at least
+  // one is unknown.
+  internetReachable bool
+  // Whether the API endpoint has a public edge
+  //
+  // True when the cluster assigns a floating IP to the endpoint, when the API
+  // address is a floating IP of the project, or when it is a public IP
+  // address. False only when no floating IP is assigned and the API address is
+  // a private IP address. Null otherwise, for example when the cluster has no
+  // API address yet or reports a host name.
+  publiclyAccessible bool
+  // Whether the API load balancer accepts connections from the internet
+  //
+  // True when `apiAllowedCidrs` is empty or its entries, taken together, admit
+  // the internet. Null when the cluster has no API load balancer
+  // (`masterLbEnabled` is false), since the security groups of the master
+  // nodes decide then, and when an entry cannot be read.
+  openToWorld bool
+  // Floating (public) IPs of the project whose address is the API address
+  floatingIps []openstack.floatingIp
 }
 
 // OpenStack Magnum cluster template
@@ -3270,9 +3782,14 @@ private openstack.containerinfra.clusterTemplate @defaults("id name coe tlsDisab
 // an instance by its `id`, for example `openstack.db.instance(id: "...")`. The
 // `addresses` and `hostname` fields show how the database is reachable, and
 // `datastoreType`/`datastoreVersion` identify the engine and version so you can
-// flag outdated database software. The `databases` and `users` fields enumerate
-// the logical databases and accounts on the instance; user passwords are
-// intentionally not exposed.
+// flag outdated database software. The `publiclyAccessible` and `allowedCidrs`
+// fields report the instance's network access setting, so you can find
+// databases that are exposed to the public and how far their clients are
+// restricted. The `databases` and `userAccounts` fields enumerate the logical
+// databases and accounts on the instance; user passwords are intentionally not
+// exposed. The `rootEnabled` field reports whether the root user was enabled,
+// `backups` lists the backups taken of the instance, and `replicationSource`
+// and `replicas` show how instances replicate from each other.
 private openstack.db.instance @defaults("id name status datastoreType datastoreVersion") {
   init(id? string)
   // Instance ID (UUID)
@@ -3293,12 +3810,101 @@ private openstack.db.instance @defaults("id name status datastoreType datastoreV
   created time
   // Network addresses assigned to the instance ([{type, address}]); `type` is for example `public` or `private`
   addresses []dict
+  // Whether the database service is exposed to the public
+  //
+  // Trove's `is_public` access setting. A public instance gets an address that
+  // is reachable from outside the project's networks (a floating IP, or a port
+  // on the public network), and allowedCidrs then limits which clients can
+  // connect. Null when Trove does not report the setting (releases before
+  // Victoria, or an instance created without it that has no visible address).
+  publiclyAccessible bool
+  // CIDRs allowed to connect to the database service
+  //
+  // Trove's `allowed_cidrs` access setting. Null when Trove does not report a
+  // list: an instance created without one accepts clients from the service
+  // default, which is `0.0.0.0/0` unless the operator changed
+  // `trove_security_group_rule_cidr`. An empty list is ambiguous. Set at
+  // creation it also means the service default, set by a later access update
+  // it means that no client is allowed.
+  allowedCidrs []string
   // Flavor (compute size) the instance runs on
   flavor() openstack.compute.flavor
   // Logical databases hosted on the instance ([{name, charset, collate}])
   databases() []dict
   // Database user accounts on the instance ([{name, databases: [string]}]); passwords are not included
-  users() []dict
+  //
+  // Deprecated in favor of userAccounts, which also reports the host each account connects from.
+  users() @maturity("deprecated") @replaced_by("openstack.db.instance.userAccounts") []dict
+  // Database user accounts on the instance
+  //
+  // Accounts that Trove manages on the instance. The root user and the
+  // accounts Trove uses itself are not listed. Passwords are not included.
+  userAccounts() []openstack.db.userAccount
+  // Whether the root user of the database is enabled
+  //
+  // True once root access was enabled through Trove and not disabled since. A
+  // root user works outside the accounts that Trove manages, so its grants and
+  // its allowed hosts are not visible in userAccounts. Null when Trove gives no
+  // answer: the datastore has no root support or the instance is not running.
+  rootEnabled() bool
+  // Backups taken of the instance
+  //
+  // An instance with no backup in the `COMPLETED` status cannot be restored
+  // through Trove.
+  backups() []openstack.db.backup
+  // Instance this instance replicates from; null when it is not a replica
+  replicationSource() openstack.db.instance
+  // Instances that replicate from this instance
+  replicas() []openstack.db.instance
+}
+
+// OpenStack Trove database user account
+//
+// Account on a Trove database instance, identified by its `name` and the
+// `host` it connects from. The `host` field shows where logins are accepted
+// from, so you can find accounts that are open to any client, and `databases`
+// lists the logical databases the account has access to. Passwords are not
+// exposed.
+private openstack.db.userAccount @defaults("name host") {
+  // Account name
+  name string
+  // Host the account connects from
+  //
+  // The host part of a MySQL or MariaDB account. `%` accepts logins from any
+  // host. Null for datastores whose accounts have no host part.
+  host string
+  // Names of the logical databases the account has access to
+  databases []string
+}
+
+// OpenStack Trove database backup
+//
+// Backup of a Trove database instance. The `status` field shows whether the
+// backup finished and can be restored, `createdAt` shows how old it is, and
+// `parent` links an incremental backup to the backup it builds on.
+private openstack.db.backup @defaults("id name status createdAt") {
+  // Backup ID (UUID)
+  id string
+  // Backup name
+  name string
+  // Description
+  description string
+  // Backup status (for example `NEW`, `BUILDING`, `COMPLETED`, or `FAILED`)
+  status string
+  // Size of the backup in gibibytes; null while the backup has not been saved
+  sizeGb float
+  // Whether the backup is incremental, which means that it stores only the changes since its parent
+  incremental bool
+  // Backup that this incremental backup builds on; null for a full backup
+  parent() openstack.db.backup
+  // Datastore type of the instance at the time of the backup (the database engine, for example `mysql`)
+  datastoreType string
+  // Datastore version of the instance at the time of the backup
+  datastoreVersion string
+  // Creation timestamp
+  createdAt time
+  // Last update timestamp
+  updatedAt time
 }
 
 // OpenStack Ironic bare-metal node
@@ -3363,6 +3969,22 @@ private openstack.baremetal.node @defaults("id name provisionState powerState ma
   deployInterface string
   // Network interface driver (for example `flat` or `neutron`)
   networkInterface string
+  // Management interface driver (for example `ipmitool` or `redfish`)
+  //
+  // The protocol Ironic uses to reach the node's baseboard management controller for
+  // boot device and firmware operations.
+  managementInterface string
+  // Power interface driver (for example `ipmitool` or `redfish`)
+  //
+  // The protocol Ironic uses to reach the node's baseboard management controller for
+  // power control.
+  powerInterface string
+  // Names of the driver settings configured on the node, sorted
+  //
+  // Only the setting names, for example `ipmi_address` or `redfish_verify_ca`. The
+  // values are never read into the result, because they hold the management
+  // controller's address and credentials.
+  driverInfoKeys []string
   // Traits advertised by the node for scheduling
   traits []string
   // UUID of the Nova instance deployed on this node; empty when the node is not in use

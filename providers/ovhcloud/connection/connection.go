@@ -59,8 +59,9 @@ func NewOvhcloudConnection(id uint32, asset *inventory.Asset, conf *inventory.Co
 
 // NewClient builds an API client for the given credentials.
 //
-// Application key authentication builds the client directly, so OVH_*
-// variables or a ~/.ovh.conf naming another method cannot interfere. OAuth2
+// Application key and access token authentication build the client
+// directly, so OVH_* variables or a ~/.ovh.conf naming another method cannot
+// interfere. OAuth2
 // goes through the SDK constructor, which sets up the token source. With no
 // credentials at all, the SDK reads ~/.ovh.conf for the endpoint.
 func NewClient(creds Credentials) (*ovh.Client, error) {
@@ -85,6 +86,15 @@ func NewClient(creds Credentials) (*ovh.Client, error) {
 		if err := client.SetEndpoint(endpointURL); err != nil {
 			return nil, err
 		}
+	case AuthAccessToken:
+		client = &ovh.Client{
+			AccessToken: creds.AccessToken,
+			Client:      &http.Client{},
+			Timeout:     ovh.DefaultTimeout,
+		}
+		if err := client.SetEndpoint(endpointURL); err != nil {
+			return nil, err
+		}
 	case AuthOAuth2:
 		client, err = ovh.NewOAuth2Client(creds.Endpoint, creds.ClientID, creds.ClientSecret)
 		if err != nil {
@@ -93,7 +103,7 @@ func NewClient(creds Credentials) (*ovh.Client, error) {
 	default:
 		client, err = ovh.NewEndpointClient(creds.Endpoint)
 		if err != nil {
-			return nil, errors.New("no OVHcloud credentials found: pass --application-key, --application-secret and --consumer-key, or --client-id and --client-secret (or set the OVH_* environment variables)")
+			return nil, errors.New("no OVHcloud credentials found: pass --application-key, --application-secret and --consumer-key, --client-id and --client-secret, or --access-token (or set the OVH_* environment variables)")
 		}
 	}
 	client.UserAgent = userAgent

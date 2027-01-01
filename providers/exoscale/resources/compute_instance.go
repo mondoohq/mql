@@ -206,6 +206,8 @@ func (r *mqlExoscaleComputeInstance) loadDetail() error {
 	setBool(&r.TpmEnabled, d.TpmEnabled)
 	setBool(&r.IpForwarding, d.IPForwarding)
 	setBool(&r.ApplicationConsistentSnapshotEnabled, d.ApplicationConsistentSnapshotEnabled)
+	// Only whether user data is set leaves this function, never the content.
+	r.HasUserData.Data, r.HasUserData.State = d.UserData != "", plugin.StateIsSet
 	r.cacheElasticIPIDs = uuidStrings(d.ElasticIPS, func(e v3.ElasticIP) v3.UUID { return e.ID })
 	r.cacheAntiAffinityGroupIDs = uuidStrings(d.AntiAffinityGroups, func(a v3.AntiAffinityGroup) v3.UUID { return a.ID })
 	r.cacheSnapshotIDs = uuidStrings(d.Snapshots, func(s v3.Snapshot) v3.UUID { return s.ID })
@@ -345,6 +347,13 @@ func (r *mqlExoscaleComputeInstance) applicationConsistentSnapshotEnabled() (boo
 		return false, err
 	}
 	return r.ApplicationConsistentSnapshotEnabled.Data, nil
+}
+
+func (r *mqlExoscaleComputeInstance) hasUserData() (bool, error) {
+	if err := r.loadDetail(); err != nil {
+		return false, err
+	}
+	return r.HasUserData.Data, nil
 }
 
 func (r *mqlExoscaleComputeInstance) elasticIps() ([]any, error) {

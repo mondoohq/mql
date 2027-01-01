@@ -33,6 +33,7 @@ package sysproxy
 
 import (
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -390,7 +391,7 @@ func (s *selector) manualProxy(list string, bypass []string, source string, u *u
 	}
 	p, err := proxyForScheme(list, u.Scheme)
 	if err != nil {
-		return nil, fmt.Errorf("invalid system proxy setting %q: %w", list, err)
+		return nil, fmt.Errorf("invalid system proxy setting %q: %w", withoutUserInfo(list), err)
 	}
 	return s.verified(p, u, source), nil
 }
@@ -596,9 +597,10 @@ func normalizeProxyURL(entry string, socks bool) (*url.URL, error) {
 			entry = "http://" + entry
 		}
 	}
+	// The errors do not quote the entry, because it can contain a password.
 	u, err := url.Parse(entry)
 	if err != nil {
-		return nil, err
+		return nil, errors.New("proxy is not a valid URL")
 	}
 	u.Scheme = strings.ToLower(u.Scheme)
 	switch u.Scheme {
@@ -609,9 +611,29 @@ func normalizeProxyURL(entry string, socks bool) (*url.URL, error) {
 		return nil, fmt.Errorf("unsupported proxy scheme %q", u.Scheme)
 	}
 	if u.Hostname() == "" {
-		return nil, fmt.Errorf("proxy %q has no host", entry)
+		return nil, errors.New("proxy has no host")
 	}
 	return u, nil
+}
+
+// withoutUserInfo returns a Windows proxy setting without the user names and
+// passwords of its entries. It also works on entries that do not parse.
+func withoutUserInfo(list string) string {
+	entries := strings.Split(list, ";")
+	for i, entry := range entries {
+		at := strings.LastIndex(entry, "@")
+		if at < 0 {
+			continue
+		}
+		start := 0
+		if idx := strings.Index(entry[:at], "://"); idx >= 0 {
+			start = idx + len("://")
+		} else if idx := strings.Index(entry[:at], "="); idx >= 0 {
+			start = idx + 1
+		}
+		entries[i] = entry[:start] + entry[at+1:]
+	}
+	return strings.Join(entries, ";")
 }
 
 // bypassed reports whether u matches a Windows bypass list: hostname patterns

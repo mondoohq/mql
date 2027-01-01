@@ -39,7 +39,7 @@ func (o *mqlOpenstack) databaseConfigurations() ([]any, error) {
 			"description":          llx.StringData(c.Description),
 			"datastoreName":        llx.StringData(c.DatastoreName),
 			"datastoreVersionName": llx.StringData(c.DatastoreVersionName),
-			"values":               llx.DictData(toDict(c.Values)),
+			"values":               dictData(c.Values),
 			"createdAt":            llx.TimeDataPtr(timePtr(c.Created)),
 			"updatedAt":            llx.TimeDataPtr(timePtr(c.Updated)),
 		})

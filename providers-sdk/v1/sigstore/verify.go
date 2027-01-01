@@ -38,7 +38,9 @@ type config struct {
 	remote    []remote.Option
 	index     *name.Digest
 	cache     *Cache
-	maxBlob   int64
+	// maxBlob bounds one unpacked layer, maxTotal all layers of one call, and
+	// read is what was unpacked so far.
+	maxBlob, maxTotal, read int64
 
 	modelRoot    string
 	modelBound   int64
@@ -111,7 +113,7 @@ func WithCache(cache *Cache) Option {
 }
 
 func newConfig(p Policy, opts []Option) (*config, error) {
-	c := &config{keys: map[string]crypto.PublicKey{}, maxBlob: 64 << 20}
+	c := &config{keys: map[string]crypto.PublicKey{}, maxBlob: 64 << 20, maxTotal: 128 << 20}
 	for _, o := range opts {
 		if err := o(c); err != nil {
 			return nil, err
@@ -225,7 +227,8 @@ type entity struct {
 	envelope Envelope
 	// payload is the DSSE payload or simple-signing document.
 	payload []byte
-	// raw identifies the entity for the cache.
+	// raw identifies the entity for the cache: a hash, so the signed bytes
+	// are not kept twice.
 	raw []byte
 	// keyHint is the public key hint, for a key signature.
 	keyHint string
@@ -248,13 +251,7 @@ func (c *config) verifyEntity(ctx context.Context, e entity, subj subject) (Resu
 	}
 	cacheKey := ""
 	if c.cache != nil {
-		h := sha256.New()
-		for _, part := range [][]byte{[]byte(tr.ID), []byte(c.keySetID()), []byte(subj.digest), subj.artifact, []byte(e.envelope), e.raw} {
-			h.Write([]byte(strconv.Itoa(len(part))))
-			h.Write([]byte{0})
-			h.Write(part)
-		}
-		cacheKey = hex.EncodeToString(h.Sum(nil))
+		cacheKey = hex.EncodeToString(contentID([]byte(tr.ID), []byte(c.keySetID()), []byte(subj.digest), subj.artifact, []byte(e.envelope), e.raw))
 		if r, ok := c.cache.get(cacheKey); ok {
 			return r, nil
 		}
@@ -485,12 +482,32 @@ func commitOf(d map[string]string) string {
 	return ""
 }
 
+// contentID is the sha256 over the length and bytes of each part.
+func contentID(parts ...[]byte) []byte {
+	h := sha256.New()
+	for _, part := range parts {
+		h.Write([]byte(strconv.Itoa(len(part))))
+		h.Write([]byte{0})
+		h.Write(part)
+	}
+	return h.Sum(nil)
+}
+
+// maxCacheBytes bounds the payloads and cacheEntryBytes is what an entry
+// counts for besides its payload.
+const (
+	maxCacheBytes   = 64 << 20
+	cacheEntryBytes = 1 << 10
+)
+
 // Cache holds verification outcomes (validity and identity, never
 // acceptance) keyed by trust root, key set, subject and the signed bytes. It
-// is safe for concurrent use. Errors are never cached.
+// is safe for concurrent use. Errors are never cached. When the entries reach
+// a size bound, the cache starts over empty.
 type Cache struct {
-	mu sync.Mutex
-	m  map[string]Result
+	mu   sync.Mutex
+	m    map[string]Result
+	size int
 }
 
 // NewCache returns an empty cache.
@@ -516,9 +533,21 @@ func (c *Cache) put(key string, r Result) {
 	}
 	// Acceptance is per call, never cached.
 	r.Accepted, r.Verified = false, false
+	size := cacheEntryBytes + len(r.Payload)
+	if size > maxCacheBytes {
+		return
+	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if old, ok := c.m[key]; ok {
+		c.size -= cacheEntryBytes + len(old.Payload)
+	}
+	if c.size+size > maxCacheBytes {
+		clear(c.m)
+		c.size = 0
+	}
 	c.m[key] = r
+	c.size += size
 }
 
 // b64 decodes standard base64, tolerating missing padding.

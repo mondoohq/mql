@@ -6,6 +6,7 @@ package resources
 import (
 	"errors"
 	"net/http"
+	"sync"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -28,58 +29,71 @@ func TestWildcardLocationUnsupported(t *testing.T) {
 }
 
 func TestListAcrossLocationsUsesWildcard(t *testing.T) {
+	var mu sync.Mutex
 	var parents []string
-	err := listAcrossLocations("projects/p", func() ([]string, error) {
+	res, err := listAcrossLocations("projects/p", func() ([]string, error) {
 		t.Fatal("locations must not be listed when the wildcard works")
 		return nil, nil
-	}, func(parent string) error {
+	}, func(parent string) ([]any, error) {
+		mu.Lock()
+		defer mu.Unlock()
 		parents = append(parents, parent)
-		return nil
+		return []any{parent}, nil
 	})
 	require.NoError(t, err)
 	assert.Equal(t, []string{"projects/p/locations/-"}, parents)
+	assert.Equal(t, []any{"projects/p/locations/-"}, res)
 }
 
 func TestListAcrossLocationsFallsBackPerLocation(t *testing.T) {
+	var mu sync.Mutex
 	var parents []string
-	err := listAcrossLocations("organizations/1", func() ([]string, error) {
+	res, err := listAcrossLocations("organizations/1", func() ([]string, error) {
 		return []string{"us-central1-a", "europe-west1-b", "asia-east1-c"}, nil
-	}, func(parent string) error {
+	}, func(parent string) ([]any, error) {
+		mu.Lock()
+		defer mu.Unlock()
 		parents = append(parents, parent)
 		switch parent {
 		case "organizations/1/locations/-":
-			return errWildcardUnsupported
+			return nil, errWildcardUnsupported
 		case "organizations/1/locations/europe-west1-b":
 			// One refused location must not take the others with it.
-			return &googleapi.Error{Code: http.StatusForbidden}
+			// The page it returned before refusing is kept.
+			return []any{"first page"}, &googleapi.Error{Code: http.StatusForbidden}
 		}
-		return nil
+		return []any{parent}, nil
 	})
 	require.NoError(t, err)
-	assert.Equal(t, []string{
+	assert.ElementsMatch(t, []string{
 		"organizations/1/locations/-",
 		"organizations/1/locations/us-central1-a",
 		"organizations/1/locations/europe-west1-b",
 		"organizations/1/locations/asia-east1-c",
 	}, parents)
+	assert.Equal(t, []any{
+		"organizations/1/locations/us-central1-a",
+		"first page",
+		"organizations/1/locations/asia-east1-c",
+	}, res)
 }
 
 func TestListAcrossLocationsReturnsOtherErrors(t *testing.T) {
 	boom := &googleapi.Error{Code: http.StatusInternalServerError}
-	err := listAcrossLocations("projects/p", func() ([]string, error) {
+	_, err := listAcrossLocations("projects/p", func() ([]string, error) {
 		t.Fatal("locations must not be listed for an error other than the wildcard one")
 		return nil, nil
-	}, func(parent string) error { return boom })
+	}, func(parent string) ([]any, error) { return nil, boom })
 	assert.Same(t, boom, err)
 
 	// A location failing with a real error is not skipped.
-	err = listAcrossLocations("projects/p", func() ([]string, error) {
+	_, err = listAcrossLocations("projects/p", func() ([]string, error) {
 		return []string{"us-central1"}, nil
-	}, func(parent string) error {
+	}, func(parent string) ([]any, error) {
 		if parent == "projects/p/locations/-" {
-			return errWildcardUnsupported
+			return nil, errWildcardUnsupported
 		}
-		return boom
+		return nil, boom
 	})
 	assert.Same(t, boom, err)
 }

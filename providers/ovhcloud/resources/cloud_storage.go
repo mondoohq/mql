@@ -4,9 +4,11 @@
 package resources
 
 import (
+	"errors"
 	"sync"
 
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers/ovhcloud/connection"
 )
 
 // storageListRecord is one element of GET
@@ -23,8 +25,8 @@ type storageListRecord struct {
 
 // storageDetailRecord is GET
 // /cloud/project/{serviceName}/region/{regionName}/storage/{name}. The list
-// does not carry the encryption, versioning, object lock, replication and
-// tags, so they come from here, once per container.
+// does not carry the encryption, versioning, object lock, replication,
+// lifecycle and tags, so they come from here, once per container.
 type storageDetailRecord struct {
 	Encryption *struct {
 		SSEAlgorithm string `json:"sseAlgorithm"`
@@ -42,6 +44,9 @@ type storageDetailRecord struct {
 	Replication *struct {
 		Rules []any `json:"rules"`
 	} `json:"replication"`
+	Lifecycle *struct {
+		Rules []any `json:"rules"`
+	} `json:"lifecycle"`
 	Tags map[string]string `json:"tags"`
 }
 
@@ -74,14 +79,25 @@ func (r *mqlOvhcloudCloudProject) buckets() ([]any, error) {
 	})
 
 	res := []any{}
+	var refusal error
+	answered := false
 	for i, region := range names {
 		if err := perRegion[i].err; err != nil {
-			// A region without S3 object storage answers 400 or 404. Any
-			// other failure in one region is a partial result: keep the
-			// other regions' containers (ADR 046 §8).
+			// A region without S3 object storage answers 400 or 404. A
+			// refused region is a partial result: keep the other regions'
+			// containers (ADR 046 §8). Anything else fails the list, which
+			// would otherwise be short without saying so.
+			refused := errors.Is(err, llx.ErrForbidden)
+			if !refused && !connection.IsBadRequest(err) && !connection.IsNotFound(err) {
+				return nil, err
+			}
+			if refused && refusal == nil {
+				refusal = err
+			}
 			logSkippedPartition("object storage region", r.Id.Data, region, err)
 			continue
 		}
+		answered = true
 		for _, rec := range perRegion[i].value {
 			if rec.Region == "" {
 				rec.Region = region
@@ -102,6 +118,11 @@ func (r *mqlOvhcloudCloudProject) buckets() ([]any, error) {
 			s.ownerID = rec.OwnerID
 			res = append(res, s)
 		}
+	}
+	if !answered && refusal != nil {
+		// No region with object storage could be read, so an empty list would
+		// claim that the project has no containers.
+		return nil, refusal
 	}
 	return res, nil
 }
@@ -203,6 +224,19 @@ func (r *mqlOvhcloudCloudProjectBucket) replicationRules() ([]any, error) {
 		return []any{}, nil
 	}
 	return toDictList(d.Replication.Rules)
+}
+
+// lifecycleRules are the rules of the container's lifecycle configuration
+// (cloud.storage.LifecycleRule). A container without one has no rules.
+func (r *mqlOvhcloudCloudProjectBucket) lifecycleRules() ([]any, error) {
+	d, err := r.fetchDetail()
+	if err != nil {
+		return nil, err
+	}
+	if d.Lifecycle == nil {
+		return []any{}, nil
+	}
+	return toDictList(d.Lifecycle.Rules)
 }
 
 func (r *mqlOvhcloudCloudProjectBucket) tags() (map[string]any, error) {

@@ -11,7 +11,21 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/inventory"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers/os/connection/mock"
+	"go.mondoo.com/mql/utils/syncx"
 )
+
+// aptConfigOfVersion is an apt.config on a host whose apt prints version.
+func aptConfigOfVersion(t *testing.T, version string) *mqlAptConfig {
+	t.Helper()
+	conn, err := mock.New(0, &inventory.Asset{}, mock.WithData(&mock.TomlData{Commands: map[string]*mock.Command{
+		aptConfigVersionCmd: {Stdout: version + "\n"},
+	}}))
+	require.NoError(t, err)
+	return &mqlAptConfig{MqlRuntime: &plugin.Runtime{Connection: conn, Resources: &syncx.Map[plugin.Resource]{}}}
+}
 
 func aptConfigFixture(t *testing.T, name string) map[string]any {
 	t.Helper()
@@ -48,7 +62,7 @@ not a config line
 }
 
 func TestAptConfigDefaults(t *testing.T) {
-	a := &mqlAptConfig{}
+	a := aptConfigOfVersion(t, "apt 2.6.1 (amd64)")
 	for _, fixture := range []string{"debian-bookworm", "debian-trixie", "ubuntu-24-04"} {
 		t.Run(fixture, func(t *testing.T) {
 			params := aptConfigFixture(t, fixture)
@@ -149,7 +163,10 @@ func TestAptStringToBool(t *testing.T) {
 	}
 	// Acquire::AllowInsecureRepositories "2" and APT::Install-Recommends "0x0"
 	a := &mqlAptConfig{}
-	v, _ := a.allowInsecureRepositories(map[string]any{"Acquire::AllowInsecureRepositories": "2"})
+	v, _ := a.allowInsecureRepositories(map[string]any{
+		"Acquire::AllowInsecureRepositories":            "2",
+		"Acquire::AllowDowngradeToInsecureRepositories": "0",
+	})
 	assert.False(t, v)
 	v, _ = a.installRecommends(map[string]any{"APT::Install-Recommends": "0x0"})
 	assert.False(t, v)
@@ -188,7 +205,7 @@ Acquire::check-date "no";
 // sweep host `apt-get update` loaded an unsigned repository's indexes and
 // `apt update` refused it, so the host accepts unsigned repositories.
 func TestAptConfigDebianStretchApt14(t *testing.T) {
-	a := &mqlAptConfig{}
+	a := aptConfigOfVersion(t, "apt 1.4.11 (arm64)")
 	params := aptConfigFixture(t, "debian-stretch")
 	require.Equal(t, "0", params["Acquire::AllowInsecureRepositories"])
 
@@ -198,8 +215,46 @@ func TestAptConfigDebianStretchApt14(t *testing.T) {
 	assert.False(t, v)
 	v, _ = a.allowDowngradeToInsecureRepositories(params)
 	assert.False(t, v)
-	v, _ = a.checkDate(params)
-	assert.True(t, v)
+	// Measured: apt 1.4.11 loaded a repository dated 5 days ahead.
+	v, err := a.checkDate(params)
+	require.NoError(t, err)
+	assert.False(t, v)
+}
+
+// Measured: Debian 8.11, apt 1.0.9.8.4, 2026-12-31. apt-get and apt loaded an
+// unsigned repository, one that was signed before, one with MD5 hashes only and
+// one dated 5 days ahead, without a warning and with each option set to refuse.
+func TestAptConfigDebianJessieApt10(t *testing.T) {
+	a := aptConfigOfVersion(t, "apt 1.0.9.8.4 for amd64 compiled on Dec 11 2016 09:48:19")
+	params := aptConfigFixture(t, "debian-jessie")
+	for range 2 {
+		v, _ := a.allowInsecureRepositories(params)
+		assert.True(t, v)
+		v, _ = a.allowWeakRepositories(params)
+		assert.True(t, v)
+		v, _ = a.allowDowngradeToInsecureRepositories(params)
+		assert.True(t, v)
+		v, err := a.checkDate(params)
+		require.NoError(t, err)
+		assert.False(t, v)
+
+		// the option has no effect in this apt
+		params["Acquire::AllowInsecureRepositories"] = "0"
+		params["Acquire::Check-Date"] = "1"
+	}
+}
+
+func TestAptChecksDate(t *testing.T) {
+	// Measured with a repository dated 5 days ahead, 2026-12-31: Ubuntu 14.04
+	// and 16.04 loaded it, Ubuntu 18.04 and Debian 10 refused it.
+	assert.False(t, aptChecksDate("apt 1.0.1ubuntu2.24 for arm64 compiled on Oct 10 2019 22:50:27"))
+	assert.False(t, aptChecksDate("apt 1.2.35 (arm64)"))
+	assert.True(t, aptChecksDate("apt 1.6.17 (arm64)"))
+	assert.True(t, aptChecksDate("apt 1.8.2.3 (arm64)"))
+	// Measured: the version line of Ubuntu 26.10.
+	assert.True(t, aptChecksDate("apt 3.3.3ubuntu0.2 (arm64)"))
+	// Synthetic: a version that cannot be read; no target showed this.
+	assert.True(t, aptChecksDate(""))
 }
 
 func TestAptWeakestBool(t *testing.T) {

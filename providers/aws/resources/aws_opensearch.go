@@ -449,6 +449,7 @@ func newMqlAwsOpensearchDomain(runtime *plugin.Runtime, region string, accountID
 			"internalUserDatabaseEnabled":                llx.BoolData(internalUserDatabaseEnabled),
 			"advancedSecurityEnabled":                    llx.BoolData(advancedSecurityEnabled),
 			"cognitoEnabled":                             llx.BoolData(domain.CognitoOptions != nil && convert.ToValue(domain.CognitoOptions.Enabled)),
+			"identityCenterEnabled":                      llx.BoolData(domain.IdentityCenterOptions != nil && convert.ToValue(domain.IdentityCenterOptions.EnabledAPIAccess)),
 			"processing":                                 llx.BoolDataPtr(domain.Processing),
 			"upgradeProcessing":                          llx.BoolDataPtr(domain.UpgradeProcessing),
 			"createdAt":                                  createdAt,

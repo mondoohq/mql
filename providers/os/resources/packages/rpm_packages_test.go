@@ -562,7 +562,7 @@ func TestRedHatModularParser(t *testing.T) {
 // empty list, with no error, on a host with a fully populated rpm database.
 func TestModularitySupportedByPlatform(t *testing.T) {
 	// the platform names the detector emits for these distros
-	modularDistros := []string{"oraclelinux", "almalinux", "redhat", "centos", "centos-stream", "rockylinux"}
+	modularDistros := []string{"oraclelinux", "almalinux", "redhat", "centos", "centos-stream", "rockylinux", "cloudlinux"}
 
 	versions := []struct {
 		version string
@@ -574,6 +574,7 @@ func TestModularitySupportedByPlatform(t *testing.T) {
 		{"8.10", true},
 		{"9", true},
 		{"9.4", true},
+		{"9.6", true},
 		{"10", false}, // modularity removed in RHEL 10
 		{"10.1", false},
 		{"", false}, // unparseable version must not enable the tag
@@ -721,6 +722,15 @@ func TestRpmQueryFormatCentosStream(t *testing.T) {
 			assert.Contains(t, mgr.queryFormat(), "%{EPOCHNUM}")
 		})
 	}
+}
+
+// The live scan asks rpm for the module label only when the platform is listed
+// in modularitySupportedByPlatform, so check the format it actually builds.
+func TestRpmQueryFormatCloudLinuxModularity(t *testing.T) {
+	mgr := &RpmPkgManager{platform: &inventory.Platform{
+		Name: "cloudlinux", Version: "8.10", Arch: "x86_64",
+	}}
+	assert.Contains(t, mgr.queryFormat(), "%{MODULARITYLABEL}")
 }
 
 func TestNormalizeRpmEpoch(t *testing.T) {

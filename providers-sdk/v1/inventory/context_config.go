@@ -47,6 +47,12 @@ var sensitiveConfigKeys = map[string]struct{}{
 	"auth":         {},
 	"api_endpoint": {},
 	"api_proxy":    {},
+	// camelCase spellings the client config also accepts
+	"privateKey":  {},
+	"scopeMrn":    {},
+	"parentMrn":   {},
+	"spaceMrn":    {},
+	"apiEndpoint": {},
 }
 
 // FilteredContextConfig is a context config reduced to the keys it may carry.

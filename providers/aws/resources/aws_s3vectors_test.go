@@ -59,3 +59,19 @@ func TestS3VectorsLoggingTarget(t *testing.T) {
 		assert.Equal(t, "", aws.ToString(got.TargetPrefix))
 	}
 }
+
+func TestVectorBucketExternalAccountPrincipals(t *testing.T) {
+	// Synthetic: no target showed these policies; the cases are in
+	// checkExternalAccountPrincipals.
+	checkExternalAccountPrincipals(t, func(doc, account string) externalAccountsSubject {
+		r := &mqlAwsS3vectorsVectorBucket{
+			MqlRuntime: testRuntime(),
+			Arn:        setString("arn:aws:s3vectors:us-east-1:" + account + ":bucket/embeddings"),
+		}
+		// GetVectorBucketPolicy already answered with doc.
+		r.policyFetched.Store(true)
+		r.policyText = doc
+		r.policyAbsent = doc == ""
+		return externalAccountsSubject{r.externalAccountPrincipals, &r.ExternalAccountPrincipals, &r.PolicyStatements}
+	})
+}

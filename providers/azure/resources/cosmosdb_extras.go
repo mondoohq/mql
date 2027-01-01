@@ -6,6 +6,7 @@ package resources
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"sync"
@@ -140,6 +141,8 @@ type throughputCache struct {
 	autoMax    int32
 	autoEn     bool
 	sharedAway bool
+	// buckets stays nil when the settings could not be read
+	buckets []*cosmos.ThroughputBucketResource
 
 	fetched atomic.Bool
 	lock    sync.Mutex
@@ -186,7 +189,7 @@ func (a *mqlAzureSubscriptionCosmosDbServiceAccountSqlDatabase) loadThroughput()
 		return err
 	}
 	a.throughput.manual, a.throughput.autoMax, a.throughput.autoEn, a.throughput.sharedAway =
-		fetchSqlDatabaseThroughput(ctx, client, rg, account, a.Name.Data)
+		fetchSqlDatabaseThroughput(ctx, client, rg, account, a.Name.Data, &a.throughput.buckets)
 	a.throughput.fetched.Store(true)
 	return nil
 }
@@ -223,15 +226,17 @@ func (a *mqlAzureSubscriptionCosmosDbServiceAccountSqlDatabase) autoscaleEnabled
 // Returns (manualTP, autoscaleMax, autoscaleEnabled, sharedAcrossContainers).
 // Cosmos returns 404 when the offer doesn't exist at this scope (i.e., throughput
 // is configured per-container instead) — that case is reported as `shared = true`.
-func fetchSqlDatabaseThroughput(ctx context.Context, dbClient *cosmos.SQLResourcesClient, rg, accountName, dbName string) (int32, int32, bool, bool) {
+func fetchSqlDatabaseThroughput(ctx context.Context, dbClient *cosmos.SQLResourcesClient, rg, accountName, dbName string, buckets *[]*cosmos.ThroughputBucketResource) (int32, int32, bool, bool) {
 	resp, err := dbClient.GetSQLDatabaseThroughput(ctx, rg, accountName, dbName, nil)
 	if err != nil {
 		if isCosmosNotFoundError(err) {
+			*buckets = []*cosmos.ThroughputBucketResource{}
 			return 0, 0, false, true
 		}
 		if isCosmosServerlessThroughputError(err) {
 			// Serverless accounts have no throughput offer — quietly return
 			// zeros rather than logging on every query.
+			*buckets = []*cosmos.ThroughputBucketResource{}
 			return 0, 0, false, false
 		}
 		// Real failures (rate limits, network timeouts, 5xx) shouldn't read as
@@ -242,22 +247,26 @@ func fetchSqlDatabaseThroughput(ctx context.Context, dbClient *cosmos.SQLResourc
 			Msg("failed to fetch Cosmos DB SQL database throughput")
 		return 0, 0, false, false
 	}
+	*buckets = throughputBucketsFromResource(resp.Properties)
 	return throughputFromResource(resp.Properties)
 }
 
-func fetchSqlContainerThroughput(ctx context.Context, dbClient *cosmos.SQLResourcesClient, rg, accountName, dbName, containerName string) (int32, int32, bool, bool) {
+func fetchSqlContainerThroughput(ctx context.Context, dbClient *cosmos.SQLResourcesClient, rg, accountName, dbName, containerName string, buckets *[]*cosmos.ThroughputBucketResource) (int32, int32, bool, bool) {
 	resp, err := dbClient.GetSQLContainerThroughput(ctx, rg, accountName, dbName, containerName, nil)
 	if err != nil {
 		if isCosmosNotFoundError(err) {
+			*buckets = []*cosmos.ThroughputBucketResource{}
 			return 0, 0, false, true
 		}
 		if isCosmosServerlessThroughputError(err) {
+			*buckets = []*cosmos.ThroughputBucketResource{}
 			return 0, 0, false, false
 		}
 		log.Warn().Err(err).Str("account", accountName).Str("database", dbName).Str("container", containerName).
 			Msg("failed to fetch Cosmos DB SQL container throughput")
 		return 0, 0, false, false
 	}
+	*buckets = throughputBucketsFromResource(resp.Properties)
 	return throughputFromResource(resp.Properties)
 }
 
@@ -439,7 +448,7 @@ func (a *mqlAzureSubscriptionCosmosDbServiceAccountSqlDatabaseContainer) loadThr
 		return err
 	}
 	a.throughput.manual, a.throughput.autoMax, a.throughput.autoEn, a.throughput.sharedAway =
-		fetchSqlContainerThroughput(ctx, client, rg, account, dbName, a.Name.Data)
+		fetchSqlContainerThroughput(ctx, client, rg, account, dbName, a.Name.Data, &a.throughput.buckets)
 	a.throughput.fetched.Store(true)
 	return nil
 }
@@ -505,4 +514,52 @@ func isCosmosServerlessThroughputError(err error) bool {
 		return false
 	}
 	return strings.Contains(rerr.Error(), "serverless")
+}
+
+// throughputBucketsFromResource returns the buckets of a throughput offer. An
+// offer that was read and has none yields an empty slice, not nil.
+func throughputBucketsFromResource(props *cosmos.ThroughputSettingsGetProperties) []*cosmos.ThroughputBucketResource {
+	res := []*cosmos.ThroughputBucketResource{}
+	for _, b := range orZero(orZero(props).Resource).ThroughputBuckets {
+		if b != nil {
+			res = append(res, b)
+		}
+	}
+	return res
+}
+
+func cosmosThroughputBucketsToMql(runtime *plugin.Runtime, parentId string, field *plugin.TValue[[]any], buckets []*cosmos.ThroughputBucketResource) ([]any, error) {
+	if buckets == nil {
+		field.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	res := make([]any, 0, len(buckets))
+	for _, b := range buckets {
+		// Bucket ids are small numbers that repeat in every container.
+		r, err := CreateResource(runtime, ResourceAzureSubscriptionCosmosDbServiceAccountSqlDatabaseThroughputBucket, map[string]*llx.RawData{
+			"__id":                 llx.StringData(fmt.Sprintf("%s/throughputBuckets/%d", parentId, convert.ToValue(b.ID))),
+			"bucketId":             llx.IntDataPtr(b.ID),
+			"maxThroughputPercent": llx.IntDataPtr(b.MaxThroughputPercentage),
+			"isDefault":            llx.BoolDataPtr(b.IsDefaultBucket),
+		})
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, r)
+	}
+	return res, nil
+}
+
+func (a *mqlAzureSubscriptionCosmosDbServiceAccountSqlDatabase) throughputBuckets() ([]any, error) {
+	if err := a.loadThroughput(); err != nil {
+		return nil, err
+	}
+	return cosmosThroughputBucketsToMql(a.MqlRuntime, a.Id.Data, &a.ThroughputBuckets, a.throughput.buckets)
+}
+
+func (a *mqlAzureSubscriptionCosmosDbServiceAccountSqlDatabaseContainer) throughputBuckets() ([]any, error) {
+	if err := a.loadThroughput(); err != nil {
+		return nil, err
+	}
+	return cosmosThroughputBucketsToMql(a.MqlRuntime, a.Id.Data, &a.ThroughputBuckets, a.throughput.buckets)
 }

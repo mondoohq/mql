@@ -19,6 +19,7 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/gcp/connection"
 	"go.mondoo.com/mql/utils/stringx"
+	"golang.org/x/sync/errgroup"
 	"google.golang.org/api/cloudresourcemanager/v3"
 )
 
@@ -198,6 +199,17 @@ var AllAPIResources = []string{
 // List of all CloudSQL types, this will be used during discovery
 var AllCloudSQLTypes = []string{DiscoverCloudSQLPostgreSQL, DiscoverCloudSQLSQLServer, DiscoverCloudSQLMySQL}
 
+// vertexAITargets are the discovery targets served by the Vertex AI API.
+var vertexAITargets = []string{
+	DiscoverVertexAIJobs,
+	DiscoverVertexAIEndpoints,
+	DiscoverVertexAIPipelineJobs,
+	DiscoverVertexAINotebookRuntimeTemplates,
+	DiscoverVertexAINotebookRuntimes,
+	DiscoverVertexAIReasoningEngines,
+	DiscoverVertexAIIndexEndpoints,
+}
+
 func getDiscoveryTargets(config *inventory.Config) []string {
 	targets := config.Discover.Targets
 
@@ -242,6 +254,60 @@ func runDiscoveryStep(target string, fn func() error) error {
 		log.Warn().Msgf("Permission denied. Skipping %s discovery", target)
 	}
 	return nil
+}
+
+// discoveryConcurrency bounds how many groups of discovery steps run at once.
+const discoveryConcurrency = 10
+
+// discoveryStep lists the assets of one discovery target.
+type discoveryStep struct {
+	// group names the service resource the step reads. Steps of one group run
+	// one after the other, because a field of a shared resource must not be
+	// computed by two goroutines at once.
+	group  string
+	target string
+	run    func() ([]*inventory.Asset, error)
+}
+
+// runDiscoverySteps runs the groups in parallel and returns the assets in the
+// order of steps. A refused step is logged and skipped, keeping the assets it
+// found first; any other error fails the discovery.
+func runDiscoverySteps(steps []discoveryStep) ([]*inventory.Asset, error) {
+	groups := map[string][]int{}
+	var order []string
+	for i, step := range steps {
+		if _, ok := groups[step.group]; !ok {
+			order = append(order, step.group)
+		}
+		groups[step.group] = append(groups[step.group], i)
+	}
+
+	results := make([][]*inventory.Asset, len(steps))
+	var grp errgroup.Group
+	grp.SetLimit(discoveryConcurrency)
+	for _, name := range order {
+		grp.Go(func() error {
+			for _, i := range groups[name] {
+				if err := runDiscoveryStep(steps[i].target, func() error {
+					var err error
+					results[i], err = steps[i].run()
+					return err
+				}); err != nil {
+					return err
+				}
+			}
+			return nil
+		})
+	}
+	if err := grp.Wait(); err != nil {
+		return nil, err
+	}
+
+	assets := []*inventory.Asset{}
+	for _, r := range results {
+		assets = append(assets, r...)
+	}
+	return assets, nil
 }
 
 func Discover(runtime *plugin.Runtime) (*inventory.Inventory, error) {
@@ -495,16 +561,17 @@ func discoverFolder(conn *connection.GcpConnection, gcpFolder *mqlGcpFolder, dis
 }
 
 func discoverProject(conn *connection.GcpConnection, gcpProject *mqlGcpProject, discoveryTargets []string) ([]*inventory.Asset, error) {
-	assetList := []*inventory.Asset{}
+	var steps []discoveryStep
 	if stringx.Contains(discoveryTargets, DiscoveryComputeInstances) {
-		if err := runDiscoveryStep(DiscoveryComputeInstances, func() error {
+		steps = append(steps, discoveryStep{group: "compute", target: DiscoveryComputeInstances, run: func() ([]*inventory.Asset, error) {
+			var assets []*inventory.Asset
 			compute := gcpProject.GetCompute()
 			if compute.Error != nil {
-				return compute.Error
+				return assets, compute.Error
 			}
 			instances := compute.Data.GetInstances()
 			if instances.Error != nil {
-				return instances.Error
+				return assets, instances.Error
 			}
 
 			for i := range instances.Data {
@@ -523,10 +590,10 @@ func discoverProject(conn *connection.GcpConnection, gcpProject *mqlGcpProject, 
 
 				zone := instance.GetZone()
 				if zone.Error != nil {
-					return zone.Error
+					return assets, zone.Error
 				}
 
-				assetList = append(assetList, &inventory.Asset{
+				assets = append(assets, &inventory.Asset{
 					PlatformIds: []string{
 						connection.NewResourcePlatformID("compute", gcpProject.Id.Data, zone.Data.Name.Data, "instance", instance.Name.Data),
 					},
@@ -544,20 +611,19 @@ func discoverProject(conn *connection.GcpConnection, gcpProject *mqlGcpProject, 
 					Connections: []*inventory.Config{conn.Conf.Clone(inventory.WithoutDiscovery(), inventory.WithParentConnectionId(conn.Conf.Id))}, // pass-in the parent connection config
 				})
 			}
-			return nil
-		}); err != nil {
-			return nil, err
-		}
+			return assets, nil
+		}})
 	}
 	if stringx.Contains(discoveryTargets, DiscoveryComputeImages) {
-		if err := runDiscoveryStep(DiscoveryComputeImages, func() error {
+		steps = append(steps, discoveryStep{group: "compute", target: DiscoveryComputeImages, run: func() ([]*inventory.Asset, error) {
+			var assets []*inventory.Asset
 			compute := gcpProject.GetCompute()
 			if compute.Error != nil {
-				return compute.Error
+				return assets, compute.Error
 			}
 			images := compute.Data.GetImages()
 			if images.Error != nil {
-				return images.Error
+				return assets, images.Error
 			}
 
 			for i := range images.Data {
@@ -566,7 +632,7 @@ func discoverProject(conn *connection.GcpConnection, gcpProject *mqlGcpProject, 
 				for k, v := range image.GetLabels().Data {
 					labels[k] = v.(string)
 				}
-				assetList = append(assetList, &inventory.Asset{
+				assets = append(assets, &inventory.Asset{
 					PlatformIds: []string{
 						connection.NewResourcePlatformID("compute", gcpProject.Id.Data, "global", "image", image.Name.Data),
 					},
@@ -583,25 +649,24 @@ func discoverProject(conn *connection.GcpConnection, gcpProject *mqlGcpProject, 
 					Connections: []*inventory.Config{conn.Conf.Clone(inventory.WithoutDiscovery(), inventory.WithParentConnectionId(conn.Conf.Id))}, // pass-in the parent connection config
 				})
 			}
-			return nil
-		}); err != nil {
-			return nil, err
-		}
+			return assets, nil
+		}})
 	}
 	if stringx.Contains(discoveryTargets, DiscoverCloudKMSKeyrings) {
-		if err := runDiscoveryStep(DiscoverCloudKMSKeyrings, func() error {
+		steps = append(steps, discoveryStep{group: "kms", target: DiscoverCloudKMSKeyrings, run: func() ([]*inventory.Asset, error) {
+			var assets []*inventory.Asset
 			kmsservice := gcpProject.GetKms()
 			if kmsservice.Error != nil {
-				return kmsservice.Error
+				return assets, kmsservice.Error
 			}
 			keyrings := kmsservice.Data.GetKeyrings()
 			if keyrings.Error != nil {
-				return keyrings.Error
+				return assets, keyrings.Error
 			}
 
 			for i := range keyrings.Data {
 				keyring := keyrings.Data[i].(*mqlGcpProjectKmsServiceKeyring)
-				assetList = append(assetList, &inventory.Asset{
+				assets = append(assets, &inventory.Asset{
 					PlatformIds: []string{
 						connection.NewResourcePlatformID("cloud-kms", gcpProject.Id.Data, keyring.Location.Data, "keyring", keyring.Name.Data),
 					},
@@ -618,25 +683,24 @@ func discoverProject(conn *connection.GcpConnection, gcpProject *mqlGcpProject, 
 					Connections: []*inventory.Config{conn.Conf.Clone(inventory.WithoutDiscovery(), inventory.WithParentConnectionId(conn.Conf.Id))}, // pass-in the parent connection config
 				})
 			}
-			return nil
-		}); err != nil {
-			return nil, err
-		}
+			return assets, nil
+		}})
 	}
 	if stringx.Contains(discoveryTargets, DiscoverCloudDNSZones) {
-		if err := runDiscoveryStep(DiscoverCloudDNSZones, func() error {
+		steps = append(steps, discoveryStep{group: "dns", target: DiscoverCloudDNSZones, run: func() ([]*inventory.Asset, error) {
+			var assets []*inventory.Asset
 			dnsservice := gcpProject.GetDns()
 			if dnsservice.Error != nil {
-				return dnsservice.Error
+				return assets, dnsservice.Error
 			}
 			managedzones := dnsservice.Data.GetManagedZones()
 			if managedzones.Error != nil {
-				return managedzones.Error
+				return assets, managedzones.Error
 			}
 
 			for i := range managedzones.Data {
 				managedzone := managedzones.Data[i].(*mqlGcpProjectDnsServiceManagedzone)
-				assetList = append(assetList, &inventory.Asset{
+				assets = append(assets, &inventory.Asset{
 					PlatformIds: []string{
 						connection.NewResourcePlatformID("cloud-dns", gcpProject.Id.Data, "global", "zone", managedzone.Id.Data),
 					},
@@ -653,21 +717,20 @@ func discoverProject(conn *connection.GcpConnection, gcpProject *mqlGcpProject, 
 					Connections: []*inventory.Config{conn.Conf.Clone(inventory.WithoutDiscovery(), inventory.WithParentConnectionId(conn.Conf.Id))}, // pass-in the parent connection config
 				})
 			}
-			return nil
-		}); err != nil {
-			return nil, err
-		}
+			return assets, nil
+		}})
 	}
 	// all Cloud SQL discovery flags/types
 	if stringx.ContainsAnyOf(discoveryTargets, AllCloudSQLTypes...) {
-		if err := runDiscoveryStep("cloud-sql", func() error {
+		steps = append(steps, discoveryStep{group: "sql", target: "cloud-sql", run: func() ([]*inventory.Asset, error) {
+			var assets []*inventory.Asset
 			sqlservice := gcpProject.GetSql()
 			if sqlservice.Error != nil {
-				return sqlservice.Error
+				return assets, sqlservice.Error
 			}
 			sqlinstances := sqlservice.Data.GetInstances()
 			if sqlinstances.Error != nil {
-				return sqlinstances.Error
+				return assets, sqlinstances.Error
 			}
 
 			for i := range sqlinstances.Data {
@@ -685,7 +748,7 @@ func discoverProject(conn *connection.GcpConnection, gcpProject *mqlGcpProject, 
 					continue // only discover known sql types
 				}
 
-				assetList = append(assetList, &inventory.Asset{
+				assets = append(assets, &inventory.Asset{
 					PlatformIds: []string{
 						connection.NewResourcePlatformID("cloud-sql", gcpProject.Id.Data, sqlinstance.Region.Data, sqlType, sqlinstance.Name.Data),
 					},
@@ -702,20 +765,19 @@ func discoverProject(conn *connection.GcpConnection, gcpProject *mqlGcpProject, 
 					Connections: []*inventory.Config{conn.Conf.Clone(inventory.WithoutDiscovery(), inventory.WithParentConnectionId(conn.Conf.Id))}, // pass-in the parent connection config
 				})
 			}
-			return nil
-		}); err != nil {
-			return nil, err
-		}
+			return assets, nil
+		}})
 	}
 	if stringx.ContainsAnyOf(discoveryTargets, DiscoverMemorystoreRedis) {
-		if err := runDiscoveryStep(DiscoverMemorystoreRedis, func() error {
+		steps = append(steps, discoveryStep{group: "redis", target: DiscoverMemorystoreRedis, run: func() ([]*inventory.Asset, error) {
+			var assets []*inventory.Asset
 			redisService := gcpProject.GetRedis()
 			if redisService.Error != nil {
-				return redisService.Error
+				return assets, redisService.Error
 			}
 			redisInstances := redisService.Data.GetInstances()
 			if redisInstances.Error != nil {
-				return redisInstances.Error
+				return assets, redisInstances.Error
 			}
 
 			for i := range redisInstances.Data {
@@ -726,7 +788,7 @@ func discoverProject(conn *connection.GcpConnection, gcpProject *mqlGcpProject, 
 				nameParts := strings.Split(redisInstance.Name.Data, "/")
 				instanceName := nameParts[len(nameParts)-1]
 
-				assetList = append(assetList, &inventory.Asset{
+				assets = append(assets, &inventory.Asset{
 					PlatformIds: []string{
 						connection.NewResourcePlatformID("memorystore", gcpProject.Id.Data, redisInstance.LocationId.Data, "redis", instanceName),
 					},
@@ -743,20 +805,19 @@ func discoverProject(conn *connection.GcpConnection, gcpProject *mqlGcpProject, 
 					Connections: []*inventory.Config{conn.Conf.Clone(inventory.WithoutDiscovery(), inventory.WithParentConnectionId(conn.Conf.Id))},
 				})
 			}
-			return nil
-		}); err != nil {
-			return nil, err
-		}
+			return assets, nil
+		}})
 	}
 	if stringx.ContainsAnyOf(discoveryTargets, DiscoverMemorystoreRedisCluster) {
-		if err := runDiscoveryStep(DiscoverMemorystoreRedisCluster, func() error {
+		steps = append(steps, discoveryStep{group: "redis", target: DiscoverMemorystoreRedisCluster, run: func() ([]*inventory.Asset, error) {
+			var assets []*inventory.Asset
 			redisService := gcpProject.GetRedis()
 			if redisService.Error != nil {
-				return redisService.Error
+				return assets, redisService.Error
 			}
 			redisClusters := redisService.Data.GetClusters()
 			if redisClusters.Error != nil {
-				return redisClusters.Error
+				return assets, redisClusters.Error
 			}
 
 			for i := range redisClusters.Data {
@@ -771,7 +832,7 @@ func discoverProject(conn *connection.GcpConnection, gcpProject *mqlGcpProject, 
 					location = nameParts[3]
 				}
 
-				assetList = append(assetList, &inventory.Asset{
+				assets = append(assets, &inventory.Asset{
 					PlatformIds: []string{
 						connection.NewResourcePlatformID("memorystore", gcpProject.Id.Data, location, "rediscluster", clusterName),
 					},
@@ -788,20 +849,19 @@ func discoverProject(conn *connection.GcpConnection, gcpProject *mqlGcpProject, 
 					Connections: []*inventory.Config{conn.Conf.Clone(inventory.WithoutDiscovery(), inventory.WithParentConnectionId(conn.Conf.Id))},
 				})
 			}
-			return nil
-		}); err != nil {
-			return nil, err
-		}
+			return assets, nil
+		}})
 	}
 	if stringx.ContainsAnyOf(discoveryTargets, DiscoverMemorystoreInstances) {
-		if err := runDiscoveryStep(DiscoverMemorystoreInstances, func() error {
+		steps = append(steps, discoveryStep{group: "memorystore", target: DiscoverMemorystoreInstances, run: func() ([]*inventory.Asset, error) {
+			var assets []*inventory.Asset
 			memorystoreService := gcpProject.GetMemorystore()
 			if memorystoreService.Error != nil {
-				return memorystoreService.Error
+				return assets, memorystoreService.Error
 			}
 			instances := memorystoreService.Data.GetInstances()
 			if instances.Error != nil {
-				return instances.Error
+				return assets, instances.Error
 			}
 			for i := range instances.Data {
 				instance := instances.Data[i].(*mqlGcpProjectMemorystoreServiceInstance)
@@ -810,7 +870,7 @@ func discoverProject(conn *connection.GcpConnection, gcpProject *mqlGcpProject, 
 				instanceName := parseResourceName(instance.Name.Data)
 				location := parseLocationFromPath(instance.Name.Data)
 
-				assetList = append(assetList, &inventory.Asset{
+				assets = append(assets, &inventory.Asset{
 					PlatformIds: []string{
 						connection.NewResourcePlatformID("memorystore", gcpProject.Id.Data, location, "instance", instanceName),
 					},
@@ -829,20 +889,19 @@ func discoverProject(conn *connection.GcpConnection, gcpProject *mqlGcpProject, 
 					Connections: []*inventory.Config{conn.Conf.Clone(inventory.WithoutDiscovery(), inventory.WithParentConnectionId(conn.Conf.Id))},
 				})
 			}
-			return nil
-		}); err != nil {
-			return nil, err
-		}
+			return assets, nil
+		}})
 	}
 	if stringx.ContainsAnyOf(discoveryTargets, DiscoverArtifactRegistryRepos) {
-		if err := runDiscoveryStep(DiscoverArtifactRegistryRepos, func() error {
+		steps = append(steps, discoveryStep{group: "artifactRegistry", target: DiscoverArtifactRegistryRepos, run: func() ([]*inventory.Asset, error) {
+			var assets []*inventory.Asset
 			artifactSvc := gcpProject.GetArtifactRegistry()
 			if artifactSvc.Error != nil {
-				return artifactSvc.Error
+				return assets, artifactSvc.Error
 			}
 			repos := artifactSvc.Data.GetRepositories()
 			if repos.Error != nil {
-				return repos.Error
+				return assets, repos.Error
 			}
 			for i := range repos.Data {
 				repo := repos.Data[i].(*mqlGcpProjectArtifactRegistryServiceRepository)
@@ -852,7 +911,7 @@ func discoverProject(conn *connection.GcpConnection, gcpProject *mqlGcpProject, 
 					location = "global"
 				}
 
-				assetList = append(assetList, &inventory.Asset{
+				assets = append(assets, &inventory.Asset{
 					PlatformIds: []string{
 						connection.NewResourcePlatformID("artifactregistry", gcpProject.Id.Data, location, "repository", repoName),
 					},
@@ -871,20 +930,19 @@ func discoverProject(conn *connection.GcpConnection, gcpProject *mqlGcpProject, 
 					Connections: []*inventory.Config{conn.Conf.Clone(inventory.WithoutDiscovery(), inventory.WithParentConnectionId(conn.Conf.Id))},
 				})
 			}
-			return nil
-		}); err != nil {
-			return nil, err
-		}
+			return assets, nil
+		}})
 	}
 	if stringx.ContainsAnyOf(discoveryTargets, DiscoverMemcacheInstances) {
-		if err := runDiscoveryStep(DiscoverMemcacheInstances, func() error {
+		steps = append(steps, discoveryStep{group: "memcache", target: DiscoverMemcacheInstances, run: func() ([]*inventory.Asset, error) {
+			var assets []*inventory.Asset
 			memcacheService := gcpProject.GetMemcache()
 			if memcacheService.Error != nil {
-				return memcacheService.Error
+				return assets, memcacheService.Error
 			}
 			instances := memcacheService.Data.GetInstances()
 			if instances.Error != nil {
-				return instances.Error
+				return assets, instances.Error
 			}
 			for i := range instances.Data {
 				instance := instances.Data[i].(*mqlGcpProjectMemcacheServiceInstance)
@@ -893,7 +951,7 @@ func discoverProject(conn *connection.GcpConnection, gcpProject *mqlGcpProject, 
 				instanceName := parseResourceName(instance.Name.Data)
 				location := parseLocationFromPath(instance.Name.Data)
 
-				assetList = append(assetList, &inventory.Asset{
+				assets = append(assets, &inventory.Asset{
 					PlatformIds: []string{
 						connection.NewResourcePlatformID("memcache", gcpProject.Id.Data, location, "instance", instanceName),
 					},
@@ -912,20 +970,25 @@ func discoverProject(conn *connection.GcpConnection, gcpProject *mqlGcpProject, 
 					Connections: []*inventory.Config{conn.Conf.Clone(inventory.WithoutDiscovery(), inventory.WithParentConnectionId(conn.Conf.Id))},
 				})
 			}
-			return nil
-		}); err != nil {
-			return nil, err
-		}
+			return assets, nil
+		}})
+	}
+	// Each Vertex AI step fans out over every region and reads its own field of
+	// the service, so each one is a group. The service itself is one field of
+	// the project that all of them read, so it is resolved here, once.
+	if stringx.ContainsAnyOf(discoveryTargets, vertexAITargets...) {
+		gcpProject.GetVertexai()
 	}
 	if stringx.ContainsAnyOf(discoveryTargets, DiscoverVertexAIJobs) {
-		if err := runDiscoveryStep(DiscoverVertexAIJobs, func() error {
+		steps = append(steps, discoveryStep{group: DiscoverVertexAIJobs, target: DiscoverVertexAIJobs, run: func() ([]*inventory.Asset, error) {
+			var assets []*inventory.Asset
 			vertexaiService := gcpProject.GetVertexai()
 			if vertexaiService.Error != nil {
-				return vertexaiService.Error
+				return assets, vertexaiService.Error
 			}
 			jobs := vertexaiService.Data.GetCustomJobs()
 			if jobs.Error != nil {
-				return jobs.Error
+				return assets, jobs.Error
 			}
 			for i := range jobs.Data {
 				job := jobs.Data[i].(*mqlGcpProjectVertexaiServiceCustomJob)
@@ -934,7 +997,7 @@ func discoverProject(conn *connection.GcpConnection, gcpProject *mqlGcpProject, 
 				jobName := parseResourceName(job.Name.Data)
 				location := parseLocationFromPath(job.Name.Data)
 
-				assetList = append(assetList, &inventory.Asset{
+				assets = append(assets, &inventory.Asset{
 					PlatformIds: []string{
 						connection.NewResourcePlatformID("vertexai", gcpProject.Id.Data, location, "job", jobName),
 					},
@@ -953,20 +1016,19 @@ func discoverProject(conn *connection.GcpConnection, gcpProject *mqlGcpProject, 
 					Connections: []*inventory.Config{conn.Conf.Clone(inventory.WithoutDiscovery(), inventory.WithParentConnectionId(conn.Conf.Id))},
 				})
 			}
-			return nil
-		}); err != nil {
-			return nil, err
-		}
+			return assets, nil
+		}})
 	}
 	if stringx.ContainsAnyOf(discoveryTargets, DiscoverVertexAIEndpoints) {
-		if err := runDiscoveryStep(DiscoverVertexAIEndpoints, func() error {
+		steps = append(steps, discoveryStep{group: DiscoverVertexAIEndpoints, target: DiscoverVertexAIEndpoints, run: func() ([]*inventory.Asset, error) {
+			var assets []*inventory.Asset
 			vertexaiService := gcpProject.GetVertexai()
 			if vertexaiService.Error != nil {
-				return vertexaiService.Error
+				return assets, vertexaiService.Error
 			}
 			endpoints := vertexaiService.Data.GetEndpoints()
 			if endpoints.Error != nil {
-				return endpoints.Error
+				return assets, endpoints.Error
 			}
 			for i := range endpoints.Data {
 				endpoint := endpoints.Data[i].(*mqlGcpProjectVertexaiServiceEndpoint)
@@ -975,7 +1037,7 @@ func discoverProject(conn *connection.GcpConnection, gcpProject *mqlGcpProject, 
 				endpointName := parseResourceName(endpoint.Name.Data)
 				location := parseLocationFromPath(endpoint.Name.Data)
 
-				assetList = append(assetList, &inventory.Asset{
+				assets = append(assets, &inventory.Asset{
 					PlatformIds: []string{
 						connection.NewResourcePlatformID("vertexai", gcpProject.Id.Data, location, "endpoint", endpointName),
 					},
@@ -992,20 +1054,19 @@ func discoverProject(conn *connection.GcpConnection, gcpProject *mqlGcpProject, 
 					Connections: []*inventory.Config{conn.Conf.Clone(inventory.WithoutDiscovery(), inventory.WithParentConnectionId(conn.Conf.Id))},
 				})
 			}
-			return nil
-		}); err != nil {
-			return nil, err
-		}
+			return assets, nil
+		}})
 	}
 	if stringx.ContainsAnyOf(discoveryTargets, DiscoverVertexAIPipelineJobs) {
-		if err := runDiscoveryStep(DiscoverVertexAIPipelineJobs, func() error {
+		steps = append(steps, discoveryStep{group: DiscoverVertexAIPipelineJobs, target: DiscoverVertexAIPipelineJobs, run: func() ([]*inventory.Asset, error) {
+			var assets []*inventory.Asset
 			vertexaiService := gcpProject.GetVertexai()
 			if vertexaiService.Error != nil {
-				return vertexaiService.Error
+				return assets, vertexaiService.Error
 			}
 			pipelineJobs := vertexaiService.Data.GetPipelineJobs()
 			if pipelineJobs.Error != nil {
-				return pipelineJobs.Error
+				return assets, pipelineJobs.Error
 			}
 			for i := range pipelineJobs.Data {
 				job := pipelineJobs.Data[i].(*mqlGcpProjectVertexaiServicePipelineJob)
@@ -1014,7 +1075,7 @@ func discoverProject(conn *connection.GcpConnection, gcpProject *mqlGcpProject, 
 				jobName := parseResourceName(job.Name.Data)
 				location := parseLocationFromPath(job.Name.Data)
 
-				assetList = append(assetList, &inventory.Asset{
+				assets = append(assets, &inventory.Asset{
 					PlatformIds: []string{
 						connection.NewResourcePlatformID("vertexai", gcpProject.Id.Data, location, "pipelinejob", jobName),
 					},
@@ -1031,20 +1092,19 @@ func discoverProject(conn *connection.GcpConnection, gcpProject *mqlGcpProject, 
 					Connections: []*inventory.Config{conn.Conf.Clone(inventory.WithoutDiscovery(), inventory.WithParentConnectionId(conn.Conf.Id))},
 				})
 			}
-			return nil
-		}); err != nil {
-			return nil, err
-		}
+			return assets, nil
+		}})
 	}
 	if stringx.ContainsAnyOf(discoveryTargets, DiscoverVertexAINotebookRuntimeTemplates) {
-		if err := runDiscoveryStep(DiscoverVertexAINotebookRuntimeTemplates, func() error {
+		steps = append(steps, discoveryStep{group: DiscoverVertexAINotebookRuntimeTemplates, target: DiscoverVertexAINotebookRuntimeTemplates, run: func() ([]*inventory.Asset, error) {
+			var assets []*inventory.Asset
 			vertexaiService := gcpProject.GetVertexai()
 			if vertexaiService.Error != nil {
-				return vertexaiService.Error
+				return assets, vertexaiService.Error
 			}
 			templates := vertexaiService.Data.GetNotebookRuntimeTemplates()
 			if templates.Error != nil {
-				return templates.Error
+				return assets, templates.Error
 			}
 			for i := range templates.Data {
 				tmpl := templates.Data[i].(*mqlGcpProjectVertexaiServiceNotebookRuntimeTemplate)
@@ -1053,7 +1113,7 @@ func discoverProject(conn *connection.GcpConnection, gcpProject *mqlGcpProject, 
 				tmplName := parseResourceName(tmpl.Name.Data)
 				location := parseLocationFromPath(tmpl.Name.Data)
 
-				assetList = append(assetList, &inventory.Asset{
+				assets = append(assets, &inventory.Asset{
 					PlatformIds: []string{
 						connection.NewResourcePlatformID("vertexai", gcpProject.Id.Data, location, "notebookruntimetemplate", tmplName),
 					},
@@ -1070,86 +1130,82 @@ func discoverProject(conn *connection.GcpConnection, gcpProject *mqlGcpProject, 
 					Connections: []*inventory.Config{conn.Conf.Clone(inventory.WithoutDiscovery(), inventory.WithParentConnectionId(conn.Conf.Id))},
 				})
 			}
-			return nil
-		}); err != nil {
-			return nil, err
-		}
+			return assets, nil
+		}})
 	}
 	if stringx.ContainsAnyOf(discoveryTargets, DiscoverVertexAINotebookRuntimes) {
-		if err := runDiscoveryStep(DiscoverVertexAINotebookRuntimes, func() error {
+		steps = append(steps, discoveryStep{group: DiscoverVertexAINotebookRuntimes, target: DiscoverVertexAINotebookRuntimes, run: func() ([]*inventory.Asset, error) {
+			var assets []*inventory.Asset
 			vertexaiService := gcpProject.GetVertexai()
 			if vertexaiService.Error != nil {
-				return vertexaiService.Error
+				return assets, vertexaiService.Error
 			}
 			runtimes := vertexaiService.Data.GetNotebookRuntimes()
 			if runtimes.Error != nil {
-				return runtimes.Error
+				return assets, runtimes.Error
 			}
 			for i := range runtimes.Data {
 				rt := runtimes.Data[i].(*mqlGcpProjectVertexaiServiceNotebookRuntime)
 				id := parseResourceName(rt.Name.Data)
 				location := parseLocationFromPath(rt.Name.Data)
-				assetList = append(assetList, newGcpObjectAsset(conn, gcpProject.Id.Data, "vertexai", location, "notebookruntime", id,
+				assets = append(assets, newGcpObjectAsset(conn, gcpProject.Id.Data, "vertexai", location, "notebookruntime", id,
 					fmt.Sprintf("%s/%s", location, id), "gcp-vertexai-notebookruntime", mapStrInterfaceToMapStrStr(rt.GetLabels().Data)))
 			}
-			return nil
-		}); err != nil {
-			return nil, err
-		}
+			return assets, nil
+		}})
 	}
 	if stringx.ContainsAnyOf(discoveryTargets, DiscoverVertexAIReasoningEngines) {
-		if err := runDiscoveryStep(DiscoverVertexAIReasoningEngines, func() error {
+		steps = append(steps, discoveryStep{group: DiscoverVertexAIReasoningEngines, target: DiscoverVertexAIReasoningEngines, run: func() ([]*inventory.Asset, error) {
+			var assets []*inventory.Asset
 			vertexaiService := gcpProject.GetVertexai()
 			if vertexaiService.Error != nil {
-				return vertexaiService.Error
+				return assets, vertexaiService.Error
 			}
 			engines := vertexaiService.Data.GetReasoningEngines()
 			if engines.Error != nil {
-				return engines.Error
+				return assets, engines.Error
 			}
 			for i := range engines.Data {
 				engine := engines.Data[i].(*mqlGcpProjectVertexaiServiceReasoningEngine)
 				id := parseResourceName(engine.Name.Data)
 				location := parseLocationFromPath(engine.Name.Data)
-				assetList = append(assetList, newGcpObjectAsset(conn, gcpProject.Id.Data, "vertexai", location, "reasoningengine", id,
+				assets = append(assets, newGcpObjectAsset(conn, gcpProject.Id.Data, "vertexai", location, "reasoningengine", id,
 					regionalAssetName(location, engine.DisplayName.Data, id), "gcp-vertexai-reasoningengine", mapStrInterfaceToMapStrStr(engine.GetLabels().Data)))
 			}
-			return nil
-		}); err != nil {
-			return nil, err
-		}
+			return assets, nil
+		}})
 	}
 	if stringx.ContainsAnyOf(discoveryTargets, DiscoverVertexAIIndexEndpoints) {
-		if err := runDiscoveryStep(DiscoverVertexAIIndexEndpoints, func() error {
+		steps = append(steps, discoveryStep{group: DiscoverVertexAIIndexEndpoints, target: DiscoverVertexAIIndexEndpoints, run: func() ([]*inventory.Asset, error) {
+			var assets []*inventory.Asset
 			vertexaiService := gcpProject.GetVertexai()
 			if vertexaiService.Error != nil {
-				return vertexaiService.Error
+				return assets, vertexaiService.Error
 			}
 			endpoints := vertexaiService.Data.GetIndexEndpoints()
 			if endpoints.Error != nil {
-				return endpoints.Error
+				return assets, endpoints.Error
 			}
 			for i := range endpoints.Data {
 				ep := endpoints.Data[i].(*mqlGcpProjectVertexaiServiceIndexEndpoint)
 				id := parseResourceName(ep.Name.Data)
 				location := parseLocationFromPath(ep.Name.Data)
-				assetList = append(assetList, newGcpObjectAsset(conn, gcpProject.Id.Data, "vertexai", location, "indexendpoint", id,
+				assets = append(assets, newGcpObjectAsset(conn, gcpProject.Id.Data, "vertexai", location, "indexendpoint", id,
 					regionalAssetName(location, ep.DisplayName.Data, id), "gcp-vertexai-indexendpoint", mapStrInterfaceToMapStrStr(ep.GetLabels().Data)))
 			}
-			return nil
-		}); err != nil {
-			return nil, err
-		}
+			return assets, nil
+		}})
 	}
 	if stringx.ContainsAnyOf(discoveryTargets, DiscoverWorkbenchInstances) {
-		if err := runDiscoveryStep(DiscoverWorkbenchInstances, func() error {
+		steps = append(steps, discoveryStep{group: "workbench", target: DiscoverWorkbenchInstances, run: func() ([]*inventory.Asset, error) {
+			var assets []*inventory.Asset
 			workbenchService := gcpProject.GetWorkbench()
 			if workbenchService.Error != nil {
-				return workbenchService.Error
+				return assets, workbenchService.Error
 			}
 			instances := workbenchService.Data.GetInstances()
 			if instances.Error != nil {
-				return instances.Error
+				return assets, instances.Error
 			}
 			for i := range instances.Data {
 				instance := instances.Data[i].(*mqlGcpProjectWorkbenchServiceInstance)
@@ -1157,90 +1213,86 @@ func discoverProject(conn *connection.GcpConnection, gcpProject *mqlGcpProject, 
 				// Workbench instances live in a zone, which takes the region
 				// segment of the platform id.
 				zone := parseLocationFromPath(instance.Name.Data)
-				assetList = append(assetList, newGcpObjectAsset(conn, gcpProject.Id.Data, "workbench", zone, "instance", id,
+				assets = append(assets, newGcpObjectAsset(conn, gcpProject.Id.Data, "workbench", zone, "instance", id,
 					fmt.Sprintf("%s/%s", zone, id), "gcp-workbench-instance", mapStrInterfaceToMapStrStr(instance.GetLabels().Data)))
 			}
-			return nil
-		}); err != nil {
-			return nil, err
-		}
+			return assets, nil
+		}})
 	}
 	if stringx.ContainsAnyOf(discoveryTargets, DiscoverDiscoveryEngineDataStores) {
-		if err := runDiscoveryStep(DiscoverDiscoveryEngineDataStores, func() error {
+		steps = append(steps, discoveryStep{group: "discoveryEngine", target: DiscoverDiscoveryEngineDataStores, run: func() ([]*inventory.Asset, error) {
+			var assets []*inventory.Asset
 			deService := gcpProject.GetDiscoveryEngine()
 			if deService.Error != nil {
-				return deService.Error
+				return assets, deService.Error
 			}
 			dataStores := deService.Data.GetDataStores()
 			if dataStores.Error != nil {
-				return dataStores.Error
+				return assets, dataStores.Error
 			}
 			for i := range dataStores.Data {
 				ds := dataStores.Data[i].(*mqlGcpProjectDiscoveryEngineServiceDataStore)
 				if asset := newDiscoveryEngineAsset(conn, gcpProject.Id.Data, ds.Name.Data, "datastore", "gcp-discoveryengine-datastore"); asset != nil {
-					assetList = append(assetList, asset)
+					assets = append(assets, asset)
 				}
 			}
-			return nil
-		}); err != nil {
-			return nil, err
-		}
+			return assets, nil
+		}})
 	}
 	if stringx.ContainsAnyOf(discoveryTargets, DiscoverDiscoveryEngineEngines) {
-		if err := runDiscoveryStep(DiscoverDiscoveryEngineEngines, func() error {
+		steps = append(steps, discoveryStep{group: "discoveryEngine", target: DiscoverDiscoveryEngineEngines, run: func() ([]*inventory.Asset, error) {
+			var assets []*inventory.Asset
 			deService := gcpProject.GetDiscoveryEngine()
 			if deService.Error != nil {
-				return deService.Error
+				return assets, deService.Error
 			}
 			engines := deService.Data.GetEngines()
 			if engines.Error != nil {
-				return engines.Error
+				return assets, engines.Error
 			}
 			for i := range engines.Data {
 				engine := engines.Data[i].(*mqlGcpProjectDiscoveryEngineServiceEngine)
 				if asset := newDiscoveryEngineAsset(conn, gcpProject.Id.Data, engine.Name.Data, "engine", "gcp-discoveryengine-engine"); asset != nil {
-					assetList = append(assetList, asset)
+					assets = append(assets, asset)
 				}
 			}
-			return nil
-		}); err != nil {
-			return nil, err
-		}
+			return assets, nil
+		}})
 	}
 	if stringx.ContainsAnyOf(discoveryTargets, DiscoverDiscoveryEngineDataConnectors) {
-		if err := runDiscoveryStep(DiscoverDiscoveryEngineDataConnectors, func() error {
+		steps = append(steps, discoveryStep{group: "discoveryEngine", target: DiscoverDiscoveryEngineDataConnectors, run: func() ([]*inventory.Asset, error) {
+			var assets []*inventory.Asset
 			deService := gcpProject.GetDiscoveryEngine()
 			if deService.Error != nil {
-				return deService.Error
+				return assets, deService.Error
 			}
 			connectors := deService.Data.GetDataConnectors()
 			if connectors.Error != nil {
-				return connectors.Error
+				return assets, connectors.Error
 			}
 			for i := range connectors.Data {
 				dc := connectors.Data[i].(*mqlGcpProjectDiscoveryEngineServiceDataConnector)
 				if asset := newDiscoveryEngineAsset(conn, gcpProject.Id.Data, dc.Name.Data, "dataconnector", "gcp-discoveryengine-dataconnector"); asset != nil {
-					assetList = append(assetList, asset)
+					assets = append(assets, asset)
 				}
 			}
-			return nil
-		}); err != nil {
-			return nil, err
-		}
+			return assets, nil
+		}})
 	}
 	if stringx.ContainsAnyOf(discoveryTargets, DiscoveryComputeNetworks) {
-		if err := runDiscoveryStep(DiscoveryComputeNetworks, func() error {
+		steps = append(steps, discoveryStep{group: "compute", target: DiscoveryComputeNetworks, run: func() ([]*inventory.Asset, error) {
+			var assets []*inventory.Asset
 			compute := gcpProject.GetCompute()
 			if compute.Error != nil {
-				return compute.Error
+				return assets, compute.Error
 			}
 			networks := compute.Data.GetNetworks()
 			if networks.Error != nil {
-				return networks.Error
+				return assets, networks.Error
 			}
 			for i := range networks.Data {
 				network := networks.Data[i].(*mqlGcpProjectComputeServiceNetwork)
-				assetList = append(assetList, &inventory.Asset{
+				assets = append(assets, &inventory.Asset{
 					PlatformIds: []string{
 						connection.NewResourcePlatformID("compute", gcpProject.Id.Data, "global", "network", network.Name.Data),
 					},
@@ -1257,24 +1309,23 @@ func discoverProject(conn *connection.GcpConnection, gcpProject *mqlGcpProject, 
 					Connections: []*inventory.Config{conn.Conf.Clone(inventory.WithoutDiscovery(), inventory.WithParentConnectionId(conn.Conf.Id))}, // pass-in the parent connection config
 				})
 			}
-			return nil
-		}); err != nil {
-			return nil, err
-		}
+			return assets, nil
+		}})
 	}
 	if stringx.ContainsAnyOf(discoveryTargets, DiscoveryComputeSubnetworks) {
-		if err := runDiscoveryStep(DiscoveryComputeSubnetworks, func() error {
+		steps = append(steps, discoveryStep{group: "compute", target: DiscoveryComputeSubnetworks, run: func() ([]*inventory.Asset, error) {
+			var assets []*inventory.Asset
 			compute := gcpProject.GetCompute()
 			if compute.Error != nil {
-				return compute.Error
+				return assets, compute.Error
 			}
 			networks := compute.Data.GetSubnetworks()
 			if networks.Error != nil {
-				return networks.Error
+				return assets, networks.Error
 			}
 			for i := range networks.Data {
 				network := networks.Data[i].(*mqlGcpProjectComputeServiceSubnetwork)
-				assetList = append(assetList, &inventory.Asset{
+				assets = append(assets, &inventory.Asset{
 					PlatformIds: []string{
 						connection.NewResourcePlatformID("compute", gcpProject.Id.Data, RegionNameFromRegionUrl(network.cacheRegionUrl), "subnetwork", network.Name.Data),
 					},
@@ -1291,24 +1342,23 @@ func discoverProject(conn *connection.GcpConnection, gcpProject *mqlGcpProject, 
 					Connections: []*inventory.Config{conn.Conf.Clone(inventory.WithoutDiscovery(), inventory.WithParentConnectionId(conn.Conf.Id))}, // pass-in the parent connection config
 				})
 			}
-			return nil
-		}); err != nil {
-			return nil, err
-		}
+			return assets, nil
+		}})
 	}
 	if stringx.ContainsAnyOf(discoveryTargets, DiscoveryComputeFirewalls) {
-		if err := runDiscoveryStep(DiscoveryComputeFirewalls, func() error {
+		steps = append(steps, discoveryStep{group: "compute", target: DiscoveryComputeFirewalls, run: func() ([]*inventory.Asset, error) {
+			var assets []*inventory.Asset
 			compute := gcpProject.GetCompute()
 			if compute.Error != nil {
-				return compute.Error
+				return assets, compute.Error
 			}
 			firewalls := compute.Data.GetFirewalls()
 			if firewalls.Error != nil {
-				return firewalls.Error
+				return assets, firewalls.Error
 			}
 			for i := range firewalls.Data {
 				firewall := firewalls.Data[i].(*mqlGcpProjectComputeServiceFirewall)
-				assetList = append(assetList, &inventory.Asset{
+				assets = append(assets, &inventory.Asset{
 					PlatformIds: []string{
 						connection.NewResourcePlatformID("compute", gcpProject.Id.Data, "global", "firewall", firewall.Name.Data),
 					},
@@ -1325,24 +1375,23 @@ func discoverProject(conn *connection.GcpConnection, gcpProject *mqlGcpProject, 
 					Connections: []*inventory.Config{conn.Conf.Clone(inventory.WithoutDiscovery(), inventory.WithParentConnectionId(conn.Conf.Id))}, // pass-in the parent connection config
 				})
 			}
-			return nil
-		}); err != nil {
-			return nil, err
-		}
+			return assets, nil
+		}})
 	}
 	if stringx.ContainsAnyOf(discoveryTargets, DiscoveryGkeClusters) {
-		if err := runDiscoveryStep(DiscoveryGkeClusters, func() error {
+		steps = append(steps, discoveryStep{group: "gke", target: DiscoveryGkeClusters, run: func() ([]*inventory.Asset, error) {
+			var assets []*inventory.Asset
 			gke := gcpProject.GetGke()
 			if gke.Error != nil {
-				return gke.Error
+				return assets, gke.Error
 			}
 			clusters := gke.Data.GetClusters()
 			if clusters.Error != nil {
-				return clusters.Error
+				return assets, clusters.Error
 			}
 			for i := range clusters.Data {
 				cluster := clusters.Data[i].(*mqlGcpProjectGkeServiceCluster)
-				assetList = append(assetList, &inventory.Asset{
+				assets = append(assets, &inventory.Asset{
 					PlatformIds: []string{
 						connection.NewResourcePlatformID("gke", gcpProject.Id.Data, cluster.GetLocation().Data, "cluster", cluster.Name.Data),
 					},
@@ -1359,24 +1408,23 @@ func discoverProject(conn *connection.GcpConnection, gcpProject *mqlGcpProject, 
 					Connections: []*inventory.Config{conn.Conf.Clone(inventory.WithoutDiscovery(), inventory.WithParentConnectionId(conn.Conf.Id))}, // pass-in the parent connection config
 				})
 			}
-			return nil
-		}); err != nil {
-			return nil, err
-		}
+			return assets, nil
+		}})
 	}
 	if stringx.ContainsAnyOf(discoveryTargets, DiscoveryStorageBuckets) {
-		if err := runDiscoveryStep(DiscoveryStorageBuckets, func() error {
+		steps = append(steps, discoveryStep{group: "storage", target: DiscoveryStorageBuckets, run: func() ([]*inventory.Asset, error) {
+			var assets []*inventory.Asset
 			storage := gcpProject.GetStorage()
 			if storage.Error != nil {
-				return storage.Error
+				return assets, storage.Error
 			}
 			buckets := storage.Data.GetBuckets()
 			if buckets.Error != nil {
-				return buckets.Error
+				return assets, buckets.Error
 			}
 			for i := range buckets.Data {
 				bucket := buckets.Data[i].(*mqlGcpProjectStorageServiceBucket)
-				assetList = append(assetList, &inventory.Asset{
+				assets = append(assets, &inventory.Asset{
 					PlatformIds: []string{
 						connection.NewResourcePlatformID("storage", gcpProject.Id.Data, bucket.GetLocation().Data, "bucket", bucket.Name.Data),
 					},
@@ -1393,20 +1441,19 @@ func discoverProject(conn *connection.GcpConnection, gcpProject *mqlGcpProject, 
 					Connections: []*inventory.Config{conn.Conf.Clone(inventory.WithoutDiscovery(), inventory.WithParentConnectionId(conn.Conf.Id))}, // pass-in the parent connection config
 				})
 			}
-			return nil
-		}); err != nil {
-			return nil, err
-		}
+			return assets, nil
+		}})
 	}
 	if stringx.ContainsAnyOf(discoveryTargets, DiscoveryBigQueryDatasets) {
-		if err := runDiscoveryStep(DiscoveryBigQueryDatasets, func() error {
+		steps = append(steps, discoveryStep{group: "bigquery", target: DiscoveryBigQueryDatasets, run: func() ([]*inventory.Asset, error) {
+			var assets []*inventory.Asset
 			bq := gcpProject.GetBigquery()
 			if bq.Error != nil {
-				return bq.Error
+				return assets, bq.Error
 			}
 			datasets := bq.Data.GetDatasets()
 			if datasets.Error != nil {
-				return datasets.Error
+				return assets, datasets.Error
 			}
 			for i := range datasets.Data {
 				dataset := datasets.Data[i].(*mqlGcpProjectBigqueryServiceDataset)
@@ -1416,7 +1463,7 @@ func discoverProject(conn *connection.GcpConnection, gcpProject *mqlGcpProject, 
 					log.Warn().Str("dataset", dataset.Id.Data).Msg("skipping BigQuery dataset that could not be read")
 					continue
 				}
-				assetList = append(assetList, &inventory.Asset{
+				assets = append(assets, &inventory.Asset{
 					PlatformIds: []string{
 						connection.NewResourcePlatformID("bigquery", gcpProject.Id.Data, dataset.GetLocation().Data, "dataset", dataset.Id.Data),
 					},
@@ -1433,20 +1480,19 @@ func discoverProject(conn *connection.GcpConnection, gcpProject *mqlGcpProject, 
 					Connections: []*inventory.Config{conn.Conf.Clone(inventory.WithoutDiscovery(), inventory.WithParentConnectionId(conn.Conf.Id))}, // pass-in the parent connection config
 				})
 			}
-			return nil
-		}); err != nil {
-			return nil, err
-		}
+			return assets, nil
+		}})
 	}
 	if stringx.ContainsAnyOf(discoveryTargets, DiscoverSecretManager) {
-		if err := runDiscoveryStep(DiscoverSecretManager, func() error {
+		steps = append(steps, discoveryStep{group: "secretmanager", target: DiscoverSecretManager, run: func() ([]*inventory.Asset, error) {
+			var assets []*inventory.Asset
 			secretmanagerService := gcpProject.GetSecretmanager()
 			if secretmanagerService.Error != nil {
-				return secretmanagerService.Error
+				return assets, secretmanagerService.Error
 			}
 			secrets := secretmanagerService.Data.GetSecrets()
 			if secrets.Error != nil {
-				return secrets.Error
+				return assets, secrets.Error
 			}
 			for i := range secrets.Data {
 				secret := secrets.Data[i].(*mqlGcpProjectSecretmanagerServiceSecret)
@@ -1456,7 +1502,7 @@ func discoverProject(conn *connection.GcpConnection, gcpProject *mqlGcpProject, 
 				if secret.Location.Data != "" {
 					assetRegion = secret.Location.Data
 				}
-				assetList = append(assetList, &inventory.Asset{
+				assets = append(assets, &inventory.Asset{
 					PlatformIds: []string{
 						connection.NewResourcePlatformID("secretmanager", gcpProject.Id.Data, assetRegion, "secret", secret.Name.Data),
 					},
@@ -1473,27 +1519,26 @@ func discoverProject(conn *connection.GcpConnection, gcpProject *mqlGcpProject, 
 					Connections: []*inventory.Config{conn.Conf.Clone(inventory.WithoutDiscovery(), inventory.WithParentConnectionId(conn.Conf.Id))},
 				})
 			}
-			return nil
-		}); err != nil {
-			return nil, err
-		}
+			return assets, nil
+		}})
 	}
 
 	if stringx.ContainsAnyOf(discoveryTargets, DiscoverModelArmorTemplates) {
-		if err := runDiscoveryStep(DiscoverModelArmorTemplates, func() error {
+		steps = append(steps, discoveryStep{group: "modelArmor", target: DiscoverModelArmorTemplates, run: func() ([]*inventory.Asset, error) {
+			var assets []*inventory.Asset
 			modelArmorService := gcpProject.GetModelArmor()
 			if modelArmorService.Error != nil {
-				return modelArmorService.Error
+				return assets, modelArmorService.Error
 			}
 			templates := modelArmorService.Data.GetTemplates()
 			if templates.Error != nil {
-				return templates.Error
+				return assets, templates.Error
 			}
 			for i := range templates.Data {
 				template := templates.Data[i].(*mqlGcpProjectModelArmorServiceTemplate)
 				location := parseLocationFromPath(template.Name.Data)
 				shortName := parseResourceName(template.Name.Data)
-				assetList = append(assetList, &inventory.Asset{
+				assets = append(assets, &inventory.Asset{
 					PlatformIds: []string{
 						connection.NewResourcePlatformID("modelarmor", gcpProject.Id.Data, location, "template", shortName),
 					},
@@ -1510,27 +1555,26 @@ func discoverProject(conn *connection.GcpConnection, gcpProject *mqlGcpProject, 
 					Connections: []*inventory.Config{conn.Conf.Clone(inventory.WithoutDiscovery(), inventory.WithParentConnectionId(conn.Conf.Id))},
 				})
 			}
-			return nil
-		}); err != nil {
-			return nil, err
-		}
+			return assets, nil
+		}})
 	}
 
 	if stringx.ContainsAnyOf(discoveryTargets, DiscoverDatastreamProfiles) {
-		if err := runDiscoveryStep(DiscoverDatastreamProfiles, func() error {
+		steps = append(steps, discoveryStep{group: "datastream", target: DiscoverDatastreamProfiles, run: func() ([]*inventory.Asset, error) {
+			var assets []*inventory.Asset
 			datastreamService := gcpProject.GetDatastream()
 			if datastreamService.Error != nil {
-				return datastreamService.Error
+				return assets, datastreamService.Error
 			}
 			profiles := datastreamService.Data.GetConnectionProfiles()
 			if profiles.Error != nil {
-				return profiles.Error
+				return assets, profiles.Error
 			}
 			for i := range profiles.Data {
 				profile := profiles.Data[i].(*mqlGcpProjectDatastreamServiceConnectionProfile)
 				location := parseLocationFromPath(profile.Name.Data)
 				shortName := parseResourceName(profile.Name.Data)
-				assetList = append(assetList, &inventory.Asset{
+				assets = append(assets, &inventory.Asset{
 					PlatformIds: []string{
 						connection.NewResourcePlatformID("datastream", gcpProject.Id.Data, location, "connectionprofile", shortName),
 					},
@@ -1547,25 +1591,24 @@ func discoverProject(conn *connection.GcpConnection, gcpProject *mqlGcpProject, 
 					Connections: []*inventory.Config{conn.Conf.Clone(inventory.WithoutDiscovery(), inventory.WithParentConnectionId(conn.Conf.Id))},
 				})
 			}
-			return nil
-		}); err != nil {
-			return nil, err
-		}
+			return assets, nil
+		}})
 	}
 
 	if stringx.ContainsAnyOf(discoveryTargets, DiscoverPubSubTopics) {
-		if err := runDiscoveryStep(DiscoverPubSubTopics, func() error {
+		steps = append(steps, discoveryStep{group: "pubsub", target: DiscoverPubSubTopics, run: func() ([]*inventory.Asset, error) {
+			var assets []*inventory.Asset
 			pubsubService := gcpProject.GetPubsub()
 			if pubsubService.Error != nil {
-				return pubsubService.Error
+				return assets, pubsubService.Error
 			}
 			topics := pubsubService.Data.GetTopics()
 			if topics.Error != nil {
-				return topics.Error
+				return assets, topics.Error
 			}
 			for i := range topics.Data {
 				topic := topics.Data[i].(*mqlGcpProjectPubsubServiceTopic)
-				assetList = append(assetList, &inventory.Asset{
+				assets = append(assets, &inventory.Asset{
 					PlatformIds: []string{
 						connection.NewResourcePlatformID("pubsub", gcpProject.Id.Data, "global", "topic", topic.Name.Data),
 					},
@@ -1581,25 +1624,24 @@ func discoverProject(conn *connection.GcpConnection, gcpProject *mqlGcpProject, 
 					Connections: []*inventory.Config{conn.Conf.Clone(inventory.WithoutDiscovery(), inventory.WithParentConnectionId(conn.Conf.Id))},
 				})
 			}
-			return nil
-		}); err != nil {
-			return nil, err
-		}
+			return assets, nil
+		}})
 	}
 
 	if stringx.ContainsAnyOf(discoveryTargets, DiscoverPubSubSubscriptions) {
-		if err := runDiscoveryStep(DiscoverPubSubSubscriptions, func() error {
+		steps = append(steps, discoveryStep{group: "pubsub", target: DiscoverPubSubSubscriptions, run: func() ([]*inventory.Asset, error) {
+			var assets []*inventory.Asset
 			pubsubService := gcpProject.GetPubsub()
 			if pubsubService.Error != nil {
-				return pubsubService.Error
+				return assets, pubsubService.Error
 			}
 			subscriptions := pubsubService.Data.GetSubscriptions()
 			if subscriptions.Error != nil {
-				return subscriptions.Error
+				return assets, subscriptions.Error
 			}
 			for i := range subscriptions.Data {
 				sub := subscriptions.Data[i].(*mqlGcpProjectPubsubServiceSubscription)
-				assetList = append(assetList, &inventory.Asset{
+				assets = append(assets, &inventory.Asset{
 					PlatformIds: []string{
 						connection.NewResourcePlatformID("pubsub", gcpProject.Id.Data, "global", "subscription", sub.Name.Data),
 					},
@@ -1615,25 +1657,24 @@ func discoverProject(conn *connection.GcpConnection, gcpProject *mqlGcpProject, 
 					Connections: []*inventory.Config{conn.Conf.Clone(inventory.WithoutDiscovery(), inventory.WithParentConnectionId(conn.Conf.Id))},
 				})
 			}
-			return nil
-		}); err != nil {
-			return nil, err
-		}
+			return assets, nil
+		}})
 	}
 
 	if stringx.ContainsAnyOf(discoveryTargets, DiscoverPubSubSnapshots) {
-		if err := runDiscoveryStep(DiscoverPubSubSnapshots, func() error {
+		steps = append(steps, discoveryStep{group: "pubsub", target: DiscoverPubSubSnapshots, run: func() ([]*inventory.Asset, error) {
+			var assets []*inventory.Asset
 			pubsubService := gcpProject.GetPubsub()
 			if pubsubService.Error != nil {
-				return pubsubService.Error
+				return assets, pubsubService.Error
 			}
 			snapshots := pubsubService.Data.GetSnapshots()
 			if snapshots.Error != nil {
-				return snapshots.Error
+				return assets, snapshots.Error
 			}
 			for i := range snapshots.Data {
 				snap := snapshots.Data[i].(*mqlGcpProjectPubsubServiceSnapshot)
-				assetList = append(assetList, &inventory.Asset{
+				assets = append(assets, &inventory.Asset{
 					PlatformIds: []string{
 						connection.NewResourcePlatformID("pubsub", gcpProject.Id.Data, "global", "snapshot", snap.Name.Data),
 					},
@@ -1649,26 +1690,25 @@ func discoverProject(conn *connection.GcpConnection, gcpProject *mqlGcpProject, 
 					Connections: []*inventory.Config{conn.Conf.Clone(inventory.WithoutDiscovery(), inventory.WithParentConnectionId(conn.Conf.Id))},
 				})
 			}
-			return nil
-		}); err != nil {
-			return nil, err
-		}
+			return assets, nil
+		}})
 	}
 
 	if stringx.ContainsAnyOf(discoveryTargets, DiscoverCloudRunServices) {
-		if err := runDiscoveryStep(DiscoverCloudRunServices, func() error {
+		steps = append(steps, discoveryStep{group: "cloudRun", target: DiscoverCloudRunServices, run: func() ([]*inventory.Asset, error) {
+			var assets []*inventory.Asset
 			cloudRunService := gcpProject.GetCloudRun()
 			if cloudRunService.Error != nil {
-				return cloudRunService.Error
+				return assets, cloudRunService.Error
 			}
 			services := cloudRunService.Data.GetServices()
 			if services.Error != nil {
-				return services.Error
+				return assets, services.Error
 			}
 			for i := range services.Data {
 				svc := services.Data[i].(*mqlGcpProjectCloudRunServiceService)
 				region := svc.Region.Data
-				assetList = append(assetList, &inventory.Asset{
+				assets = append(assets, &inventory.Asset{
 					PlatformIds: []string{
 						connection.NewResourcePlatformID("cloudrun", gcpProject.Id.Data, region, "service", svc.Name.Data),
 					},
@@ -1685,26 +1725,25 @@ func discoverProject(conn *connection.GcpConnection, gcpProject *mqlGcpProject, 
 					Connections: []*inventory.Config{conn.Conf.Clone(inventory.WithoutDiscovery(), inventory.WithParentConnectionId(conn.Conf.Id))},
 				})
 			}
-			return nil
-		}); err != nil {
-			return nil, err
-		}
+			return assets, nil
+		}})
 	}
 
 	if stringx.ContainsAnyOf(discoveryTargets, DiscoverCloudRunJobs) {
-		if err := runDiscoveryStep(DiscoverCloudRunJobs, func() error {
+		steps = append(steps, discoveryStep{group: "cloudRun", target: DiscoverCloudRunJobs, run: func() ([]*inventory.Asset, error) {
+			var assets []*inventory.Asset
 			cloudRunService := gcpProject.GetCloudRun()
 			if cloudRunService.Error != nil {
-				return cloudRunService.Error
+				return assets, cloudRunService.Error
 			}
 			jobs := cloudRunService.Data.GetJobs()
 			if jobs.Error != nil {
-				return jobs.Error
+				return assets, jobs.Error
 			}
 			for i := range jobs.Data {
 				job := jobs.Data[i].(*mqlGcpProjectCloudRunServiceJob)
 				region := job.Region.Data
-				assetList = append(assetList, &inventory.Asset{
+				assets = append(assets, &inventory.Asset{
 					PlatformIds: []string{
 						connection.NewResourcePlatformID("cloudrun", gcpProject.Id.Data, region, "job", job.Name.Data),
 					},
@@ -1721,22 +1760,21 @@ func discoverProject(conn *connection.GcpConnection, gcpProject *mqlGcpProject, 
 					Connections: []*inventory.Config{conn.Conf.Clone(inventory.WithoutDiscovery(), inventory.WithParentConnectionId(conn.Conf.Id))},
 				})
 			}
-			return nil
-		}); err != nil {
-			return nil, err
-		}
+			return assets, nil
+		}})
 	}
 
 	if stringx.ContainsAnyOf(discoveryTargets, DiscoverCloudFunctions) {
-		if err := runDiscoveryStep(DiscoverCloudFunctions, func() error {
+		steps = append(steps, discoveryStep{group: "cloudFunctions", target: DiscoverCloudFunctions, run: func() ([]*inventory.Asset, error) {
+			var assets []*inventory.Asset
 			funcs := gcpProject.GetCloudFunctions()
 			if funcs.Error != nil {
-				return funcs.Error
+				return assets, funcs.Error
 			}
 			for i := range funcs.Data {
 				fn := funcs.Data[i].(*mqlGcpProjectCloudFunction)
 				location := fn.Location.Data
-				assetList = append(assetList, &inventory.Asset{
+				assets = append(assets, &inventory.Asset{
 					PlatformIds: []string{
 						connection.NewResourcePlatformID("cloud-functions", gcpProject.Id.Data, location, "function", fn.Name.Data),
 					},
@@ -1753,26 +1791,25 @@ func discoverProject(conn *connection.GcpConnection, gcpProject *mqlGcpProject, 
 					Connections: []*inventory.Config{conn.Conf.Clone(inventory.WithoutDiscovery(), inventory.WithParentConnectionId(conn.Conf.Id))},
 				})
 			}
-			return nil
-		}); err != nil {
-			return nil, err
-		}
+			return assets, nil
+		}})
 	}
 
 	if stringx.ContainsAnyOf(discoveryTargets, DiscoverDataprocClusters) {
-		if err := runDiscoveryStep(DiscoverDataprocClusters, func() error {
+		steps = append(steps, discoveryStep{group: "dataproc", target: DiscoverDataprocClusters, run: func() ([]*inventory.Asset, error) {
+			var assets []*inventory.Asset
 			dataprocService := gcpProject.GetDataproc()
 			if dataprocService.Error != nil {
-				return dataprocService.Error
+				return assets, dataprocService.Error
 			}
 			clusters := dataprocService.Data.GetClusters()
 			if clusters.Error != nil {
-				return clusters.Error
+				return assets, clusters.Error
 			}
 			for i := range clusters.Data {
 				cluster := clusters.Data[i].(*mqlGcpProjectDataprocServiceCluster)
 				location := cluster.Location.Data
-				assetList = append(assetList, &inventory.Asset{
+				assets = append(assets, &inventory.Asset{
 					PlatformIds: []string{
 						connection.NewResourcePlatformID("dataproc", gcpProject.Id.Data, location, "cluster", cluster.Name.Data),
 					},
@@ -1789,21 +1826,20 @@ func discoverProject(conn *connection.GcpConnection, gcpProject *mqlGcpProject, 
 					Connections: []*inventory.Config{conn.Conf.Clone(inventory.WithoutDiscovery(), inventory.WithParentConnectionId(conn.Conf.Id))},
 				})
 			}
-			return nil
-		}); err != nil {
-			return nil, err
-		}
+			return assets, nil
+		}})
 	}
 
 	if stringx.ContainsAnyOf(discoveryTargets, DiscoverAlloyDBClusters) {
-		if err := runDiscoveryStep(DiscoverAlloyDBClusters, func() error {
+		steps = append(steps, discoveryStep{group: "alloydb", target: DiscoverAlloyDBClusters, run: func() ([]*inventory.Asset, error) {
+			var assets []*inventory.Asset
 			alloydbService := gcpProject.GetAlloydb()
 			if alloydbService.Error != nil {
-				return alloydbService.Error
+				return assets, alloydbService.Error
 			}
 			clusters := alloydbService.Data.GetClusters()
 			if clusters.Error != nil {
-				return clusters.Error
+				return assets, clusters.Error
 			}
 			for i := range clusters.Data {
 				cluster := clusters.Data[i].(*mqlGcpProjectAlloydbServiceCluster)
@@ -1811,7 +1847,7 @@ func discoverProject(conn *connection.GcpConnection, gcpProject *mqlGcpProject, 
 				clusterName := nameParts[len(nameParts)-1]
 				location := cluster.Location.Data
 
-				assetList = append(assetList, &inventory.Asset{
+				assets = append(assets, &inventory.Asset{
 					PlatformIds: []string{
 						connection.NewResourcePlatformID("alloydb", gcpProject.Id.Data, location, "cluster", clusterName),
 					},
@@ -1828,21 +1864,20 @@ func discoverProject(conn *connection.GcpConnection, gcpProject *mqlGcpProject, 
 					Connections: []*inventory.Config{conn.Conf.Clone(inventory.WithoutDiscovery(), inventory.WithParentConnectionId(conn.Conf.Id))},
 				})
 			}
-			return nil
-		}); err != nil {
-			return nil, err
-		}
+			return assets, nil
+		}})
 	}
 
 	if stringx.ContainsAnyOf(discoveryTargets, DiscoverSpannerInstances) {
-		if err := runDiscoveryStep(DiscoverSpannerInstances, func() error {
+		steps = append(steps, discoveryStep{group: "spanner", target: DiscoverSpannerInstances, run: func() ([]*inventory.Asset, error) {
+			var assets []*inventory.Asset
 			spannerService := gcpProject.GetSpanner()
 			if spannerService.Error != nil {
-				return spannerService.Error
+				return assets, spannerService.Error
 			}
 			instances := spannerService.Data.GetInstances()
 			if instances.Error != nil {
-				return instances.Error
+				return assets, instances.Error
 			}
 			for i := range instances.Data {
 				instance := instances.Data[i].(*mqlGcpProjectSpannerServiceInstance)
@@ -1853,7 +1888,7 @@ func discoverProject(conn *connection.GcpConnection, gcpProject *mqlGcpProject, 
 				instanceName := parseResourceName(instance.Name.Data)
 				location := "global"
 
-				assetList = append(assetList, &inventory.Asset{
+				assets = append(assets, &inventory.Asset{
 					PlatformIds: []string{
 						connection.NewResourcePlatformID("spanner", gcpProject.Id.Data, location, "instance", instanceName),
 					},
@@ -1870,21 +1905,20 @@ func discoverProject(conn *connection.GcpConnection, gcpProject *mqlGcpProject, 
 					Connections: []*inventory.Config{conn.Conf.Clone(inventory.WithoutDiscovery(), inventory.WithParentConnectionId(conn.Conf.Id))},
 				})
 			}
-			return nil
-		}); err != nil {
-			return nil, err
-		}
+			return assets, nil
+		}})
 	}
 
 	if stringx.ContainsAnyOf(discoveryTargets, DiscoverFirestoreDatabases) {
-		if err := runDiscoveryStep(DiscoverFirestoreDatabases, func() error {
+		steps = append(steps, discoveryStep{group: "firestore", target: DiscoverFirestoreDatabases, run: func() ([]*inventory.Asset, error) {
+			var assets []*inventory.Asset
 			firestoreService := gcpProject.GetFirestore()
 			if firestoreService.Error != nil {
-				return firestoreService.Error
+				return assets, firestoreService.Error
 			}
 			databases := firestoreService.Data.GetDatabases()
 			if databases.Error != nil {
-				return databases.Error
+				return assets, databases.Error
 			}
 			for i := range databases.Data {
 				database := databases.Data[i].(*mqlGcpProjectFirestoreServiceDatabase)
@@ -1894,7 +1928,7 @@ func discoverProject(conn *connection.GcpConnection, gcpProject *mqlGcpProject, 
 					location = "global"
 				}
 
-				assetList = append(assetList, &inventory.Asset{
+				assets = append(assets, &inventory.Asset{
 					PlatformIds: []string{
 						connection.NewResourcePlatformID("firestore", gcpProject.Id.Data, location, "database", dbName),
 					},
@@ -1913,21 +1947,20 @@ func discoverProject(conn *connection.GcpConnection, gcpProject *mqlGcpProject, 
 					Connections: []*inventory.Config{conn.Conf.Clone(inventory.WithoutDiscovery(), inventory.WithParentConnectionId(conn.Conf.Id))},
 				})
 			}
-			return nil
-		}); err != nil {
-			return nil, err
-		}
+			return assets, nil
+		}})
 	}
 
 	if stringx.ContainsAnyOf(discoveryTargets, DiscoverBigtableInstances) {
-		if err := runDiscoveryStep(DiscoverBigtableInstances, func() error {
+		steps = append(steps, discoveryStep{group: "bigtable", target: DiscoverBigtableInstances, run: func() ([]*inventory.Asset, error) {
+			var assets []*inventory.Asset
 			bigtableService := gcpProject.GetBigtable()
 			if bigtableService.Error != nil {
-				return bigtableService.Error
+				return assets, bigtableService.Error
 			}
 			instances := bigtableService.Data.GetInstances()
 			if instances.Error != nil {
-				return instances.Error
+				return assets, instances.Error
 			}
 			for i := range instances.Data {
 				instance := instances.Data[i].(*mqlGcpProjectBigtableServiceInstance)
@@ -1937,7 +1970,7 @@ func discoverProject(conn *connection.GcpConnection, gcpProject *mqlGcpProject, 
 				instanceName := parseResourceName(instance.Name.Data)
 				location := "global"
 
-				assetList = append(assetList, &inventory.Asset{
+				assets = append(assets, &inventory.Asset{
 					PlatformIds: []string{
 						connection.NewResourcePlatformID("bigtable", gcpProject.Id.Data, location, "instance", instanceName),
 					},
@@ -1954,27 +1987,26 @@ func discoverProject(conn *connection.GcpConnection, gcpProject *mqlGcpProject, 
 					Connections: []*inventory.Config{conn.Conf.Clone(inventory.WithoutDiscovery(), inventory.WithParentConnectionId(conn.Conf.Id))},
 				})
 			}
-			return nil
-		}); err != nil {
-			return nil, err
-		}
+			return assets, nil
+		}})
 	}
 
 	if stringx.ContainsAnyOf(discoveryTargets, DiscoverLoggingBuckets) {
-		if err := runDiscoveryStep(DiscoverLoggingBuckets, func() error {
+		steps = append(steps, discoveryStep{group: "logging", target: DiscoverLoggingBuckets, run: func() ([]*inventory.Asset, error) {
+			var assets []*inventory.Asset
 			loggingService := gcpProject.GetLogging()
 			if loggingService.Error != nil {
-				return loggingService.Error
+				return assets, loggingService.Error
 			}
 			buckets := loggingService.Data.GetBuckets()
 			if buckets.Error != nil {
-				return buckets.Error
+				return assets, buckets.Error
 			}
 			for i := range buckets.Data {
 				bucket := buckets.Data[i].(*mqlGcpProjectLoggingserviceBucket)
 				bucketName := parseResourceName(bucket.Name.Data)
 				location := bucket.Location.Data
-				assetList = append(assetList, &inventory.Asset{
+				assets = append(assets, &inventory.Asset{
 					PlatformIds: []string{
 						connection.NewResourcePlatformID("logging", gcpProject.Id.Data, location, "bucket", bucketName),
 					},
@@ -1990,21 +2022,20 @@ func discoverProject(conn *connection.GcpConnection, gcpProject *mqlGcpProject, 
 					Connections: []*inventory.Config{conn.Conf.Clone(inventory.WithoutDiscovery(), inventory.WithParentConnectionId(conn.Conf.Id))},
 				})
 			}
-			return nil
-		}); err != nil {
-			return nil, err
-		}
+			return assets, nil
+		}})
 	}
 
 	if stringx.ContainsAnyOf(discoveryTargets, DiscoverApiKeys) {
-		if err := runDiscoveryStep(DiscoverApiKeys, func() error {
+		steps = append(steps, discoveryStep{group: "apiKeys", target: DiscoverApiKeys, run: func() ([]*inventory.Asset, error) {
+			var assets []*inventory.Asset
 			keys := gcpProject.GetApiKeys()
 			if keys.Error != nil {
-				return keys.Error
+				return assets, keys.Error
 			}
 			for i := range keys.Data {
 				key := keys.Data[i].(*mqlGcpProjectApiKey)
-				assetList = append(assetList, &inventory.Asset{
+				assets = append(assets, &inventory.Asset{
 					PlatformIds: []string{
 						connection.NewResourcePlatformID("apikeys", gcpProject.Id.Data, "global", "key", key.Id.Data),
 					},
@@ -2020,25 +2051,24 @@ func discoverProject(conn *connection.GcpConnection, gcpProject *mqlGcpProject, 
 					Connections: []*inventory.Config{conn.Conf.Clone(inventory.WithoutDiscovery(), inventory.WithParentConnectionId(conn.Conf.Id))},
 				})
 			}
-			return nil
-		}); err != nil {
-			return nil, err
-		}
+			return assets, nil
+		}})
 	}
 
 	if stringx.ContainsAnyOf(discoveryTargets, DiscoverIamServiceAccounts) {
-		if err := runDiscoveryStep(DiscoverIamServiceAccounts, func() error {
+		steps = append(steps, discoveryStep{group: "iam", target: DiscoverIamServiceAccounts, run: func() ([]*inventory.Asset, error) {
+			var assets []*inventory.Asset
 			iamSvc := gcpProject.GetIam()
 			if iamSvc.Error != nil {
-				return iamSvc.Error
+				return assets, iamSvc.Error
 			}
 			sas := iamSvc.Data.GetServiceAccounts()
 			if sas.Error != nil {
-				return sas.Error
+				return assets, sas.Error
 			}
 			for i := range sas.Data {
 				sa := sas.Data[i].(*mqlGcpProjectIamServiceServiceAccount)
-				assetList = append(assetList, &inventory.Asset{
+				assets = append(assets, &inventory.Asset{
 					PlatformIds: []string{
 						connection.NewResourcePlatformID("iam", gcpProject.Id.Data, "global", "service-account", sa.UniqueId.Data),
 					},
@@ -2054,10 +2084,13 @@ func discoverProject(conn *connection.GcpConnection, gcpProject *mqlGcpProject, 
 					Connections: []*inventory.Config{conn.Conf.Clone(inventory.WithoutDiscovery(), inventory.WithParentConnectionId(conn.Conf.Id))},
 				})
 			}
-			return nil
-		}); err != nil {
-			return nil, err
-		}
+			return assets, nil
+		}})
+	}
+
+	assetList, err := runDiscoverySteps(steps)
+	if err != nil {
+		return nil, err
 	}
 
 	if conn.Filters.PropagateProjectLabels {

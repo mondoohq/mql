@@ -5,6 +5,7 @@ package resources
 
 import (
 	"context"
+	"sort"
 	"time"
 
 	"github.com/oracle/oci-go-sdk/v65/containerinstances"
@@ -143,6 +144,77 @@ type mqlOciContainerInstancesInstanceInternal struct {
 	cacheRegion string
 
 	cacheShapeConfig *containerinstances.ContainerInstanceShapeConfig
+	detail           ociLazy[*containerinstances.ContainerInstance]
+}
+
+// ociContainerVolumes maps the volumes of a container instance onto dicts.
+//
+// A config file volume carries the contents of every file inline. Only the
+// file name and path are kept: the contents are where credentials end up.
+// A volume of a type this SDK version does not know decodes to nil and is
+// skipped, since not even its name is available.
+func ociContainerVolumes(volumes []containerinstances.ContainerVolume) []any {
+	res := make([]any, 0, len(volumes))
+	for _, raw := range volumes {
+		switch v := raw.(type) {
+		case containerinstances.ContainerEmptyDirVolume:
+			res = append(res, map[string]any{
+				"name":         stringValue(v.Name),
+				"type":         string(containerinstances.ContainerVolumeTypeEmptydir),
+				"backingStore": string(v.BackingStore),
+			})
+		case containerinstances.ContainerConfigFileVolume:
+			files := make([]any, 0, len(v.Configs))
+			for _, f := range v.Configs {
+				files = append(files, map[string]any{
+					"fileName": stringValue(f.FileName),
+					"path":     stringValue(f.Path),
+				})
+			}
+			res = append(res, map[string]any{
+				"name":        stringValue(v.Name),
+				"type":        string(containerinstances.ContainerVolumeTypeConfigfile),
+				"configFiles": files,
+			})
+		case containerinstances.ContainerOciFssVolume:
+			entry := map[string]any{
+				"name":                 stringValue(v.Name),
+				"type":                 string(containerinstances.ContainerVolumeTypeOciFssFileSystem),
+				"isEncryptedInTransit": nil,
+			}
+			if v.Security != nil && v.Security.GetIsEncryptedInTransit() != nil {
+				entry["isEncryptedInTransit"] = *v.Security.GetIsEncryptedInTransit()
+			}
+			res = append(res, entry)
+		}
+	}
+	return res
+}
+
+// volumes reads the instance with GetContainerInstance, once per instance:
+// the listing returns only a volume count.
+func (o *mqlOciContainerInstancesInstance) volumes() ([]any, error) {
+	if o.cacheRegion == "" {
+		return []any{}, nil
+	}
+	detail, err := o.detail.get(func() (*containerinstances.ContainerInstance, error) {
+		conn := o.MqlRuntime.Connection.(*connection.OciConnection)
+		svc, err := conn.ContainerInstanceClient(o.cacheRegion)
+		if err != nil {
+			return nil, err
+		}
+		resp, err := svc.GetContainerInstance(context.Background(), containerinstances.GetContainerInstanceRequest{
+			ContainerInstanceId: new(o.Id.Data),
+		})
+		if err != nil {
+			return nil, classifyOciRefusal(err)
+		}
+		return &resp.ContainerInstance, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return ociContainerVolumes(detail.Volumes), nil
 }
 
 // sizing builds the compute, memory and network the instance is sized to.
@@ -240,8 +312,10 @@ func (o *mqlOciContainerInstancesInstance) containers() ([]any, error) {
 		if err != nil {
 			return nil, err
 		}
-		mqlInstance.(*mqlOciContainerInstancesContainer).cacheResourceConfig = c.ResourceConfig
-		res = append(res, mqlInstance)
+		mqlContainer := mqlInstance.(*mqlOciContainerInstancesContainer)
+		mqlContainer.cacheResourceConfig = c.ResourceConfig
+		mqlContainer.cacheRegion = o.cacheRegion
+		res = append(res, mqlContainer)
 	}
 
 	return res, nil
@@ -253,8 +327,134 @@ func (o *mqlOciContainerInstancesContainer) id() (string, error) {
 
 type mqlOciContainerInstancesContainerInternal struct {
 	ociCompartmentRef
+	cacheRegion string
 
 	cacheResourceConfig *containerinstances.ContainerResourceConfig
+	detail              ociLazy[*containerinstances.Container]
+}
+
+// getDetail reads the container with GetContainer, once per container. The
+// listing returns a summary without the process configuration: environment
+// variables, command, arguments, working directory and volume mounts.
+//
+// Nil without an error when the container was not built from a listing, so
+// there is no region to ask.
+func (o *mqlOciContainerInstancesContainer) getDetail() (*containerinstances.Container, error) {
+	if o.cacheRegion == "" {
+		return nil, nil
+	}
+	return o.detail.get(func() (*containerinstances.Container, error) {
+		conn := o.MqlRuntime.Connection.(*connection.OciConnection)
+		svc, err := conn.ContainerInstanceClient(o.cacheRegion)
+		if err != nil {
+			return nil, err
+		}
+		resp, err := svc.GetContainer(context.Background(), containerinstances.GetContainerRequest{
+			ContainerId: new(o.Id.Data),
+		})
+		if err != nil {
+			return nil, classifyOciRefusal(err)
+		}
+		return &resp.Container, nil
+	})
+}
+
+// ociEnvironmentVariableNames returns the names of a container's environment
+// variables, sorted so the list is stable between scans.
+//
+// Only the names leave this function. The values are where passwords and API
+// keys end up, so they are never copied into a resource field.
+func ociEnvironmentVariableNames(env map[string]string) []any {
+	names := make([]string, 0, len(env))
+	for name := range env {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	return stringsToAny(names)
+}
+
+// ociContainerVolumeMounts maps a container's volume mounts onto dicts.
+// isReadOnly, subPath and partition stay null when the service leaves them
+// unset: an unset isReadOnly mounts with write access, which a false would
+// state as a setting somebody chose.
+func ociContainerVolumeMounts(mounts []containerinstances.VolumeMount) []any {
+	res := make([]any, 0, len(mounts))
+	for _, m := range mounts {
+		entry := map[string]any{
+			"mountPath":  stringValue(m.MountPath),
+			"volumeName": stringValue(m.VolumeName),
+			"subPath":    nil,
+			"isReadOnly": nil,
+			"partition":  nil,
+		}
+		if m.SubPath != nil {
+			entry["subPath"] = *m.SubPath
+		}
+		if m.IsReadOnly != nil {
+			entry["isReadOnly"] = *m.IsReadOnly
+		}
+		if m.Partition != nil {
+			entry["partition"] = int64(*m.Partition)
+		}
+		res = append(res, entry)
+	}
+	return res
+}
+
+func (o *mqlOciContainerInstancesContainer) environmentVariableNames() ([]any, error) {
+	detail, err := o.getDetail()
+	if err != nil {
+		return nil, err
+	}
+	if detail == nil {
+		return []any{}, nil
+	}
+	return ociEnvironmentVariableNames(detail.EnvironmentVariables), nil
+}
+
+func (o *mqlOciContainerInstancesContainer) command() ([]any, error) {
+	detail, err := o.getDetail()
+	if err != nil {
+		return nil, err
+	}
+	if detail == nil {
+		return []any{}, nil
+	}
+	return stringsToAny(detail.Command), nil
+}
+
+func (o *mqlOciContainerInstancesContainer) arguments() ([]any, error) {
+	detail, err := o.getDetail()
+	if err != nil {
+		return nil, err
+	}
+	if detail == nil {
+		return []any{}, nil
+	}
+	return stringsToAny(detail.Arguments), nil
+}
+
+func (o *mqlOciContainerInstancesContainer) workingDirectory() (string, error) {
+	detail, err := o.getDetail()
+	if err != nil {
+		return "", err
+	}
+	if detail == nil || detail.WorkingDirectory == nil {
+		o.WorkingDirectory.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return *detail.WorkingDirectory, nil
+}
+
+func (o *mqlOciContainerInstancesContainer) volumeMounts() ([]any, error) {
+	detail, err := o.getDetail()
+	if err != nil {
+		return nil, err
+	}
+	if detail == nil {
+		return []any{}, nil
+	}
+	return ociContainerVolumeMounts(detail.VolumeMounts), nil
 }
 
 // resourceLimits builds the ceilings on what the container's process may

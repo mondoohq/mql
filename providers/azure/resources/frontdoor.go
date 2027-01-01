@@ -6,6 +6,7 @@ package resources
 import (
 	"context"
 	"errors"
+	"maps"
 
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore/arm"
 	"github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/cdn/armcdn/v4"
@@ -95,6 +96,7 @@ func (a *mqlAzureSubscriptionFrontDoorServiceProfile) securityPolicies() ([]any,
 
 			var policyType, wafPolicyId, provisioningState string
 			associations := []any{}
+			var appliesToProfile *bool
 			if props := sp.Properties; props != nil {
 				if props.ProvisioningState != nil {
 					provisioningState = string(*props.ProvisioningState)
@@ -104,6 +106,7 @@ func (a *mqlAzureSubscriptionFrontDoorServiceProfile) securityPolicies() ([]any,
 						policyType = string(*base.Type)
 					}
 					if waf, ok := params.(*armcdn.SecurityPolicyWebApplicationFirewallParameters); ok && waf != nil {
+						appliesToProfile = waf.IsProfileLevel
 						// TODO: expose wafPolicyId as a typed reference (e.g. a frontDoorWebApplicationFirewallPolicy
 						// resource) once a Front Door WAF policy resource is modeled in this provider; ARM ID for now.
 						if waf.WafPolicy != nil && waf.WafPolicy.ID != nil {
@@ -129,6 +132,7 @@ func (a *mqlAzureSubscriptionFrontDoorServiceProfile) securityPolicies() ([]any,
 				"policyType":        llx.StringData(policyType),
 				"wafPolicyId":       llx.StringData(wafPolicyId),
 				"associations":      llx.ArrayData(associations, types.Dict),
+				"appliesToProfile":  llx.BoolDataPtr(appliesToProfile),
 				"provisioningState": llx.StringData(provisioningState),
 			})
 			if err != nil {
@@ -274,6 +278,7 @@ func (a *mqlAzureSubscriptionFrontDoorServiceProfile) endpoints() ([]any, error)
 				"tags":              llx.MapData(convert.PtrMapStrToInterface(ep.Tags), types.String),
 				"hostName":          llx.StringData(hostName),
 				"enabledState":      llx.StringData(enabledState),
+				"mtlsEnforced":      llx.BoolDataPtr(enabledStatePtr(orZero(ep.Properties).EnforceMtls)),
 				"provisioningState": llx.StringData(provisioningState),
 			})
 			if err != nil {
@@ -340,6 +345,7 @@ func (a *mqlAzureSubscriptionFrontDoorServiceProfile) customDomains() ([]any, er
 			}
 
 			args := afdCustomDomainTLSArgs(tlsSettings)
+			maps.Copy(args, afdCustomDomainMTLSArgs(orZero(cd.Properties).MtlsSettings))
 			args["id"] = llx.StringDataPtr(cd.ID)
 			args["name"] = llx.StringDataPtr(cd.Name)
 			args["hostName"] = llx.StringData(hostName)
@@ -385,6 +391,39 @@ func afdCustomDomainTLSArgs(tls *armcdn.AFDDomainHTTPSParameters) map[string]*ll
 		"tlsCustomizedCipherSuitesTls13": llx.ArrayData(suites13, types.String),
 		"tlsServerGroupPolicy":           llx.StringData(serverGroupPolicy),
 		"tlsServerGroups":                llx.ArrayData(serverGroups, types.String),
+	}
+}
+
+// afdCustomDomainMTLSArgs maps a custom domain's client certificate settings to
+// the customDomain mtls* fields. The scenario selects the SDK type, and the two
+// scenarios in which the origin validates the certificate carry nothing else.
+func afdCustomDomainMTLSArgs(mtls armcdn.AFDDomainMTLSParametersClassification) map[string]*llx.RawData {
+	var scenario, revocationCheck *string
+	fqdns, secretIds := []any{}, []any{}
+	if mtls != nil {
+		scenario = stringEnumPtr(orZero(mtls.GetAFDDomainMTLSParameters()).Scenario)
+	}
+	var secrets []*armcdn.ResourceReference
+	switch m := mtls.(type) {
+	case *armcdn.ClientCertificateRequiredAndValidatedAdvancedSettings:
+		revocationCheck = stringEnumPtr(m.CertificateRevocationCheck)
+		fqdns = strPtrsToAny(m.AllowedFqdns)
+		secrets = m.Secrets
+	case *armcdn.ClientCertificateValidatedIfPresentedAdvancedSettings:
+		revocationCheck = stringEnumPtr(m.CertificateRevocationCheck)
+		fqdns = strPtrsToAny(m.AllowedFqdns)
+		secrets = m.Secrets
+	}
+	for _, s := range secrets {
+		if s != nil && s.ID != nil {
+			secretIds = append(secretIds, *s.ID)
+		}
+	}
+	return map[string]*llx.RawData{
+		"mtlsScenario":                   llx.StringDataPtr(scenario),
+		"mtlsCertificateRevocationCheck": llx.StringDataPtr(revocationCheck),
+		"mtlsAllowedFqdns":               llx.ArrayData(fqdns, types.String),
+		"mtlsSecretIds":                  llx.ArrayData(secretIds, types.String),
 	}
 }
 
@@ -438,12 +477,16 @@ func (a *mqlAzureSubscriptionFrontDoorServiceProfile) originGroups() ([]any, err
 				}
 			}
 
+			auth := orZero(orZero(og.Properties).Authentication)
 			mqlOg, err := CreateResource(a.MqlRuntime, "azure.subscription.frontDoorService.profile.originGroup", map[string]*llx.RawData{
-				"id":                    llx.StringDataPtr(og.ID),
-				"name":                  llx.StringDataPtr(og.Name),
-				"provisioningState":     llx.StringData(provisioningState),
-				"healthProbeSettings":   llx.DictData(healthProbeSettings),
-				"loadBalancingSettings": llx.DictData(loadBalancingSettings),
+				"id":                        llx.StringDataPtr(og.ID),
+				"name":                      llx.StringDataPtr(og.Name),
+				"provisioningState":         llx.StringData(provisioningState),
+				"healthProbeSettings":       llx.DictData(healthProbeSettings),
+				"loadBalancingSettings":     llx.DictData(loadBalancingSettings),
+				"authenticationType":        llx.StringDataPtr(stringEnumPtr(auth.Type)),
+				"authenticationScope":       llx.StringDataPtr(auth.Scope),
+				"authenticationTokenHeader": llx.StringDataPtr(stringEnumPtr(auth.TokenDestinationHeader)),
 			})
 			if err != nil {
 				return nil, err
@@ -452,12 +495,20 @@ func (a *mqlAzureSubscriptionFrontDoorServiceProfile) originGroups() ([]any, err
 			if err != nil {
 				return nil, err
 			}
-			mqlOg.(*mqlAzureSubscriptionFrontDoorServiceProfileOriginGroup).cacheSystemData = sysData
+			mqlOgRes := mqlOg.(*mqlAzureSubscriptionFrontDoorServiceProfileOriginGroup)
+			mqlOgRes.cacheSystemData = sysData
+			mqlOgRes.cacheAuthenticationIdentityId = convert.ToValue(orZero(auth.UserAssignedIdentity).ID)
 			res = append(res, mqlOg)
 		}
 	}
 
 	return res, nil
+}
+
+// authenticationIdentity resolves the user-assigned identity Front Door
+// authenticates to the origins with.
+func (a *mqlAzureSubscriptionFrontDoorServiceProfileOriginGroup) authenticationIdentity() (*mqlAzureSubscriptionManagedIdentity, error) {
+	return userAssignedIdentityRef(a.MqlRuntime, a.cacheAuthenticationIdentityId, &a.AuthenticationIdentity)
 }
 
 func (a *mqlAzureSubscriptionFrontDoorServiceProfileOriginGroup) origins() ([]any, error) {
@@ -527,17 +578,21 @@ func (a *mqlAzureSubscriptionFrontDoorServiceProfileOriginGroup) origins() ([]an
 				}
 			}
 
+			originProps := orZero(origin.Properties)
 			mqlOrigin, err := CreateResource(a.MqlRuntime, "azure.subscription.frontDoorService.profile.originGroup.origin", map[string]*llx.RawData{
-				"id":                llx.StringDataPtr(origin.ID),
-				"name":              llx.StringDataPtr(origin.Name),
-				"hostName":          llx.StringData(hostName),
-				"httpPort":          llx.IntData(httpPort),
-				"httpsPort":         llx.IntData(httpsPort),
-				"originHostHeader":  llx.StringData(originHostHeader),
-				"priority":          llx.IntData(priority),
-				"weight":            llx.IntData(weight),
-				"enabledState":      llx.StringData(enabledState),
-				"provisioningState": llx.StringData(provisioningState),
+				"id":                                 llx.StringDataPtr(origin.ID),
+				"name":                               llx.StringDataPtr(origin.Name),
+				"hostName":                           llx.StringData(hostName),
+				"httpPort":                           llx.IntData(httpPort),
+				"httpsPort":                          llx.IntData(httpsPort),
+				"originHostHeader":                   llx.StringData(originHostHeader),
+				"certificateNameCheckEnabled":        llx.BoolDataPtr(originProps.EnforceCertificateNameCheck),
+				"certificateNameCheckValidationMode": llx.StringDataPtr(stringEnumPtr(originProps.CertificateNameCheckValidationMode)),
+				"customCertificateSubjects":          llx.ArrayData(strPtrsToAny(originProps.CustomCertificateSubjects), types.String),
+				"priority":                           llx.IntData(priority),
+				"weight":                             llx.IntData(weight),
+				"enabledState":                       llx.StringData(enabledState),
+				"provisioningState":                  llx.StringData(provisioningState),
 			})
 			if err != nil {
 				return nil, err
@@ -682,7 +737,8 @@ func (a *mqlAzureSubscriptionFrontDoorServiceProfileCustomDomain) systemMetadata
 }
 
 type mqlAzureSubscriptionFrontDoorServiceProfileOriginGroupInternal struct {
-	cacheSystemData any
+	cacheAuthenticationIdentityId string
+	cacheSystemData               any
 }
 
 func (a *mqlAzureSubscriptionFrontDoorServiceProfileOriginGroup) systemMetadata() (*mqlAzureSubscriptionSystemData, error) {

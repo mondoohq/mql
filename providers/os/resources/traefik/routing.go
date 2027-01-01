@@ -74,6 +74,8 @@ type MiddlewareConfig struct {
 	// Settings are the options under the middleware's type, see
 	// Keys.Settings.
 	Settings map[string]any
+	// Chain are the middlewares a chain middleware applies, in order.
+	Chain []string
 }
 
 // ServersTransportConfig is how Traefik connects to the servers of a
@@ -177,6 +179,9 @@ func NewRouting(k Keys, names NameCase) Routing {
 				mw.Settings = k.Settings(p+".plugin."+strings.ToLower(typ), names)
 			} else if mw.Type != "" {
 				mw.Settings = k.Settings(p+"."+strings.ToLower(mw.Type), names)
+			}
+			if mw.Type == "chain" {
+				mw.Chain = k.List(p + ".chain.middlewares")
 			}
 			r.Middlewares = append(r.Middlewares, mw)
 		}
@@ -462,6 +467,62 @@ func WithDefaultTLSOption(opts []TLSOptionConfig) []TLSOptionConfig {
 		ClientAuthType: DefaultClientAuthType,
 		Implicit:       true,
 	})
+}
+
+// MiddlewareRef names a middleware and the provider that declares it.
+type MiddlewareRef struct {
+	Name, Provider string
+}
+
+// ExpandChains returns the middlewares Traefik applies for a list of
+// references made by a declaration of provider: a chain is replaced with the
+// middlewares it wraps, at any depth. Names in a chain are qualified with the
+// chain's own provider. Each middleware is listed once, at its first use,
+// which also ends chains that contain themselves. chain returns the
+// references of a chain middleware, and false for any other middleware.
+func ExpandChains(refs []string, provider string, chain func(MiddlewareRef) ([]string, bool)) []MiddlewareRef {
+	var out []MiddlewareRef
+	seen := map[MiddlewareRef]bool{}
+	var expand func(refs []string, provider string)
+	expand = func(refs []string, provider string) {
+		for _, r := range refs {
+			name, from := SplitRef(r, provider)
+			ref := MiddlewareRef{Name: name, Provider: from}
+			if seen[ref] {
+				continue
+			}
+			seen[ref] = true
+			if wrapped, ok := chain(ref); ok {
+				expand(wrapped, from)
+				continue
+			}
+			out = append(out, ref)
+		}
+	}
+	expand(refs, provider)
+	return out
+}
+
+// EffectiveMiddlewares returns the middlewares every request to a router
+// passes, in the order Traefik applies them: those of its entry points, then
+// its own. entryPoints has the expanded middlewares of each entry point the
+// router listens on. One that only some of them have is left out, because
+// requests on the others do not pass it.
+func EffectiveMiddlewares(entryPoints [][]MiddlewareRef, own []MiddlewareRef) []MiddlewareRef {
+	var out []MiddlewareRef
+	if len(entryPoints) > 0 {
+		for _, ref := range entryPoints[0] {
+			if !slices.ContainsFunc(entryPoints[1:], func(ep []MiddlewareRef) bool { return !slices.Contains(ep, ref) }) {
+				out = append(out, ref)
+			}
+		}
+	}
+	for _, ref := range own {
+		if !slices.Contains(out, ref) {
+			out = append(out, ref)
+		}
+	}
+	return out
 }
 
 // SplitRef splits a reference to a router, service, middleware or TLS

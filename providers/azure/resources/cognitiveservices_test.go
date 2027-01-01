@@ -271,3 +271,37 @@ func TestRaiPolicyToMqlWithoutEgressPolicy(t *testing.T) {
 	assert.NotZero(t, got.EgressMode.State&plugin.StateIsNull)
 	assert.Empty(t, got.EgressRules.Data)
 }
+
+func TestCognitiveServicesTrustedSourcesToMql(t *testing.T) {
+	// Synthetic: two accounts that read certificates from different vaults; no target showed this.
+	runtime := azureTestRuntime()
+	source := func(account, vault, secret string) *mqlAzureSubscriptionCognitiveServicesServiceAccountTrustedCertificateSource {
+		res, err := cognitiveServicesTrustedSourcesToMql(runtime, account, []*armcognitiveservices.TrustedCertificateSource{{
+			Type:                        to.Ptr(armcognitiveservices.TrustedCertificateSourceTypeAzureKeyVault),
+			ResourceID:                  &vault,
+			CertificateBundleReferences: []*armcognitiveservices.CertificateBundleReference{nil, {SecretName: &secret}},
+		}})
+		require.NoError(t, err)
+		require.Len(t, res, 1)
+		return res[0].(*mqlAzureSubscriptionCognitiveServicesServiceAccountTrustedCertificateSource)
+	}
+	a, b := source("a", "vault-a", "ca-a"), source("b", "vault-b", "ca-b")
+	assert.Equal(t, "AzureKeyVault", a.Type.Data)
+	assert.Equal(t, []any{"ca-a"}, a.SecretNames.Data)
+	assert.Equal(t, []any{"ca-b"}, b.SecretNames.Data)
+	assert.Equal(t, "vault-b", b.cacheVaultID)
+}
+
+func TestCognitiveServicesDeploymentRoutingModels(t *testing.T) {
+	// Synthetic: a model router limited to two versions of one model; no target showed this.
+	res, err := cognitiveServicesDeploymentToMql(azureTestRuntime(), &armcognitiveservices.Deployment{
+		ID: to.Ptr("/subscriptions/s/resourceGroups/rg/providers/Microsoft.CognitiveServices/accounts/a/deployments/router"),
+		Properties: &armcognitiveservices.DeploymentProperties{Routing: &armcognitiveservices.DeploymentRouting{
+			Models: []*armcognitiveservices.DeploymentModel{{Name: to.Ptr("m"), Version: to.Ptr("1")}, nil, {Name: to.Ptr("m"), Version: to.Ptr("2")}},
+		}},
+	})
+	require.NoError(t, err)
+	require.Len(t, res.RoutingModels.Data, 2)
+	assert.Equal(t, "1", res.RoutingModels.Data[0].(*mqlAzureSubscriptionCognitiveServicesServiceAccountDeploymentRoutingModel).Version.Data)
+	assert.Equal(t, "2", res.RoutingModels.Data[1].(*mqlAzureSubscriptionCognitiveServicesServiceAccountDeploymentRoutingModel).Version.Data)
+}

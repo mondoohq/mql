@@ -1932,6 +1932,38 @@ private gcp.project.computeService {
   projectSshKeys() []dict
   // Whether serial port access is enabled project-wide (project commonInstanceMetadata item 'serial-port-enable' is TRUE)
   projectSerialPortEnabled() bool
+  // Whether OS Login two-factor authentication is enabled project-wide
+  //
+  // True when the project `commonInstanceMetadata` item `enable-oslogin-2fa`
+  // is TRUE. The setting applies to every VM that does not set the key itself,
+  // and only takes effect on VMs that use OS Login. False when the project
+  // metadata does not set the key. Null when the project metadata was not read.
+  projectOsLoginTwoFactorEnabled() bool
+  // Default service account that new VMs in the project run as
+  //
+  // The Compute Engine default service account of the project. Null when the
+  // project reports none.
+  defaultServiceAccount() gcp.project.iamService.serviceAccount
+  // Default network tier for new resources in the project
+  //
+  // Values include PREMIUM and STANDARD. Empty when the project reports none.
+  defaultNetworkTier() string
+  // Default internal DNS setting for VMs in the project
+  //
+  // Values include ZONAL_ONLY, ZONAL_DEFAULT, and GLOBAL_DEFAULT. Zonal DNS
+  // registers a VM's internal name in its zone only, global DNS registers it
+  // for the whole project. Empty when the project reports none.
+  vmDnsSetting() string
+  // Cloud Armor tier of the project
+  //
+  // Values include CA_STANDARD, CA_ENTERPRISE_PAYGO, and CA_ENTERPRISE_ANNUAL.
+  // Empty when the project reports none, which Cloud Armor treats as
+  // CA_STANDARD.
+  cloudArmorTier() string
+  // Cloud Storage bucket that receives the Compute Engine usage export reports
+  //
+  // Null when usage export is not configured for the project.
+  usageExportBucket() gcp.project.storageService.bucket
   // Whether this project is a Shared VPC host project, lending its networks to other projects
   //
   // A host project's subnets and firewall rules govern workloads that live in
@@ -6206,6 +6238,38 @@ private gcp.project.gkeService.cluster @defaults("name description location stat
   // or legacy). When false, the control plane is reachable from any source
   // permitted by the endpoint configuration.
   masterAuthorizedNetworksAllowed bool
+  // Whether Google Cloud public IP addresses can reach the control plane
+  //
+  // When true, the master authorized networks allowlist also admits every
+  // Google Cloud public IP address, so a Compute Engine VM or Cloud Run
+  // service in any project can reach the API server even when
+  // `masterAuthorizedNetworksCidrs` is narrow. Read from the same
+  // authorized-networks config as `masterAuthorizedNetworksCidrs`. Null when
+  // the API does not report the setting.
+  masterAuthorizedNetworksGcpPublicCidrsAccessEnabled bool
+  // Whether master authorized networks is also enforced on the private endpoint
+  //
+  // When true, the allowlist in `masterAuthorizedNetworksCidrs` applies to
+  // clients that reach the control plane through its private endpoint, not
+  // only to the public endpoint. Null when the API does not report the
+  // setting.
+  masterAuthorizedNetworksPrivateEndpointEnforcementEnabled bool
+  // Whether nodes get internal IP addresses only by default
+  //
+  // The cluster default for node pools that do not set their own value. A node
+  // pool can override it (`networkConfig.privateNodesEnabled` on each entry of
+  // `nodePools`), so a cluster with private nodes can still hold a pool whose
+  // nodes have public IP addresses. Null when the API does not report the
+  // setting.
+  privateNodesEnabled bool
+  // Whether the unauthenticated kubelet read-only port is open by default on new node pools
+  //
+  // The cluster default for the kubelet read-only port (10255), which serves
+  // pod and node metadata without authentication. It applies to node pools
+  // that do not set their own value
+  // (`config.kubeletConfig.insecureKubeletReadonlyPortEnabled` on each entry
+  // of `nodePools`). Null when the cluster sets no default.
+  nodePoolDefaultsInsecureKubeletReadonlyPortEnabled bool
   // Whether the control plane (Kubernetes API server) is reachable from the public internet
   //
   // True when the control plane has a public IP endpoint enabled AND either
@@ -7126,6 +7190,12 @@ private gcp.project.gkeService.cluster.nodepool.networkConfig @defaults("podRang
   podRange string
   // The IP address range for pod IPs in this node pool
   podIpv4CidrBlock string
+  // Whether the nodes of this pool get internal IP addresses only
+  //
+  // Overrides the cluster-wide default. False means the nodes of this pool
+  // have public IP addresses. Null when the pool sets no value and follows the
+  // cluster default.
+  privateNodesEnabled bool
   // Network performance tier configuration
   performanceConfig gcp.project.gkeService.cluster.nodepool.networkConfig.performanceConfig
 }
@@ -7354,6 +7424,12 @@ private gcp.project.gkeService.cluster.nodepool.config.kubeletConfig @defaults("
   cpuCfsQuotaPeriod string
   // Set the Pod PID limits
   podPidsLimit int
+  // Whether the unauthenticated kubelet read-only port is open on the nodes of this pool
+  //
+  // The kubelet read-only port (10255) serves pod and node metadata without
+  // authentication. Null when the pool sets no value and follows the cluster
+  // default.
+  insecureKubeletReadonlyPortEnabled bool
 }
 
 // Google Kubernetes Engine (GKE) node pool GCFS configuration
@@ -12588,6 +12664,46 @@ private gcp.project.alloydbService.instance @defaults("name") {
   enablePublicIp bool
   // Outbound public IP addresses assigned to the instance for egress to the internet
   outboundPublicIpAddresses []string
+  // Whether the instance has an outbound public IP address for egress to the internet
+  //
+  // Null when the instance reports no network settings.
+  outboundPublicIpEnabled bool
+  // CIDR ranges of the external networks allowed to reach the public IP endpoint
+  //
+  // An empty list means no external network is authorized. A range of
+  // 0.0.0.0/0, or ranges that together cover most of the internet, expose
+  // the public endpoint to it. See `hasOpenAuthorizedNetworks` for that
+  // check. Null when the instance reports no network settings.
+  authorizedExternalNetworks []string
+  // Whether the authorized external networks admit the public internet
+  //
+  // True when the ranges in `authorizedExternalNetworks` are 0.0.0.0/0 or
+  // ::/0, or together cover most of the internet: their union, limited to
+  // IPv4 outside 224.0.0.0/3 and IPv6 inside 2000::/3, contains an aligned
+  // IPv4 /7 or IPv6 /11 or covers at least half of that space. Null when the
+  // instance reports no network settings, or when the ranges that can be
+  // read do not admit the internet and at least one entry is not a CIDR
+  // range.
+  hasOpenAuthorizedNetworks() bool
+  // Whether the instance is reachable from the internet
+  //
+  // True when the instance has a public IP endpoint (`enablePublicIp`) and
+  // its authorized external networks admit the internet
+  // (`hasOpenAuthorizedNetworks`). False when the public IP endpoint is off.
+  // Null when the instance reports no network settings, or when the public
+  // IP endpoint is on and `hasOpenAuthorizedNetworks` is null.
+  internetReachable() bool
+  // SSL/TLS enforcement mode for client connections
+  //
+  // For example `ENCRYPTED_ONLY` (unencrypted connections are refused) or
+  // `ALLOW_UNENCRYPTED_AND_ENCRYPTED` (unencrypted connections are
+  // accepted). Null when the instance reports no SSL mode.
+  sslMode string
+  // Whether clients must connect through the AlloyDB Auth Proxy or a language connector
+  //
+  // When false, clients can also connect directly to the database port.
+  // Null when the instance reports no client connection settings.
+  connectorsRequired bool
   // Database flags
   databaseFlags map[string]string
   // Labels for the instance
@@ -14370,6 +14486,14 @@ private gcp.project.computeService.firewallPolicy @defaults("name") {
 }
 
 // Google Cloud (GCP) Compute network firewall policy rule
+//
+// Rule of a network, regional network or hierarchical firewall policy. Surfaces
+// the `priority`, `action`, `direction` and `disabled` state, the source and
+// destination matchers (`srcIpRanges`, `srcFqdns`, `srcRegionCodes`,
+// `srcThreatIntelligences`, address groups and secure tags, with their
+// destination counterparts), the `layer4Protocols` the rule matches, and its
+// targets. Derived predicates (`openToInternet`, `allowsSshFromInternet`, and
+// `allowsRdpFromInternet`) flag rules that let internet traffic through.
 private gcp.project.computeService.firewallPolicy.rule @defaults("priority action direction") {
   // Internal ID
   id string
@@ -14418,6 +14542,52 @@ private gcp.project.computeService.firewallPolicy.rule @defaults("priority actio
   destAddressGroups []string
   // Target secure tag values (tag name -> state); the modern replacement for instance targetTags on hierarchical policies
   targetSecureTags map[string]string
+  // Fully qualified domain names the rule matches as traffic source
+  srcFqdns []string
+  // Fully qualified domain names the rule matches as traffic destination
+  destFqdns []string
+  // Region codes whose addresses the rule matches as traffic source
+  //
+  // Two-letter ISO 3166 alpha-2 country codes, for example "US".
+  srcRegionCodes []string
+  // Region codes whose addresses the rule matches as traffic destination
+  //
+  // Two-letter ISO 3166 alpha-2 country codes, for example "US".
+  destRegionCodes []string
+  // Network Threat Intelligence lists the rule matches as traffic source
+  srcThreatIntelligences []string
+  // Network Threat Intelligence lists the rule matches as traffic destination
+  destThreatIntelligences []string
+  // Whether the rule TLS-decrypts the traffic it sends to inspection
+  //
+  // Only a rule with the `apply_security_profile_group` action can set it.
+  tlsInspectionEnabled bool
+  // Whether this rule lets ingress traffic from the public internet through
+  //
+  // True for an enabled INGRESS rule with the `allow` or
+  // `apply_security_profile_group` action (traffic sent to inspection is
+  // allowed through) whose srcIpRanges are 0.0.0.0/0 or ::/0, or together cover
+  // most of the internet. Also true when the rule restricts its source to the
+  // INTERNET network type and names no other source. False for a `deny` rule,
+  // for a `goto_next` rule (it hands the decision to the next policy or to the
+  // VPC firewall rules and allows nothing itself), for a disabled rule, and for
+  // a rule limited to a non-internet network type. Sources named only through
+  // address groups, FQDNs, region codes, threat intelligence lists or secure
+  // tags are not counted. The rule is judged on its own: a rule with a higher
+  // priority, or the targets of the rule, can still keep the traffic out.
+  openToInternet() bool
+  // Whether this rule lets SSH (tcp/22) from the public internet through
+  //
+  // Narrower form of openToInternet: the rule must also match TCP port 22,
+  // through protocol `tcp` or `all`, with no ports or a port or range that
+  // contains 22.
+  allowsSshFromInternet() bool
+  // Whether this rule lets RDP (tcp/3389) from the public internet through
+  //
+  // Narrower form of openToInternet: the rule must also match TCP port 3389,
+  // through protocol `tcp` or `all`, with no ports or a port or range that
+  // contains 3389.
+  allowsRdpFromInternet() bool
 }
 
 // Google Cloud (GCP) retry configuration (shared across Cloud Tasks and Cloud Scheduler)
@@ -14827,6 +14997,39 @@ private gcp.project.appEngineService.version @defaults("id servingStatus") {
   createTime time
   // The version of the API in the given runtime environment
   runtimeApiVersion string
+  // Release channel of the runtime
+  //
+  // Null when the version uses the runtime's default channel.
+  runtimeChannel string
+  // Email of the service account the version runs as
+  //
+  // Null when the API reports no identity for the version. An address of the
+  // form `PROJECT_ID@appspot.gserviceaccount.com` is the App Engine default
+  // service account.
+  serviceAccountEmail string
+  // Service account the version runs as
+  //
+  // Null when the account belongs to another project or the API reports no
+  // identity for the version; `serviceAccountEmail` still names it.
+  serviceAccount() gcp.project.iamService.serviceAccount
+  // Names of the environment variables set for the application
+  //
+  // Sorted variable names only. The values are never read because they often
+  // hold credentials.
+  environmentVariableNames []string
+  // Names of the environment variables set for the build
+  //
+  // Sorted variable names only. The values are never read because they often
+  // hold credentials.
+  buildEnvironmentVariableNames []string
+  // Whether every URL handler redirects HTTP requests to HTTPS
+  //
+  // True when the version has at least one handler and the `securityLevel`
+  // of every handler is SECURE_ALWAYS. False when any handler has another
+  // security level or none at all, since such a handler does not redirect
+  // HTTP. Null when the version has no handlers, as in the flexible
+  // environment, because the handlers then say nothing about HTTPS.
+  httpsOnly bool
   // VPC access connector configuration
   //
   // Keys: `name` (full resource name of the Serverless VPC Access connector
@@ -15076,8 +15279,13 @@ private gcp.project.workbenchService {
 // (disablePublicIp), whether proxy access to the Jupyter UI is turned off,
 // whether deletion protection is enabled, who owns the instance, and the
 // health state of the notebook agent (HEALTHY, UNHEALTHY,
-// AGENT_NOT_INSTALLED, or AGENT_NOT_RUNNING). The Compute Engine configuration, including network
-// interfaces and disks, is exposed through gceSetup.
+// AGENT_NOT_INSTALLED, or AGENT_NOT_RUNNING). Hardening of the VM is
+// queryable through secureBootEnabled, vtpmEnabled,
+// integrityMonitoringEnabled, kmsKeys, networkTags and serviceAccountScopes,
+// and the notebook restrictions through rootAccessDisabled, terminalDisabled,
+// fileDownloadsDisabled, nbconvertDisabled and idleTimeoutSeconds. The
+// Compute Engine configuration, including network interfaces and disks, is
+// exposed through gceSetup.
 private gcp.project.workbenchService.instance @defaults("name state healthState") {
   // Project ID
   projectId string
@@ -15126,6 +15334,54 @@ private gcp.project.workbenchService.instance @defaults("name state healthState"
   networks() []gcp.project.computeService.network
   // Subnetworks the instance VM's network interfaces attach to
   subnetworks() []gcp.project.computeService.subnetwork
+  // OAuth scopes granted to the service accounts of the instance VM
+  serviceAccountScopes []string
+  // Network tags on the instance VM, which firewall rules and routes select on
+  networkTags []string
+  // Whether Secure Boot is enabled on the instance VM
+  //
+  // Null when the API returns no Shielded VM settings for the instance.
+  secureBootEnabled bool
+  // Whether a virtual Trusted Platform Module is enabled on the instance VM
+  //
+  // Null when the API returns no Shielded VM settings for the instance.
+  vtpmEnabled bool
+  // Whether Shielded VM integrity monitoring is enabled on the instance VM
+  //
+  // Null when the API returns no Shielded VM settings for the instance.
+  integrityMonitoringEnabled bool
+  // Confidential Computing technology of the instance VM
+  //
+  // For example SEV. Null when the instance is not a Confidential VM.
+  confidentialInstanceType string
+  // Customer-managed KMS keys that encrypt the boot and data disks (empty when Google-managed)
+  kmsKeys() []gcp.project.kmsService.keyring.cryptokey
+  // Whether root access to the notebook is turned off
+  //
+  // Read from the `notebook-disable-root` key of the VM metadata. Null when
+  // the key is not set or holds a value other than true or false.
+  rootAccessDisabled bool
+  // Whether the JupyterLab terminal is turned off
+  //
+  // Read from the `notebook-disable-terminal` key of the VM metadata. Null
+  // when the key is not set or holds a value other than true or false.
+  terminalDisabled bool
+  // Whether downloading files from JupyterLab is turned off
+  //
+  // Read from the `notebook-disable-downloads` key of the VM metadata. Null
+  // when the key is not set or holds a value other than true or false.
+  fileDownloadsDisabled bool
+  // Whether exporting notebooks with nbconvert is turned off
+  //
+  // Read from the `notebook-disable-nbconvert` key of the VM metadata. Null
+  // when the key is not set or holds a value other than true or false.
+  nbconvertDisabled bool
+  // Seconds of inactivity after which the instance shuts down
+  //
+  // Read from the `idle-timeout-seconds` key of the VM metadata. Null when
+  // the key is not set or is not a number, which means no idle shutdown is
+  // configured in the metadata.
+  idleTimeoutSeconds int
   // Instance creation time
   createTime time
   // Instance last update time
@@ -15270,6 +15526,68 @@ private gcp.project.composerService.environment @defaults("name state imageVersi
   privateEnvironmentEnabled bool
   // IP ranges (CIDR) allowed to access the Airflow web server (empty means open to all)
   webServerAllowedIpRanges []string
+  // Email of the service account used by the environment's node VMs
+  //
+  // Null when the API reports no service account for the environment.
+  serviceAccountEmail string
+  // Service account used by the environment's node VMs
+  //
+  // Resolved for a user-managed account of the environment's project and for
+  // a Compute Engine default service account. Null when the API reports no
+  // service account or the account belongs to another project;
+  // `serviceAccountEmail` still names it.
+  serviceAccount() gcp.project.iamService.serviceAccount
+  // Compute Engine network used for machine communications
+  //
+  // Null when the API reports no network for the environment.
+  network() gcp.project.computeService.network
+  // Compute Engine subnetwork used for machine communications
+  //
+  // Null when the API reports no subnetwork for the environment.
+  subnetwork() gcp.project.computeService.subnetwork
+  // Cloud Storage bucket used by the environment
+  //
+  // The bucket named in the environment's storage configuration, otherwise
+  // the bucket of the DAG prefix (`dagGcsPrefix` in `config`). Null when the
+  // API reports neither, or when the bucket is not among the buckets of the
+  // environment's project.
+  bucket() gcp.project.storageService.bucket
+  // Whether access to the public endpoint of the environment's GKE cluster is denied
+  //
+  // Null when the environment has no private cluster configuration.
+  privateEndpointEnabled bool
+  // Whether master authorized networks is enabled for the environment's GKE cluster
+  //
+  // Null when the API reports no master authorized networks configuration
+  // for the environment.
+  masterAuthorizedNetworksEnabled bool
+  // CIDR blocks of the external networks that can reach the GKE cluster's control plane
+  //
+  // The blocks listed in the master authorized networks configuration. Null
+  // when the API reports no such configuration for the environment.
+  masterAuthorizedNetworksCidrs []string
+  // Names of the additional environment variables of the Airflow processes
+  //
+  // Sorted variable names only. This field never carries the values, which
+  // can hold credentials.
+  environmentVariableNames []string
+  // Names of the overridden Apache Airflow configuration properties
+  //
+  // Sorted property names only, each made of the section and the property
+  // name separated by a hyphen, for example
+  // `core-dags_are_paused_at_creation`. This field never carries the values,
+  // which can hold credentials.
+  airflowConfigOverrideNames []string
+  // Custom PyPI packages installed in the environment
+  //
+  // Keys are the package names, values the extras and version specifier. An
+  // empty value means the package is not pinned to a version specifier.
+  pypiPackages map[string]string
+  // Whether the web server uses custom plugins
+  //
+  // Values include WEB_SERVER_PLUGINS_MODE_UNSPECIFIED, PLUGINS_DISABLED, and
+  // PLUGINS_ENABLED. Null when the API reports no mode.
+  webServerPluginsMode string
 }
 
 // Google Cloud (GCP) Cloud Healthcare API
@@ -16142,8 +16460,14 @@ private gcp.project.computeService.instanceTemplate @defaults("name description"
 // with and the OAuth scopes granted to them, the Spot and preemptible
 // lifecycle settings (`preemptible`, `provisioningModel`,
 // `instanceTerminationAction`), nested virtualization, and the `labels`
-// applied to the VMs. Auditing the template catches a misconfiguration before
-// a managed instance group multiplies it across a fleet.
+// applied to the VMs. The `nics` list carries the network interfaces with the
+// `network` and `subnetwork` each attaches to and its external IP
+// configurations. The security predicates (`hasPublicIp`,
+// `usesDefaultServiceAccount`, `hasFullCloudPlatformScope`,
+// `blockProjectSshKeysEnabled`, `osLoginEnabled`, `serialPortEnabled`) answer
+// the same posture checks as on a running instance. Auditing the template
+// catches a misconfiguration before a managed instance group multiplies it
+// across a fleet.
 private gcp.project.computeService.instanceTemplate.instanceProperties @defaults("machineType") {
   // Machine type the VMs run on, as a bare name such as n2-standard-4
   machineType string
@@ -16211,6 +16535,62 @@ private gcp.project.computeService.instanceTemplate.instanceProperties @defaults
   networkInterfaces []dict
   // GPUs attached to each VM, with their type and count
   accelerators []gcp.project.computeService.instance.accelerator
+  // Network interfaces the VMs are created with
+  //
+  // One entry per interface of the template, in template order. Each resolves
+  // the `network` and `subnetwork` it attaches to and lists the external IP
+  // configurations in `externalIpConfigs`. The addresses themselves are
+  // usually empty, because Compute Engine assigns them when a VM is created.
+  nics []gcp.project.computeService.instance.networkInterface
+  // VPC networks the VMs are attached to
+  //
+  // Networks resolved from every network interface of the template.
+  networks() []gcp.project.computeService.network
+  // VPC subnetworks the VMs are attached to
+  //
+  // Subnetworks resolved from every network interface of the template. An
+  // interface that names only a network, and leaves the subnetwork to be
+  // chosen when a VM is created, contributes no entry.
+  subnetworks() []gcp.project.computeService.subnetwork
+  // Whether the VMs get at least one external IP address
+  //
+  // True when a network interface carries an external IPv4 configuration (an
+  // access config) or an external IPv6 configuration (an IPv6 access config).
+  // False when the template has interfaces and none of them carries one. Null
+  // when the template defines no network interface.
+  hasPublicIp() bool
+  // Whether the VMs run as the default Compute Engine service account
+  //
+  // True when a service account of the template is
+  // <projectNumber>-compute@developer.gserviceaccount.com or the alias
+  // `default`, which Compute Engine resolves to that account when a VM is
+  // created. False when the template names other accounts or none: VMs created
+  // from a template without a service account run without one.
+  usesDefaultServiceAccount() bool
+  // Whether any service account of the template has the broad cloud-platform OAuth scope
+  //
+  // False when the template has no service account, because the VMs then have
+  // no OAuth scope at all.
+  hasFullCloudPlatformScope() bool
+  // Whether the template metadata 'block-project-ssh-keys' is true
+  //
+  // False when the template does not set the key, which leaves project-wide
+  // SSH keys accepted on the VMs.
+  blockProjectSshKeysEnabled() bool
+  // Whether OS Login is enabled on the VMs
+  //
+  // Reads the template metadata `enable-oslogin`, falling back to the project
+  // `commonInstanceMetadata` value when the template does not set it, which a
+  // VM created from the template inherits. Null when the template does not set
+  // the key and its project cannot be determined.
+  osLoginEnabled() bool
+  // Whether interactive serial console access is enabled on the VMs
+  //
+  // Reads the template metadata `serial-port-enable`, falling back to the
+  // project `commonInstanceMetadata` value when the template does not set it,
+  // which a VM created from the template inherits. Null when the template does
+  // not set the key and its project cannot be determined.
+  serialPortEnabled() bool
 }
 
 // Google Cloud (GCP) Cloud Deploy
@@ -23643,6 +24023,71 @@ private gcp.project.cloudBuildService.trigger @defaults("name description disabl
   bitbucketServer gcp.project.cloudBuildService.trigger.bitbucketServerEventsConfig
   // Developer Connect event configuration
   developerConnect gcp.project.cloudBuildService.trigger.developerConnectEventConfig
+  // Whether a build from this trigger waits for manual approval before it starts
+  //
+  // False when the trigger has no approval configuration. Without approval, an
+  // event that fires the trigger (for example a pull request) starts a build
+  // under the trigger's service account right away.
+  approvalRequired bool
+  // File globs a changed file must match for the trigger to fire
+  //
+  // Empty when every changed file counts.
+  includedFiles []string
+  // File globs whose changes do not fire the trigger
+  ignoredFiles []string
+  // Where the build configuration comes from
+  //
+  // INLINE for a build definition stored in the trigger, FILENAME for a build
+  // configuration file in the triggering repository, GIT_FILE_SOURCE for a
+  // file in the repository named by `gitFileSource`, and AUTODETECT when Cloud
+  // Build looks for a cloudbuild.yaml or Dockerfile. Null when the trigger
+  // sets none of them.
+  buildDefinitionType string
+  // Git repository file that holds the build configuration
+  //
+  // Dict with the keys `path`, `uri`, `repoType` (for example GITHUB,
+  // CLOUD_SOURCE_REPOSITORIES, BITBUCKET_SERVER, GITLAB, or UNKNOWN),
+  // `revision`, `repository`, `githubEnterpriseConfig`, and
+  // `bitbucketServerConfig`. A key is absent when the trigger does not set it.
+  // Null unless `buildDefinitionType` is GIT_FILE_SOURCE.
+  gitFileSource dict
+  // Git repository and revision a manual, Pub/Sub, or webhook trigger builds
+  //
+  // Dict with the keys `uri`, `ref`, `repoType`, `repository`,
+  // `githubEnterpriseConfig`, and `bitbucketServerConfig`. A key is absent
+  // when the trigger does not set it. Null when the trigger builds the
+  // repository of the event that fired it.
+  sourceToBuild dict
+  // Steps of the inline build definition
+  //
+  // One dict per step with the keys `id`, `name` (the builder image),
+  // `entrypoint`, `dir`, `waitFor`, `envNames`, `secretEnv`, `hasArgs`,
+  // `hasScript`, and `allowFailure`. Only the structure of a step is reported:
+  // `envNames` and `secretEnv` list variable names, and environment values,
+  // arguments, and script contents are left out because they can hold
+  // credentials. Null unless `buildDefinitionType` is INLINE.
+  inlineBuildSteps []dict
+  // Names of the substitutions the inline build definition declares
+  //
+  // Names only. The values are left out because they can hold credentials.
+  // Null unless `buildDefinitionType` is INLINE.
+  inlineBuildSubstitutionNames []string
+  // Whether the inline build definition is given secrets
+  //
+  // True when the build declares Secret Manager or KMS-encrypted secrets, or
+  // a step reads a secret environment variable. False does not rule out
+  // credentials written directly into environment values or arguments. Null
+  // unless `buildDefinitionType` is INLINE, so a build configuration kept in a
+  // repository file is not reported as free of secrets.
+  inlineBuildUsesSecrets bool
+  // Whether builds run as the project's default Cloud Build service account
+  //
+  // True when the trigger names no service account, so builds run as the
+  // project default, which can be the legacy Cloud Build service account with
+  // broad project permissions. False when the trigger names a service
+  // account (see `iamServiceAccount`). Null when only the inline build
+  // definition names one.
+  usesDefaultServiceAccount bool
 }
 
 // Google Cloud (GCP) Cloud Build trigger Bitbucket Server events configuration

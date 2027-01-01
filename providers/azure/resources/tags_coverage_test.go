@@ -33,6 +33,7 @@ var untaggableWithLocation = map[string]string{
 	"azure.subscription.networkService.routeFilter.rule":              "armnetwork.RouteFilterRule is a proxy child of the filter",
 	"azure.subscription.policy.assignment":                            "armpolicy.Assignment has Location but no Tags; the location is only set when the assignment carries a managed identity",
 	"azure.subscription.recoveryServicesService.deletedVault":         "armrecoveryservices.DeletedVault has neither Location nor Tags; location is derived from the per-region listing",
+	"azure.subscription.serviceBusService.namespace.replicaLocation":  "armservicebus.NamespaceReplicaLocation is a replication region of the namespace, not a tracked resource",
 	"azure.subscription.sqlService.database.dataMaskingPolicy":        "armsql.DataMaskingPolicy is a proxy child of the database",
 	"azure.subscription.sqlService.server.failoverGroup.partner":      "armsql.PartnerInfo is a descriptor of another server, not a tracked resource; its Location is that server's region and the server itself carries the tags",
 }

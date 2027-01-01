@@ -182,23 +182,18 @@ func (s *Service) detect(asset *inventory.Asset, conn *connection.MysqldbConnect
 	if err != nil {
 		return err
 	}
+	version, err := conn.Version()
+	if err != nil {
+		return err
+	}
 
 	if db := conn.ScopedDatabase(); db != "" {
 		id := connection.NewMysqldbDatabaseIdentifier(serverID, db)
 		asset.Id = id
 		asset.Name = db
-		asset.Platform = connection.NewMysqldbDatabasePlatform(serverID, db)
+		asset.Platform = connection.NewMysqldbDatabasePlatform(serverID, db, version)
 		asset.PlatformIds = []string{id}
 		return nil
-	}
-
-	client, err := conn.Client()
-	if err != nil {
-		return err
-	}
-	var version string
-	if err := client.QueryRowContext(context.Background(), "SELECT @@version").Scan(&version); err != nil {
-		return err
 	}
 
 	id := connection.NewMysqldbServerIdentifier(serverID)

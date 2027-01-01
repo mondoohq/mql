@@ -263,6 +263,10 @@ func NewPlanConnection(id uint32, asset *inventory.Asset) (*Connection, error) {
 
 	assetType = planfile
 	planfile := cc.Options["path"]
+	hclSource, workspace, err := readHclSourceOptions(cc)
+	if err != nil {
+		return nil, err
+	}
 	log.Debug().Str("path", planfile).Msg("load terraform plan file")
 	data, err := os.ReadFile(planfile)
 	if err != nil {
@@ -282,6 +286,8 @@ func NewPlanConnection(id uint32, asset *inventory.Asset) (*Connection, error) {
 		Connection: plugin.NewConnection(id, asset),
 		asset:      asset,
 		assetType:  assetType,
+		hclSource:  hclSource,
+		workspace:  workspace,
 
 		plan: &tfPlan,
 		// As with state files, the provider addresses name the registry of the

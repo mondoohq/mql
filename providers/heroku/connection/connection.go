@@ -124,7 +124,7 @@ func (c *HerokuConnection) Account(ctx context.Context) (*heroku.Account, error)
 	}
 	acc, err := c.client.AccountInfo(ctx)
 	if err != nil {
-		err = Classify(err, ScopeRead)
+		err = Classify(err, ScopeIdentity)
 		if IsLasting(err) {
 			c.accountErr = err
 		}

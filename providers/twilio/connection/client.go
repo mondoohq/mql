@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
 
 // pageSize is the largest page the Twilio list endpoints accept.
@@ -66,7 +67,7 @@ func IsNotFound(err error) bool {
 
 // Classify wraps a refused API call in the matching error kind (ADR 046) and
 // returns any other error unchanged: 401 is Unauthenticated, 403 Forbidden,
-// 429 TooManyRequests and a 5xx Unavailable.
+// 429 TooManyRequests and 503 Unavailable.
 func Classify(err error) error {
 	var apiErr *APIError
 	if !errors.As(err, &apiErr) {
@@ -83,7 +84,7 @@ func Classify(err error) error {
 		}
 		return llx.TooManyRequests(err)
 	case apiErr.StatusCode >= 500:
-		return llx.Unavailable(err)
+		return plugin.ClassifyHTTPStatus(err, apiErr.StatusCode, nil)
 	}
 	return err
 }
@@ -171,7 +172,7 @@ func (c *TwilioConnection) do(ctx context.Context, rawURL string) ([]byte, error
 	path := req.URL.Path
 	resp, err := c.client.Do(req)
 	if err != nil {
-		return nil, llx.Unavailable(fmt.Errorf("twilio API %s: %w", path, err))
+		return nil, plugin.ClassifyTransport(fmt.Errorf("twilio API %s: %w", path, err))
 	}
 	defer resp.Body.Close()
 

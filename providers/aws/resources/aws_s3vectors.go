@@ -337,6 +337,13 @@ func (a *mqlAwsS3vectorsVectorBucket) hasWildcardPolicy() (bool, error) {
 	return resourceIsPublicOrUnknown(a.GetPolicyStatements(), &a.HasWildcardPolicy)
 }
 
+// externalAccountPrincipals lists the accounts other than the vector bucket's own
+// that the policy names as principals. It is null when policyStatements is,
+// which is the policy nobody was allowed to read.
+func (a *mqlAwsS3vectorsVectorBucket) externalAccountPrincipals() ([]any, error) {
+	return resourceExternalAccountPrincipals(a.GetPolicyStatements(), &a.ExternalAccountPrincipals, a.Arn.Data)
+}
+
 func (a *mqlAwsS3vectorsVectorBucket) tags() (map[string]any, error) {
 	return a.resolveTags(&a.Tags, func() (map[string]any, error) {
 		conn := a.MqlRuntime.Connection.(*connection.AwsConnection)

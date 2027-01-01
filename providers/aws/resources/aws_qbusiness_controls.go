@@ -459,6 +459,18 @@ func (a *mqlAwsQBusinessApplication) hasWildcardPolicy() (bool, error) {
 	return resourceIsPublicOrUnknown(a.GetPolicyStatements(), &a.HasWildcardPolicy)
 }
 
+// externalAccountPrincipals lists the accounts other than the application's
+// own that the policy names as principals. It is null when policyStatements
+// is, which is the policy nobody was allowed to read.
+func (a *mqlAwsQBusinessApplication) externalAccountPrincipals() ([]any, error) {
+	// arn is a computed field here, as policyStatements reads it.
+	appArn := a.GetArn()
+	if appArn.Error != nil {
+		return nil, appArn.Error
+	}
+	return resourceExternalAccountPrincipals(a.GetPolicyStatements(), &a.ExternalAccountPrincipals, appArn.Data)
+}
+
 // --- Data accessors ---
 
 type mqlAwsQBusinessDataAccessorInternal struct {

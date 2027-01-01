@@ -70,25 +70,19 @@ func (r *mqlAlicloudLogProject) apiKeys() ([]any, error) {
 	offset := int32(0)
 	size := int32(100)
 	pages := 0
-	firstPage := true
 	for {
 		resp, err := client.ListApiKeys(new(projectName), &slsclient.ListApiKeysRequest{
 			Offset: new(offset),
 			Size:   new(size),
 		})
 		if err != nil {
-			// A first-page error means the project has no API key surface or
-			// the credential lacks log:ListApiKeys here; skip it. A later-page
-			// error is real, and truncating the list silently would report
-			// fewer standing credentials than exist.
-			if firstPage {
-				log.Debug().Err(err).Str("project", projectName).
-					Msg("alicloud> could not list Log Service API keys")
+			// the project's region may not offer this part of Log Service
+			if offset == 0 && alicloudNotOffered(err) {
+				log.Debug().Err(err).Str("project", projectName).Msg("alicloud> no apiKeys to list for the project")
 				break
 			}
-			return nil, err
+			return unreadField(err, &r.ApiKeys, "log:ListApiKeys")
 		}
-		firstPage = false
 		if resp == nil || resp.Body == nil {
 			break
 		}

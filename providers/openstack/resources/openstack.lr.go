@@ -37,6 +37,7 @@ const (
 	ResourceOpenstackFloatingIpPortForwarding           string = "openstack.floatingIp.portForwarding"
 	ResourceOpenstackSecurityGroup                      string = "openstack.securityGroup"
 	ResourceOpenstackSecurityGroupRule                  string = "openstack.securityGroup.rule"
+	ResourceOpenstackSecurityGroupDefaultRule           string = "openstack.securityGroup.defaultRule"
 	ResourceOpenstackBlockstorageVolume                 string = "openstack.blockstorage.volume"
 	ResourceOpenstackBlockstorageSnapshot               string = "openstack.blockstorage.snapshot"
 	ResourceOpenstackImage                              string = "openstack.image"
@@ -44,6 +45,8 @@ const (
 	ResourceOpenstackKeymanagerContainer                string = "openstack.keymanager.container"
 	ResourceOpenstackKeymanagerOrder                    string = "openstack.keymanager.order"
 	ResourceOpenstackOctaviaLoadBalancer                string = "openstack.octavia.loadBalancer"
+	ResourceOpenstackOctaviaFlavor                      string = "openstack.octavia.flavor"
+	ResourceOpenstackOctaviaFlavorProfile               string = "openstack.octavia.flavorProfile"
 	ResourceOpenstackOctaviaLoadBalancerExposure        string = "openstack.octavia.loadBalancer.exposure"
 	ResourceOpenstackOctaviaListener                    string = "openstack.octavia.listener"
 	ResourceOpenstackOctaviaPool                        string = "openstack.octavia.pool"
@@ -67,6 +70,7 @@ const (
 	ResourceOpenstackObjectstorageContainer             string = "openstack.objectstorage.container"
 	ResourceOpenstackObjectstorageObject                string = "openstack.objectstorage.object"
 	ResourceOpenstackDnsZone                            string = "openstack.dns.zone"
+	ResourceOpenstackDnsZoneShare                       string = "openstack.dns.zone.share"
 	ResourceOpenstackDnsRecordset                       string = "openstack.dns.recordset"
 	ResourceOpenstackComputeHypervisor                  string = "openstack.compute.hypervisor"
 	ResourceOpenstackComputeService                     string = "openstack.compute.service"
@@ -77,9 +81,13 @@ const (
 	ResourceOpenstackCredential                         string = "openstack.credential"
 	ResourceOpenstackEc2Credential                      string = "openstack.ec2Credential"
 	ResourceOpenstackTrust                              string = "openstack.trust"
+	ResourceOpenstackOauthConsumer                      string = "openstack.oauthConsumer"
+	ResourceOpenstackOauthAccessToken                   string = "openstack.oauthAccessToken"
 	ResourceOpenstackIdentityService                    string = "openstack.identity.service"
 	ResourceOpenstackIdentityEndpoint                   string = "openstack.identity.endpoint"
 	ResourceOpenstackIdentityRegion                     string = "openstack.identity.region"
+	ResourceOpenstackIdentityRegisteredLimit            string = "openstack.identity.registeredLimit"
+	ResourceOpenstackIdentityLimit                      string = "openstack.identity.limit"
 	ResourceOpenstackComputeAggregate                   string = "openstack.compute.aggregate"
 	ResourceOpenstackComputeLimits                      string = "openstack.compute.limits"
 	ResourceOpenstackPlacementResourceProvider          string = "openstack.placement.resourceProvider"
@@ -90,9 +98,14 @@ const (
 	ResourceOpenstackSharedfilesystemShareAccessRule    string = "openstack.sharedfilesystem.share.accessRule"
 	ResourceOpenstackSharedfilesystemSecurityService    string = "openstack.sharedfilesystem.securityService"
 	ResourceOpenstackSharedfilesystemShareNetwork       string = "openstack.sharedfilesystem.shareNetwork"
+	ResourceOpenstackSharedfilesystemShareType          string = "openstack.sharedfilesystem.shareType"
+	ResourceOpenstackSharedfilesystemSnapshot           string = "openstack.sharedfilesystem.snapshot"
 	ResourceOpenstackContainerinfraCluster              string = "openstack.containerinfra.cluster"
+	ResourceOpenstackContainerinfraClusterExposure      string = "openstack.containerinfra.cluster.exposure"
 	ResourceOpenstackContainerinfraClusterTemplate      string = "openstack.containerinfra.clusterTemplate"
 	ResourceOpenstackDbInstance                         string = "openstack.db.instance"
+	ResourceOpenstackDbUserAccount                      string = "openstack.db.userAccount"
+	ResourceOpenstackDbBackup                           string = "openstack.db.backup"
 	ResourceOpenstackBaremetalNode                      string = "openstack.baremetal.node"
 	ResourceOpenstackBaremetalPort                      string = "openstack.baremetal.port"
 	ResourceOpenstackOrchestrationStack                 string = "openstack.orchestration.stack"
@@ -206,6 +219,10 @@ func init() {
 			// to override args, implement: initOpenstackSecurityGroupRule(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createOpenstackSecurityGroupRule,
 		},
+		"openstack.securityGroup.defaultRule": {
+			// to override args, implement: initOpenstackSecurityGroupDefaultRule(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOpenstackSecurityGroupDefaultRule,
+		},
 		"openstack.blockstorage.volume": {
 			Init:   initOpenstackBlockstorageVolume,
 			Create: createOpenstackBlockstorageVolume,
@@ -233,6 +250,14 @@ func init() {
 		"openstack.octavia.loadBalancer": {
 			Init:   initOpenstackOctaviaLoadBalancer,
 			Create: createOpenstackOctaviaLoadBalancer,
+		},
+		"openstack.octavia.flavor": {
+			// to override args, implement: initOpenstackOctaviaFlavor(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOpenstackOctaviaFlavor,
+		},
+		"openstack.octavia.flavorProfile": {
+			// to override args, implement: initOpenstackOctaviaFlavorProfile(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOpenstackOctaviaFlavorProfile,
 		},
 		"openstack.octavia.loadBalancer.exposure": {
 			// to override args, implement: initOpenstackOctaviaLoadBalancerExposure(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -326,6 +351,10 @@ func init() {
 			Init:   initOpenstackDnsZone,
 			Create: createOpenstackDnsZone,
 		},
+		"openstack.dns.zone.share": {
+			// to override args, implement: initOpenstackDnsZoneShare(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOpenstackDnsZoneShare,
+		},
 		"openstack.dns.recordset": {
 			Init:   initOpenstackDnsRecordset,
 			Create: createOpenstackDnsRecordset,
@@ -366,6 +395,14 @@ func init() {
 			Init:   initOpenstackTrust,
 			Create: createOpenstackTrust,
 		},
+		"openstack.oauthConsumer": {
+			// to override args, implement: initOpenstackOauthConsumer(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOpenstackOauthConsumer,
+		},
+		"openstack.oauthAccessToken": {
+			// to override args, implement: initOpenstackOauthAccessToken(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOpenstackOauthAccessToken,
+		},
 		"openstack.identity.service": {
 			Init:   initOpenstackIdentityService,
 			Create: createOpenstackIdentityService,
@@ -377,6 +414,14 @@ func init() {
 		"openstack.identity.region": {
 			Init:   initOpenstackIdentityRegion,
 			Create: createOpenstackIdentityRegion,
+		},
+		"openstack.identity.registeredLimit": {
+			// to override args, implement: initOpenstackIdentityRegisteredLimit(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOpenstackIdentityRegisteredLimit,
+		},
+		"openstack.identity.limit": {
+			// to override args, implement: initOpenstackIdentityLimit(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOpenstackIdentityLimit,
 		},
 		"openstack.compute.aggregate": {
 			Init:   initOpenstackComputeAggregate,
@@ -418,9 +463,21 @@ func init() {
 			Init:   initOpenstackSharedfilesystemShareNetwork,
 			Create: createOpenstackSharedfilesystemShareNetwork,
 		},
+		"openstack.sharedfilesystem.shareType": {
+			// to override args, implement: initOpenstackSharedfilesystemShareType(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOpenstackSharedfilesystemShareType,
+		},
+		"openstack.sharedfilesystem.snapshot": {
+			// to override args, implement: initOpenstackSharedfilesystemSnapshot(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOpenstackSharedfilesystemSnapshot,
+		},
 		"openstack.containerinfra.cluster": {
 			Init:   initOpenstackContainerinfraCluster,
 			Create: createOpenstackContainerinfraCluster,
+		},
+		"openstack.containerinfra.cluster.exposure": {
+			// to override args, implement: initOpenstackContainerinfraClusterExposure(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOpenstackContainerinfraClusterExposure,
 		},
 		"openstack.containerinfra.clusterTemplate": {
 			Init:   initOpenstackContainerinfraClusterTemplate,
@@ -429,6 +486,14 @@ func init() {
 		"openstack.db.instance": {
 			Init:   initOpenstackDbInstance,
 			Create: createOpenstackDbInstance,
+		},
+		"openstack.db.userAccount": {
+			// to override args, implement: initOpenstackDbUserAccount(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOpenstackDbUserAccount,
+		},
+		"openstack.db.backup": {
+			// to override args, implement: initOpenstackDbBackup(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOpenstackDbBackup,
 		},
 		"openstack.baremetal.node": {
 			Init:   initOpenstackBaremetalNode,
@@ -611,6 +676,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"openstack.region": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstack).GetRegion()).ToDataRes(types.Resource("openstack.identity.region"))
 	},
+	"openstack.authenticatedUser": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstack).GetAuthenticatedUser()).ToDataRes(types.Resource("openstack.user"))
+	},
 	"openstack.projects": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstack).GetProjects()).ToDataRes(types.Array(types.Resource("openstack.project")))
 	},
@@ -632,6 +700,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"openstack.trusts": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstack).GetTrusts()).ToDataRes(types.Array(types.Resource("openstack.trust")))
 	},
+	"openstack.oauthConsumers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstack).GetOauthConsumers()).ToDataRes(types.Array(types.Resource("openstack.oauthConsumer")))
+	},
 	"openstack.identityServices": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstack).GetIdentityServices()).ToDataRes(types.Array(types.Resource("openstack.identity.service")))
 	},
@@ -640,6 +711,18 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"openstack.regions": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstack).GetRegions()).ToDataRes(types.Array(types.Resource("openstack.identity.region")))
+	},
+	"openstack.identityRegisteredLimits": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstack).GetIdentityRegisteredLimits()).ToDataRes(types.Array(types.Resource("openstack.identity.registeredLimit")))
+	},
+	"openstack.identityLimits": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstack).GetIdentityLimits()).ToDataRes(types.Array(types.Resource("openstack.identity.limit")))
+	},
+	"openstack.identityLimitEnforcementModelName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstack).GetIdentityLimitEnforcementModelName()).ToDataRes(types.String)
+	},
+	"openstack.identityLimitEnforcementModelDescription": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstack).GetIdentityLimitEnforcementModelDescription()).ToDataRes(types.String)
 	},
 	"openstack.roleAssignments": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstack).GetRoleAssignments()).ToDataRes(types.Array(types.Resource("openstack.identity.roleAssignment")))
@@ -713,6 +796,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"openstack.addressGroups": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstack).GetAddressGroups()).ToDataRes(types.Array(types.Resource("openstack.network.addressGroup")))
 	},
+	"openstack.securityGroupDefaultRules": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstack).GetSecurityGroupDefaultRules()).ToDataRes(types.Array(types.Resource("openstack.securityGroup.defaultRule")))
+	},
 	"openstack.volumes": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstack).GetVolumes()).ToDataRes(types.Array(types.Resource("openstack.blockstorage.volume")))
 	},
@@ -760,6 +846,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"openstack.amphorae": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstack).GetAmphorae()).ToDataRes(types.Array(types.Resource("openstack.octavia.amphora")))
+	},
+	"openstack.loadBalancerFlavors": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstack).GetLoadBalancerFlavors()).ToDataRes(types.Array(types.Resource("openstack.octavia.flavor")))
+	},
+	"openstack.loadBalancerFlavorProfiles": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstack).GetLoadBalancerFlavorProfiles()).ToDataRes(types.Array(types.Resource("openstack.octavia.flavorProfile")))
 	},
 	"openstack.subnetPools": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstack).GetSubnetPools()).ToDataRes(types.Array(types.Resource("openstack.subnetPool")))
@@ -836,6 +928,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"openstack.shareTransfers": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstack).GetShareTransfers()).ToDataRes(types.Array(types.Resource("openstack.sharedfilesystem.transfer")))
 	},
+	"openstack.shareTypes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstack).GetShareTypes()).ToDataRes(types.Array(types.Resource("openstack.sharedfilesystem.shareType")))
+	},
+	"openstack.shareSnapshots": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstack).GetShareSnapshots()).ToDataRes(types.Array(types.Resource("openstack.sharedfilesystem.snapshot")))
+	},
 	"openstack.clusters": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstack).GetClusters()).ToDataRes(types.Array(types.Resource("openstack.containerinfra.cluster")))
 	},
@@ -880,6 +978,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"openstack.project.parent": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstackProject).GetParent()).ToDataRes(types.Resource("openstack.project"))
+	},
+	"openstack.project.endpoints": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackProject).GetEndpoints()).ToDataRes(types.Array(types.Resource("openstack.identity.endpoint")))
+	},
+	"openstack.project.identityLimits": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackProject).GetIdentityLimits()).ToDataRes(types.Array(types.Resource("openstack.identity.limit")))
 	},
 	"openstack.user.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstackUser).GetId()).ToDataRes(types.String)
@@ -932,6 +1036,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"openstack.user.ec2Credentials": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstackUser).GetEc2Credentials()).ToDataRes(types.Array(types.Resource("openstack.ec2Credential")))
 	},
+	"openstack.user.delegatedTrusts": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackUser).GetDelegatedTrusts()).ToDataRes(types.Array(types.Resource("openstack.trust")))
+	},
+	"openstack.user.receivedTrusts": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackUser).GetReceivedTrusts()).ToDataRes(types.Array(types.Resource("openstack.trust")))
+	},
+	"openstack.user.oauthAccessTokens": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackUser).GetOauthAccessTokens()).ToDataRes(types.Array(types.Resource("openstack.oauthAccessToken")))
+	},
 	"openstack.role.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstackRole).GetId()).ToDataRes(types.String)
 	},
@@ -961,6 +1074,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"openstack.domain.projects": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstackDomain).GetProjects()).ToDataRes(types.Array(types.Resource("openstack.project")))
+	},
+	"openstack.domain.passwordRegex": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackDomain).GetPasswordRegex()).ToDataRes(types.String)
+	},
+	"openstack.domain.passwordRegexDescription": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackDomain).GetPasswordRegexDescription()).ToDataRes(types.String)
+	},
+	"openstack.domain.identityLimits": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackDomain).GetIdentityLimits()).ToDataRes(types.Array(types.Resource("openstack.identity.limit")))
 	},
 	"openstack.group.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstackGroup).GetId()).ToDataRes(types.String)
@@ -1592,6 +1714,48 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"openstack.securityGroup.rule.project": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstackSecurityGroupRule).GetProject()).ToDataRes(types.Resource("openstack.project"))
 	},
+	"openstack.securityGroup.defaultRule.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackSecurityGroupDefaultRule).GetId()).ToDataRes(types.String)
+	},
+	"openstack.securityGroup.defaultRule.direction": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackSecurityGroupDefaultRule).GetDirection()).ToDataRes(types.String)
+	},
+	"openstack.securityGroup.defaultRule.ethertype": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackSecurityGroupDefaultRule).GetEthertype()).ToDataRes(types.String)
+	},
+	"openstack.securityGroup.defaultRule.protocol": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackSecurityGroupDefaultRule).GetProtocol()).ToDataRes(types.String)
+	},
+	"openstack.securityGroup.defaultRule.portRangeMin": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackSecurityGroupDefaultRule).GetPortRangeMin()).ToDataRes(types.Int)
+	},
+	"openstack.securityGroup.defaultRule.portRangeMax": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackSecurityGroupDefaultRule).GetPortRangeMax()).ToDataRes(types.Int)
+	},
+	"openstack.securityGroup.defaultRule.remoteIpPrefix": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackSecurityGroupDefaultRule).GetRemoteIpPrefix()).ToDataRes(types.String)
+	},
+	"openstack.securityGroup.defaultRule.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackSecurityGroupDefaultRule).GetDescription()).ToDataRes(types.String)
+	},
+	"openstack.securityGroup.defaultRule.matchesOwnGroup": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackSecurityGroupDefaultRule).GetMatchesOwnGroup()).ToDataRes(types.Bool)
+	},
+	"openstack.securityGroup.defaultRule.remoteGroup": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackSecurityGroupDefaultRule).GetRemoteGroup()).ToDataRes(types.Resource("openstack.securityGroup"))
+	},
+	"openstack.securityGroup.defaultRule.remoteAddressGroup": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackSecurityGroupDefaultRule).GetRemoteAddressGroup()).ToDataRes(types.Resource("openstack.network.addressGroup"))
+	},
+	"openstack.securityGroup.defaultRule.usedInDefaultSecurityGroup": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackSecurityGroupDefaultRule).GetUsedInDefaultSecurityGroup()).ToDataRes(types.Bool)
+	},
+	"openstack.securityGroup.defaultRule.usedInCustomSecurityGroups": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackSecurityGroupDefaultRule).GetUsedInCustomSecurityGroups()).ToDataRes(types.Bool)
+	},
+	"openstack.securityGroup.defaultRule.includesPublicSource": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackSecurityGroupDefaultRule).GetIncludesPublicSource()).ToDataRes(types.Bool)
+	},
 	"openstack.blockstorage.volume.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstackBlockstorageVolume).GetId()).ToDataRes(types.String)
 	},
@@ -1964,6 +2128,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"openstack.octavia.loadBalancer.vipSubnet": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstackOctaviaLoadBalancer).GetVipSubnet()).ToDataRes(types.Resource("openstack.subnet"))
 	},
+	"openstack.octavia.loadBalancer.vipQosPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackOctaviaLoadBalancer).GetVipQosPolicy()).ToDataRes(types.Resource("openstack.qosPolicy"))
+	},
+	"openstack.octavia.loadBalancer.flavor": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackOctaviaLoadBalancer).GetFlavor()).ToDataRes(types.Resource("openstack.octavia.flavor"))
+	},
 	"openstack.octavia.loadBalancer.listeners": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstackOctaviaLoadBalancer).GetListeners()).ToDataRes(types.Array(types.Resource("openstack.octavia.listener")))
 	},
@@ -1978,6 +2148,33 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"openstack.octavia.loadBalancer.vipSecurityGroups": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstackOctaviaLoadBalancer).GetVipSecurityGroups()).ToDataRes(types.Array(types.Resource("openstack.securityGroup")))
+	},
+	"openstack.octavia.flavor.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackOctaviaFlavor).GetId()).ToDataRes(types.String)
+	},
+	"openstack.octavia.flavor.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackOctaviaFlavor).GetName()).ToDataRes(types.String)
+	},
+	"openstack.octavia.flavor.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackOctaviaFlavor).GetDescription()).ToDataRes(types.String)
+	},
+	"openstack.octavia.flavor.enabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackOctaviaFlavor).GetEnabled()).ToDataRes(types.Bool)
+	},
+	"openstack.octavia.flavor.profile": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackOctaviaFlavor).GetProfile()).ToDataRes(types.Resource("openstack.octavia.flavorProfile"))
+	},
+	"openstack.octavia.flavorProfile.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackOctaviaFlavorProfile).GetId()).ToDataRes(types.String)
+	},
+	"openstack.octavia.flavorProfile.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackOctaviaFlavorProfile).GetName()).ToDataRes(types.String)
+	},
+	"openstack.octavia.flavorProfile.providerName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackOctaviaFlavorProfile).GetProviderName()).ToDataRes(types.String)
+	},
+	"openstack.octavia.flavorProfile.flavorData": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackOctaviaFlavorProfile).GetFlavorData()).ToDataRes(types.Dict)
 	},
 	"openstack.octavia.loadBalancer.exposure.internetReachable": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstackOctaviaLoadBalancerExposure).GetInternetReachable()).ToDataRes(types.Bool)
@@ -2014,6 +2211,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"openstack.octavia.listener.provisioningStatus": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstackOctaviaListener).GetProvisioningStatus()).ToDataRes(types.String)
+	},
+	"openstack.octavia.listener.operatingStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackOctaviaListener).GetOperatingStatus()).ToDataRes(types.String)
 	},
 	"openstack.octavia.listener.tlsCiphers": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstackOctaviaListener).GetTlsCiphers()).ToDataRes(types.String)
@@ -2819,6 +3019,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"openstack.objectstorage.account.metadata": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstackObjectstorageAccount).GetMetadata()).ToDataRes(types.Map(types.String, types.String))
 	},
+	"openstack.objectstorage.account.adminAcl": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackObjectstorageAccount).GetAdminAcl()).ToDataRes(types.Array(types.String))
+	},
+	"openstack.objectstorage.account.readWriteAcl": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackObjectstorageAccount).GetReadWriteAcl()).ToDataRes(types.Array(types.String))
+	},
+	"openstack.objectstorage.account.readOnlyAcl": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackObjectstorageAccount).GetReadOnlyAcl()).ToDataRes(types.Array(types.String))
+	},
 	"openstack.objectstorage.container.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstackObjectstorageContainer).GetName()).ToDataRes(types.String)
 	},
@@ -2866,6 +3075,21 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"openstack.objectstorage.container.public": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstackObjectstorageContainer).GetPublic()).ToDataRes(types.Bool)
+	},
+	"openstack.objectstorage.container.webIndex": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackObjectstorageContainer).GetWebIndex()).ToDataRes(types.String)
+	},
+	"openstack.objectstorage.container.webListingsEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackObjectstorageContainer).GetWebListingsEnabled()).ToDataRes(types.Bool)
+	},
+	"openstack.objectstorage.container.corsAllowedOrigins": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackObjectstorageContainer).GetCorsAllowedOrigins()).ToDataRes(types.Array(types.String))
+	},
+	"openstack.objectstorage.container.quotaBytes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackObjectstorageContainer).GetQuotaBytes()).ToDataRes(types.Int)
+	},
+	"openstack.objectstorage.container.quotaObjectCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackObjectstorageContainer).GetQuotaObjectCount()).ToDataRes(types.Int)
 	},
 	"openstack.objectstorage.container.objects": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstackObjectstorageContainer).GetObjects()).ToDataRes(types.Array(types.Resource("openstack.objectstorage.object")))
@@ -2935,6 +3159,24 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"openstack.dns.zone.recordsets": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstackDnsZone).GetRecordsets()).ToDataRes(types.Array(types.Resource("openstack.dns.recordset")))
+	},
+	"openstack.dns.zone.shared": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackDnsZone).GetShared()).ToDataRes(types.Bool)
+	},
+	"openstack.dns.zone.shares": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackDnsZone).GetShares()).ToDataRes(types.Array(types.Resource("openstack.dns.zone.share")))
+	},
+	"openstack.dns.zone.share.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackDnsZoneShare).GetId()).ToDataRes(types.String)
+	},
+	"openstack.dns.zone.share.targetProjectId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackDnsZoneShare).GetTargetProjectId()).ToDataRes(types.String)
+	},
+	"openstack.dns.zone.share.targetProject": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackDnsZoneShare).GetTargetProject()).ToDataRes(types.Resource("openstack.project"))
+	},
+	"openstack.dns.zone.share.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackDnsZoneShare).GetCreatedAt()).ToDataRes(types.Time)
 	},
 	"openstack.dns.recordset.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstackDnsRecordset).GetId()).ToDataRes(types.String)
@@ -3188,6 +3430,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"openstack.applicationCredential.expiresAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstackApplicationCredential).GetExpiresAt()).ToDataRes(types.Time)
 	},
+	"openstack.applicationCredential.expired": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackApplicationCredential).GetExpired()).ToDataRes(types.Bool)
+	},
 	"openstack.applicationCredential.user": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstackApplicationCredential).GetUser()).ToDataRes(types.Resource("openstack.user"))
 	},
@@ -3242,6 +3487,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"openstack.trust.expiresAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstackTrust).GetExpiresAt()).ToDataRes(types.Time)
 	},
+	"openstack.trust.expired": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackTrust).GetExpired()).ToDataRes(types.Bool)
+	},
+	"openstack.trust.deletedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackTrust).GetDeletedAt()).ToDataRes(types.Time)
+	},
 	"openstack.trust.trustee": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstackTrust).GetTrustee()).ToDataRes(types.Resource("openstack.user"))
 	},
@@ -3253,6 +3504,36 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"openstack.trust.redelegated": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstackTrust).GetRedelegated()).ToDataRes(types.Resource("openstack.trust"))
+	},
+	"openstack.oauthConsumer.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackOauthConsumer).GetId()).ToDataRes(types.String)
+	},
+	"openstack.oauthConsumer.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackOauthConsumer).GetDescription()).ToDataRes(types.String)
+	},
+	"openstack.oauthAccessToken.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackOauthAccessToken).GetId()).ToDataRes(types.String)
+	},
+	"openstack.oauthAccessToken.expiresAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackOauthAccessToken).GetExpiresAt()).ToDataRes(types.Time)
+	},
+	"openstack.oauthAccessToken.expired": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackOauthAccessToken).GetExpired()).ToDataRes(types.Bool)
+	},
+	"openstack.oauthAccessToken.consumer": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackOauthAccessToken).GetConsumer()).ToDataRes(types.Resource("openstack.oauthConsumer"))
+	},
+	"openstack.oauthAccessToken.authorizingUser": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackOauthAccessToken).GetAuthorizingUser()).ToDataRes(types.Resource("openstack.user"))
+	},
+	"openstack.oauthAccessToken.project": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackOauthAccessToken).GetProject()).ToDataRes(types.Resource("openstack.project"))
+	},
+	"openstack.oauthAccessToken.roleNames": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackOauthAccessToken).GetRoleNames()).ToDataRes(types.Array(types.String))
+	},
+	"openstack.oauthAccessToken.roles": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackOauthAccessToken).GetRoles()).ToDataRes(types.Array(types.Resource("openstack.role")))
 	},
 	"openstack.identity.service.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstackIdentityService).GetId()).ToDataRes(types.String)
@@ -3304,6 +3585,48 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"openstack.identity.region.parentRegion": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstackIdentityRegion).GetParentRegion()).ToDataRes(types.Resource("openstack.identity.region"))
+	},
+	"openstack.identity.registeredLimit.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackIdentityRegisteredLimit).GetId()).ToDataRes(types.String)
+	},
+	"openstack.identity.registeredLimit.resourceName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackIdentityRegisteredLimit).GetResourceName()).ToDataRes(types.String)
+	},
+	"openstack.identity.registeredLimit.defaultLimit": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackIdentityRegisteredLimit).GetDefaultLimit()).ToDataRes(types.Int)
+	},
+	"openstack.identity.registeredLimit.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackIdentityRegisteredLimit).GetDescription()).ToDataRes(types.String)
+	},
+	"openstack.identity.registeredLimit.service": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackIdentityRegisteredLimit).GetService()).ToDataRes(types.Resource("openstack.identity.service"))
+	},
+	"openstack.identity.registeredLimit.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackIdentityRegisteredLimit).GetRegion()).ToDataRes(types.Resource("openstack.identity.region"))
+	},
+	"openstack.identity.limit.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackIdentityLimit).GetId()).ToDataRes(types.String)
+	},
+	"openstack.identity.limit.resourceName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackIdentityLimit).GetResourceName()).ToDataRes(types.String)
+	},
+	"openstack.identity.limit.resourceLimit": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackIdentityLimit).GetResourceLimit()).ToDataRes(types.Int)
+	},
+	"openstack.identity.limit.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackIdentityLimit).GetDescription()).ToDataRes(types.String)
+	},
+	"openstack.identity.limit.service": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackIdentityLimit).GetService()).ToDataRes(types.Resource("openstack.identity.service"))
+	},
+	"openstack.identity.limit.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackIdentityLimit).GetRegion()).ToDataRes(types.Resource("openstack.identity.region"))
+	},
+	"openstack.identity.limit.project": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackIdentityLimit).GetProject()).ToDataRes(types.Resource("openstack.project"))
+	},
+	"openstack.identity.limit.domain": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackIdentityLimit).GetDomain()).ToDataRes(types.Resource("openstack.domain"))
 	},
 	"openstack.compute.aggregate.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstackComputeAggregate).GetId()).ToDataRes(types.Int)
@@ -3539,6 +3862,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"openstack.sharedfilesystem.share.accessRules": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstackSharedfilesystemShare).GetAccessRules()).ToDataRes(types.Array(types.Resource("openstack.sharedfilesystem.share.accessRule")))
 	},
+	"openstack.sharedfilesystem.share.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackSharedfilesystemShare).GetType()).ToDataRes(types.Resource("openstack.sharedfilesystem.shareType"))
+	},
+	"openstack.sharedfilesystem.share.sourceSnapshot": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackSharedfilesystemShare).GetSourceSnapshot()).ToDataRes(types.Resource("openstack.sharedfilesystem.snapshot"))
+	},
+	"openstack.sharedfilesystem.share.snapshots": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackSharedfilesystemShare).GetSnapshots()).ToDataRes(types.Array(types.Resource("openstack.sharedfilesystem.snapshot")))
+	},
 	"openstack.sharedfilesystem.share.accessRule.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstackSharedfilesystemShareAccessRule).GetId()).ToDataRes(types.String)
 	},
@@ -3647,6 +3979,72 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"openstack.sharedfilesystem.shareNetwork.project": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstackSharedfilesystemShareNetwork).GetProject()).ToDataRes(types.Resource("openstack.project"))
 	},
+	"openstack.sharedfilesystem.shareType.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackSharedfilesystemShareType).GetId()).ToDataRes(types.String)
+	},
+	"openstack.sharedfilesystem.shareType.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackSharedfilesystemShareType).GetName()).ToDataRes(types.String)
+	},
+	"openstack.sharedfilesystem.shareType.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackSharedfilesystemShareType).GetDescription()).ToDataRes(types.String)
+	},
+	"openstack.sharedfilesystem.shareType.isPublic": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackSharedfilesystemShareType).GetIsPublic()).ToDataRes(types.Bool)
+	},
+	"openstack.sharedfilesystem.shareType.isDefault": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackSharedfilesystemShareType).GetIsDefault()).ToDataRes(types.Bool)
+	},
+	"openstack.sharedfilesystem.shareType.requiredExtraSpecs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackSharedfilesystemShareType).GetRequiredExtraSpecs()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"openstack.sharedfilesystem.shareType.extraSpecs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackSharedfilesystemShareType).GetExtraSpecs()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"openstack.sharedfilesystem.shareType.driverHandlesShareServers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackSharedfilesystemShareType).GetDriverHandlesShareServers()).ToDataRes(types.Bool)
+	},
+	"openstack.sharedfilesystem.shareType.snapshotSupport": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackSharedfilesystemShareType).GetSnapshotSupport()).ToDataRes(types.Bool)
+	},
+	"openstack.sharedfilesystem.shareType.accessProjectIds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackSharedfilesystemShareType).GetAccessProjectIds()).ToDataRes(types.Array(types.String))
+	},
+	"openstack.sharedfilesystem.shareType.accessProjects": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackSharedfilesystemShareType).GetAccessProjects()).ToDataRes(types.Array(types.Resource("openstack.project")))
+	},
+	"openstack.sharedfilesystem.shareType.shares": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackSharedfilesystemShareType).GetShares()).ToDataRes(types.Array(types.Resource("openstack.sharedfilesystem.share")))
+	},
+	"openstack.sharedfilesystem.snapshot.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackSharedfilesystemSnapshot).GetId()).ToDataRes(types.String)
+	},
+	"openstack.sharedfilesystem.snapshot.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackSharedfilesystemSnapshot).GetName()).ToDataRes(types.String)
+	},
+	"openstack.sharedfilesystem.snapshot.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackSharedfilesystemSnapshot).GetDescription()).ToDataRes(types.String)
+	},
+	"openstack.sharedfilesystem.snapshot.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackSharedfilesystemSnapshot).GetStatus()).ToDataRes(types.String)
+	},
+	"openstack.sharedfilesystem.snapshot.shareProto": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackSharedfilesystemSnapshot).GetShareProto()).ToDataRes(types.String)
+	},
+	"openstack.sharedfilesystem.snapshot.size": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackSharedfilesystemSnapshot).GetSize()).ToDataRes(types.Int)
+	},
+	"openstack.sharedfilesystem.snapshot.shareSize": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackSharedfilesystemSnapshot).GetShareSize()).ToDataRes(types.Int)
+	},
+	"openstack.sharedfilesystem.snapshot.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackSharedfilesystemSnapshot).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"openstack.sharedfilesystem.snapshot.share": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackSharedfilesystemSnapshot).GetShare()).ToDataRes(types.Resource("openstack.sharedfilesystem.share"))
+	},
+	"openstack.sharedfilesystem.snapshot.project": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackSharedfilesystemSnapshot).GetProject()).ToDataRes(types.Resource("openstack.project"))
+	},
 	"openstack.containerinfra.cluster.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstackContainerinfraCluster).GetId()).ToDataRes(types.String)
 	},
@@ -3695,11 +4093,29 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"openstack.containerinfra.cluster.labels": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstackContainerinfraCluster).GetLabels()).ToDataRes(types.Map(types.String, types.String))
 	},
+	"openstack.containerinfra.cluster.apiAllowedCidrs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackContainerinfraCluster).GetApiAllowedCidrs()).ToDataRes(types.Array(types.String))
+	},
+	"openstack.containerinfra.cluster.masterLbFloatingIpEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackContainerinfraCluster).GetMasterLbFloatingIpEnabled()).ToDataRes(types.Bool)
+	},
+	"openstack.containerinfra.cluster.keystoneAuthEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackContainerinfraCluster).GetKeystoneAuthEnabled()).ToDataRes(types.Bool)
+	},
+	"openstack.containerinfra.cluster.kubeDashboardEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackContainerinfraCluster).GetKubeDashboardEnabled()).ToDataRes(types.Bool)
+	},
+	"openstack.containerinfra.cluster.autoHealingEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackContainerinfraCluster).GetAutoHealingEnabled()).ToDataRes(types.Bool)
+	},
 	"openstack.containerinfra.cluster.createdAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstackContainerinfraCluster).GetCreatedAt()).ToDataRes(types.Time)
 	},
 	"openstack.containerinfra.cluster.updatedAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstackContainerinfraCluster).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"openstack.containerinfra.cluster.exposure": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackContainerinfraCluster).GetExposure()).ToDataRes(types.Resource("openstack.containerinfra.cluster.exposure"))
 	},
 	"openstack.containerinfra.cluster.clusterTemplate": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstackContainerinfraCluster).GetClusterTemplate()).ToDataRes(types.Resource("openstack.containerinfra.clusterTemplate"))
@@ -3739,6 +4155,18 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"openstack.containerinfra.cluster.caCertificate": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstackContainerinfraCluster).GetCaCertificate()).ToDataRes(types.Resource("certificate"))
+	},
+	"openstack.containerinfra.cluster.exposure.internetReachable": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackContainerinfraClusterExposure).GetInternetReachable()).ToDataRes(types.Bool)
+	},
+	"openstack.containerinfra.cluster.exposure.publiclyAccessible": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackContainerinfraClusterExposure).GetPubliclyAccessible()).ToDataRes(types.Bool)
+	},
+	"openstack.containerinfra.cluster.exposure.openToWorld": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackContainerinfraClusterExposure).GetOpenToWorld()).ToDataRes(types.Bool)
+	},
+	"openstack.containerinfra.cluster.exposure.floatingIps": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackContainerinfraClusterExposure).GetFloatingIps()).ToDataRes(types.Array(types.Resource("openstack.floatingIp")))
 	},
 	"openstack.containerinfra.clusterTemplate.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstackContainerinfraClusterTemplate).GetId()).ToDataRes(types.String)
@@ -3860,6 +4288,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"openstack.db.instance.addresses": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstackDbInstance).GetAddresses()).ToDataRes(types.Array(types.Dict))
 	},
+	"openstack.db.instance.publiclyAccessible": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackDbInstance).GetPubliclyAccessible()).ToDataRes(types.Bool)
+	},
+	"openstack.db.instance.allowedCidrs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackDbInstance).GetAllowedCidrs()).ToDataRes(types.Array(types.String))
+	},
 	"openstack.db.instance.flavor": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstackDbInstance).GetFlavor()).ToDataRes(types.Resource("openstack.compute.flavor"))
 	},
@@ -3868,6 +4302,63 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"openstack.db.instance.users": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstackDbInstance).GetUsers()).ToDataRes(types.Array(types.Dict))
+	},
+	"openstack.db.instance.userAccounts": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackDbInstance).GetUserAccounts()).ToDataRes(types.Array(types.Resource("openstack.db.userAccount")))
+	},
+	"openstack.db.instance.rootEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackDbInstance).GetRootEnabled()).ToDataRes(types.Bool)
+	},
+	"openstack.db.instance.backups": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackDbInstance).GetBackups()).ToDataRes(types.Array(types.Resource("openstack.db.backup")))
+	},
+	"openstack.db.instance.replicationSource": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackDbInstance).GetReplicationSource()).ToDataRes(types.Resource("openstack.db.instance"))
+	},
+	"openstack.db.instance.replicas": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackDbInstance).GetReplicas()).ToDataRes(types.Array(types.Resource("openstack.db.instance")))
+	},
+	"openstack.db.userAccount.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackDbUserAccount).GetName()).ToDataRes(types.String)
+	},
+	"openstack.db.userAccount.host": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackDbUserAccount).GetHost()).ToDataRes(types.String)
+	},
+	"openstack.db.userAccount.databases": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackDbUserAccount).GetDatabases()).ToDataRes(types.Array(types.String))
+	},
+	"openstack.db.backup.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackDbBackup).GetId()).ToDataRes(types.String)
+	},
+	"openstack.db.backup.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackDbBackup).GetName()).ToDataRes(types.String)
+	},
+	"openstack.db.backup.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackDbBackup).GetDescription()).ToDataRes(types.String)
+	},
+	"openstack.db.backup.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackDbBackup).GetStatus()).ToDataRes(types.String)
+	},
+	"openstack.db.backup.sizeGb": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackDbBackup).GetSizeGb()).ToDataRes(types.Float)
+	},
+	"openstack.db.backup.incremental": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackDbBackup).GetIncremental()).ToDataRes(types.Bool)
+	},
+	"openstack.db.backup.parent": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackDbBackup).GetParent()).ToDataRes(types.Resource("openstack.db.backup"))
+	},
+	"openstack.db.backup.datastoreType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackDbBackup).GetDatastoreType()).ToDataRes(types.String)
+	},
+	"openstack.db.backup.datastoreVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackDbBackup).GetDatastoreVersion()).ToDataRes(types.String)
+	},
+	"openstack.db.backup.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackDbBackup).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"openstack.db.backup.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackDbBackup).GetUpdatedAt()).ToDataRes(types.Time)
 	},
 	"openstack.baremetal.node.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstackBaremetalNode).GetId()).ToDataRes(types.String)
@@ -3940,6 +4431,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"openstack.baremetal.node.networkInterface": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstackBaremetalNode).GetNetworkInterface()).ToDataRes(types.String)
+	},
+	"openstack.baremetal.node.managementInterface": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackBaremetalNode).GetManagementInterface()).ToDataRes(types.String)
+	},
+	"openstack.baremetal.node.powerInterface": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackBaremetalNode).GetPowerInterface()).ToDataRes(types.String)
+	},
+	"openstack.baremetal.node.driverInfoKeys": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackBaremetalNode).GetDriverInfoKeys()).ToDataRes(types.Array(types.String))
 	},
 	"openstack.baremetal.node.traits": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstackBaremetalNode).GetTraits()).ToDataRes(types.Array(types.String))
@@ -4608,6 +5108,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOpenstack).Region, ok = plugin.RawToTValue[*mqlOpenstackIdentityRegion](v.Value, v.Error)
 		return
 	},
+	"openstack.authenticatedUser": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstack).AuthenticatedUser, ok = plugin.RawToTValue[*mqlOpenstackUser](v.Value, v.Error)
+		return
+	},
 	"openstack.projects": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOpenstack).Projects, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -4636,6 +5140,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOpenstack).Trusts, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"openstack.oauthConsumers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstack).OauthConsumers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"openstack.identityServices": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOpenstack).IdentityServices, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -4646,6 +5154,22 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"openstack.regions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOpenstack).Regions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"openstack.identityRegisteredLimits": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstack).IdentityRegisteredLimits, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"openstack.identityLimits": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstack).IdentityLimits, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"openstack.identityLimitEnforcementModelName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstack).IdentityLimitEnforcementModelName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openstack.identityLimitEnforcementModelDescription": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstack).IdentityLimitEnforcementModelDescription, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"openstack.roleAssignments": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -4744,6 +5268,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOpenstack).AddressGroups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"openstack.securityGroupDefaultRules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstack).SecurityGroupDefaultRules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"openstack.volumes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOpenstack).Volumes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -4806,6 +5334,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"openstack.amphorae": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOpenstack).Amphorae, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"openstack.loadBalancerFlavors": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstack).LoadBalancerFlavors, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"openstack.loadBalancerFlavorProfiles": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstack).LoadBalancerFlavorProfiles, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"openstack.subnetPools": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -4908,6 +5444,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOpenstack).ShareTransfers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"openstack.shareTypes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstack).ShareTypes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"openstack.shareSnapshots": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstack).ShareSnapshots, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"openstack.clusters": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOpenstack).Clusters, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -4970,6 +5514,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"openstack.project.parent": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOpenstackProject).Parent, ok = plugin.RawToTValue[*mqlOpenstackProject](v.Value, v.Error)
+		return
+	},
+	"openstack.project.endpoints": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackProject).Endpoints, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"openstack.project.identityLimits": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackProject).IdentityLimits, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"openstack.user.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -5044,6 +5596,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOpenstackUser).Ec2Credentials, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"openstack.user.delegatedTrusts": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackUser).DelegatedTrusts, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"openstack.user.receivedTrusts": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackUser).ReceivedTrusts, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"openstack.user.oauthAccessTokens": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackUser).OauthAccessTokens, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"openstack.role.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOpenstackRole).__id, ok = v.Value.(string)
 		return
@@ -5090,6 +5654,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"openstack.domain.projects": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOpenstackDomain).Projects, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"openstack.domain.passwordRegex": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackDomain).PasswordRegex, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openstack.domain.passwordRegexDescription": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackDomain).PasswordRegexDescription, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openstack.domain.identityLimits": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackDomain).IdentityLimits, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"openstack.group.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -5996,6 +6572,66 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOpenstackSecurityGroupRule).Project, ok = plugin.RawToTValue[*mqlOpenstackProject](v.Value, v.Error)
 		return
 	},
+	"openstack.securityGroup.defaultRule.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackSecurityGroupDefaultRule).__id, ok = v.Value.(string)
+		return
+	},
+	"openstack.securityGroup.defaultRule.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackSecurityGroupDefaultRule).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openstack.securityGroup.defaultRule.direction": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackSecurityGroupDefaultRule).Direction, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openstack.securityGroup.defaultRule.ethertype": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackSecurityGroupDefaultRule).Ethertype, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openstack.securityGroup.defaultRule.protocol": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackSecurityGroupDefaultRule).Protocol, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openstack.securityGroup.defaultRule.portRangeMin": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackSecurityGroupDefaultRule).PortRangeMin, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"openstack.securityGroup.defaultRule.portRangeMax": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackSecurityGroupDefaultRule).PortRangeMax, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"openstack.securityGroup.defaultRule.remoteIpPrefix": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackSecurityGroupDefaultRule).RemoteIpPrefix, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openstack.securityGroup.defaultRule.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackSecurityGroupDefaultRule).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openstack.securityGroup.defaultRule.matchesOwnGroup": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackSecurityGroupDefaultRule).MatchesOwnGroup, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"openstack.securityGroup.defaultRule.remoteGroup": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackSecurityGroupDefaultRule).RemoteGroup, ok = plugin.RawToTValue[*mqlOpenstackSecurityGroup](v.Value, v.Error)
+		return
+	},
+	"openstack.securityGroup.defaultRule.remoteAddressGroup": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackSecurityGroupDefaultRule).RemoteAddressGroup, ok = plugin.RawToTValue[*mqlOpenstackNetworkAddressGroup](v.Value, v.Error)
+		return
+	},
+	"openstack.securityGroup.defaultRule.usedInDefaultSecurityGroup": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackSecurityGroupDefaultRule).UsedInDefaultSecurityGroup, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"openstack.securityGroup.defaultRule.usedInCustomSecurityGroups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackSecurityGroupDefaultRule).UsedInCustomSecurityGroups, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"openstack.securityGroup.defaultRule.includesPublicSource": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackSecurityGroupDefaultRule).IncludesPublicSource, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"openstack.blockstorage.volume.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOpenstackBlockstorageVolume).__id, ok = v.Value.(string)
 		return
@@ -6520,6 +7156,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOpenstackOctaviaLoadBalancer).VipSubnet, ok = plugin.RawToTValue[*mqlOpenstackSubnet](v.Value, v.Error)
 		return
 	},
+	"openstack.octavia.loadBalancer.vipQosPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackOctaviaLoadBalancer).VipQosPolicy, ok = plugin.RawToTValue[*mqlOpenstackQosPolicy](v.Value, v.Error)
+		return
+	},
+	"openstack.octavia.loadBalancer.flavor": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackOctaviaLoadBalancer).Flavor, ok = plugin.RawToTValue[*mqlOpenstackOctaviaFlavor](v.Value, v.Error)
+		return
+	},
 	"openstack.octavia.loadBalancer.listeners": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOpenstackOctaviaLoadBalancer).Listeners, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -6538,6 +7182,50 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"openstack.octavia.loadBalancer.vipSecurityGroups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOpenstackOctaviaLoadBalancer).VipSecurityGroups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"openstack.octavia.flavor.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackOctaviaFlavor).__id, ok = v.Value.(string)
+		return
+	},
+	"openstack.octavia.flavor.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackOctaviaFlavor).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openstack.octavia.flavor.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackOctaviaFlavor).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openstack.octavia.flavor.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackOctaviaFlavor).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openstack.octavia.flavor.enabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackOctaviaFlavor).Enabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"openstack.octavia.flavor.profile": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackOctaviaFlavor).Profile, ok = plugin.RawToTValue[*mqlOpenstackOctaviaFlavorProfile](v.Value, v.Error)
+		return
+	},
+	"openstack.octavia.flavorProfile.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackOctaviaFlavorProfile).__id, ok = v.Value.(string)
+		return
+	},
+	"openstack.octavia.flavorProfile.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackOctaviaFlavorProfile).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openstack.octavia.flavorProfile.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackOctaviaFlavorProfile).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openstack.octavia.flavorProfile.providerName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackOctaviaFlavorProfile).ProviderName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openstack.octavia.flavorProfile.flavorData": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackOctaviaFlavorProfile).FlavorData, ok = plugin.RawToTValue[any](v.Value, v.Error)
 		return
 	},
 	"openstack.octavia.loadBalancer.exposure.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -6594,6 +7282,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"openstack.octavia.listener.provisioningStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOpenstackOctaviaListener).ProvisioningStatus, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openstack.octavia.listener.operatingStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackOctaviaListener).OperatingStatus, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"openstack.octavia.listener.tlsCiphers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -7740,6 +8432,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOpenstackObjectstorageAccount).Metadata, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
 		return
 	},
+	"openstack.objectstorage.account.adminAcl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackObjectstorageAccount).AdminAcl, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"openstack.objectstorage.account.readWriteAcl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackObjectstorageAccount).ReadWriteAcl, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"openstack.objectstorage.account.readOnlyAcl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackObjectstorageAccount).ReadOnlyAcl, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"openstack.objectstorage.container.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOpenstackObjectstorageContainer).__id, ok = v.Value.(string)
 		return
@@ -7806,6 +8510,26 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"openstack.objectstorage.container.public": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOpenstackObjectstorageContainer).Public, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"openstack.objectstorage.container.webIndex": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackObjectstorageContainer).WebIndex, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openstack.objectstorage.container.webListingsEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackObjectstorageContainer).WebListingsEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"openstack.objectstorage.container.corsAllowedOrigins": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackObjectstorageContainer).CorsAllowedOrigins, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"openstack.objectstorage.container.quotaBytes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackObjectstorageContainer).QuotaBytes, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"openstack.objectstorage.container.quotaObjectCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackObjectstorageContainer).QuotaObjectCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
 	},
 	"openstack.objectstorage.container.objects": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -7906,6 +8630,34 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"openstack.dns.zone.recordsets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOpenstackDnsZone).Recordsets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"openstack.dns.zone.shared": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackDnsZone).Shared, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"openstack.dns.zone.shares": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackDnsZone).Shares, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"openstack.dns.zone.share.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackDnsZoneShare).__id, ok = v.Value.(string)
+		return
+	},
+	"openstack.dns.zone.share.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackDnsZoneShare).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openstack.dns.zone.share.targetProjectId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackDnsZoneShare).TargetProjectId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openstack.dns.zone.share.targetProject": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackDnsZoneShare).TargetProject, ok = plugin.RawToTValue[*mqlOpenstackProject](v.Value, v.Error)
+		return
+	},
+	"openstack.dns.zone.share.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackDnsZoneShare).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
 	"openstack.dns.recordset.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -8272,6 +9024,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOpenstackApplicationCredential).ExpiresAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
+	"openstack.applicationCredential.expired": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackApplicationCredential).Expired, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"openstack.applicationCredential.user": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOpenstackApplicationCredential).User, ok = plugin.RawToTValue[*mqlOpenstackUser](v.Value, v.Error)
 		return
@@ -8356,6 +9112,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOpenstackTrust).ExpiresAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
+	"openstack.trust.expired": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackTrust).Expired, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"openstack.trust.deletedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackTrust).DeletedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
 	"openstack.trust.trustee": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOpenstackTrust).Trustee, ok = plugin.RawToTValue[*mqlOpenstackUser](v.Value, v.Error)
 		return
@@ -8370,6 +9134,54 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"openstack.trust.redelegated": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOpenstackTrust).Redelegated, ok = plugin.RawToTValue[*mqlOpenstackTrust](v.Value, v.Error)
+		return
+	},
+	"openstack.oauthConsumer.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackOauthConsumer).__id, ok = v.Value.(string)
+		return
+	},
+	"openstack.oauthConsumer.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackOauthConsumer).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openstack.oauthConsumer.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackOauthConsumer).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openstack.oauthAccessToken.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackOauthAccessToken).__id, ok = v.Value.(string)
+		return
+	},
+	"openstack.oauthAccessToken.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackOauthAccessToken).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openstack.oauthAccessToken.expiresAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackOauthAccessToken).ExpiresAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"openstack.oauthAccessToken.expired": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackOauthAccessToken).Expired, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"openstack.oauthAccessToken.consumer": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackOauthAccessToken).Consumer, ok = plugin.RawToTValue[*mqlOpenstackOauthConsumer](v.Value, v.Error)
+		return
+	},
+	"openstack.oauthAccessToken.authorizingUser": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackOauthAccessToken).AuthorizingUser, ok = plugin.RawToTValue[*mqlOpenstackUser](v.Value, v.Error)
+		return
+	},
+	"openstack.oauthAccessToken.project": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackOauthAccessToken).Project, ok = plugin.RawToTValue[*mqlOpenstackProject](v.Value, v.Error)
+		return
+	},
+	"openstack.oauthAccessToken.roleNames": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackOauthAccessToken).RoleNames, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"openstack.oauthAccessToken.roles": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackOauthAccessToken).Roles, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"openstack.identity.service.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -8450,6 +9262,70 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"openstack.identity.region.parentRegion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOpenstackIdentityRegion).ParentRegion, ok = plugin.RawToTValue[*mqlOpenstackIdentityRegion](v.Value, v.Error)
+		return
+	},
+	"openstack.identity.registeredLimit.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackIdentityRegisteredLimit).__id, ok = v.Value.(string)
+		return
+	},
+	"openstack.identity.registeredLimit.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackIdentityRegisteredLimit).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openstack.identity.registeredLimit.resourceName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackIdentityRegisteredLimit).ResourceName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openstack.identity.registeredLimit.defaultLimit": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackIdentityRegisteredLimit).DefaultLimit, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"openstack.identity.registeredLimit.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackIdentityRegisteredLimit).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openstack.identity.registeredLimit.service": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackIdentityRegisteredLimit).Service, ok = plugin.RawToTValue[*mqlOpenstackIdentityService](v.Value, v.Error)
+		return
+	},
+	"openstack.identity.registeredLimit.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackIdentityRegisteredLimit).Region, ok = plugin.RawToTValue[*mqlOpenstackIdentityRegion](v.Value, v.Error)
+		return
+	},
+	"openstack.identity.limit.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackIdentityLimit).__id, ok = v.Value.(string)
+		return
+	},
+	"openstack.identity.limit.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackIdentityLimit).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openstack.identity.limit.resourceName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackIdentityLimit).ResourceName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openstack.identity.limit.resourceLimit": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackIdentityLimit).ResourceLimit, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"openstack.identity.limit.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackIdentityLimit).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openstack.identity.limit.service": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackIdentityLimit).Service, ok = plugin.RawToTValue[*mqlOpenstackIdentityService](v.Value, v.Error)
+		return
+	},
+	"openstack.identity.limit.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackIdentityLimit).Region, ok = plugin.RawToTValue[*mqlOpenstackIdentityRegion](v.Value, v.Error)
+		return
+	},
+	"openstack.identity.limit.project": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackIdentityLimit).Project, ok = plugin.RawToTValue[*mqlOpenstackProject](v.Value, v.Error)
+		return
+	},
+	"openstack.identity.limit.domain": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackIdentityLimit).Domain, ok = plugin.RawToTValue[*mqlOpenstackDomain](v.Value, v.Error)
 		return
 	},
 	"openstack.compute.aggregate.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -8792,6 +9668,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOpenstackSharedfilesystemShare).AccessRules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"openstack.sharedfilesystem.share.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackSharedfilesystemShare).Type, ok = plugin.RawToTValue[*mqlOpenstackSharedfilesystemShareType](v.Value, v.Error)
+		return
+	},
+	"openstack.sharedfilesystem.share.sourceSnapshot": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackSharedfilesystemShare).SourceSnapshot, ok = plugin.RawToTValue[*mqlOpenstackSharedfilesystemSnapshot](v.Value, v.Error)
+		return
+	},
+	"openstack.sharedfilesystem.share.snapshots": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackSharedfilesystemShare).Snapshots, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"openstack.sharedfilesystem.share.accessRule.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOpenstackSharedfilesystemShareAccessRule).__id, ok = v.Value.(string)
 		return
@@ -8948,6 +9836,102 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOpenstackSharedfilesystemShareNetwork).Project, ok = plugin.RawToTValue[*mqlOpenstackProject](v.Value, v.Error)
 		return
 	},
+	"openstack.sharedfilesystem.shareType.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackSharedfilesystemShareType).__id, ok = v.Value.(string)
+		return
+	},
+	"openstack.sharedfilesystem.shareType.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackSharedfilesystemShareType).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openstack.sharedfilesystem.shareType.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackSharedfilesystemShareType).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openstack.sharedfilesystem.shareType.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackSharedfilesystemShareType).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openstack.sharedfilesystem.shareType.isPublic": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackSharedfilesystemShareType).IsPublic, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"openstack.sharedfilesystem.shareType.isDefault": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackSharedfilesystemShareType).IsDefault, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"openstack.sharedfilesystem.shareType.requiredExtraSpecs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackSharedfilesystemShareType).RequiredExtraSpecs, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"openstack.sharedfilesystem.shareType.extraSpecs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackSharedfilesystemShareType).ExtraSpecs, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"openstack.sharedfilesystem.shareType.driverHandlesShareServers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackSharedfilesystemShareType).DriverHandlesShareServers, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"openstack.sharedfilesystem.shareType.snapshotSupport": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackSharedfilesystemShareType).SnapshotSupport, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"openstack.sharedfilesystem.shareType.accessProjectIds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackSharedfilesystemShareType).AccessProjectIds, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"openstack.sharedfilesystem.shareType.accessProjects": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackSharedfilesystemShareType).AccessProjects, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"openstack.sharedfilesystem.shareType.shares": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackSharedfilesystemShareType).Shares, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"openstack.sharedfilesystem.snapshot.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackSharedfilesystemSnapshot).__id, ok = v.Value.(string)
+		return
+	},
+	"openstack.sharedfilesystem.snapshot.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackSharedfilesystemSnapshot).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openstack.sharedfilesystem.snapshot.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackSharedfilesystemSnapshot).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openstack.sharedfilesystem.snapshot.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackSharedfilesystemSnapshot).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openstack.sharedfilesystem.snapshot.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackSharedfilesystemSnapshot).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openstack.sharedfilesystem.snapshot.shareProto": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackSharedfilesystemSnapshot).ShareProto, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openstack.sharedfilesystem.snapshot.size": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackSharedfilesystemSnapshot).Size, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"openstack.sharedfilesystem.snapshot.shareSize": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackSharedfilesystemSnapshot).ShareSize, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"openstack.sharedfilesystem.snapshot.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackSharedfilesystemSnapshot).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"openstack.sharedfilesystem.snapshot.share": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackSharedfilesystemSnapshot).Share, ok = plugin.RawToTValue[*mqlOpenstackSharedfilesystemShare](v.Value, v.Error)
+		return
+	},
+	"openstack.sharedfilesystem.snapshot.project": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackSharedfilesystemSnapshot).Project, ok = plugin.RawToTValue[*mqlOpenstackProject](v.Value, v.Error)
+		return
+	},
 	"openstack.containerinfra.cluster.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOpenstackContainerinfraCluster).__id, ok = v.Value.(string)
 		return
@@ -9016,12 +10000,36 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOpenstackContainerinfraCluster).Labels, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
 		return
 	},
+	"openstack.containerinfra.cluster.apiAllowedCidrs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackContainerinfraCluster).ApiAllowedCidrs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"openstack.containerinfra.cluster.masterLbFloatingIpEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackContainerinfraCluster).MasterLbFloatingIpEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"openstack.containerinfra.cluster.keystoneAuthEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackContainerinfraCluster).KeystoneAuthEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"openstack.containerinfra.cluster.kubeDashboardEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackContainerinfraCluster).KubeDashboardEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"openstack.containerinfra.cluster.autoHealingEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackContainerinfraCluster).AutoHealingEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"openstack.containerinfra.cluster.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOpenstackContainerinfraCluster).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
 	"openstack.containerinfra.cluster.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOpenstackContainerinfraCluster).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"openstack.containerinfra.cluster.exposure": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackContainerinfraCluster).Exposure, ok = plugin.RawToTValue[*mqlOpenstackContainerinfraClusterExposure](v.Value, v.Error)
 		return
 	},
 	"openstack.containerinfra.cluster.clusterTemplate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -9074,6 +10082,26 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"openstack.containerinfra.cluster.caCertificate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOpenstackContainerinfraCluster).CaCertificate, ok = plugin.RawToTValue[plugin.Resource](v.Value, v.Error)
+		return
+	},
+	"openstack.containerinfra.cluster.exposure.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackContainerinfraClusterExposure).__id, ok = v.Value.(string)
+		return
+	},
+	"openstack.containerinfra.cluster.exposure.internetReachable": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackContainerinfraClusterExposure).InternetReachable, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"openstack.containerinfra.cluster.exposure.publiclyAccessible": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackContainerinfraClusterExposure).PubliclyAccessible, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"openstack.containerinfra.cluster.exposure.openToWorld": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackContainerinfraClusterExposure).OpenToWorld, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"openstack.containerinfra.cluster.exposure.floatingIps": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackContainerinfraClusterExposure).FloatingIps, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"openstack.containerinfra.clusterTemplate.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -9244,6 +10272,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOpenstackDbInstance).Addresses, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"openstack.db.instance.publiclyAccessible": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackDbInstance).PubliclyAccessible, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"openstack.db.instance.allowedCidrs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackDbInstance).AllowedCidrs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"openstack.db.instance.flavor": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOpenstackDbInstance).Flavor, ok = plugin.RawToTValue[*mqlOpenstackComputeFlavor](v.Value, v.Error)
 		return
@@ -9254,6 +10290,90 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"openstack.db.instance.users": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOpenstackDbInstance).Users, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"openstack.db.instance.userAccounts": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackDbInstance).UserAccounts, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"openstack.db.instance.rootEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackDbInstance).RootEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"openstack.db.instance.backups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackDbInstance).Backups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"openstack.db.instance.replicationSource": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackDbInstance).ReplicationSource, ok = plugin.RawToTValue[*mqlOpenstackDbInstance](v.Value, v.Error)
+		return
+	},
+	"openstack.db.instance.replicas": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackDbInstance).Replicas, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"openstack.db.userAccount.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackDbUserAccount).__id, ok = v.Value.(string)
+		return
+	},
+	"openstack.db.userAccount.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackDbUserAccount).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openstack.db.userAccount.host": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackDbUserAccount).Host, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openstack.db.userAccount.databases": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackDbUserAccount).Databases, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"openstack.db.backup.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackDbBackup).__id, ok = v.Value.(string)
+		return
+	},
+	"openstack.db.backup.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackDbBackup).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openstack.db.backup.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackDbBackup).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openstack.db.backup.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackDbBackup).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openstack.db.backup.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackDbBackup).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openstack.db.backup.sizeGb": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackDbBackup).SizeGb, ok = plugin.RawToTValue[float64](v.Value, v.Error)
+		return
+	},
+	"openstack.db.backup.incremental": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackDbBackup).Incremental, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"openstack.db.backup.parent": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackDbBackup).Parent, ok = plugin.RawToTValue[*mqlOpenstackDbBackup](v.Value, v.Error)
+		return
+	},
+	"openstack.db.backup.datastoreType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackDbBackup).DatastoreType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openstack.db.backup.datastoreVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackDbBackup).DatastoreVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openstack.db.backup.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackDbBackup).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"openstack.db.backup.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackDbBackup).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
 	"openstack.baremetal.node.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -9354,6 +10474,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"openstack.baremetal.node.networkInterface": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOpenstackBaremetalNode).NetworkInterface, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openstack.baremetal.node.managementInterface": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackBaremetalNode).ManagementInterface, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openstack.baremetal.node.powerInterface": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackBaremetalNode).PowerInterface, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openstack.baremetal.node.driverInfoKeys": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackBaremetalNode).DriverInfoKeys, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"openstack.baremetal.node.traits": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -10308,94 +11440,105 @@ func SetAllData(resource plugin.Resource, args map[string]*llx.RawData) error {
 type mqlOpenstack struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlOpenstackInternal it will be used here
-	AuthUrl                     plugin.TValue[string]
-	ProjectId                   plugin.TValue[string]
-	Scope                       plugin.TValue[string]
-	ScopedProject               plugin.TValue[*mqlOpenstackProject]
-	ScopedDomain                plugin.TValue[*mqlOpenstackDomain]
-	Region                      plugin.TValue[*mqlOpenstackIdentityRegion]
-	Projects                    plugin.TValue[[]any]
-	Users                       plugin.TValue[[]any]
-	Roles                       plugin.TValue[[]any]
-	Domains                     plugin.TValue[[]any]
-	Groups                      plugin.TValue[[]any]
-	Credentials                 plugin.TValue[[]any]
-	Trusts                      plugin.TValue[[]any]
-	IdentityServices            plugin.TValue[[]any]
-	IdentityEndpoints           plugin.TValue[[]any]
-	Regions                     plugin.TValue[[]any]
-	RoleAssignments             plugin.TValue[[]any]
-	RoleInferences              plugin.TValue[[]any]
-	FederationIdentityProviders plugin.TValue[[]any]
-	FederationMappings          plugin.TValue[[]any]
-	FederationServiceProviders  plugin.TValue[[]any]
-	Servers                     plugin.TValue[[]any]
-	Flavors                     plugin.TValue[[]any]
-	Keypairs                    plugin.TValue[[]any]
-	ServerGroups                plugin.TValue[[]any]
-	Hypervisors                 plugin.TValue[[]any]
-	ComputeServices             plugin.TValue[[]any]
-	Aggregates                  plugin.TValue[[]any]
-	ComputeLimits               plugin.TValue[*mqlOpenstackComputeLimits]
-	ResourceProviders           plugin.TValue[[]any]
-	BlockStorageQuotaSet        plugin.TValue[*mqlOpenstackBlockstorageQuotaSet]
-	NetworkQuotaSet             plugin.TValue[*mqlOpenstackNetworkQuotaSet]
-	ComputeQuotaSet             plugin.TValue[*mqlOpenstackComputeQuotaSet]
-	Networks                    plugin.TValue[[]any]
-	Subnets                     plugin.TValue[[]any]
-	Routers                     plugin.TValue[[]any]
-	Ports                       plugin.TValue[[]any]
-	FloatingIps                 plugin.TValue[[]any]
-	SecurityGroups              plugin.TValue[[]any]
-	AddressGroups               plugin.TValue[[]any]
-	Volumes                     plugin.TValue[[]any]
-	Snapshots                   plugin.TValue[[]any]
-	Backups                     plugin.TValue[[]any]
-	VolumeTypes                 plugin.TValue[[]any]
-	BlockStorageQosSpecs        plugin.TValue[[]any]
-	VolumeTransfers             plugin.TValue[[]any]
-	Images                      plugin.TValue[[]any]
-	Secrets                     plugin.TValue[[]any]
-	SecretContainers            plugin.TValue[[]any]
-	SecretOrders                plugin.TValue[[]any]
-	LoadBalancers               plugin.TValue[[]any]
-	Listeners                   plugin.TValue[[]any]
-	Pools                       plugin.TValue[[]any]
-	HealthMonitors              plugin.TValue[[]any]
-	L7Policies                  plugin.TValue[[]any]
-	Amphorae                    plugin.TValue[[]any]
-	SubnetPools                 plugin.TValue[[]any]
-	AddressScopes               plugin.TValue[[]any]
-	QosPolicies                 plugin.TValue[[]any]
-	RbacPolicies                plugin.TValue[[]any]
-	NetworkAgents               plugin.TValue[[]any]
-	TapMirrors                  plugin.TValue[[]any]
-	Trunks                      plugin.TValue[[]any]
-	FirewallGroups              plugin.TValue[[]any]
-	FirewallPolicies            plugin.TValue[[]any]
-	FirewallRules               plugin.TValue[[]any]
-	VpnServices                 plugin.TValue[[]any]
-	VpnIkePolicies              plugin.TValue[[]any]
-	VpnIpsecPolicies            plugin.TValue[[]any]
-	VpnEndpointGroups           plugin.TValue[[]any]
-	VpnSiteConnections          plugin.TValue[[]any]
-	ObjectStorageAccount        plugin.TValue[*mqlOpenstackObjectstorageAccount]
-	ObjectStorageContainers     plugin.TValue[[]any]
-	DnsZones                    plugin.TValue[[]any]
-	DnsTransferRequests         plugin.TValue[[]any]
-	DnsTransferAccepts          plugin.TValue[[]any]
-	DnsTsigKeys                 plugin.TValue[[]any]
-	Shares                      plugin.TValue[[]any]
-	SecurityServices            plugin.TValue[[]any]
-	ShareNetworks               plugin.TValue[[]any]
-	ShareTransfers              plugin.TValue[[]any]
-	Clusters                    plugin.TValue[[]any]
-	ClusterTemplates            plugin.TValue[[]any]
-	DatabaseInstances           plugin.TValue[[]any]
-	DatabaseConfigurations      plugin.TValue[[]any]
-	BaremetalNodes              plugin.TValue[[]any]
-	Stacks                      plugin.TValue[[]any]
+	mqlOpenstackInternal
+	AuthUrl                                  plugin.TValue[string]
+	ProjectId                                plugin.TValue[string]
+	Scope                                    plugin.TValue[string]
+	ScopedProject                            plugin.TValue[*mqlOpenstackProject]
+	ScopedDomain                             plugin.TValue[*mqlOpenstackDomain]
+	Region                                   plugin.TValue[*mqlOpenstackIdentityRegion]
+	AuthenticatedUser                        plugin.TValue[*mqlOpenstackUser]
+	Projects                                 plugin.TValue[[]any]
+	Users                                    plugin.TValue[[]any]
+	Roles                                    plugin.TValue[[]any]
+	Domains                                  plugin.TValue[[]any]
+	Groups                                   plugin.TValue[[]any]
+	Credentials                              plugin.TValue[[]any]
+	Trusts                                   plugin.TValue[[]any]
+	OauthConsumers                           plugin.TValue[[]any]
+	IdentityServices                         plugin.TValue[[]any]
+	IdentityEndpoints                        plugin.TValue[[]any]
+	Regions                                  plugin.TValue[[]any]
+	IdentityRegisteredLimits                 plugin.TValue[[]any]
+	IdentityLimits                           plugin.TValue[[]any]
+	IdentityLimitEnforcementModelName        plugin.TValue[string]
+	IdentityLimitEnforcementModelDescription plugin.TValue[string]
+	RoleAssignments                          plugin.TValue[[]any]
+	RoleInferences                           plugin.TValue[[]any]
+	FederationIdentityProviders              plugin.TValue[[]any]
+	FederationMappings                       plugin.TValue[[]any]
+	FederationServiceProviders               plugin.TValue[[]any]
+	Servers                                  plugin.TValue[[]any]
+	Flavors                                  plugin.TValue[[]any]
+	Keypairs                                 plugin.TValue[[]any]
+	ServerGroups                             plugin.TValue[[]any]
+	Hypervisors                              plugin.TValue[[]any]
+	ComputeServices                          plugin.TValue[[]any]
+	Aggregates                               plugin.TValue[[]any]
+	ComputeLimits                            plugin.TValue[*mqlOpenstackComputeLimits]
+	ResourceProviders                        plugin.TValue[[]any]
+	BlockStorageQuotaSet                     plugin.TValue[*mqlOpenstackBlockstorageQuotaSet]
+	NetworkQuotaSet                          plugin.TValue[*mqlOpenstackNetworkQuotaSet]
+	ComputeQuotaSet                          plugin.TValue[*mqlOpenstackComputeQuotaSet]
+	Networks                                 plugin.TValue[[]any]
+	Subnets                                  plugin.TValue[[]any]
+	Routers                                  plugin.TValue[[]any]
+	Ports                                    plugin.TValue[[]any]
+	FloatingIps                              plugin.TValue[[]any]
+	SecurityGroups                           plugin.TValue[[]any]
+	AddressGroups                            plugin.TValue[[]any]
+	SecurityGroupDefaultRules                plugin.TValue[[]any]
+	Volumes                                  plugin.TValue[[]any]
+	Snapshots                                plugin.TValue[[]any]
+	Backups                                  plugin.TValue[[]any]
+	VolumeTypes                              plugin.TValue[[]any]
+	BlockStorageQosSpecs                     plugin.TValue[[]any]
+	VolumeTransfers                          plugin.TValue[[]any]
+	Images                                   plugin.TValue[[]any]
+	Secrets                                  plugin.TValue[[]any]
+	SecretContainers                         plugin.TValue[[]any]
+	SecretOrders                             plugin.TValue[[]any]
+	LoadBalancers                            plugin.TValue[[]any]
+	Listeners                                plugin.TValue[[]any]
+	Pools                                    plugin.TValue[[]any]
+	HealthMonitors                           plugin.TValue[[]any]
+	L7Policies                               plugin.TValue[[]any]
+	Amphorae                                 plugin.TValue[[]any]
+	LoadBalancerFlavors                      plugin.TValue[[]any]
+	LoadBalancerFlavorProfiles               plugin.TValue[[]any]
+	SubnetPools                              plugin.TValue[[]any]
+	AddressScopes                            plugin.TValue[[]any]
+	QosPolicies                              plugin.TValue[[]any]
+	RbacPolicies                             plugin.TValue[[]any]
+	NetworkAgents                            plugin.TValue[[]any]
+	TapMirrors                               plugin.TValue[[]any]
+	Trunks                                   plugin.TValue[[]any]
+	FirewallGroups                           plugin.TValue[[]any]
+	FirewallPolicies                         plugin.TValue[[]any]
+	FirewallRules                            plugin.TValue[[]any]
+	VpnServices                              plugin.TValue[[]any]
+	VpnIkePolicies                           plugin.TValue[[]any]
+	VpnIpsecPolicies                         plugin.TValue[[]any]
+	VpnEndpointGroups                        plugin.TValue[[]any]
+	VpnSiteConnections                       plugin.TValue[[]any]
+	ObjectStorageAccount                     plugin.TValue[*mqlOpenstackObjectstorageAccount]
+	ObjectStorageContainers                  plugin.TValue[[]any]
+	DnsZones                                 plugin.TValue[[]any]
+	DnsTransferRequests                      plugin.TValue[[]any]
+	DnsTransferAccepts                       plugin.TValue[[]any]
+	DnsTsigKeys                              plugin.TValue[[]any]
+	Shares                                   plugin.TValue[[]any]
+	SecurityServices                         plugin.TValue[[]any]
+	ShareNetworks                            plugin.TValue[[]any]
+	ShareTransfers                           plugin.TValue[[]any]
+	ShareTypes                               plugin.TValue[[]any]
+	ShareSnapshots                           plugin.TValue[[]any]
+	Clusters                                 plugin.TValue[[]any]
+	ClusterTemplates                         plugin.TValue[[]any]
+	DatabaseInstances                        plugin.TValue[[]any]
+	DatabaseConfigurations                   plugin.TValue[[]any]
+	BaremetalNodes                           plugin.TValue[[]any]
+	Stacks                                   plugin.TValue[[]any]
 }
 
 // createOpenstack creates a new instance of this resource
@@ -10492,6 +11635,22 @@ func (c *mqlOpenstack) GetRegion() *plugin.TValue[*mqlOpenstackIdentityRegion] {
 		}
 
 		return c.region()
+	})
+}
+
+func (c *mqlOpenstack) GetAuthenticatedUser() *plugin.TValue[*mqlOpenstackUser] {
+	return plugin.GetOrCompute[*mqlOpenstackUser](&c.AuthenticatedUser, func() (*mqlOpenstackUser, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openstack", c.__id, "authenticatedUser")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOpenstackUser), nil
+			}
+		}
+
+		return c.authenticatedUser()
 	})
 }
 
@@ -10607,6 +11766,22 @@ func (c *mqlOpenstack) GetTrusts() *plugin.TValue[[]any] {
 	})
 }
 
+func (c *mqlOpenstack) GetOauthConsumers() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.OauthConsumers, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openstack", c.__id, "oauthConsumers")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.oauthConsumers()
+	})
+}
+
 func (c *mqlOpenstack) GetIdentityServices() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.IdentityServices, func() ([]any, error) {
 		if c.MqlRuntime.HasRecording {
@@ -10652,6 +11827,50 @@ func (c *mqlOpenstack) GetRegions() *plugin.TValue[[]any] {
 		}
 
 		return c.regions()
+	})
+}
+
+func (c *mqlOpenstack) GetIdentityRegisteredLimits() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.IdentityRegisteredLimits, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openstack", c.__id, "identityRegisteredLimits")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.identityRegisteredLimits()
+	})
+}
+
+func (c *mqlOpenstack) GetIdentityLimits() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.IdentityLimits, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openstack", c.__id, "identityLimits")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.identityLimits()
+	})
+}
+
+func (c *mqlOpenstack) GetIdentityLimitEnforcementModelName() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.IdentityLimitEnforcementModelName, func() (string, error) {
+		return c.identityLimitEnforcementModelName()
+	})
+}
+
+func (c *mqlOpenstack) GetIdentityLimitEnforcementModelDescription() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.IdentityLimitEnforcementModelDescription, func() (string, error) {
+		return c.identityLimitEnforcementModelDescription()
 	})
 }
 
@@ -11039,6 +12258,22 @@ func (c *mqlOpenstack) GetAddressGroups() *plugin.TValue[[]any] {
 	})
 }
 
+func (c *mqlOpenstack) GetSecurityGroupDefaultRules() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SecurityGroupDefaultRules, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openstack", c.__id, "securityGroupDefaultRules")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.securityGroupDefaultRules()
+	})
+}
+
 func (c *mqlOpenstack) GetVolumes() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.Volumes, func() ([]any, error) {
 		if c.MqlRuntime.HasRecording {
@@ -11292,6 +12527,38 @@ func (c *mqlOpenstack) GetAmphorae() *plugin.TValue[[]any] {
 		}
 
 		return c.amphorae()
+	})
+}
+
+func (c *mqlOpenstack) GetLoadBalancerFlavors() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.LoadBalancerFlavors, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openstack", c.__id, "loadBalancerFlavors")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.loadBalancerFlavors()
+	})
+}
+
+func (c *mqlOpenstack) GetLoadBalancerFlavorProfiles() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.LoadBalancerFlavorProfiles, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openstack", c.__id, "loadBalancerFlavorProfiles")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.loadBalancerFlavorProfiles()
 	})
 }
 
@@ -11695,6 +12962,38 @@ func (c *mqlOpenstack) GetShareTransfers() *plugin.TValue[[]any] {
 	})
 }
 
+func (c *mqlOpenstack) GetShareTypes() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ShareTypes, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openstack", c.__id, "shareTypes")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.shareTypes()
+	})
+}
+
+func (c *mqlOpenstack) GetShareSnapshots() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ShareSnapshots, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openstack", c.__id, "shareSnapshots")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.shareSnapshots()
+	})
+}
+
 func (c *mqlOpenstack) GetClusters() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.Clusters, func() ([]any, error) {
 		if c.MqlRuntime.HasRecording {
@@ -11796,15 +13095,17 @@ type mqlOpenstackProject struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlOpenstackProjectInternal
-	Id          plugin.TValue[string]
-	Name        plugin.TValue[string]
-	Description plugin.TValue[string]
-	Enabled     plugin.TValue[bool]
-	IsDomain    plugin.TValue[bool]
-	Tags        plugin.TValue[[]any]
-	Immutable   plugin.TValue[bool]
-	Domain      plugin.TValue[*mqlOpenstackDomain]
-	Parent      plugin.TValue[*mqlOpenstackProject]
+	Id             plugin.TValue[string]
+	Name           plugin.TValue[string]
+	Description    plugin.TValue[string]
+	Enabled        plugin.TValue[bool]
+	IsDomain       plugin.TValue[bool]
+	Tags           plugin.TValue[[]any]
+	Immutable      plugin.TValue[bool]
+	Domain         plugin.TValue[*mqlOpenstackDomain]
+	Parent         plugin.TValue[*mqlOpenstackProject]
+	Endpoints      plugin.TValue[[]any]
+	IdentityLimits plugin.TValue[[]any]
 }
 
 // createOpenstackProject creates a new instance of this resource
@@ -11904,6 +13205,38 @@ func (c *mqlOpenstackProject) GetParent() *plugin.TValue[*mqlOpenstackProject] {
 	})
 }
 
+func (c *mqlOpenstackProject) GetEndpoints() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Endpoints, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openstack.project", c.__id, "endpoints")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.endpoints()
+	})
+}
+
+func (c *mqlOpenstackProject) GetIdentityLimits() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.IdentityLimits, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openstack.project", c.__id, "identityLimits")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.identityLimits()
+	})
+}
+
 // mqlOpenstackUser for the openstack.user resource
 type mqlOpenstackUser struct {
 	MqlRuntime *plugin.Runtime
@@ -11926,6 +13259,9 @@ type mqlOpenstackUser struct {
 	Groups                           plugin.TValue[[]any]
 	ApplicationCredentials           plugin.TValue[[]any]
 	Ec2Credentials                   plugin.TValue[[]any]
+	DelegatedTrusts                  plugin.TValue[[]any]
+	ReceivedTrusts                   plugin.TValue[[]any]
+	OauthAccessTokens                plugin.TValue[[]any]
 }
 
 // createOpenstackUser creates a new instance of this resource
@@ -12105,6 +13441,54 @@ func (c *mqlOpenstackUser) GetEc2Credentials() *plugin.TValue[[]any] {
 	})
 }
 
+func (c *mqlOpenstackUser) GetDelegatedTrusts() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.DelegatedTrusts, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openstack.user", c.__id, "delegatedTrusts")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.delegatedTrusts()
+	})
+}
+
+func (c *mqlOpenstackUser) GetReceivedTrusts() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ReceivedTrusts, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openstack.user", c.__id, "receivedTrusts")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.receivedTrusts()
+	})
+}
+
+func (c *mqlOpenstackUser) GetOauthAccessTokens() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.OauthAccessTokens, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openstack.user", c.__id, "oauthAccessTokens")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.oauthAccessTokens()
+	})
+}
+
 // mqlOpenstackRole for the openstack.role resource
 type mqlOpenstackRole struct {
 	MqlRuntime *plugin.Runtime
@@ -12185,13 +13569,16 @@ func (c *mqlOpenstackRole) GetDomain() *plugin.TValue[*mqlOpenstackDomain] {
 type mqlOpenstackDomain struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlOpenstackDomainInternal it will be used here
-	Id          plugin.TValue[string]
-	Name        plugin.TValue[string]
-	Description plugin.TValue[string]
-	Enabled     plugin.TValue[bool]
-	Groups      plugin.TValue[[]any]
-	Projects    plugin.TValue[[]any]
+	mqlOpenstackDomainInternal
+	Id                       plugin.TValue[string]
+	Name                     plugin.TValue[string]
+	Description              plugin.TValue[string]
+	Enabled                  plugin.TValue[bool]
+	Groups                   plugin.TValue[[]any]
+	Projects                 plugin.TValue[[]any]
+	PasswordRegex            plugin.TValue[string]
+	PasswordRegexDescription plugin.TValue[string]
+	IdentityLimits           plugin.TValue[[]any]
 }
 
 // createOpenstackDomain creates a new instance of this resource
@@ -12276,6 +13663,34 @@ func (c *mqlOpenstackDomain) GetProjects() *plugin.TValue[[]any] {
 		}
 
 		return c.projects()
+	})
+}
+
+func (c *mqlOpenstackDomain) GetPasswordRegex() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.PasswordRegex, func() (string, error) {
+		return c.passwordRegex()
+	})
+}
+
+func (c *mqlOpenstackDomain) GetPasswordRegexDescription() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.PasswordRegexDescription, func() (string, error) {
+		return c.passwordRegexDescription()
+	})
+}
+
+func (c *mqlOpenstackDomain) GetIdentityLimits() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.IdentityLimits, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openstack.domain", c.__id, "identityLimits")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.identityLimits()
 	})
 }
 
@@ -14662,6 +16077,146 @@ func (c *mqlOpenstackSecurityGroupRule) GetProject() *plugin.TValue[*mqlOpenstac
 	})
 }
 
+// mqlOpenstackSecurityGroupDefaultRule for the openstack.securityGroup.defaultRule resource
+type mqlOpenstackSecurityGroupDefaultRule struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlOpenstackSecurityGroupDefaultRuleInternal
+	Id                         plugin.TValue[string]
+	Direction                  plugin.TValue[string]
+	Ethertype                  plugin.TValue[string]
+	Protocol                   plugin.TValue[string]
+	PortRangeMin               plugin.TValue[int64]
+	PortRangeMax               plugin.TValue[int64]
+	RemoteIpPrefix             plugin.TValue[string]
+	Description                plugin.TValue[string]
+	MatchesOwnGroup            plugin.TValue[bool]
+	RemoteGroup                plugin.TValue[*mqlOpenstackSecurityGroup]
+	RemoteAddressGroup         plugin.TValue[*mqlOpenstackNetworkAddressGroup]
+	UsedInDefaultSecurityGroup plugin.TValue[bool]
+	UsedInCustomSecurityGroups plugin.TValue[bool]
+	IncludesPublicSource       plugin.TValue[bool]
+}
+
+// createOpenstackSecurityGroupDefaultRule creates a new instance of this resource
+func createOpenstackSecurityGroupDefaultRule(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOpenstackSecurityGroupDefaultRule{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("openstack.securityGroup.defaultRule", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOpenstackSecurityGroupDefaultRule) MqlName() string {
+	return "openstack.securityGroup.defaultRule"
+}
+
+func (c *mqlOpenstackSecurityGroupDefaultRule) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOpenstackSecurityGroupDefaultRule) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlOpenstackSecurityGroupDefaultRule) GetDirection() *plugin.TValue[string] {
+	return &c.Direction
+}
+
+func (c *mqlOpenstackSecurityGroupDefaultRule) GetEthertype() *plugin.TValue[string] {
+	return &c.Ethertype
+}
+
+func (c *mqlOpenstackSecurityGroupDefaultRule) GetProtocol() *plugin.TValue[string] {
+	return &c.Protocol
+}
+
+func (c *mqlOpenstackSecurityGroupDefaultRule) GetPortRangeMin() *plugin.TValue[int64] {
+	return &c.PortRangeMin
+}
+
+func (c *mqlOpenstackSecurityGroupDefaultRule) GetPortRangeMax() *plugin.TValue[int64] {
+	return &c.PortRangeMax
+}
+
+func (c *mqlOpenstackSecurityGroupDefaultRule) GetRemoteIpPrefix() *plugin.TValue[string] {
+	return &c.RemoteIpPrefix
+}
+
+func (c *mqlOpenstackSecurityGroupDefaultRule) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlOpenstackSecurityGroupDefaultRule) GetMatchesOwnGroup() *plugin.TValue[bool] {
+	return &c.MatchesOwnGroup
+}
+
+func (c *mqlOpenstackSecurityGroupDefaultRule) GetRemoteGroup() *plugin.TValue[*mqlOpenstackSecurityGroup] {
+	return plugin.GetOrCompute[*mqlOpenstackSecurityGroup](&c.RemoteGroup, func() (*mqlOpenstackSecurityGroup, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openstack.securityGroup.defaultRule", c.__id, "remoteGroup")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOpenstackSecurityGroup), nil
+			}
+		}
+
+		return c.remoteGroup()
+	})
+}
+
+func (c *mqlOpenstackSecurityGroupDefaultRule) GetRemoteAddressGroup() *plugin.TValue[*mqlOpenstackNetworkAddressGroup] {
+	return plugin.GetOrCompute[*mqlOpenstackNetworkAddressGroup](&c.RemoteAddressGroup, func() (*mqlOpenstackNetworkAddressGroup, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openstack.securityGroup.defaultRule", c.__id, "remoteAddressGroup")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOpenstackNetworkAddressGroup), nil
+			}
+		}
+
+		return c.remoteAddressGroup()
+	})
+}
+
+func (c *mqlOpenstackSecurityGroupDefaultRule) GetUsedInDefaultSecurityGroup() *plugin.TValue[bool] {
+	return &c.UsedInDefaultSecurityGroup
+}
+
+func (c *mqlOpenstackSecurityGroupDefaultRule) GetUsedInCustomSecurityGroups() *plugin.TValue[bool] {
+	return &c.UsedInCustomSecurityGroups
+}
+
+func (c *mqlOpenstackSecurityGroupDefaultRule) GetIncludesPublicSource() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.IncludesPublicSource, func() (bool, error) {
+		return c.includesPublicSource()
+	})
+}
+
 // mqlOpenstackBlockstorageVolume for the openstack.blockstorage.volume resource
 type mqlOpenstackBlockstorageVolume struct {
 	MqlRuntime *plugin.Runtime
@@ -15793,6 +17348,8 @@ type mqlOpenstackOctaviaLoadBalancer struct {
 	VipPort            plugin.TValue[*mqlOpenstackPort]
 	VipNetwork         plugin.TValue[*mqlOpenstackNetwork]
 	VipSubnet          plugin.TValue[*mqlOpenstackSubnet]
+	VipQosPolicy       plugin.TValue[*mqlOpenstackQosPolicy]
+	Flavor             plugin.TValue[*mqlOpenstackOctaviaFlavor]
 	Listeners          plugin.TValue[[]any]
 	Pools              plugin.TValue[[]any]
 	EnforcesTls        plugin.TValue[bool]
@@ -15957,6 +17514,38 @@ func (c *mqlOpenstackOctaviaLoadBalancer) GetVipSubnet() *plugin.TValue[*mqlOpen
 	})
 }
 
+func (c *mqlOpenstackOctaviaLoadBalancer) GetVipQosPolicy() *plugin.TValue[*mqlOpenstackQosPolicy] {
+	return plugin.GetOrCompute[*mqlOpenstackQosPolicy](&c.VipQosPolicy, func() (*mqlOpenstackQosPolicy, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openstack.octavia.loadBalancer", c.__id, "vipQosPolicy")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOpenstackQosPolicy), nil
+			}
+		}
+
+		return c.vipQosPolicy()
+	})
+}
+
+func (c *mqlOpenstackOctaviaLoadBalancer) GetFlavor() *plugin.TValue[*mqlOpenstackOctaviaFlavor] {
+	return plugin.GetOrCompute[*mqlOpenstackOctaviaFlavor](&c.Flavor, func() (*mqlOpenstackOctaviaFlavor, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openstack.octavia.loadBalancer", c.__id, "flavor")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOpenstackOctaviaFlavor), nil
+			}
+		}
+
+		return c.flavor()
+	})
+}
+
 func (c *mqlOpenstackOctaviaLoadBalancer) GetListeners() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.Listeners, func() ([]any, error) {
 		if c.MqlRuntime.HasRecording {
@@ -16024,6 +17613,153 @@ func (c *mqlOpenstackOctaviaLoadBalancer) GetVipSecurityGroups() *plugin.TValue[
 		}
 
 		return c.vipSecurityGroups()
+	})
+}
+
+// mqlOpenstackOctaviaFlavor for the openstack.octavia.flavor resource
+type mqlOpenstackOctaviaFlavor struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlOpenstackOctaviaFlavorInternal
+	Id          plugin.TValue[string]
+	Name        plugin.TValue[string]
+	Description plugin.TValue[string]
+	Enabled     plugin.TValue[bool]
+	Profile     plugin.TValue[*mqlOpenstackOctaviaFlavorProfile]
+}
+
+// createOpenstackOctaviaFlavor creates a new instance of this resource
+func createOpenstackOctaviaFlavor(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOpenstackOctaviaFlavor{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("openstack.octavia.flavor", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOpenstackOctaviaFlavor) MqlName() string {
+	return "openstack.octavia.flavor"
+}
+
+func (c *mqlOpenstackOctaviaFlavor) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOpenstackOctaviaFlavor) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlOpenstackOctaviaFlavor) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlOpenstackOctaviaFlavor) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlOpenstackOctaviaFlavor) GetEnabled() *plugin.TValue[bool] {
+	return &c.Enabled
+}
+
+func (c *mqlOpenstackOctaviaFlavor) GetProfile() *plugin.TValue[*mqlOpenstackOctaviaFlavorProfile] {
+	return plugin.GetOrCompute[*mqlOpenstackOctaviaFlavorProfile](&c.Profile, func() (*mqlOpenstackOctaviaFlavorProfile, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openstack.octavia.flavor", c.__id, "profile")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOpenstackOctaviaFlavorProfile), nil
+			}
+		}
+
+		return c.profile()
+	})
+}
+
+// mqlOpenstackOctaviaFlavorProfile for the openstack.octavia.flavorProfile resource
+type mqlOpenstackOctaviaFlavorProfile struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlOpenstackOctaviaFlavorProfileInternal
+	Id           plugin.TValue[string]
+	Name         plugin.TValue[string]
+	ProviderName plugin.TValue[string]
+	FlavorData   plugin.TValue[any]
+}
+
+// createOpenstackOctaviaFlavorProfile creates a new instance of this resource
+func createOpenstackOctaviaFlavorProfile(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOpenstackOctaviaFlavorProfile{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("openstack.octavia.flavorProfile", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOpenstackOctaviaFlavorProfile) MqlName() string {
+	return "openstack.octavia.flavorProfile"
+}
+
+func (c *mqlOpenstackOctaviaFlavorProfile) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOpenstackOctaviaFlavorProfile) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlOpenstackOctaviaFlavorProfile) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlOpenstackOctaviaFlavorProfile) GetProviderName() *plugin.TValue[string] {
+	return &c.ProviderName
+}
+
+func (c *mqlOpenstackOctaviaFlavorProfile) GetFlavorData() *plugin.TValue[any] {
+	return plugin.GetOrCompute[any](&c.FlavorData, func() (any, error) {
+		return c.flavorData()
 	})
 }
 
@@ -16099,6 +17835,7 @@ type mqlOpenstackOctaviaListener struct {
 	ProtocolPort          plugin.TValue[int64]
 	ConnectionLimit       plugin.TValue[int64]
 	ProvisioningStatus    plugin.TValue[string]
+	OperatingStatus       plugin.TValue[string]
 	TlsCiphers            plugin.TValue[string]
 	TlsVersions           plugin.TValue[[]any]
 	AlpnProtocols         plugin.TValue[[]any]
@@ -16196,6 +17933,10 @@ func (c *mqlOpenstackOctaviaListener) GetConnectionLimit() *plugin.TValue[int64]
 
 func (c *mqlOpenstackOctaviaListener) GetProvisioningStatus() *plugin.TValue[string] {
 	return &c.ProvisioningStatus
+}
+
+func (c *mqlOpenstackOctaviaListener) GetOperatingStatus() *plugin.TValue[string] {
+	return &c.OperatingStatus
 }
 
 func (c *mqlOpenstackOctaviaListener) GetTlsCiphers() *plugin.TValue[string] {
@@ -18975,7 +20716,7 @@ func (c *mqlOpenstackVpnSiteConnection) GetProject() *plugin.TValue[*mqlOpenstac
 type mqlOpenstackObjectstorageAccount struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlOpenstackObjectstorageAccountInternal it will be used here
+	mqlOpenstackObjectstorageAccountInternal
 	Id             plugin.TValue[string]
 	BytesUsed      plugin.TValue[int64]
 	ContainerCount plugin.TValue[int64]
@@ -18983,6 +20724,9 @@ type mqlOpenstackObjectstorageAccount struct {
 	QuotaBytes     plugin.TValue[int64]
 	TempUrlKeySet  plugin.TValue[bool]
 	Metadata       plugin.TValue[map[string]any]
+	AdminAcl       plugin.TValue[[]any]
+	ReadWriteAcl   plugin.TValue[[]any]
+	ReadOnlyAcl    plugin.TValue[[]any]
 }
 
 // createOpenstackObjectstorageAccount creates a new instance of this resource
@@ -19050,28 +20794,51 @@ func (c *mqlOpenstackObjectstorageAccount) GetMetadata() *plugin.TValue[map[stri
 	return &c.Metadata
 }
 
+func (c *mqlOpenstackObjectstorageAccount) GetAdminAcl() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AdminAcl, func() ([]any, error) {
+		return c.adminAcl()
+	})
+}
+
+func (c *mqlOpenstackObjectstorageAccount) GetReadWriteAcl() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ReadWriteAcl, func() ([]any, error) {
+		return c.readWriteAcl()
+	})
+}
+
+func (c *mqlOpenstackObjectstorageAccount) GetReadOnlyAcl() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ReadOnlyAcl, func() ([]any, error) {
+		return c.readOnlyAcl()
+	})
+}
+
 // mqlOpenstackObjectstorageContainer for the openstack.objectstorage.container resource
 type mqlOpenstackObjectstorageContainer struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlOpenstackObjectstorageContainerInternal
-	Name              plugin.TValue[string]
-	ObjectCount       plugin.TValue[int64]
-	Bytes             plugin.TValue[int64]
-	Created           plugin.TValue[*time.Time]
-	ReadACL           plugin.TValue[[]any]
-	WriteACL          plugin.TValue[[]any]
-	StoragePolicy     plugin.TValue[string]
-	VersionsLocation  plugin.TValue[string]
-	HistoryLocation   plugin.TValue[string]
-	VersioningEnabled plugin.TValue[bool]
-	SyncTo            plugin.TValue[string]
-	HasSyncKey        plugin.TValue[bool]
-	HasTempUrlKey     plugin.TValue[bool]
-	HasTempUrlKey2    plugin.TValue[bool]
-	Metadata          plugin.TValue[map[string]any]
-	Public            plugin.TValue[bool]
-	Objects           plugin.TValue[[]any]
+	Name               plugin.TValue[string]
+	ObjectCount        plugin.TValue[int64]
+	Bytes              plugin.TValue[int64]
+	Created            plugin.TValue[*time.Time]
+	ReadACL            plugin.TValue[[]any]
+	WriteACL           plugin.TValue[[]any]
+	StoragePolicy      plugin.TValue[string]
+	VersionsLocation   plugin.TValue[string]
+	HistoryLocation    plugin.TValue[string]
+	VersioningEnabled  plugin.TValue[bool]
+	SyncTo             plugin.TValue[string]
+	HasSyncKey         plugin.TValue[bool]
+	HasTempUrlKey      plugin.TValue[bool]
+	HasTempUrlKey2     plugin.TValue[bool]
+	Metadata           plugin.TValue[map[string]any]
+	Public             plugin.TValue[bool]
+	WebIndex           plugin.TValue[string]
+	WebListingsEnabled plugin.TValue[bool]
+	CorsAllowedOrigins plugin.TValue[[]any]
+	QuotaBytes         plugin.TValue[int64]
+	QuotaObjectCount   plugin.TValue[int64]
+	Objects            plugin.TValue[[]any]
 }
 
 // createOpenstackObjectstorageContainer creates a new instance of this resource
@@ -19198,6 +20965,36 @@ func (c *mqlOpenstackObjectstorageContainer) GetMetadata() *plugin.TValue[map[st
 func (c *mqlOpenstackObjectstorageContainer) GetPublic() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.Public, func() (bool, error) {
 		return c.public()
+	})
+}
+
+func (c *mqlOpenstackObjectstorageContainer) GetWebIndex() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.WebIndex, func() (string, error) {
+		return c.webIndex()
+	})
+}
+
+func (c *mqlOpenstackObjectstorageContainer) GetWebListingsEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.WebListingsEnabled, func() (bool, error) {
+		return c.webListingsEnabled()
+	})
+}
+
+func (c *mqlOpenstackObjectstorageContainer) GetCorsAllowedOrigins() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.CorsAllowedOrigins, func() ([]any, error) {
+		return c.corsAllowedOrigins()
+	})
+}
+
+func (c *mqlOpenstackObjectstorageContainer) GetQuotaBytes() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.QuotaBytes, func() (int64, error) {
+		return c.quotaBytes()
+	})
+}
+
+func (c *mqlOpenstackObjectstorageContainer) GetQuotaObjectCount() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.QuotaObjectCount, func() (int64, error) {
+		return c.quotaObjectCount()
 	})
 }
 
@@ -19328,6 +21125,8 @@ type mqlOpenstackDnsZone struct {
 	TransferredAt plugin.TValue[*time.Time]
 	Project       plugin.TValue[*mqlOpenstackProject]
 	Recordsets    plugin.TValue[[]any]
+	Shared        plugin.TValue[bool]
+	Shares        plugin.TValue[[]any]
 }
 
 // createOpenstackDnsZone creates a new instance of this resource
@@ -19449,6 +21248,102 @@ func (c *mqlOpenstackDnsZone) GetRecordsets() *plugin.TValue[[]any] {
 
 		return c.recordsets()
 	})
+}
+
+func (c *mqlOpenstackDnsZone) GetShared() *plugin.TValue[bool] {
+	return &c.Shared
+}
+
+func (c *mqlOpenstackDnsZone) GetShares() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Shares, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openstack.dns.zone", c.__id, "shares")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.shares()
+	})
+}
+
+// mqlOpenstackDnsZoneShare for the openstack.dns.zone.share resource
+type mqlOpenstackDnsZoneShare struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlOpenstackDnsZoneShareInternal it will be used here
+	Id              plugin.TValue[string]
+	TargetProjectId plugin.TValue[string]
+	TargetProject   plugin.TValue[*mqlOpenstackProject]
+	CreatedAt       plugin.TValue[*time.Time]
+}
+
+// createOpenstackDnsZoneShare creates a new instance of this resource
+func createOpenstackDnsZoneShare(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOpenstackDnsZoneShare{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("openstack.dns.zone.share", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOpenstackDnsZoneShare) MqlName() string {
+	return "openstack.dns.zone.share"
+}
+
+func (c *mqlOpenstackDnsZoneShare) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOpenstackDnsZoneShare) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlOpenstackDnsZoneShare) GetTargetProjectId() *plugin.TValue[string] {
+	return &c.TargetProjectId
+}
+
+func (c *mqlOpenstackDnsZoneShare) GetTargetProject() *plugin.TValue[*mqlOpenstackProject] {
+	return plugin.GetOrCompute[*mqlOpenstackProject](&c.TargetProject, func() (*mqlOpenstackProject, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openstack.dns.zone.share", c.__id, "targetProject")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOpenstackProject), nil
+			}
+		}
+
+		return c.targetProject()
+	})
+}
+
+func (c *mqlOpenstackDnsZoneShare) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
 }
 
 // mqlOpenstackDnsRecordset for the openstack.dns.recordset resource
@@ -20226,6 +22121,7 @@ type mqlOpenstackApplicationCredential struct {
 	Roles        plugin.TValue[[]any]
 	AccessRules  plugin.TValue[[]any]
 	ExpiresAt    plugin.TValue[*time.Time]
+	Expired      plugin.TValue[bool]
 	User         plugin.TValue[*mqlOpenstackUser]
 	Project      plugin.TValue[*mqlOpenstackProject]
 }
@@ -20309,6 +22205,10 @@ func (c *mqlOpenstackApplicationCredential) GetAccessRules() *plugin.TValue[[]an
 
 func (c *mqlOpenstackApplicationCredential) GetExpiresAt() *plugin.TValue[*time.Time] {
 	return &c.ExpiresAt
+}
+
+func (c *mqlOpenstackApplicationCredential) GetExpired() *plugin.TValue[bool] {
+	return &c.Expired
 }
 
 func (c *mqlOpenstackApplicationCredential) GetUser() *plugin.TValue[*mqlOpenstackUser] {
@@ -20544,6 +22444,8 @@ type mqlOpenstackTrust struct {
 	RedelegationCount plugin.TValue[int64]
 	RemainingUses     plugin.TValue[int64]
 	ExpiresAt         plugin.TValue[*time.Time]
+	Expired           plugin.TValue[bool]
+	DeletedAt         plugin.TValue[*time.Time]
 	Trustee           plugin.TValue[*mqlOpenstackUser]
 	Trustor           plugin.TValue[*mqlOpenstackUser]
 	Project           plugin.TValue[*mqlOpenstackProject]
@@ -20631,6 +22533,14 @@ func (c *mqlOpenstackTrust) GetExpiresAt() *plugin.TValue[*time.Time] {
 	return &c.ExpiresAt
 }
 
+func (c *mqlOpenstackTrust) GetExpired() *plugin.TValue[bool] {
+	return &c.Expired
+}
+
+func (c *mqlOpenstackTrust) GetDeletedAt() *plugin.TValue[*time.Time] {
+	return &c.DeletedAt
+}
+
 func (c *mqlOpenstackTrust) GetTrustee() *plugin.TValue[*mqlOpenstackUser] {
 	return plugin.GetOrCompute[*mqlOpenstackUser](&c.Trustee, func() (*mqlOpenstackUser, error) {
 		if c.MqlRuntime.HasRecording {
@@ -20692,6 +22602,194 @@ func (c *mqlOpenstackTrust) GetRedelegated() *plugin.TValue[*mqlOpenstackTrust] 
 		}
 
 		return c.redelegated()
+	})
+}
+
+// mqlOpenstackOauthConsumer for the openstack.oauthConsumer resource
+type mqlOpenstackOauthConsumer struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlOpenstackOauthConsumerInternal it will be used here
+	Id          plugin.TValue[string]
+	Description plugin.TValue[string]
+}
+
+// createOpenstackOauthConsumer creates a new instance of this resource
+func createOpenstackOauthConsumer(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOpenstackOauthConsumer{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("openstack.oauthConsumer", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOpenstackOauthConsumer) MqlName() string {
+	return "openstack.oauthConsumer"
+}
+
+func (c *mqlOpenstackOauthConsumer) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOpenstackOauthConsumer) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlOpenstackOauthConsumer) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+// mqlOpenstackOauthAccessToken for the openstack.oauthAccessToken resource
+type mqlOpenstackOauthAccessToken struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlOpenstackOauthAccessTokenInternal
+	Id              plugin.TValue[string]
+	ExpiresAt       plugin.TValue[*time.Time]
+	Expired         plugin.TValue[bool]
+	Consumer        plugin.TValue[*mqlOpenstackOauthConsumer]
+	AuthorizingUser plugin.TValue[*mqlOpenstackUser]
+	Project         plugin.TValue[*mqlOpenstackProject]
+	RoleNames       plugin.TValue[[]any]
+	Roles           plugin.TValue[[]any]
+}
+
+// createOpenstackOauthAccessToken creates a new instance of this resource
+func createOpenstackOauthAccessToken(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOpenstackOauthAccessToken{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("openstack.oauthAccessToken", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOpenstackOauthAccessToken) MqlName() string {
+	return "openstack.oauthAccessToken"
+}
+
+func (c *mqlOpenstackOauthAccessToken) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOpenstackOauthAccessToken) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlOpenstackOauthAccessToken) GetExpiresAt() *plugin.TValue[*time.Time] {
+	return &c.ExpiresAt
+}
+
+func (c *mqlOpenstackOauthAccessToken) GetExpired() *plugin.TValue[bool] {
+	return &c.Expired
+}
+
+func (c *mqlOpenstackOauthAccessToken) GetConsumer() *plugin.TValue[*mqlOpenstackOauthConsumer] {
+	return plugin.GetOrCompute[*mqlOpenstackOauthConsumer](&c.Consumer, func() (*mqlOpenstackOauthConsumer, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openstack.oauthAccessToken", c.__id, "consumer")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOpenstackOauthConsumer), nil
+			}
+		}
+
+		return c.consumer()
+	})
+}
+
+func (c *mqlOpenstackOauthAccessToken) GetAuthorizingUser() *plugin.TValue[*mqlOpenstackUser] {
+	return plugin.GetOrCompute[*mqlOpenstackUser](&c.AuthorizingUser, func() (*mqlOpenstackUser, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openstack.oauthAccessToken", c.__id, "authorizingUser")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOpenstackUser), nil
+			}
+		}
+
+		return c.authorizingUser()
+	})
+}
+
+func (c *mqlOpenstackOauthAccessToken) GetProject() *plugin.TValue[*mqlOpenstackProject] {
+	return plugin.GetOrCompute[*mqlOpenstackProject](&c.Project, func() (*mqlOpenstackProject, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openstack.oauthAccessToken", c.__id, "project")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOpenstackProject), nil
+			}
+		}
+
+		return c.project()
+	})
+}
+
+func (c *mqlOpenstackOauthAccessToken) GetRoleNames() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.RoleNames, func() ([]any, error) {
+		return c.roleNames()
+	})
+}
+
+func (c *mqlOpenstackOauthAccessToken) GetRoles() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Roles, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openstack.oauthAccessToken", c.__id, "roles")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.roles()
 	})
 }
 
@@ -20945,6 +23043,236 @@ func (c *mqlOpenstackIdentityRegion) GetParentRegion() *plugin.TValue[*mqlOpenst
 		}
 
 		return c.parentRegion()
+	})
+}
+
+// mqlOpenstackIdentityRegisteredLimit for the openstack.identity.registeredLimit resource
+type mqlOpenstackIdentityRegisteredLimit struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlOpenstackIdentityRegisteredLimitInternal
+	Id           plugin.TValue[string]
+	ResourceName plugin.TValue[string]
+	DefaultLimit plugin.TValue[int64]
+	Description  plugin.TValue[string]
+	Service      plugin.TValue[*mqlOpenstackIdentityService]
+	Region       plugin.TValue[*mqlOpenstackIdentityRegion]
+}
+
+// createOpenstackIdentityRegisteredLimit creates a new instance of this resource
+func createOpenstackIdentityRegisteredLimit(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOpenstackIdentityRegisteredLimit{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("openstack.identity.registeredLimit", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOpenstackIdentityRegisteredLimit) MqlName() string {
+	return "openstack.identity.registeredLimit"
+}
+
+func (c *mqlOpenstackIdentityRegisteredLimit) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOpenstackIdentityRegisteredLimit) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlOpenstackIdentityRegisteredLimit) GetResourceName() *plugin.TValue[string] {
+	return &c.ResourceName
+}
+
+func (c *mqlOpenstackIdentityRegisteredLimit) GetDefaultLimit() *plugin.TValue[int64] {
+	return &c.DefaultLimit
+}
+
+func (c *mqlOpenstackIdentityRegisteredLimit) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlOpenstackIdentityRegisteredLimit) GetService() *plugin.TValue[*mqlOpenstackIdentityService] {
+	return plugin.GetOrCompute[*mqlOpenstackIdentityService](&c.Service, func() (*mqlOpenstackIdentityService, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openstack.identity.registeredLimit", c.__id, "service")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOpenstackIdentityService), nil
+			}
+		}
+
+		return c.service()
+	})
+}
+
+func (c *mqlOpenstackIdentityRegisteredLimit) GetRegion() *plugin.TValue[*mqlOpenstackIdentityRegion] {
+	return plugin.GetOrCompute[*mqlOpenstackIdentityRegion](&c.Region, func() (*mqlOpenstackIdentityRegion, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openstack.identity.registeredLimit", c.__id, "region")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOpenstackIdentityRegion), nil
+			}
+		}
+
+		return c.region()
+	})
+}
+
+// mqlOpenstackIdentityLimit for the openstack.identity.limit resource
+type mqlOpenstackIdentityLimit struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlOpenstackIdentityLimitInternal
+	Id            plugin.TValue[string]
+	ResourceName  plugin.TValue[string]
+	ResourceLimit plugin.TValue[int64]
+	Description   plugin.TValue[string]
+	Service       plugin.TValue[*mqlOpenstackIdentityService]
+	Region        plugin.TValue[*mqlOpenstackIdentityRegion]
+	Project       plugin.TValue[*mqlOpenstackProject]
+	Domain        plugin.TValue[*mqlOpenstackDomain]
+}
+
+// createOpenstackIdentityLimit creates a new instance of this resource
+func createOpenstackIdentityLimit(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOpenstackIdentityLimit{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("openstack.identity.limit", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOpenstackIdentityLimit) MqlName() string {
+	return "openstack.identity.limit"
+}
+
+func (c *mqlOpenstackIdentityLimit) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOpenstackIdentityLimit) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlOpenstackIdentityLimit) GetResourceName() *plugin.TValue[string] {
+	return &c.ResourceName
+}
+
+func (c *mqlOpenstackIdentityLimit) GetResourceLimit() *plugin.TValue[int64] {
+	return &c.ResourceLimit
+}
+
+func (c *mqlOpenstackIdentityLimit) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlOpenstackIdentityLimit) GetService() *plugin.TValue[*mqlOpenstackIdentityService] {
+	return plugin.GetOrCompute[*mqlOpenstackIdentityService](&c.Service, func() (*mqlOpenstackIdentityService, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openstack.identity.limit", c.__id, "service")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOpenstackIdentityService), nil
+			}
+		}
+
+		return c.service()
+	})
+}
+
+func (c *mqlOpenstackIdentityLimit) GetRegion() *plugin.TValue[*mqlOpenstackIdentityRegion] {
+	return plugin.GetOrCompute[*mqlOpenstackIdentityRegion](&c.Region, func() (*mqlOpenstackIdentityRegion, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openstack.identity.limit", c.__id, "region")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOpenstackIdentityRegion), nil
+			}
+		}
+
+		return c.region()
+	})
+}
+
+func (c *mqlOpenstackIdentityLimit) GetProject() *plugin.TValue[*mqlOpenstackProject] {
+	return plugin.GetOrCompute[*mqlOpenstackProject](&c.Project, func() (*mqlOpenstackProject, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openstack.identity.limit", c.__id, "project")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOpenstackProject), nil
+			}
+		}
+
+		return c.project()
+	})
+}
+
+func (c *mqlOpenstackIdentityLimit) GetDomain() *plugin.TValue[*mqlOpenstackDomain] {
+	return plugin.GetOrCompute[*mqlOpenstackDomain](&c.Domain, func() (*mqlOpenstackDomain, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openstack.identity.limit", c.__id, "domain")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOpenstackDomain), nil
+			}
+		}
+
+		return c.domain()
 	})
 }
 
@@ -21574,6 +23902,9 @@ type mqlOpenstackSharedfilesystemShare struct {
 	ShareNetwork     plugin.TValue[*mqlOpenstackSharedfilesystemShareNetwork]
 	Project          plugin.TValue[*mqlOpenstackProject]
 	AccessRules      plugin.TValue[[]any]
+	Type             plugin.TValue[*mqlOpenstackSharedfilesystemShareType]
+	SourceSnapshot   plugin.TValue[*mqlOpenstackSharedfilesystemSnapshot]
+	Snapshots        plugin.TValue[[]any]
 }
 
 // createOpenstackSharedfilesystemShare creates a new instance of this resource
@@ -21730,6 +24061,54 @@ func (c *mqlOpenstackSharedfilesystemShare) GetAccessRules() *plugin.TValue[[]an
 		}
 
 		return c.accessRules()
+	})
+}
+
+func (c *mqlOpenstackSharedfilesystemShare) GetType() *plugin.TValue[*mqlOpenstackSharedfilesystemShareType] {
+	return plugin.GetOrCompute[*mqlOpenstackSharedfilesystemShareType](&c.Type, func() (*mqlOpenstackSharedfilesystemShareType, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openstack.sharedfilesystem.share", c.__id, "type")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOpenstackSharedfilesystemShareType), nil
+			}
+		}
+
+		return c.compute_type()
+	})
+}
+
+func (c *mqlOpenstackSharedfilesystemShare) GetSourceSnapshot() *plugin.TValue[*mqlOpenstackSharedfilesystemSnapshot] {
+	return plugin.GetOrCompute[*mqlOpenstackSharedfilesystemSnapshot](&c.SourceSnapshot, func() (*mqlOpenstackSharedfilesystemSnapshot, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openstack.sharedfilesystem.share", c.__id, "sourceSnapshot")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOpenstackSharedfilesystemSnapshot), nil
+			}
+		}
+
+		return c.sourceSnapshot()
+	})
+}
+
+func (c *mqlOpenstackSharedfilesystemShare) GetSnapshots() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Snapshots, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openstack.sharedfilesystem.share", c.__id, "snapshots")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.snapshots()
 	})
 }
 
@@ -22105,42 +24484,296 @@ func (c *mqlOpenstackSharedfilesystemShareNetwork) GetProject() *plugin.TValue[*
 	})
 }
 
+// mqlOpenstackSharedfilesystemShareType for the openstack.sharedfilesystem.shareType resource
+type mqlOpenstackSharedfilesystemShareType struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlOpenstackSharedfilesystemShareTypeInternal it will be used here
+	Id                        plugin.TValue[string]
+	Name                      plugin.TValue[string]
+	Description               plugin.TValue[string]
+	IsPublic                  plugin.TValue[bool]
+	IsDefault                 plugin.TValue[bool]
+	RequiredExtraSpecs        plugin.TValue[map[string]any]
+	ExtraSpecs                plugin.TValue[map[string]any]
+	DriverHandlesShareServers plugin.TValue[bool]
+	SnapshotSupport           plugin.TValue[bool]
+	AccessProjectIds          plugin.TValue[[]any]
+	AccessProjects            plugin.TValue[[]any]
+	Shares                    plugin.TValue[[]any]
+}
+
+// createOpenstackSharedfilesystemShareType creates a new instance of this resource
+func createOpenstackSharedfilesystemShareType(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOpenstackSharedfilesystemShareType{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("openstack.sharedfilesystem.shareType", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOpenstackSharedfilesystemShareType) MqlName() string {
+	return "openstack.sharedfilesystem.shareType"
+}
+
+func (c *mqlOpenstackSharedfilesystemShareType) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOpenstackSharedfilesystemShareType) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlOpenstackSharedfilesystemShareType) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlOpenstackSharedfilesystemShareType) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlOpenstackSharedfilesystemShareType) GetIsPublic() *plugin.TValue[bool] {
+	return &c.IsPublic
+}
+
+func (c *mqlOpenstackSharedfilesystemShareType) GetIsDefault() *plugin.TValue[bool] {
+	return &c.IsDefault
+}
+
+func (c *mqlOpenstackSharedfilesystemShareType) GetRequiredExtraSpecs() *plugin.TValue[map[string]any] {
+	return &c.RequiredExtraSpecs
+}
+
+func (c *mqlOpenstackSharedfilesystemShareType) GetExtraSpecs() *plugin.TValue[map[string]any] {
+	return &c.ExtraSpecs
+}
+
+func (c *mqlOpenstackSharedfilesystemShareType) GetDriverHandlesShareServers() *plugin.TValue[bool] {
+	return &c.DriverHandlesShareServers
+}
+
+func (c *mqlOpenstackSharedfilesystemShareType) GetSnapshotSupport() *plugin.TValue[bool] {
+	return &c.SnapshotSupport
+}
+
+func (c *mqlOpenstackSharedfilesystemShareType) GetAccessProjectIds() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AccessProjectIds, func() ([]any, error) {
+		return c.accessProjectIds()
+	})
+}
+
+func (c *mqlOpenstackSharedfilesystemShareType) GetAccessProjects() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AccessProjects, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openstack.sharedfilesystem.shareType", c.__id, "accessProjects")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.accessProjects()
+	})
+}
+
+func (c *mqlOpenstackSharedfilesystemShareType) GetShares() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Shares, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openstack.sharedfilesystem.shareType", c.__id, "shares")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.shares()
+	})
+}
+
+// mqlOpenstackSharedfilesystemSnapshot for the openstack.sharedfilesystem.snapshot resource
+type mqlOpenstackSharedfilesystemSnapshot struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlOpenstackSharedfilesystemSnapshotInternal
+	Id          plugin.TValue[string]
+	Name        plugin.TValue[string]
+	Description plugin.TValue[string]
+	Status      plugin.TValue[string]
+	ShareProto  plugin.TValue[string]
+	Size        plugin.TValue[int64]
+	ShareSize   plugin.TValue[int64]
+	CreatedAt   plugin.TValue[*time.Time]
+	Share       plugin.TValue[*mqlOpenstackSharedfilesystemShare]
+	Project     plugin.TValue[*mqlOpenstackProject]
+}
+
+// createOpenstackSharedfilesystemSnapshot creates a new instance of this resource
+func createOpenstackSharedfilesystemSnapshot(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOpenstackSharedfilesystemSnapshot{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("openstack.sharedfilesystem.snapshot", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOpenstackSharedfilesystemSnapshot) MqlName() string {
+	return "openstack.sharedfilesystem.snapshot"
+}
+
+func (c *mqlOpenstackSharedfilesystemSnapshot) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOpenstackSharedfilesystemSnapshot) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlOpenstackSharedfilesystemSnapshot) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlOpenstackSharedfilesystemSnapshot) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlOpenstackSharedfilesystemSnapshot) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlOpenstackSharedfilesystemSnapshot) GetShareProto() *plugin.TValue[string] {
+	return &c.ShareProto
+}
+
+func (c *mqlOpenstackSharedfilesystemSnapshot) GetSize() *plugin.TValue[int64] {
+	return &c.Size
+}
+
+func (c *mqlOpenstackSharedfilesystemSnapshot) GetShareSize() *plugin.TValue[int64] {
+	return &c.ShareSize
+}
+
+func (c *mqlOpenstackSharedfilesystemSnapshot) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlOpenstackSharedfilesystemSnapshot) GetShare() *plugin.TValue[*mqlOpenstackSharedfilesystemShare] {
+	return plugin.GetOrCompute[*mqlOpenstackSharedfilesystemShare](&c.Share, func() (*mqlOpenstackSharedfilesystemShare, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openstack.sharedfilesystem.snapshot", c.__id, "share")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOpenstackSharedfilesystemShare), nil
+			}
+		}
+
+		return c.share()
+	})
+}
+
+func (c *mqlOpenstackSharedfilesystemSnapshot) GetProject() *plugin.TValue[*mqlOpenstackProject] {
+	return plugin.GetOrCompute[*mqlOpenstackProject](&c.Project, func() (*mqlOpenstackProject, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openstack.sharedfilesystem.snapshot", c.__id, "project")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOpenstackProject), nil
+			}
+		}
+
+		return c.project()
+	})
+}
+
 // mqlOpenstackContainerinfraCluster for the openstack.containerinfra.cluster resource
 type mqlOpenstackContainerinfraCluster struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlOpenstackContainerinfraClusterInternal
-	Id                     plugin.TValue[string]
-	Name                   plugin.TValue[string]
-	Status                 plugin.TValue[string]
-	StatusReason           plugin.TValue[string]
-	HealthStatus           plugin.TValue[string]
-	CoeVersion             plugin.TValue[string]
-	ApiAddress             plugin.TValue[string]
-	MasterCount            plugin.TValue[int64]
-	NodeCount              plugin.TValue[int64]
-	MasterAddresses        plugin.TValue[[]any]
-	NodeAddresses          plugin.TValue[[]any]
-	DockerVolumeSize       plugin.TValue[int64]
-	FloatingIpEnabled      plugin.TValue[bool]
-	MasterLbEnabled        plugin.TValue[bool]
-	DiscoveryUrl           plugin.TValue[string]
-	Labels                 plugin.TValue[map[string]any]
-	CreatedAt              plugin.TValue[*time.Time]
-	UpdatedAt              plugin.TValue[*time.Time]
-	ClusterTemplate        plugin.TValue[*mqlOpenstackContainerinfraClusterTemplate]
-	Keypair                plugin.TValue[*mqlOpenstackComputeKeypair]
-	Flavor                 plugin.TValue[*mqlOpenstackComputeFlavor]
-	MasterFlavor           plugin.TValue[*mqlOpenstackComputeFlavor]
-	FixedNetwork           plugin.TValue[*mqlOpenstackNetwork]
-	FixedSubnet            plugin.TValue[*mqlOpenstackSubnet]
-	Project                plugin.TValue[*mqlOpenstackProject]
-	User                   plugin.TValue[*mqlOpenstackUser]
-	Stack                  plugin.TValue[*mqlOpenstackOrchestrationStack]
-	NodeGroups             plugin.TValue[[]any]
-	CaCertificateExpiresAt plugin.TValue[*time.Time]
-	CaCertificateSubject   plugin.TValue[string]
-	CaCertificate          plugin.TValue[plugin.Resource]
+	Id                        plugin.TValue[string]
+	Name                      plugin.TValue[string]
+	Status                    plugin.TValue[string]
+	StatusReason              plugin.TValue[string]
+	HealthStatus              plugin.TValue[string]
+	CoeVersion                plugin.TValue[string]
+	ApiAddress                plugin.TValue[string]
+	MasterCount               plugin.TValue[int64]
+	NodeCount                 plugin.TValue[int64]
+	MasterAddresses           plugin.TValue[[]any]
+	NodeAddresses             plugin.TValue[[]any]
+	DockerVolumeSize          plugin.TValue[int64]
+	FloatingIpEnabled         plugin.TValue[bool]
+	MasterLbEnabled           plugin.TValue[bool]
+	DiscoveryUrl              plugin.TValue[string]
+	Labels                    plugin.TValue[map[string]any]
+	ApiAllowedCidrs           plugin.TValue[[]any]
+	MasterLbFloatingIpEnabled plugin.TValue[bool]
+	KeystoneAuthEnabled       plugin.TValue[bool]
+	KubeDashboardEnabled      plugin.TValue[bool]
+	AutoHealingEnabled        plugin.TValue[bool]
+	CreatedAt                 plugin.TValue[*time.Time]
+	UpdatedAt                 plugin.TValue[*time.Time]
+	Exposure                  plugin.TValue[*mqlOpenstackContainerinfraClusterExposure]
+	ClusterTemplate           plugin.TValue[*mqlOpenstackContainerinfraClusterTemplate]
+	Keypair                   plugin.TValue[*mqlOpenstackComputeKeypair]
+	Flavor                    plugin.TValue[*mqlOpenstackComputeFlavor]
+	MasterFlavor              plugin.TValue[*mqlOpenstackComputeFlavor]
+	FixedNetwork              plugin.TValue[*mqlOpenstackNetwork]
+	FixedSubnet               plugin.TValue[*mqlOpenstackSubnet]
+	Project                   plugin.TValue[*mqlOpenstackProject]
+	User                      plugin.TValue[*mqlOpenstackUser]
+	Stack                     plugin.TValue[*mqlOpenstackOrchestrationStack]
+	NodeGroups                plugin.TValue[[]any]
+	CaCertificateExpiresAt    plugin.TValue[*time.Time]
+	CaCertificateSubject      plugin.TValue[string]
+	CaCertificate             plugin.TValue[plugin.Resource]
 }
 
 // createOpenstackContainerinfraCluster creates a new instance of this resource
@@ -22244,12 +24877,48 @@ func (c *mqlOpenstackContainerinfraCluster) GetLabels() *plugin.TValue[map[strin
 	return &c.Labels
 }
 
+func (c *mqlOpenstackContainerinfraCluster) GetApiAllowedCidrs() *plugin.TValue[[]any] {
+	return &c.ApiAllowedCidrs
+}
+
+func (c *mqlOpenstackContainerinfraCluster) GetMasterLbFloatingIpEnabled() *plugin.TValue[bool] {
+	return &c.MasterLbFloatingIpEnabled
+}
+
+func (c *mqlOpenstackContainerinfraCluster) GetKeystoneAuthEnabled() *plugin.TValue[bool] {
+	return &c.KeystoneAuthEnabled
+}
+
+func (c *mqlOpenstackContainerinfraCluster) GetKubeDashboardEnabled() *plugin.TValue[bool] {
+	return &c.KubeDashboardEnabled
+}
+
+func (c *mqlOpenstackContainerinfraCluster) GetAutoHealingEnabled() *plugin.TValue[bool] {
+	return &c.AutoHealingEnabled
+}
+
 func (c *mqlOpenstackContainerinfraCluster) GetCreatedAt() *plugin.TValue[*time.Time] {
 	return &c.CreatedAt
 }
 
 func (c *mqlOpenstackContainerinfraCluster) GetUpdatedAt() *plugin.TValue[*time.Time] {
 	return &c.UpdatedAt
+}
+
+func (c *mqlOpenstackContainerinfraCluster) GetExposure() *plugin.TValue[*mqlOpenstackContainerinfraClusterExposure] {
+	return plugin.GetOrCompute[*mqlOpenstackContainerinfraClusterExposure](&c.Exposure, func() (*mqlOpenstackContainerinfraClusterExposure, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openstack.containerinfra.cluster", c.__id, "exposure")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOpenstackContainerinfraClusterExposure), nil
+			}
+		}
+
+		return c.exposure()
+	})
 }
 
 func (c *mqlOpenstackContainerinfraCluster) GetClusterTemplate() *plugin.TValue[*mqlOpenstackContainerinfraClusterTemplate] {
@@ -22438,6 +25107,65 @@ func (c *mqlOpenstackContainerinfraCluster) GetCaCertificate() *plugin.TValue[pl
 
 		return c.caCertificate()
 	})
+}
+
+// mqlOpenstackContainerinfraClusterExposure for the openstack.containerinfra.cluster.exposure resource
+type mqlOpenstackContainerinfraClusterExposure struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlOpenstackContainerinfraClusterExposureInternal it will be used here
+	InternetReachable  plugin.TValue[bool]
+	PubliclyAccessible plugin.TValue[bool]
+	OpenToWorld        plugin.TValue[bool]
+	FloatingIps        plugin.TValue[[]any]
+}
+
+// createOpenstackContainerinfraClusterExposure creates a new instance of this resource
+func createOpenstackContainerinfraClusterExposure(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOpenstackContainerinfraClusterExposure{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("openstack.containerinfra.cluster.exposure", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOpenstackContainerinfraClusterExposure) MqlName() string {
+	return "openstack.containerinfra.cluster.exposure"
+}
+
+func (c *mqlOpenstackContainerinfraClusterExposure) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOpenstackContainerinfraClusterExposure) GetInternetReachable() *plugin.TValue[bool] {
+	return &c.InternetReachable
+}
+
+func (c *mqlOpenstackContainerinfraClusterExposure) GetPubliclyAccessible() *plugin.TValue[bool] {
+	return &c.PubliclyAccessible
+}
+
+func (c *mqlOpenstackContainerinfraClusterExposure) GetOpenToWorld() *plugin.TValue[bool] {
+	return &c.OpenToWorld
+}
+
+func (c *mqlOpenstackContainerinfraClusterExposure) GetFloatingIps() *plugin.TValue[[]any] {
+	return &c.FloatingIps
 }
 
 // mqlOpenstackContainerinfraClusterTemplate for the openstack.containerinfra.clusterTemplate resource
@@ -22728,18 +25456,25 @@ type mqlOpenstackDbInstance struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlOpenstackDbInstanceInternal
-	Id               plugin.TValue[string]
-	Name             plugin.TValue[string]
-	Status           plugin.TValue[string]
-	Hostname         plugin.TValue[string]
-	DatastoreType    plugin.TValue[string]
-	DatastoreVersion plugin.TValue[string]
-	VolumeSize       plugin.TValue[int64]
-	Created          plugin.TValue[*time.Time]
-	Addresses        plugin.TValue[[]any]
-	Flavor           plugin.TValue[*mqlOpenstackComputeFlavor]
-	Databases        plugin.TValue[[]any]
-	Users            plugin.TValue[[]any]
+	Id                 plugin.TValue[string]
+	Name               plugin.TValue[string]
+	Status             plugin.TValue[string]
+	Hostname           plugin.TValue[string]
+	DatastoreType      plugin.TValue[string]
+	DatastoreVersion   plugin.TValue[string]
+	VolumeSize         plugin.TValue[int64]
+	Created            plugin.TValue[*time.Time]
+	Addresses          plugin.TValue[[]any]
+	PubliclyAccessible plugin.TValue[bool]
+	AllowedCidrs       plugin.TValue[[]any]
+	Flavor             plugin.TValue[*mqlOpenstackComputeFlavor]
+	Databases          plugin.TValue[[]any]
+	Users              plugin.TValue[[]any]
+	UserAccounts       plugin.TValue[[]any]
+	RootEnabled        plugin.TValue[bool]
+	Backups            plugin.TValue[[]any]
+	ReplicationSource  plugin.TValue[*mqlOpenstackDbInstance]
+	Replicas           plugin.TValue[[]any]
 }
 
 // createOpenstackDbInstance creates a new instance of this resource
@@ -22815,6 +25550,14 @@ func (c *mqlOpenstackDbInstance) GetAddresses() *plugin.TValue[[]any] {
 	return &c.Addresses
 }
 
+func (c *mqlOpenstackDbInstance) GetPubliclyAccessible() *plugin.TValue[bool] {
+	return &c.PubliclyAccessible
+}
+
+func (c *mqlOpenstackDbInstance) GetAllowedCidrs() *plugin.TValue[[]any] {
+	return &c.AllowedCidrs
+}
+
 func (c *mqlOpenstackDbInstance) GetFlavor() *plugin.TValue[*mqlOpenstackComputeFlavor] {
 	return plugin.GetOrCompute[*mqlOpenstackComputeFlavor](&c.Flavor, func() (*mqlOpenstackComputeFlavor, error) {
 		if c.MqlRuntime.HasRecording {
@@ -22841,6 +25584,241 @@ func (c *mqlOpenstackDbInstance) GetUsers() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.Users, func() ([]any, error) {
 		return c.users()
 	})
+}
+
+func (c *mqlOpenstackDbInstance) GetUserAccounts() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.UserAccounts, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openstack.db.instance", c.__id, "userAccounts")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.userAccounts()
+	})
+}
+
+func (c *mqlOpenstackDbInstance) GetRootEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.RootEnabled, func() (bool, error) {
+		return c.rootEnabled()
+	})
+}
+
+func (c *mqlOpenstackDbInstance) GetBackups() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Backups, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openstack.db.instance", c.__id, "backups")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.backups()
+	})
+}
+
+func (c *mqlOpenstackDbInstance) GetReplicationSource() *plugin.TValue[*mqlOpenstackDbInstance] {
+	return plugin.GetOrCompute[*mqlOpenstackDbInstance](&c.ReplicationSource, func() (*mqlOpenstackDbInstance, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openstack.db.instance", c.__id, "replicationSource")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOpenstackDbInstance), nil
+			}
+		}
+
+		return c.replicationSource()
+	})
+}
+
+func (c *mqlOpenstackDbInstance) GetReplicas() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Replicas, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openstack.db.instance", c.__id, "replicas")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.replicas()
+	})
+}
+
+// mqlOpenstackDbUserAccount for the openstack.db.userAccount resource
+type mqlOpenstackDbUserAccount struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlOpenstackDbUserAccountInternal it will be used here
+	Name      plugin.TValue[string]
+	Host      plugin.TValue[string]
+	Databases plugin.TValue[[]any]
+}
+
+// createOpenstackDbUserAccount creates a new instance of this resource
+func createOpenstackDbUserAccount(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOpenstackDbUserAccount{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("openstack.db.userAccount", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOpenstackDbUserAccount) MqlName() string {
+	return "openstack.db.userAccount"
+}
+
+func (c *mqlOpenstackDbUserAccount) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOpenstackDbUserAccount) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlOpenstackDbUserAccount) GetHost() *plugin.TValue[string] {
+	return &c.Host
+}
+
+func (c *mqlOpenstackDbUserAccount) GetDatabases() *plugin.TValue[[]any] {
+	return &c.Databases
+}
+
+// mqlOpenstackDbBackup for the openstack.db.backup resource
+type mqlOpenstackDbBackup struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlOpenstackDbBackupInternal
+	Id               plugin.TValue[string]
+	Name             plugin.TValue[string]
+	Description      plugin.TValue[string]
+	Status           plugin.TValue[string]
+	SizeGb           plugin.TValue[float64]
+	Incremental      plugin.TValue[bool]
+	Parent           plugin.TValue[*mqlOpenstackDbBackup]
+	DatastoreType    plugin.TValue[string]
+	DatastoreVersion plugin.TValue[string]
+	CreatedAt        plugin.TValue[*time.Time]
+	UpdatedAt        plugin.TValue[*time.Time]
+}
+
+// createOpenstackDbBackup creates a new instance of this resource
+func createOpenstackDbBackup(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOpenstackDbBackup{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("openstack.db.backup", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOpenstackDbBackup) MqlName() string {
+	return "openstack.db.backup"
+}
+
+func (c *mqlOpenstackDbBackup) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOpenstackDbBackup) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlOpenstackDbBackup) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlOpenstackDbBackup) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlOpenstackDbBackup) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlOpenstackDbBackup) GetSizeGb() *plugin.TValue[float64] {
+	return &c.SizeGb
+}
+
+func (c *mqlOpenstackDbBackup) GetIncremental() *plugin.TValue[bool] {
+	return &c.Incremental
+}
+
+func (c *mqlOpenstackDbBackup) GetParent() *plugin.TValue[*mqlOpenstackDbBackup] {
+	return plugin.GetOrCompute[*mqlOpenstackDbBackup](&c.Parent, func() (*mqlOpenstackDbBackup, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openstack.db.backup", c.__id, "parent")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOpenstackDbBackup), nil
+			}
+		}
+
+		return c.parent()
+	})
+}
+
+func (c *mqlOpenstackDbBackup) GetDatastoreType() *plugin.TValue[string] {
+	return &c.DatastoreType
+}
+
+func (c *mqlOpenstackDbBackup) GetDatastoreVersion() *plugin.TValue[string] {
+	return &c.DatastoreVersion
+}
+
+func (c *mqlOpenstackDbBackup) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlOpenstackDbBackup) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
 }
 
 // mqlOpenstackBaremetalNode for the openstack.baremetal.node resource
@@ -22872,6 +25850,9 @@ type mqlOpenstackBaremetalNode struct {
 	BootInterface        plugin.TValue[string]
 	DeployInterface      plugin.TValue[string]
 	NetworkInterface     plugin.TValue[string]
+	ManagementInterface  plugin.TValue[string]
+	PowerInterface       plugin.TValue[string]
+	DriverInfoKeys       plugin.TValue[[]any]
 	Traits               plugin.TValue[[]any]
 	InstanceUuid         plugin.TValue[string]
 	CreatedAt            plugin.TValue[*time.Time]
@@ -23013,6 +25994,18 @@ func (c *mqlOpenstackBaremetalNode) GetDeployInterface() *plugin.TValue[string] 
 
 func (c *mqlOpenstackBaremetalNode) GetNetworkInterface() *plugin.TValue[string] {
 	return &c.NetworkInterface
+}
+
+func (c *mqlOpenstackBaremetalNode) GetManagementInterface() *plugin.TValue[string] {
+	return &c.ManagementInterface
+}
+
+func (c *mqlOpenstackBaremetalNode) GetPowerInterface() *plugin.TValue[string] {
+	return &c.PowerInterface
+}
+
+func (c *mqlOpenstackBaremetalNode) GetDriverInfoKeys() *plugin.TValue[[]any] {
+	return &c.DriverInfoKeys
 }
 
 func (c *mqlOpenstackBaremetalNode) GetTraits() *plugin.TValue[[]any] {

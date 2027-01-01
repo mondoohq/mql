@@ -10,7 +10,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
 	"net/url"
 	"sort"
@@ -19,6 +18,7 @@ import (
 	"time"
 
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
 
 const (
@@ -586,12 +586,12 @@ func (c *Client) do(ctx context.Context, method, path string, query url.Values, 
 
 	resp, err := c.http.Do(req)
 	if err != nil {
-		return nil, transportError(err)
+		return nil, plugin.ClassifyTransport(err)
 	}
 	defer resp.Body.Close()
 	data, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes+1))
 	if err != nil {
-		return nil, transportError(err)
+		return nil, plugin.ClassifyTransport(err)
 	}
 	if len(data) > maxResponseBytes {
 		return nil, fmt.Errorf("n8n API %s %s: response larger than %d MB", method, path, maxResponseBytes>>20)
@@ -689,7 +689,7 @@ func responseError(resp *http.Response, body []byte, scope string) error {
 		}
 		return llx.TooManyRequests(err, opts...)
 	case status >= 500:
-		return llx.Unavailable(err)
+		return plugin.ClassifyHTTPStatus(err, status, resp.Header)
 	default:
 		return err
 	}
@@ -702,16 +702,6 @@ func retryAfter(v string) (time.Duration, bool) {
 		return 0, false
 	}
 	return time.Duration(secs) * time.Second, true
-}
-
-// transportError classifies a request that never got a response. Timeouts,
-// refused connections, and failed lookups mean the instance is not reachable.
-func transportError(err error) error {
-	var netErr net.Error
-	if errors.As(err, &netErr) {
-		return llx.Unavailable(err)
-	}
-	return err
 }
 
 // splitList splits a comma-separated list, dropping blanks.

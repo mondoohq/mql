@@ -471,3 +471,36 @@ func TestFileBasenameDirnameFollowAssetPlatform(t *testing.T) {
 		assert.Equal(t, tc.dir, dir, "%v", tc.family)
 	}
 }
+
+func TestInitFile(t *testing.T) {
+	// Synthetic: the arguments a query hands to file; no target is involved.
+	t.Run("a path passes", func(t *testing.T) {
+		args := map[string]*llx.RawData{"path": llx.StringData("/etc/hosts")}
+		got, res, err := initFile(nil, args)
+		require.NoError(t, err)
+		assert.Nil(t, res)
+		assert.Equal(t, args, got)
+	})
+
+	t.Run("an empty path passes", func(t *testing.T) {
+		_, _, err := initFile(nil, map[string]*llx.RawData{"path": llx.StringData("")})
+		assert.NoError(t, err)
+	})
+
+	t.Run("a resource addressed by its id passes", func(t *testing.T) {
+		_, _, err := initFile(nil, map[string]*llx.RawData{"__id": llx.StringData("/etc/hosts")})
+		assert.NoError(t, err)
+	})
+
+	t.Run("no path is refused", func(t *testing.T) {
+		_, _, err := initFile(nil, map[string]*llx.RawData{})
+		assert.ErrorContains(t, err, "file needs a path")
+	})
+
+	t.Run("NewResource does not build a file without a path", func(t *testing.T) {
+		runtime := &plugin.Runtime{Resources: &syncx.Map[plugin.Resource]{}}
+		res, err := NewResource(runtime, "file", map[string]*llx.RawData{})
+		assert.ErrorContains(t, err, "file needs a path")
+		assert.Nil(t, res)
+	})
+}

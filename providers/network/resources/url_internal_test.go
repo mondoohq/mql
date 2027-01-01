@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/utils/syncx"
 )
 
 func parseRawURL(t *testing.T, raw string) map[string]*llx.RawData {
@@ -120,6 +121,27 @@ func TestUrlStringRoundTrip(t *testing.T) {
 			got, err := urlFromArgs(args).string()
 			require.NoError(t, err)
 			assert.Equal(t, raw, got)
+		})
+	}
+}
+
+// Synthetic: escapes in the path that decoding loses. The path field holds the
+// decoded path, the URL keeps the one it was given.
+func TestUrlKeepsPathEscaping(t *testing.T) {
+	for raw, path := range map[string]string{
+		"https://example.com/api/group%2Fproject/raw":  "/api/group/project/raw",
+		"https://example.com/a%2fb?x=1#f":              "/a/b",
+		"https://user:pass@example.com:8443/a%2Fb%20c": "/a/b c",
+		"https://example.com/a%20b":                    "/a b",
+	} {
+		t.Run(raw, func(t *testing.T) {
+			runtime := &plugin.Runtime{Resources: &syncx.Map[plugin.Resource]{}}
+			o, err := NewResource(runtime, "url", map[string]*llx.RawData{"raw": llx.StringData(raw)})
+			require.NoError(t, err)
+			res := o.(*mqlUrl)
+			assert.Equal(t, path, res.Path.Data)
+			assert.Equal(t, raw, res.GetString().Data)
+			assert.Equal(t, raw, res.MqlID(), "URLs that differ in escaping are different resources")
 		})
 	}
 }

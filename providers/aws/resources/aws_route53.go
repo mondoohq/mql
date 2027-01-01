@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/aws/aws-sdk-go-v2/aws/arn"
 	"github.com/aws/aws-sdk-go-v2/service/route53"
 	route53types "github.com/aws/aws-sdk-go-v2/service/route53/types"
 	"github.com/aws/aws-sdk-go-v2/service/route53domains"
@@ -540,6 +541,30 @@ func (a *mqlAwsRoute53Record) resourceRecords() ([]any, error) {
 	return a.resourceRecordsCache, nil
 }
 
+func (a *mqlAwsRoute53Record) awsAddresses() ([]any, error) {
+	res := []any{}
+	if a.IsAlias.Data || (a.Type.Data != "A" && a.Type.Data != "AAAA") {
+		return res, nil
+	}
+	values := make([]string, 0, len(a.resourceRecordsCache))
+	for _, v := range a.resourceRecordsCache {
+		if s, ok := v.(string); ok {
+			values = append(values, s)
+		}
+	}
+	if len(values) == 0 {
+		return res, nil
+	}
+	ranges, err := publishedAwsIpRanges(context.Background())
+	if err != nil {
+		return nil, err
+	}
+	for _, s := range addressesInPrefixes(values, ranges) {
+		res = append(res, s)
+	}
+	return res, nil
+}
+
 func (a *mqlAwsRoute53Record) aliasTarget() (any, error) {
 	if len(a.aliasTargetCache) == 0 {
 		return nil, nil
@@ -759,16 +784,7 @@ func (a *mqlAwsRoute53) domains() ([]any, error) {
 			return nil, err
 		}
 		for _, domain := range resp.Domains {
-			domainName := convert.ToValue(domain.DomainName)
-
-			mqlDomain, err := CreateResource(a.MqlRuntime, "aws.route53.domain",
-				map[string]*llx.RawData{
-					"__id":         llx.StringData("aws.route53.domain/" + domainName),
-					"domainName":   llx.StringData(domainName),
-					"autoRenew":    llx.BoolDataPtr(domain.AutoRenew),
-					"transferLock": llx.BoolDataPtr(domain.TransferLock),
-					"expiresAt":    llx.TimeDataPtr(domain.Expiry),
-				})
+			mqlDomain, err := newMqlAwsRoute53Domain(a.MqlRuntime, domain)
 			if err != nil {
 				return nil, err
 			}
@@ -779,10 +795,142 @@ func (a *mqlAwsRoute53) domains() ([]any, error) {
 		}
 		marker = resp.NextPageMarker
 	}
+	res = filterByTags(ctx, conn.Filters.General, res, func(item any) (map[string]any, error) {
+		return item.(*mqlAwsRoute53Domain).tags()
+	})
 	return res, nil
 }
 
+// newMqlAwsRoute53Domain builds a domain from its list entry, for the lister and
+// the init alike.
+func newMqlAwsRoute53Domain(runtime *plugin.Runtime, domain route53domainstypes.DomainSummary) (*mqlAwsRoute53Domain, error) {
+	domainName := convert.ToValue(domain.DomainName)
+	res, err := CreateResource(runtime, ResourceAwsRoute53Domain,
+		map[string]*llx.RawData{
+			"__id":         llx.StringData("aws.route53.domain/" + domainName),
+			"domainName":   llx.StringData(domainName),
+			"autoRenew":    llx.BoolDataPtr(domain.AutoRenew),
+			"transferLock": llx.BoolDataPtr(domain.TransferLock),
+			"expiresAt":    llx.TimeDataPtr(domain.Expiry),
+		})
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlAwsRoute53Domain), nil
+}
+
+// route53DomainArn builds the identifier a discovered domain is resolved by.
+// AWS defines no ARN for a registered domain, so this value is only meaningful
+// as a platform id and is not exposed as a field. Domain registration exists in
+// the commercial partition only.
+func route53DomainArn(accountID, domainName string) string {
+	return fmt.Sprintf("arn:aws:route53domains::%s:domain/%s", accountID, domainName)
+}
+
+// route53DomainFromArn returns the domain name in an ARN built by
+// route53DomainArn.
+func route53DomainFromArn(arnVal string) (string, error) {
+	parsed, err := arn.Parse(arnVal)
+	if err != nil {
+		return "", err
+	}
+	name, ok := strings.CutPrefix(parsed.Resource, "domain/")
+	if parsed.Service != "route53domains" || !ok || name == "" {
+		return "", fmt.Errorf("arn %q is not a route53 domain arn", arnVal)
+	}
+	return name, nil
+}
+
+// findRoute53Domain returns the listed domain with exactly this name. The list
+// filter matches by prefix, so example.co also returns example.com.
+func findRoute53Domain(domains []route53domainstypes.DomainSummary, name string) (route53domainstypes.DomainSummary, bool) {
+	for _, d := range domains {
+		if strings.EqualFold(convert.ToValue(d.DomainName), name) {
+			return d, true
+		}
+	}
+	return route53domainstypes.DomainSummary{}, false
+}
+
+// initAwsRoute53Domain resolves a registered domain from its name. A discovered
+// aws-route53-domain asset supplies the name itself. The domain is read from the
+// list because GetDomainDetail does not report the transfer lock.
+func initAwsRoute53Domain(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
+	if len(args) > 2 {
+		return args, nil, nil
+	}
+	if len(args) == 0 {
+		if assetArn := getAssetIdentifier(runtime, connection.PlatformRoute53Domain); assetArn != "" {
+			name, err := route53DomainFromArn(assetArn)
+			if err != nil {
+				return nil, nil, err
+			}
+			args["domainName"] = llx.StringData(name)
+		}
+	}
+	if args["domainName"] == nil {
+		return nil, nil, errors.New("domainName required to fetch aws.route53.domain")
+	}
+	name, ok := args["domainName"].Value.(string)
+	if !ok || name == "" {
+		return nil, nil, errors.New("domainName of aws.route53.domain must be a non-empty string")
+	}
+	if cached := cachedResource(runtime, ResourceAwsRoute53Domain, "aws.route53.domain/"+name); cached != nil {
+		return nil, cached, nil
+	}
+
+	conn := runtime.Connection.(*connection.AwsConnection)
+	svc := conn.Route53Domains("us-east-1")
+	paginator := route53domains.NewListDomainsPaginator(svc, &route53domains.ListDomainsInput{
+		FilterConditions: []route53domainstypes.FilterCondition{{
+			Name:     route53domainstypes.ListDomainsAttributeNameDomainName,
+			Operator: route53domainstypes.OperatorBeginsWith,
+			Values:   []string{name},
+		}},
+	})
+	for paginator.HasMorePages() {
+		page, err := paginator.NextPage(context.Background())
+		if err != nil {
+			if Is400AccessDeniedError(err) {
+				return nil, nil, llx.Forbidden(err, llx.WithPermissions("route53domains:ListDomains"))
+			}
+			return nil, nil, err
+		}
+		if domain, found := findRoute53Domain(page.Domains, name); found {
+			mqlDomain, err := newMqlAwsRoute53Domain(runtime, domain)
+			if err != nil {
+				return nil, nil, err
+			}
+			return nil, mqlDomain, nil
+		}
+	}
+	return nil, nil, fmt.Errorf("aws.route53.domain with name %q not found", name)
+}
+
+func (a *mqlAwsRoute53Domain) tags() (map[string]any, error) {
+	return a.resolveTags(&a.Tags, func() (map[string]any, error) {
+		conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
+		resp, err := conn.Route53Domains("us-east-1").ListTagsForDomain(context.Background(), &route53domains.ListTagsForDomainInput{
+			DomainName: &a.DomainName.Data,
+		})
+		if err != nil {
+			if Is400AccessDeniedError(err) {
+				return nil, errTagsUnreadable
+			}
+			return nil, err
+		}
+		tags := make(map[string]any)
+		for _, t := range resp.TagList {
+			if t.Key != nil {
+				tags[*t.Key] = convert.ToValue(t.Value)
+			}
+		}
+		return tags, nil
+	})
+}
+
 type mqlAwsRoute53DomainInternal struct {
+	lazyTags
 	detailCache *route53domains.GetDomainDetailOutput
 	detailDone  bool
 }

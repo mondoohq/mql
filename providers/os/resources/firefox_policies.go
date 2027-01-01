@@ -369,7 +369,11 @@ func (f *mqlFirefoxPolicies) readRegistryValues(path string) ([]firefox.Registry
 // not agree on what they return — the PowerShell one enumerates recursively and
 // yields full paths, the native one yields the parent's own path once per
 // child — and neither gives the child name this walk needs.
-const firefoxRegistryChildNamesScript = `Get-ChildItem -Path ('Registry::' + '%PATH%') -ErrorAction SilentlyContinue | ForEach-Object { $_.PSChildName }`
+const firefoxRegistryChildNamesScript = `Get-ChildItem -Path ('Registry::' + %PATH%) -ErrorAction SilentlyContinue | ForEach-Object { $_.PSChildName }`
+
+func firefoxRegistryChildNamesQuery(path string) string {
+	return strings.ReplaceAll(firefoxRegistryChildNamesScript, "%PATH%", powershell.SingleQuote(path))
+}
 
 func (f *mqlFirefoxPolicies) readRegistryChildNames(conn shared.Connection, path string) ([]string, error) {
 	if conn.Type() == shared.Type_Local && runtime.GOOS == "windows" {
@@ -389,10 +393,7 @@ func (f *mqlFirefoxPolicies) readRegistryChildNames(conn shared.Connection, path
 		return names, nil
 	}
 
-	// The path goes into a single-quoted PowerShell string, where the only
-	// escape is doubling the quote.
-	quoted := strings.ReplaceAll(path, "'", "''")
-	script := powershell.Encode(strings.ReplaceAll(firefoxRegistryChildNamesScript, "%PATH%", quoted))
+	script := powershell.Encode(firefoxRegistryChildNamesQuery(path))
 	raw, err := CreateResource(f.MqlRuntime, "command", map[string]*llx.RawData{
 		"command": llx.StringData(script),
 	})

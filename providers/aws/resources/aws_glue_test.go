@@ -116,3 +116,59 @@ func TestGlueCredentialBrokerArgs(t *testing.T) {
 	_, gotArn = glueCredentialBrokerArgs(nil)
 	assert.Empty(t, gotArn)
 }
+
+func TestGlueJobArn(t *testing.T) {
+	// Synthetic: partitions and names an account can hold.
+	for _, tt := range []struct{ region, name, arn string }{
+		{"us-east-1", "nightly", "arn:aws:glue:us-east-1:123456789012:job/nightly"},
+		{"us-gov-west-1", "nightly", "arn:aws-us-gov:glue:us-gov-west-1:123456789012:job/nightly"},
+		{"cn-north-1", "etl/daily load:v2", "arn:aws-cn:glue:cn-north-1:123456789012:job/etl/daily load:v2"},
+	} {
+		assert.Equal(t, tt.arn, glueJobArn(tt.region, "123456789012", tt.name))
+		region, name, err := glueJobFromArn(tt.arn)
+		require.NoError(t, err)
+		assert.Equal(t, tt.region, region)
+		assert.Equal(t, tt.name, name)
+	}
+
+	for _, bad := range []string{
+		"nightly",
+		"arn:aws:glue:us-east-1:123456789012:job/",
+		"arn:aws:glue:us-east-1:123456789012:crawler/nightly",
+		"arn:aws:glue::123456789012:job/nightly",
+		"arn:aws:batch:us-east-1:123456789012:job/nightly",
+	} {
+		_, _, err := glueJobFromArn(bad)
+		assert.Error(t, err, bad)
+	}
+}
+
+func TestGlueResourcePolicyExternalAccountPrincipals(t *testing.T) {
+	// Synthetic: no target showed these policies; the cases are in
+	// checkExternalAccountPrincipals. Glue returns the policy without an ARN,
+	// so the owner is the account the policy was listed in.
+	checkExternalAccountPrincipals(t, func(doc, account string) externalAccountsSubject {
+		r := &mqlAwsGlueResourcePolicy{
+			MqlRuntime:   testRuntime(),
+			Region:       setString("us-east-1"),
+			PolicyInJson: setString(doc),
+		}
+		r.__id = "glue/resource-policy/us-east-1/example-hash"
+		r.accountID = account
+		return externalAccountsSubject{r.externalAccountPrincipals, &r.ExternalAccountPrincipals, &r.PolicyStatements}
+	})
+}
+
+func TestNewGlueResourcePolicyKeepsItsAccount(t *testing.T) {
+	// Synthetic: a GetResourcePolicies entry as account 111122223333 lists
+	// it; no target showed this. The entry has no ARN, so the account the
+	// policy was listed in is all that tells the owner from the other account.
+	policy, err := newMqlAwsGlueResourcePolicy(testRuntime(), "us-east-1", "111122223333", glue_types.GluePolicy{
+		PolicyHash:   aws.String("example-hash"),
+		PolicyInJson: aws.String(`{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"AWS":["arn:aws:iam::111122223333:root","arn:aws:iam::444455556666:root"]},"Action":"glue:GetTable","Resource":"arn:aws:glue:us-east-1:111122223333:catalog"}]}`),
+	})
+	require.NoError(t, err)
+	got, err := policy.externalAccountPrincipals()
+	require.NoError(t, err)
+	assert.Equal(t, []any{"444455556666"}, got)
+}

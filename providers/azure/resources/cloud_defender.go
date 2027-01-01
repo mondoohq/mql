@@ -197,28 +197,19 @@ func commonPricingArgs(props *security.PricingProperties, mqlResourceName, subId
 
 // getSimpleDefenderPricing fetches pricing data for a Defender component and creates a typed resource.
 func (a *mqlAzureSubscriptionCloudDefenderService) getSimpleDefenderPricing(azurePricingName, mqlResourceName string) (plugin.Resource, error) {
-	conn := a.MqlRuntime.Connection.(*connection.AzureConnection)
-	ctx := context.Background()
-	token := conn.Token()
 	subId := a.SubscriptionId.Data
-
-	clientFactory, err := armsecurity.NewClientFactory(subId, token, &arm.ClientOptions{
-		ClientOptions: conn.ClientOptions(),
-	})
+	pricing, err := getDefenderPricingProperties(a.MqlRuntime, subId, azurePricingName)
 	if err != nil {
 		return nil, err
 	}
 
-	pricing, err := clientFactory.NewPricingsClient().Get(ctx, fmt.Sprintf("subscriptions/%s", subId), azurePricingName, &security.PricingsClientGetOptions{})
-	if err != nil {
-		return nil, err
-	}
-
-	args := commonPricingArgs(pricing.Properties, mqlResourceName, subId)
+	args := commonPricingArgs(pricing, mqlResourceName, subId)
 	return CreateResource(a.MqlRuntime, mqlResourceName, args)
 }
 
 type mqlAzureSubscriptionCloudDefenderServiceInternal struct {
+	pricings defenderPricings
+
 	policyAssignmentsOnce sync.Once
 	policyAssignments     PolicyAssignments
 	policyAssignmentsErr  error
@@ -244,15 +235,8 @@ func (a *mqlAzureSubscriptionCloudDefenderService) cachedPolicyAssignments(ctx c
 func (a *mqlAzureSubscriptionCloudDefenderService) forServers() (*mqlAzureSubscriptionCloudDefenderServiceDefenderForServers, error) {
 	conn := a.MqlRuntime.Connection.(*connection.AzureConnection)
 	ctx := context.Background()
-	token := conn.Token()
 	subId := a.SubscriptionId.Data
-	clientFactory, err := armsecurity.NewClientFactory(subId, token, &arm.ClientOptions{
-		ClientOptions: conn.ClientOptions(),
-	})
-	if err != nil {
-		return nil, err
-	}
-	vmPricing, err := clientFactory.NewPricingsClient().Get(ctx, fmt.Sprintf("subscriptions/%s", subId), "VirtualMachines", &security.PricingsClientGetOptions{})
+	vmPricing, err := getDefenderPricingProperties(a.MqlRuntime, subId, "VirtualMachines")
 	if err != nil {
 		return nil, err
 	}
@@ -270,7 +254,7 @@ func (a *mqlAzureSubscriptionCloudDefenderService) forServers() (*mqlAzureSubscr
 		return nil, err
 	}
 
-	args := commonPricingArgs(vmPricing.Properties, ResourceAzureSubscriptionCloudDefenderServiceDefenderForServers, subId)
+	args := commonPricingArgs(vmPricing, ResourceAzureSubscriptionCloudDefenderServiceDefenderForServers, subId)
 
 	// Override enabled based on policy assignments and vulnerability assessment settings
 	vulnToolName := ""
@@ -302,8 +286,8 @@ func (a *mqlAzureSubscriptionCloudDefenderService) forServers() (*mqlAzureSubscr
 	// The pricing response already carries the extensions, so prime the cache
 	// rather than making extensions() fetch the same thing again.
 	var rawExtensions []*security.Extension
-	if vmPricing.Properties != nil {
-		rawExtensions = vmPricing.Properties.Extensions
+	if vmPricing != nil {
+		rawExtensions = vmPricing.Extensions
 	}
 	mqlServers.rawExtensionsOnce.Do(func() {
 		mqlServers.rawExtensions = rawExtensions
@@ -323,24 +307,13 @@ type mqlAzureSubscriptionCloudDefenderServiceDefenderForServersInternal struct {
 // back to the API.
 func (a *mqlAzureSubscriptionCloudDefenderServiceDefenderForServers) fetchRawExtensions() ([]*security.Extension, error) {
 	a.rawExtensionsOnce.Do(func() {
-		conn := a.MqlRuntime.Connection.(*connection.AzureConnection)
-		subId := a.SubscriptionId.Data
-		clientFactory, err := armsecurity.NewClientFactory(subId, conn.Token(), &arm.ClientOptions{
-			ClientOptions: conn.ClientOptions(),
-		})
+		props, err := getDefenderPricingProperties(a.MqlRuntime, a.SubscriptionId.Data, "VirtualMachines")
 		if err != nil {
 			a.rawExtensionsErr = err
 			return
 		}
-		resp, err := clientFactory.NewPricingsClient().Get(context.Background(),
-			fmt.Sprintf("subscriptions/%s", subId), "VirtualMachines",
-			&security.PricingsClientGetOptions{})
-		if err != nil {
-			a.rawExtensionsErr = err
-			return
-		}
-		if resp.Properties != nil {
-			a.rawExtensions = resp.Properties.Extensions
+		if props != nil {
+			a.rawExtensions = props.Extensions
 		}
 	})
 	return a.rawExtensions, a.rawExtensionsErr
@@ -462,18 +435,52 @@ func defenderForAIServicesFromPricing(runtime *plugin.Runtime, subId string, pro
 	return mqlAI, nil
 }
 
-// getDefenderPricingProperties reads one Defender for Cloud plan's pricing at
-// subscription scope.
+// getDefenderPricingProperties returns one Defender for Cloud plan's pricing at
+// subscription scope, from the list the subscription's service holds.
 func getDefenderPricingProperties(runtime *plugin.Runtime, subId, azurePricingName string) (*security.PricingProperties, error) {
 	conn := runtime.Connection.(*connection.AzureConnection)
-	clientFactory, err := armsecurity.NewClientFactory(subId, conn.Token(), &arm.ClientOptions{
-		ClientOptions: conn.ClientOptions(),
-	})
+	svc, err := NewResource(runtime, ResourceAzureSubscriptionCloudDefenderService,
+		map[string]*llx.RawData{"subscriptionId": llx.StringData(subId)})
 	if err != nil {
 		return nil, err
 	}
-	resp, err := clientFactory.NewPricingsClient().Get(context.Background(),
-		fmt.Sprintf("subscriptions/%s", subId), azurePricingName, &security.PricingsClientGetOptions{})
+	return svc.(*mqlAzureSubscriptionCloudDefenderService).pricings.get(
+		context.Background(), conn.Token(), &arm.ClientOptions{ClientOptions: conn.ClientOptions()}, subId, azurePricingName)
+}
+
+// defenderPricings holds the pricing of every Defender for Cloud plan of a
+// subscription, read with one list call. The list returns the same record per
+// plan as a Get, extensions included.
+type defenderPricings struct {
+	once  sync.Once
+	plans map[string]*security.PricingProperties
+}
+
+// get returns the pricing of one plan. A plan the list does not hold, also
+// because the list failed, is read on its own, so its error is the plan's.
+func (p *defenderPricings) get(ctx context.Context, token azcore.TokenCredential, opts *arm.ClientOptions, subId, plan string) (*security.PricingProperties, error) {
+	client, err := security.NewPricingsClient(token, opts)
+	if err != nil {
+		return nil, err
+	}
+	scope := fmt.Sprintf("subscriptions/%s", subId)
+	p.once.Do(func() {
+		resp, err := client.List(ctx, scope, nil)
+		if err != nil {
+			log.Debug().Err(err).Msg("azure> could not list the defender plans, reading them one by one")
+			return
+		}
+		p.plans = make(map[string]*security.PricingProperties, len(resp.Value))
+		for _, pricing := range resp.Value {
+			if pricing != nil && pricing.Name != nil && pricing.Properties != nil {
+				p.plans[strings.ToLower(*pricing.Name)] = pricing.Properties
+			}
+		}
+	})
+	if props, ok := p.plans[strings.ToLower(plan)]; ok {
+		return props, nil
+	}
+	resp, err := client.Get(ctx, scope, plan, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -526,24 +533,13 @@ func (a *mqlAzureSubscriptionCloudDefenderService) forResourceManager() (*mqlAzu
 }
 
 func (a *mqlAzureSubscriptionCloudDefenderService) defenderForApis() (*mqlAzureSubscriptionCloudDefenderServiceDefenderForApis, error) {
-	conn := a.MqlRuntime.Connection.(*connection.AzureConnection)
-	ctx := context.Background()
-	token := conn.Token()
 	subId := a.SubscriptionId.Data
-
-	clientFactory, err := armsecurity.NewClientFactory(subId, token, &arm.ClientOptions{
-		ClientOptions: conn.ClientOptions(),
-	})
+	apiPricing, err := getDefenderPricingProperties(a.MqlRuntime, subId, "Api")
 	if err != nil {
 		return nil, err
 	}
 
-	apiPricing, err := clientFactory.NewPricingsClient().Get(ctx, fmt.Sprintf("subscriptions/%s", subId), "Api", &security.PricingsClientGetOptions{})
-	if err != nil {
-		return nil, err
-	}
-
-	args := commonPricingArgs(apiPricing.Properties, ResourceAzureSubscriptionCloudDefenderServiceDefenderForApis, subId)
+	args := commonPricingArgs(apiPricing, ResourceAzureSubscriptionCloudDefenderServiceDefenderForApis, subId)
 
 	resource, err := CreateResource(a.MqlRuntime,
 		ResourceAzureSubscriptionCloudDefenderServiceDefenderForApis,
@@ -556,24 +552,13 @@ func (a *mqlAzureSubscriptionCloudDefenderService) defenderForApis() (*mqlAzureS
 }
 
 func (a *mqlAzureSubscriptionCloudDefenderService) defenderCSPM() (*mqlAzureSubscriptionCloudDefenderServiceDefenderCSPM, error) {
-	conn := a.MqlRuntime.Connection.(*connection.AzureConnection)
-	ctx := context.Background()
-	token := conn.Token()
 	subId := a.SubscriptionId.Data
-
-	clientFactory, err := armsecurity.NewClientFactory(subId, token, &arm.ClientOptions{
-		ClientOptions: conn.ClientOptions(),
-	})
+	cloudPosturePricing, err := getDefenderPricingProperties(a.MqlRuntime, subId, "CloudPosture")
 	if err != nil {
 		return nil, err
 	}
 
-	cloudPosturePricing, err := clientFactory.NewPricingsClient().Get(ctx, fmt.Sprintf("subscriptions/%s", subId), "CloudPosture", &security.PricingsClientGetOptions{})
-	if err != nil {
-		return nil, err
-	}
-
-	args := commonPricingArgs(cloudPosturePricing.Properties, ResourceAzureSubscriptionCloudDefenderServiceDefenderCSPM, subId)
+	args := commonPricingArgs(cloudPosturePricing, ResourceAzureSubscriptionCloudDefenderServiceDefenderCSPM, subId)
 
 	resource, err := CreateResource(a.MqlRuntime,
 		ResourceAzureSubscriptionCloudDefenderServiceDefenderCSPM,
@@ -609,16 +594,8 @@ func (a *mqlAzureSubscriptionCloudDefenderService) monitoringAgentAutoProvision(
 }
 
 func (a *mqlAzureSubscriptionCloudDefenderService) forContainers() (*mqlAzureSubscriptionCloudDefenderServiceDefenderForContainers, error) {
-	conn := a.MqlRuntime.Connection.(*connection.AzureConnection)
-	ctx := context.Background()
 	subId := a.SubscriptionId.Data
-
-	armConn, err := getArmSecurityConnection(ctx, conn, subId)
-	if err != nil {
-		return nil, err
-	}
-
-	pas, err := a.cachedPolicyAssignments(ctx)
+	pas, err := a.cachedPolicyAssignments(context.Background())
 	if err != nil {
 		return nil, err
 	}
@@ -647,19 +624,12 @@ func (a *mqlAzureSubscriptionCloudDefenderService) forContainers() (*mqlAzureSub
 	}
 
 	// Check if Defender for Containers is enabled by querying the pricing tier
-	clientFactory, err := armsecurity.NewClientFactory(subId, armConn.token, &arm.ClientOptions{
-		ClientOptions: conn.ClientOptions(),
-	})
+	containersPricing, err := getDefenderPricingProperties(a.MqlRuntime, subId, "Containers")
 	if err != nil {
 		return nil, err
 	}
 
-	containersPricing, err := clientFactory.NewPricingsClient().Get(ctx, fmt.Sprintf("subscriptions/%s", subId), "Containers", &security.PricingsClientGetOptions{})
-	if err != nil {
-		return nil, err
-	}
-
-	args := commonPricingArgs(containersPricing.Properties, ResourceAzureSubscriptionCloudDefenderServiceDefenderForContainers, subId)
+	args := commonPricingArgs(containersPricing, ResourceAzureSubscriptionCloudDefenderServiceDefenderForContainers, subId)
 	// Either cluster flavour counts. There are two policy definitions per
 	// component -- one for Arc-enabled Kubernetes, one for AKS -- and a
 	// subscription that runs only AKS, which is the common case, will never have
@@ -679,8 +649,8 @@ func (a *mqlAzureSubscriptionCloudDefenderService) forContainers() (*mqlAzureSub
 	}
 	mqlContainers := resource.(*mqlAzureSubscriptionCloudDefenderServiceDefenderForContainers)
 	var rawExtensions []*security.Extension
-	if containersPricing.Properties != nil {
-		rawExtensions = containersPricing.Properties.Extensions
+	if containersPricing != nil {
+		rawExtensions = containersPricing.Extensions
 	}
 	mqlContainers.rawExtensionsOnce.Do(func() {
 		mqlContainers.rawExtensions = rawExtensions
@@ -701,26 +671,14 @@ type mqlAzureSubscriptionCloudDefenderServiceDefenderForContainersInternal struc
 // the API).
 func (a *mqlAzureSubscriptionCloudDefenderServiceDefenderForContainers) fetchRawExtensions() ([]*security.Extension, error) {
 	a.rawExtensionsOnce.Do(func() {
-		conn := a.MqlRuntime.Connection.(*connection.AzureConnection)
-		subId := a.SubscriptionId.Data
-		clientFactory, err := armsecurity.NewClientFactory(subId, conn.Token(), &arm.ClientOptions{
-			ClientOptions: conn.ClientOptions(),
-		})
+		props, err := getDefenderPricingProperties(a.MqlRuntime, a.SubscriptionId.Data, "Containers")
 		if err != nil {
 			a.rawExtensionsErr = err
 			return
 		}
-		resp, err := clientFactory.NewPricingsClient().Get(context.Background(),
-			fmt.Sprintf("subscriptions/%s", subId), "Containers",
-			&security.PricingsClientGetOptions{})
-		if err != nil {
-			a.rawExtensionsErr = err
-			return
+		if props != nil {
+			a.rawExtensions = props.Extensions
 		}
-		if resp.Properties == nil {
-			return
-		}
-		a.rawExtensions = resp.Properties.Extensions
 	})
 	return a.rawExtensions, a.rawExtensionsErr
 }
@@ -1100,31 +1058,19 @@ func (a *mqlAzureSubscriptionCloudDefenderServiceDefenderForApis) id() (string, 
 	return a.__id, nil
 }
 
-// extensions lazily fetches extension data for Defender CSPM. This re-fetches the CloudPosture
-// pricing data (already retrieved by defenderCSPM) so that extensions are only loaded when accessed.
+// extensions builds the Defender CSPM extensions from the CloudPosture pricing.
 func (a *mqlAzureSubscriptionCloudDefenderServiceDefenderCSPM) extensions() ([]any, error) {
-	conn := a.MqlRuntime.Connection.(*connection.AzureConnection)
-	ctx := context.Background()
-	token := conn.Token()
 	subId := a.SubscriptionId.Data
-
-	clientFactory, err := armsecurity.NewClientFactory(subId, token, &arm.ClientOptions{
-		ClientOptions: conn.ClientOptions(),
-	})
+	cloudPosturePricing, err := getDefenderPricingProperties(a.MqlRuntime, subId, "CloudPosture")
 	if err != nil {
 		return nil, err
 	}
 
-	cloudPosturePricing, err := clientFactory.NewPricingsClient().Get(ctx, fmt.Sprintf("subscriptions/%s", subId), "CloudPosture", &security.PricingsClientGetOptions{})
-	if err != nil {
-		return nil, err
-	}
-
-	if cloudPosturePricing.Properties == nil {
+	if cloudPosturePricing == nil {
 		return []any{}, nil
 	}
 
-	return buildExtensionResources(a.MqlRuntime, cloudPosturePricing.Properties.Extensions,
+	return buildExtensionResources(a.MqlRuntime, cloudPosturePricing.Extensions,
 		ResourceAzureSubscriptionCloudDefenderServiceDefenderCSPMExtension,
 		ResourceAzureSubscriptionCloudDefenderServiceDefenderCSPM+"/"+subId)
 }

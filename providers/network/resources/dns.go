@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/miekg/dns"
+	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers-sdk/v1/util/convert"
@@ -386,6 +387,11 @@ func (d *mqlDnsMxRecord) smtp() (*mqlSmtp, error) {
 	return o.(*mqlSmtp), nil
 }
 
+// txtWhitespace decodes the tabs and line breaks of a TXT record, which the DNS
+// library returns as \DDD escapes. An escaped backslash is matched first, so the
+// digits after it are left alone.
+var txtWhitespace = strings.NewReplacer(`\\`, `\\`, `\009`, "\t", `\010`, "\n", `\013`, "\r")
+
 func (d *mqlDns) dkim(params any) ([]any, error) {
 	paramsM, ok := params.(map[string]any)
 	if !ok {
@@ -419,11 +425,14 @@ func (d *mqlDns) dkim(params any) ([]any, error) {
 		entry := rdata[j].(string)
 		entry = strings.TrimSpace(entry)
 
-		if !strings.HasPrefix(entry, "v=DKIM1;") {
+		// the queried name, since the answer's own name is another one when the
+		// selector is a CNAME to the mail provider's record
+		tags := txtWhitespace.Replace(entry)
+		if !dnsshake.IsDkimRecord(d.Fqdn.Data, tags) {
 			continue
 		}
 
-		dkimRepr, err := dnsshake.NewDkimPublicKeyRepresentation(entry)
+		dkimRepr, err := dnsshake.NewDkimPublicKeyRepresentation(tags)
 		if err != nil {
 			return nil, err
 		}
@@ -638,32 +647,6 @@ func (d *mqlDns) spfFromParams(params any) ([]any, error) {
 	return entries, nil
 }
 
-// parseDMARC splits a DMARC TXT record into its lowercased tag map.
-func parseDMARC(txt string) map[string]string {
-	tags := map[string]string{}
-	for part := range strings.SplitSeq(txt, ";") {
-		kv := strings.SplitN(part, "=", 2)
-		if len(kv) != 2 {
-			continue
-		}
-		tags[strings.ToLower(strings.TrimSpace(kv[0]))] = strings.TrimSpace(kv[1])
-	}
-	return tags
-}
-
-func dmarcUris(raw string) []any {
-	uris := []any{}
-	if raw == "" {
-		return uris
-	}
-	for u := range strings.SplitSeq(raw, ",") {
-		if u = strings.TrimSpace(u); u != "" {
-			uris = append(uris, u)
-		}
-	}
-	return uris
-}
-
 func (d *mqlDns) dmarc() (*mqlDnsDmarcRecord, error) {
 	// DMARC policy is published at the _dmarc subdomain, not on the base name.
 	dmarcFqdn := "_dmarc." + d.Fqdn.Data
@@ -687,12 +670,10 @@ func (d *mqlDns) dmarc() (*mqlDnsDmarcRecord, error) {
 
 	var dmarcTxt string
 	if rec, ok := records["TXT"]; ok && rec.RCode == dns.RcodeToString[dns.RcodeSuccess] {
-		for _, entry := range rec.RData {
-			entry = strings.TrimSpace(entry)
-			if strings.HasPrefix(strings.ToLower(entry), "v=dmarc1") {
-				dmarcTxt = entry
-				break
-			}
+		var count int
+		dmarcTxt, count = dnsshake.EffectiveDmarcRecord(rec.RData)
+		if count > 1 {
+			log.Warn().Str("fqdn", dmarcFqdn).Int("records", count).Msg("several DMARC records are published, so receivers apply none of them")
 		}
 	}
 
@@ -701,26 +682,19 @@ func (d *mqlDns) dmarc() (*mqlDnsDmarcRecord, error) {
 		return nil, nil
 	}
 
-	tags := parseDMARC(dmarcTxt)
-
-	percentage := int64(100) // DMARC defaults pct to 100 when the tag is absent
-	if pct, ok := tags["pct"]; ok {
-		if n, err := strconv.ParseInt(pct, 10, 64); err == nil {
-			percentage = n
-		}
-	}
+	rec := dnsshake.ParseDmarc(dmarcTxt)
 
 	res, err := CreateResource(d.MqlRuntime, "dns.dmarcRecord", map[string]*llx.RawData{
 		"__id":                llx.StringData("dns.dmarc/" + dmarcFqdn),
-		"dnsTxt":              llx.StringData(dmarcTxt),
-		"version":             llx.StringData(tags["v"]),
-		"policy":              llx.StringData(tags["p"]),
-		"subdomainPolicy":     llx.StringData(tags["sp"]),
-		"aggregateReportUris": llx.ArrayData(dmarcUris(tags["rua"]), types.String),
-		"forensicReportUris":  llx.ArrayData(dmarcUris(tags["ruf"]), types.String),
-		"percentage":          llx.IntData(percentage),
-		"spfAlignment":        llx.StringData(tags["aspf"]),
-		"dkimAlignment":       llx.StringData(tags["adkim"]),
+		"dnsTxt":              llx.StringData(rec.Raw),
+		"version":             llx.StringData(rec.Version),
+		"policy":              llx.StringData(rec.Policy),
+		"subdomainPolicy":     llx.StringData(rec.SubdomainPolicy),
+		"aggregateReportUris": llx.ArrayData(convert.SliceAnyToInterface(rec.AggregateReportUris), types.String),
+		"forensicReportUris":  llx.ArrayData(convert.SliceAnyToInterface(rec.ForensicReportUris), types.String),
+		"percentage":          llx.IntData(rec.Percentage),
+		"spfAlignment":        llx.StringData(rec.SpfAlignment),
+		"dkimAlignment":       llx.StringData(rec.DkimAlignment),
 	})
 	if err != nil {
 		return nil, err

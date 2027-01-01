@@ -283,37 +283,23 @@ func parseSysrcAssignments(content string) []sysrcAssignment {
 	var res []sysrcAssignment
 	depth := 0
 
-	for raw := range strings.Lines(content) {
-		line := strings.TrimSpace(raw)
-
-		// Skip empty lines and comments
-		if line == "" || strings.HasPrefix(line, "#") {
-			continue
-		}
-
-		switch sysrcBlockDelta(line) {
-		case 1:
-			depth++
-			continue
-		case -1:
-			if depth > 0 {
-				depth--
-			}
-			continue
-		}
-		if depth > 0 {
+	for _, words := range shellStatements(content) {
+		delta := sysrcBlockDelta(words)
+		depth = max(0, depth+delta)
+		if delta != 0 || depth > 0 {
 			continue
 		}
 
 		// `: ${name:="value"}` sets a default, as /etc/defaults/rc.conf does
 		// for _localbase, and `: ${name="value"}` sets one only when unset
-		if strings.HasPrefix(line, ": ${") {
-			end := matchingBrace(line[2:])
-			n := shellNamePrefix(line[4:])
+		if len(words) > 1 && words[0] == ":" && strings.HasPrefix(words[1], "${") {
+			param := words[1]
+			end := matchingBrace(param, false)
+			n := shellNamePrefix(param[2:])
 			if end < 0 || n == 0 {
 				continue
 			}
-			name, rest := line[4:4+n], line[4+n:2+end]
+			name, rest := param[2:2+n], param[2+n:end]
 			cond := ":="
 			word, ok := strings.CutPrefix(rest, cond)
 			if !ok {
@@ -329,48 +315,186 @@ func parseSysrcAssignments(content string) []sysrcAssignment {
 			continue
 		}
 
-		// Parse key=value assignments
-		before, after, ok := strings.Cut(line, "=")
-		if !ok {
-			continue
+		exported := words[0] == "export" || words[0] == "readonly"
+		if exported {
+			words = words[1:]
 		}
-
-		name := before
-		if !isShellName(name) {
-			continue
+		var assignments []sysrcAssignment
+		for _, w := range words {
+			name, word, ok := strings.Cut(w, "=")
+			if ok && isShellName(name) {
+				assignments = append(assignments, sysrcAssignment{name: name, word: word})
+				continue
+			}
+			if !exported {
+				// `name=value command` sets the variable for the command only
+				assignments = nil
+				break
+			}
 		}
-		word := after
-		if _, ok := parseShellWord(word, nil); !ok {
-			continue
-		}
-		res = append(res, sysrcAssignment{name: name, word: word})
+		res = append(res, assignments...)
 	}
 
 	return res
 }
 
-// sysrcBlockDelta returns 1 for a line that opens a shell compound command,
-// -1 for one that closes it, and 0 otherwise. Only the forms rc.conf files
-// use are recognized: if/fi, case/esac, and brace-delimited function bodies.
-func sysrcBlockDelta(line string) int {
-	first := line
-	if i := strings.IndexAny(line, " \t;"); i >= 0 {
-		first = line[:i]
-	}
-	switch first {
-	case "if", "case":
-		// a one-line `if ...; then ...; fi` opens and closes itself
-		if strings.HasSuffix(line, "fi") || strings.HasSuffix(line, "esac") {
-			return 0
+// shellStatements splits a shell script into its statements, each a list of
+// words as written, quotes included. A statement ends at a newline or a `;`
+// outside quotes, so a quoted value can span lines. Continued lines are joined
+// and comments removed. A quote that is never closed ends its statement at the
+// end of the line, and the statement is dropped.
+func shellStatements(content string) [][]string {
+	var res [][]string
+	var words []string
+	var word strings.Builder
+	inWord := false
+
+	endWord := func() {
+		if inWord {
+			words = append(words, word.String())
 		}
-		return 1
-	case "fi", "esac", "}":
+		word.Reset()
+		inWord = false
+	}
+	endStatement := func() {
+		endWord()
+		if len(words) > 0 {
+			res = append(res, words)
+		}
+		words = nil
+	}
+
+	for i := 0; i < len(content); {
+		switch c := content[i]; {
+		case c == '\n' || c == ';':
+			endStatement()
+			i++
+		case c == ' ' || c == '\t' || c == '\r':
+			endWord()
+			i++
+		case c == '#' && !inWord:
+			end := strings.IndexByte(content[i:], '\n')
+			if end < 0 {
+				end = len(content) - i
+			}
+			i += end
+		default:
+			n := shellTokenLen(content[i:], 0, false)
+			if n < 0 {
+				word.Reset()
+				inWord, words = false, nil
+				end := strings.IndexByte(content[i:], '\n')
+				if end < 0 {
+					return res
+				}
+				i += end
+				continue
+			}
+			token := content[i : i+n]
+			i += n
+			if token == "\\\n" {
+				continue
+			}
+			if c != '\'' {
+				token = strings.ReplaceAll(token, "\\\n", "")
+			}
+			word.WriteString(token)
+			inWord = true
+		}
+	}
+	endStatement()
+	return res
+}
+
+// maxShellNesting bounds the recursion on a file full of openers that are never
+// closed. Real settings nest two or three deep.
+const maxShellNesting = 32
+
+// shellTokenLen returns the length of the quoted string, escape, command
+// substitution or parameter at the start of s, or 1 when it starts with none
+// of them. It returns -1 for one that is not closed, or that is nested deeper
+// than maxShellNesting. Inside double quotes an apostrophe is an ordinary
+// character.
+func shellTokenLen(s string, depth int, quoted bool) int {
+	if depth > maxShellNesting {
 		return -1
 	}
-	if strings.HasSuffix(line, "{") && strings.Contains(line, "()") {
-		return 1
+	switch {
+	case s[0] == '\\' && len(s) > 1:
+		return 2
+	case s[0] == '\'' && !quoted:
+		if end := strings.IndexByte(s[1:], '\''); end >= 0 {
+			return end + 2
+		}
+		return -1
+	case s[0] == '"' || s[0] == '`':
+		return shellNestedLen(s, 1, s[0], depth, true)
+	case strings.HasPrefix(s, "$("):
+		return shellNestedLen(s, 2, ')', depth, false)
+	case strings.HasPrefix(s, "${"):
+		return shellNestedLen(s, 2, '}', depth, quoted)
 	}
-	return 0
+	return 1
+}
+
+// shellNestedLen returns the length of s up to and including the first end
+// that is not part of a nested token, scanning from start, or -1.
+func shellNestedLen(s string, start int, end byte, depth int, quoted bool) int {
+	for i := start; i < len(s); {
+		if s[i] == end {
+			return i + 1
+		}
+		n := shellTokenLen(s[i:], depth+1, quoted)
+		if n < 0 {
+			return -1
+		}
+		i += n
+	}
+	return -1
+}
+
+// sysrcBlockDelta returns how many shell compound commands a statement opens,
+// less those it closes. Only the forms rc.conf files use are recognized:
+// if/fi, case/esac, and braces, which hold a function body.
+func sysrcBlockDelta(words []string) int {
+	delta := 0
+	// whether the next word is in the place of a command, where a brace or a
+	// keyword has its meaning
+	command := true
+	for i, w := range words {
+		if !command {
+			command = w == "&&" || w == "||"
+			continue
+		}
+		switch w {
+		case "then", "else", "do", "!":
+		case "{":
+			delta++
+		case "}":
+			delta--
+			command = false
+		case "if", "case":
+			delta++
+			command = false
+		case "fi", "esac":
+			delta--
+			command = false
+		default:
+			switch {
+			case strings.HasSuffix(w, "(){"):
+				delta++
+			case strings.HasSuffix(w, "()"):
+				// the body follows
+			case i+1 < len(words) && strings.HasPrefix(words[i+1], "()"):
+				// name (), read with the next word
+			case strings.HasSuffix(w, ")") && !strings.Contains(w, "("):
+				// the pattern of a case
+			default:
+				command = false
+			}
+		}
+	}
+	return delta
 }
 
 // shellNamePrefix returns the length of the shell variable name at the start
@@ -385,21 +509,8 @@ func shellNamePrefix(s string) int {
 
 // matchingBrace returns the index of the `}` closing the `${` at the start of
 // s, counting nested `${...}`, or -1 if it is never closed.
-func matchingBrace(s string) int {
-	depth := 0
-	for i := 0; i < len(s); i++ {
-		switch {
-		case s[i] == '$' && i+1 < len(s) && s[i+1] == '{':
-			depth++
-			i++
-		case s[i] == '}':
-			depth--
-			if depth == 0 {
-				return i
-			}
-		}
-	}
-	return -1
+func matchingBrace(s string, quoted bool) int {
+	return max(shellTokenLen(s, 0, quoted)-1, -1)
 }
 
 // isShellName reports whether s is a valid shell variable name.
@@ -444,9 +555,13 @@ func parseShellWord(s string, lookup func(name string) (string, bool)) (string, 
 				switch {
 				case s[j] == '\\' && j+1 < len(s):
 					j++
+					// elsewhere the backslash is an ordinary character
+					if !strings.ContainsRune("$`\"\\\n", rune(s[j])) {
+						b.WriteByte('\\')
+					}
 					b.WriteByte(s[j])
 				case s[j] == '$' && lookup != nil:
-					j += expandShellParam(&b, s[j:], lookup) - 1
+					j += expandShellParam(&b, s[j:], true, lookup) - 1
 				default:
 					b.WriteByte(s[j])
 				}
@@ -465,7 +580,7 @@ func parseShellWord(s string, lookup func(name string) (string, bool)) (string, 
 				b.WriteByte(c)
 				continue
 			}
-			i += expandShellParam(&b, s[i:], lookup) - 1
+			i += expandShellParam(&b, s[i:], false, lookup) - 1
 		default:
 			b.WriteByte(c)
 		}
@@ -476,9 +591,9 @@ func parseShellWord(s string, lookup func(name string) (string, bool)) (string, 
 // expandShellParam expands the parameter reference at the start of s, which
 // begins with `$`, into b and returns how many bytes of s it consumed. A form
 // it does not recognize is written as is.
-func expandShellParam(b *strings.Builder, s string, lookup func(name string) (string, bool)) int {
+func expandShellParam(b *strings.Builder, s string, quoted bool, lookup func(name string) (string, bool)) int {
 	if strings.HasPrefix(s, "${") {
-		end := matchingBrace(s)
+		end := matchingBrace(s, quoted)
 		if end < 0 {
 			b.WriteByte('$')
 			return 1
@@ -494,12 +609,12 @@ func expandShellParam(b *strings.Builder, s string, lookup func(name string) (st
 			b.WriteString(value)
 		case strings.HasPrefix(op, ":-"), strings.HasPrefix(op, ":="):
 			if value == "" {
-				value, _ = parseShellWord(op[2:], lookup)
+				value = expandDefault(op[2:], quoted, lookup)
 			}
 			b.WriteString(value)
 		case strings.HasPrefix(op, "-"), strings.HasPrefix(op, "="):
 			if !set {
-				value, _ = parseShellWord(op[1:], lookup)
+				value = expandDefault(op[1:], quoted, lookup)
 			}
 			b.WriteString(value)
 		default:
@@ -516,6 +631,16 @@ func expandShellParam(b *strings.Builder, s string, lookup func(name string) (st
 	value, _ := lookup(s[1 : n+1])
 	b.WriteString(value)
 	return n + 1
+}
+
+// expandDefault evaluates the word of `${name:-word}`. Inside double quotes the
+// word is quoted as well, so blanks and apostrophes in it are kept.
+func expandDefault(word string, quoted bool, lookup func(name string) (string, bool)) string {
+	if quoted && !strings.Contains(word, `"`) {
+		word = `"` + word + `"`
+	}
+	value, _ := parseShellWord(word, lookup)
+	return value
 }
 
 // ResolveSysrcValues returns the effective value of every variable the way
@@ -537,6 +662,12 @@ func ResolveSysrcValues(read func(path string) (string, bool, error), rcConfs []
 		}
 		for _, a := range parseSysrcAssignments(content) {
 			if current, set := values[a.name]; !a.applies(current, set) {
+				continue
+			}
+			// The defaults file asks sysctl for _localbase first and falls
+			// back to /usr/local. A default that takes a command to work out
+			// is unknown here, so it leaves the variable to the next one.
+			if a.cond != "" && strings.Contains(a.word, "$(") {
 				continue
 			}
 			values[a.name], _ = parseShellWord(a.word, lookup)

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	cam "github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/cam/v20190116"
 
 	"go.mondoo.com/mql/llx"
@@ -46,13 +47,37 @@ func TestCamPolicyType(t *testing.T) {
 func TestParsePolicyDocument(t *testing.T) {
 	// Synthetic: CAM policy syntax version 2.0, as in the GetPolicy example
 	// (https://www.tencentcloud.com/document/api/598/32222).
-	doc := parsePolicyDocument(strPtr(`{"version":"2.0","statement":[{"effect":"allow","action":["*"],"resource":["*"]}]}`))
+	doc, err := parsePolicyDocument(strPtr(`{"version":"2.0","statement":[{"effect":"allow","action":["*"],"resource":["*"]}]}`))
+	require.NoError(t, err)
 	m := doc.(map[string]any)
 	assert.Equal(t, "2.0", m["version"])
 
-	assert.Nil(t, parsePolicyDocument(strPtr("not json")), "a malformed document is null, not an empty policy")
-	assert.Nil(t, parsePolicyDocument(strPtr("")))
-	assert.Nil(t, parsePolicyDocument(nil))
+	_, err = parsePolicyDocument(strPtr("not json"))
+	assert.ErrorIs(t, err, llx.ErrMalformedData, "a malformed document is not an absent one")
+	// Synthetic: the same document URL-encoded, with %20 and with + for a
+	// space; no target showed this.
+	for _, encoded := range []string{
+		"%7B%22version%22%3A%222.0%22%2C%22statement%22%3A%5B%7B%22effect%22%3A%20%22allow%22%7D%5D%7D",
+		"%7b%22version%22%3A%222.0%22%2C%22statement%22%3A%5B%7B%22effect%22%3A+%22allow%22%7D%5D%7D",
+	} {
+		doc, err = parsePolicyDocument(&encoded)
+		require.NoError(t, err)
+		assert.Equal(t, "2.0", doc.(map[string]any)["version"])
+		assert.Equal(t, []any{map[string]any{"effect": "allow"}}, doc.(map[string]any)["statement"])
+	}
+	_, err = parsePolicyDocument(strPtr("%7Bnot json"))
+	assert.ErrorIs(t, err, llx.ErrMalformedData)
+
+	for _, absent := range []*string{strPtr(""), strPtr(" \n"), nil} {
+		doc, err = parsePolicyDocument(absent)
+		require.NoError(t, err)
+		assert.Nil(t, doc)
+	}
+
+	// The other fields of a role with a malformed document stay readable.
+	args := camRoleArgs(&cam.RoleInfo{RoleName: strPtr("ops"), PolicyDocument: strPtr("not json")})
+	assert.ErrorIs(t, args["document"].Error, llx.ErrMalformedData)
+	assert.Equal(t, "ops", args["name"].Value)
 }
 
 func TestCamGroupArgs(t *testing.T) {

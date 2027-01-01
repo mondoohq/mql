@@ -6,15 +6,15 @@ package resources
 import (
 	"testing"
 
-	"github.com/google/go-github/v93/github"
+	"github.com/google/go-github/v94/github"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
 func TestLoginSet(t *testing.T) {
 	set := loginSet([]*github.User{
-		{Login: github.Ptr("alice")},
-		{Login: github.Ptr("bob")},
+		{Login: new("alice")},
+		{Login: new("bob")},
 		// A user with no login must not panic, and must not be mistaken for a
 		// real member later.
 		{},
@@ -27,7 +27,7 @@ func TestLoginSet(t *testing.T) {
 }
 
 func TestMembershipRole(t *testing.T) {
-	admins := loginSet([]*github.User{{Login: github.Ptr("alice")}})
+	admins := loginSet([]*github.User{{Login: new("alice")}})
 
 	t.Run("listed as an owner", func(t *testing.T) {
 		got := membershipRole("alice", admins, true)
@@ -56,7 +56,7 @@ func TestMembershipRole(t *testing.T) {
 }
 
 func TestMembershipTwoFactorEnabled(t *testing.T) {
-	without2FA := loginSet([]*github.User{{Login: github.Ptr("bob")}})
+	without2FA := loginSet([]*github.User{{Login: new("bob")}})
 
 	t.Run("listed as lacking 2FA reports false", func(t *testing.T) {
 		got := membershipTwoFactorEnabled("bob", without2FA, true)

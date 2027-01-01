@@ -37,6 +37,11 @@ func (s *Service) discover(conn *connection.MongoConnection) (*inventory.Invento
 		return nil, err
 	}
 
+	version, err := conn.Version()
+	if err != nil {
+		return nil, err
+	}
+
 	serverID := conn.ServerID()
 	in := &inventory.Inventory{Spec: &inventory.InventorySpec{Assets: []*inventory.Asset{}}}
 	for _, name := range names {
@@ -50,7 +55,7 @@ func (s *Service) discover(conn *connection.MongoConnection) (*inventory.Invento
 		in.Spec.Assets = append(in.Spec.Assets, &inventory.Asset{
 			PlatformIds: []string{id},
 			Name:        name,
-			Platform:    connection.NewMongoDatabasePlatform(serverID, name),
+			Platform:    connection.NewMongoDatabasePlatform(serverID, name, version),
 			Labels:      map[string]string{},
 			Connections: []*inventory.Config{dbConf},
 		})

@@ -10,6 +10,7 @@ import (
 
 	"github.com/muesli/termenv"
 	"go.mondoo.com/mql/cli/theme/colors"
+	"go.mondoo.com/mql/utils/stringx"
 )
 
 var _ Decoder = &TextList{}
@@ -45,20 +46,20 @@ func (s *TextList) Render(w io.Writer, bom *Sbom) error {
 
 		// rpm/libxxhash0/0.8.0-2 arm64
 		if pkg.Type != "" {
-			sb.WriteString(termenv.String(pkg.Type).Foreground(colors.DefaultColorTheme.Secondary).String())
+			sb.WriteString(termenv.String(stringx.EscapeControl(pkg.Type)).Foreground(colors.DefaultColorTheme.Secondary).String())
 			sb.WriteString(termenv.String("/").Foreground(colors.DefaultColorTheme.Disabled).String())
 		}
-		sb.WriteString(termenv.String(pkg.Name).Foreground(colors.DefaultColorTheme.Primary).String())
+		sb.WriteString(termenv.String(stringx.EscapeControl(pkg.Name)).Foreground(colors.DefaultColorTheme.Primary).String())
 		sb.WriteString(termenv.String("/").Foreground(colors.DefaultColorTheme.Disabled).String())
-		sb.WriteString(pkg.Version)
+		sb.WriteString(stringx.EscapeControl(pkg.Version))
 
 		if pkg.Architecture != "" {
 			sb.WriteString(" ")
-			sb.WriteString(pkg.Architecture)
+			sb.WriteString(stringx.EscapeControl(pkg.Architecture))
 		}
 		if pkg.Origin != "" {
 			sb.WriteString(" (origin:")
-			sb.WriteString(pkg.Origin)
+			sb.WriteString(stringx.EscapeControl(pkg.Origin))
 			sb.WriteString(")")
 		}
 
@@ -66,7 +67,7 @@ func (s *TextList) Render(w io.Writer, bom *Sbom) error {
 		// this approach is deprecated and we should remove that once everything moved to evidence
 		if pkg.Location != "" {
 			sb.WriteString(" ")
-			sb.WriteString(termenv.String(pkg.Location).Foreground(colors.DefaultColorTheme.Disabled).String())
+			sb.WriteString(termenv.String(stringx.EscapeControl(pkg.Location)).Foreground(colors.DefaultColorTheme.Disabled).String())
 		}
 
 		if s.opts.IncludeEvidence {
@@ -74,7 +75,7 @@ func (s *TextList) Render(w io.Writer, bom *Sbom) error {
 				evidence := pkg.EvidenceList[i]
 				sb.WriteString("\n")
 				sb.WriteString(termenv.String("  ").Foreground(colors.DefaultColorTheme.Disabled).String())
-				sb.WriteString(termenv.String(evidence.Value).Foreground(colors.DefaultColorTheme.Disabled).String())
+				sb.WriteString(termenv.String(stringx.EscapeControl(evidence.Value)).Foreground(colors.DefaultColorTheme.Disabled).String())
 			}
 		}
 

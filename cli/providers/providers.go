@@ -428,7 +428,12 @@ func markFlagsRequired(cmd *cobra.Command, flags []plugin.Flag) {
 			cmd.MarkFlagRequired(f.Long) // nolint:errcheck
 		}
 		if f.Option&plugin.FlagOption_AskInput != 0 {
-			askFlags = append(askFlags, f.Long)
+			target, ok := askFlagTarget(flags, f.Long)
+			if !ok {
+				log.Warn().Str("flag", f.Long).Msg("prompt flag names no flag to set, ignoring it")
+				continue
+			}
+			askFlags = append(askFlags, f.Long+"="+target)
 		}
 	}
 	if len(askFlags) > 0 {
@@ -437,6 +442,31 @@ func markFlagsRequired(cmd *cobra.Command, flags []plugin.Flag) {
 		}
 		cmd.Annotations["ask-flags"] = strings.Join(askFlags, ",")
 	}
+}
+
+// askFlagTarget returns the flag an AskInput flag fills in: the flag named
+// like it without the "ask-" prefix (--ask-api-key sets --api-key), or else
+// the connector's only password flag (--ask-secret sets --api-secret).
+func askFlagTarget(flags []plugin.Flag, askFlag string) (string, bool) {
+	name := strings.TrimPrefix(askFlag, "ask-")
+	password := ""
+	passwords := 0
+	for _, f := range flags {
+		if f.Long == askFlag {
+			continue
+		}
+		if f.Long == name {
+			return name, true
+		}
+		if f.Option&plugin.FlagOption_Password != 0 {
+			password = f.Long
+			passwords++
+		}
+	}
+	if passwords == 1 {
+		return password, true
+	}
+	return "", false
 }
 
 func getFlagValueFromConfig(flag plugin.Flag) *llx.Primitive {
@@ -550,16 +580,21 @@ func setConnector(provider *plugin.Provider, connector *plugin.Connector, run fu
 		}
 
 		askFlags := cc.Annotations["ask-flags"]
-		askFLagsList := strings.SplitSeq(askFlags, ",")
-		for f := range askFLagsList {
+		askFlagsList := strings.SplitSeq(askFlags, ",")
+		for pair := range askFlagsList {
+			f, target, found := strings.Cut(pair, "=")
+			if !found {
+				continue
+			}
 			ask, err := cc.Flags().GetBool(f)
 			if err == nil && ask {
-				ask := strings.TrimPrefix(f, "ask-")
-				input, err := components.AskPassword(fmt.Sprintf("Enter value for %s: ", ask))
+				input, err := components.AskPassword(fmt.Sprintf("Enter value for %s: ", target))
 				if err != nil {
 					log.Fatal().Err(err).Msg("failed to get input for " + f)
 				}
-				cc.Flags().Set(ask, input) //nolint:errcheck
+				if err := cc.Flags().Set(target, input); err != nil {
+					log.Fatal().Err(err).Msg("failed to set --" + target + " from --" + f)
+				}
 			}
 		}
 		useRecording, err := cc.Flags().GetString("use-recording")

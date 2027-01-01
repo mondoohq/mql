@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/url"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -311,8 +312,11 @@ func NewSPDXPackageID(pkg *Package) spdx.ElementID {
 }
 
 func (s *Spdx) Convert(bom *Sbom) (any, error) {
-	spdxLatestBom := s.convertToSpdx(bom)
+	return s.convertVersion(s.convertToSpdx(bom))
+}
 
+// convertVersion converts a document to the SPDX 2 version of the renderer.
+func (s *Spdx) convertVersion(spdxLatestBom *spdx.Document) (any, error) {
 	var spdxBom any
 	var err error
 	switch s.Version {
@@ -341,7 +345,11 @@ func (s *Spdx) Convert(bom *Sbom) (any, error) {
 }
 
 func (s *Spdx) Render(w io.Writer, bom *Sbom) error {
-	spdxBom, err := s.Convert(bom)
+	doc := s.convertToSpdx(bom)
+	if s.Format == FormatSpdxTagValue {
+		spdxFitTagValue(doc)
+	}
+	spdxBom, err := s.convertVersion(doc)
 	if err != nil {
 		return err
 	}
@@ -372,14 +380,29 @@ func (s *Spdx) Parse(r io.ReadSeeker) (*Sbom, error) {
 			return s.convertToSbom(doc), nil
 		}
 	case FormatSpdxJSON:
-		var doc spdx.Document
-		err := json.NewDecoder(r).Decode(&doc)
+		doc, err := decodeSpdxJSON(r)
 		if err == nil && doc.SPDXVersion != "" {
-			return s.convertToSbom(&doc), nil
+			return s.convertToSbom(doc), nil
 		}
 	}
 
 	return nil, errors.New("unable to parse SPDX document")
+}
+
+// decodeSpdxJSON reads one JSON document. The decoder of tools-golang panics on
+// some documents, for example one with a null package. That is an error
+// here.
+func decodeSpdxJSON(r io.Reader) (doc *spdx.Document, err error) {
+	defer func() {
+		if p := recover(); p != nil {
+			doc, err = nil, fmt.Errorf("invalid SPDX document: %v", p)
+		}
+	}()
+	doc = &spdx.Document{}
+	if err := json.NewDecoder(r).Decode(doc); err != nil {
+		return nil, err
+	}
+	return doc, nil
 }
 
 func (s *Spdx) convertToSbom(doc *spdx.Document) *Sbom {
@@ -403,6 +426,7 @@ func (s *Spdx) convertToSbom(doc *spdx.Document) *Sbom {
 	// keeps it only once a distro qualifier has made a platform, and a
 	// document can name its operating system by package alone.
 	arch := ""
+	dropNullReferences(doc)
 	described := spdxDescribedIDs(doc)
 	// The Yocto pass below aligns bom.Packages with doc.Packages by index, so
 	// a Yocto document keeps every package.
@@ -523,6 +547,15 @@ func (s *Spdx) convertToSbom(doc *spdx.Document) *Sbom {
 	bom.HistoricalPackages = historicalPackagesFromComment(doc.DocumentComment)
 
 	return bom
+}
+
+// dropNullReferences removes the null package references that a JSON document can
+// hold.
+func dropNullReferences(doc *spdx.Document) {
+	for _, pkg := range doc.Packages {
+		pkg.PackageExternalReferences = slices.DeleteFunc(pkg.PackageExternalReferences,
+			func(ref *spdx.PackageExternalReference) bool { return ref == nil })
+	}
 }
 
 // spdxDescribedIDs is the set of elements the document DESCRIBES. A JSON
@@ -981,12 +1014,14 @@ func spdxListedExpression(expr string, extracted extractedLicenseSet) string {
 			exception = false
 			unlistedException = unlistedException || !isSPDXExceptionID(w)
 			out.WriteString(w)
-		case strings.HasPrefix(w, licenseRefPrefix) || strings.HasPrefix(w, "DocumentRef-"):
+		// A reference with a line break in it is no identifier. It gets one
+		// below, like any other name.
+		case (strings.HasPrefix(w, licenseRefPrefix) || strings.HasPrefix(w, "DocumentRef-")) && w == spdxOneLine(w):
 			out.WriteString(w)
 		case isSPDXLicenseID(strings.TrimSuffix(w, "+")):
 			out.WriteString(w)
 		default:
-			ref := spdxLicenseRef(w)
+			ref := spdxLicenseRef(strings.TrimPrefix(w, licenseRefPrefix))
 			if ref == "" {
 				invalid = true
 				return
@@ -1239,6 +1274,11 @@ func spdxPackageComment(pkg *Package, includeEvidence bool) string {
 				lines = append(lines, p[0]+": "+p[1])
 			}
 		}
+	}
+	// A reader takes every line as a statement of its own, so a value must not
+	// start a new line. The history below is JSON, which has none.
+	for i := range lines {
+		lines[i] = spdxOneLine(lines[i])
 	}
 	lines = append(lines, historyCommentLines(presenceIntervalProperties(pkg))...)
 	return strings.Join(lines, "\n")

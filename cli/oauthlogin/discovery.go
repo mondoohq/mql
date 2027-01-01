@@ -99,10 +99,36 @@ func checkTransport(raw string, insecure bool, warn bool) error {
 			}
 			return nil
 		}
-		return fmt.Errorf("refusing to use unencrypted http for %s: use https, or --insecure to override", raw)
+		return fmt.Errorf("refusing to use unencrypted http for %s: use https, or --insecure to override", DisplayText(raw))
 	default:
 		return fmt.Errorf("unsupported URL scheme in %q", raw)
 	}
+}
+
+// maxRedirects is how many redirects a request follows, as in net/http.
+const maxRedirects = 10
+
+// checkedClient returns a copy of client that applies checkTransport to every
+// redirect target too. A nil client is http.DefaultClient.
+func checkedClient(client *http.Client, insecure bool) *http.Client {
+	if client == nil {
+		client = http.DefaultClient
+	}
+	checked := *client
+	next := client.CheckRedirect
+	checked.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+		if err := checkTransport(req.URL.String(), insecure, false); err != nil {
+			return err
+		}
+		if next != nil {
+			return next(req, via)
+		}
+		if len(via) >= maxRedirects {
+			return fmt.Errorf("stopped after %d redirects", maxRedirects)
+		}
+		return nil
+	}
+	return &checked
 }
 
 // ProtectedResourcePath is the RFC 9728 protected resource metadata location.
@@ -128,9 +154,7 @@ func Discover(ctx context.Context, client *http.Client, endpoint string, insecur
 	if err := checkTransport(base, insecure, true); err != nil {
 		return nil, err
 	}
-	if client == nil {
-		client = http.DefaultClient
-	}
+	client = checkedClient(client, insecure)
 	issuer, err := loginServer(ctx, client, base, insecure)
 	if err != nil {
 		return nil, err
@@ -150,9 +174,7 @@ func DiscoverIssuer(ctx context.Context, client *http.Client, issuer string, ins
 	if err := checkTransport(base, insecure, true); err != nil {
 		return nil, err
 	}
-	if client == nil {
-		client = http.DefaultClient
-	}
+	client = checkedClient(client, insecure)
 	return readMetadata(ctx, client, base, insecure)
 }
 
@@ -180,7 +202,7 @@ func loginServer(ctx context.Context, client *http.Client, base string, insecure
 	case http.StatusNotFound, http.StatusUnauthorized, http.StatusForbidden:
 		return base, nil
 	default:
-		return "", fmt.Errorf("protected resource metadata request failed: %s", resp.Status)
+		return "", fmt.Errorf("protected resource metadata request failed: %s", DisplayText(resp.Status))
 	}
 
 	var pr protectedResource
@@ -223,7 +245,7 @@ func readMetadata(ctx context.Context, client *http.Client, base string, insecur
 		return nil, ErrBrowserLoginDisabled
 	}
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("authorization server metadata request failed: %s", resp.Status)
+		return nil, fmt.Errorf("authorization server metadata request failed: %s", DisplayText(resp.Status))
 	}
 
 	var md Metadata
@@ -244,8 +266,8 @@ func readMetadata(ctx context.Context, client *http.Client, base string, insecur
 		if ep == "" {
 			continue
 		}
-		if err := checkTransport(ep, insecure, false); err != nil {
-			return nil, err
+		if err := CheckServerURL(ep, insecure); err != nil {
+			return nil, fmt.Errorf("authorization server metadata names an unusable endpoint: %w", err)
 		}
 	}
 	if md.ManualRedirectURI != "" {

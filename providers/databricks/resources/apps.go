@@ -74,6 +74,8 @@ func appFields(a apps.App) map[string]*llx.RawData {
 		"createTime":             llx.TimeDataPtr(rfc3339Time(a.CreateTime)),
 		"updateTime":             llx.TimeDataPtr(rfc3339Time(a.UpdateTime)),
 		"computeSize":            llx.StringData(string(a.ComputeSize)),
+		"computeType":            llx.StringData(string(a.ComputeType)),
+		"effectiveComputeType":   llx.StringData(string(a.EffectiveComputeType)),
 		"computeState":           llx.StringData(computeState),
 		"computeStatusMessage":   llx.StringData(computeMessage),
 		"appState":               llx.StringData(appState),

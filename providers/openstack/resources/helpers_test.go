@@ -5,11 +5,13 @@ package resources
 
 import (
 	"errors"
+	"math"
 	"testing"
 	"time"
 
 	"github.com/gophercloud/gophercloud/v2"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/llx"
 )
 
@@ -47,6 +49,30 @@ func TestTimePtr(t *testing.T) {
 			assert.Equal(t, now, *got)
 		}
 	})
+}
+
+func TestExpiredAt(t *testing.T) {
+	// Synthetic: fixed times on both sides of an expiry, the instant of the
+	// expiry itself, and the zero time an unset expiry arrives as.
+	now := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
+
+	past := expiredAt(now.Add(-time.Second), now)
+	require.NotNil(t, past)
+	assert.True(t, *past)
+
+	atExpiry := expiredAt(now, now)
+	require.NotNil(t, atExpiry)
+	assert.True(t, *atExpiry, "a credential is expired from the instant of its expiry")
+
+	future := expiredAt(now.Add(time.Second), now)
+	require.NotNil(t, future)
+	assert.False(t, *future)
+
+	otherZone := expiredAt(time.Date(2026, 6, 1, 13, 30, 0, 0, time.FixedZone("plus two", 2*60*60)), now)
+	require.NotNil(t, otherZone)
+	assert.True(t, *otherZone, "the comparison is by instant, not by wall clock")
+
+	assert.Nil(t, expiredAt(time.Time{}, now), "no expiry is unknown, not false")
 }
 
 func TestStringArg(t *testing.T) {
@@ -114,5 +140,48 @@ func TestTranslateGetError(t *testing.T) {
 	t.Run("500 propagates", func(t *testing.T) {
 		err := gophercloud.ErrUnexpectedResponseCode{Actual: 500}
 		assert.Error(t, translateGetError(err))
+	})
+}
+
+func TestDictValue(t *testing.T) {
+	attached := time.Date(2026, 12, 30, 20, 31, 5, 0, time.FixedZone("EST", -5*3600))
+
+	// Measured: the shapes that failed with "failed to convert dict to
+	// primitive, unsupported child type" on a live cloud, 2026-12-30: a volume
+	// attachment (time.Time), a trunk subport and a placement inventory (int).
+	t.Run("a time becomes RFC 3339 text in UTC", func(t *testing.T) {
+		assert.Equal(t, "2026-12-31T01:31:05Z", dictValue(attached))
+		assert.Equal(t, "2026-12-31T01:31:05Z", dictValue(&attached))
+	})
+	t.Run("integers of every width become int64", func(t *testing.T) {
+		assert.Equal(t, int64(100), dictValue(100))
+		assert.Equal(t, int64(7), dictValue(int32(7)))
+		assert.Equal(t, int64(7), dictValue(uint16(7)))
+	})
+	t.Run("nested maps and slices are converted", func(t *testing.T) {
+		in := []any{map[string]any{"segmentation_id": 100, "attached_at": attached, "tags": []string{"a"}, "used": map[string]int{"VCPU": 2}}}
+		want := []any{map[string]any{"segmentation_id": int64(100), "attached_at": "2026-12-31T01:31:05Z", "tags": []any{"a"}, "used": map[string]any{"VCPU": int64(2)}}}
+		assert.Equal(t, want, dictSlice(in))
+		assert.Empty(t, dictSliceData(in).Result().Error)
+	})
+
+	// Synthetic: values no target showed.
+	t.Run("a zero time and a nil pointer are null", func(t *testing.T) {
+		assert.Nil(t, dictValue(time.Time{}))
+		assert.Nil(t, dictValue((*time.Time)(nil)))
+		assert.Nil(t, dictValue((*int)(nil)))
+	})
+	t.Run("float32 and named strings convert", func(t *testing.T) {
+		type state string
+		assert.Equal(t, float64(1.5), dictValue(float32(1.5)))
+		assert.Equal(t, "ACTIVE", dictValue(state("ACTIVE")))
+	})
+	t.Run("an unsigned value above the int64 range keeps its magnitude", func(t *testing.T) {
+		assert.Equal(t, float64(math.MaxUint64), dictValue(uint64(math.MaxUint64)))
+		assert.Equal(t, int64(math.MaxInt64), dictValue(uint64(math.MaxInt64)))
+	})
+	t.Run("nil map and nil slice become empty", func(t *testing.T) {
+		assert.Equal(t, map[string]any{}, dictMap(nil))
+		assert.Equal(t, []any{}, dictSlice(nil))
 	})
 }

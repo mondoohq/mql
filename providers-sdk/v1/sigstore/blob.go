@@ -52,7 +52,7 @@ func parseBundle(b []byte, env Envelope) (entity, error) {
 }
 
 func bundleEntity(bun *bundle.Bundle, raw []byte, env Envelope) (entity, error) {
-	e := entity{signed: bun, envelope: env, raw: raw}
+	e := entity{signed: bun, envelope: env, raw: contentID(raw)}
 	if dsse := bun.GetDsseEnvelope(); dsse != nil {
 		e.payload = dsse.GetPayload()
 	}

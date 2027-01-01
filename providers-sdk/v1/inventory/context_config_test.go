@@ -46,6 +46,13 @@ exceptions:
 	})
 }
 
+func TestFilterContextConfigCamelCaseSecrets(t *testing.T) {
+	res, err := FilterContextConfig([]byte("privateKey: x\napiEndpoint: https://example.com\n"))
+	require.NoError(t, err)
+	assert.Nil(t, res.Content)
+	assert.Equal(t, []string{"apiEndpoint", "privateKey"}, res.SensitiveKeys)
+}
+
 func TestReadContextConfigFile(t *testing.T) {
 	t.Run("missing", func(t *testing.T) {
 		data, _, err := ReadContextConfigFile(t.TempDir())

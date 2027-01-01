@@ -4,9 +4,13 @@
 package resources
 
 import (
+	"time"
+
+	"github.com/gophercloud/gophercloud/v2"
 	"github.com/gophercloud/gophercloud/v2/openstack/identity/v3/credentials"
 	"github.com/gophercloud/gophercloud/v2/openstack/identity/v3/ec2credentials"
 	"github.com/gophercloud/gophercloud/v2/openstack/identity/v3/endpoints"
+	"github.com/gophercloud/gophercloud/v2/openstack/identity/v3/projectendpoints"
 	"github.com/gophercloud/gophercloud/v2/openstack/identity/v3/regions"
 	"github.com/gophercloud/gophercloud/v2/openstack/identity/v3/services"
 	"github.com/gophercloud/gophercloud/v2/openstack/identity/v3/trusts"
@@ -250,26 +254,43 @@ func (o *mqlOpenstack) trusts() ([]any, error) {
 		return nil, err
 	}
 
+	return newMqlOpenstackTrusts(o.MqlRuntime, items)
+}
+
+// trustArgs maps a trust onto the fields of openstack.trust and returns the ids
+// of its roles. now is the time the expiry is judged against.
+func trustArgs(t trusts.Trust, now time.Time) (map[string]*llx.RawData, []string) {
+	roleNames := make([]string, 0, len(t.Roles))
+	roleIDs := make([]string, 0, len(t.Roles))
+	for _, role := range t.Roles {
+		roleNames = append(roleNames, role.Name)
+		if role.ID != "" {
+			roleIDs = append(roleIDs, role.ID)
+		}
+	}
+	return map[string]*llx.RawData{
+		"__id":              llx.StringData("openstack.trust/" + t.ID),
+		"id":                llx.StringData(t.ID),
+		"impersonation":     llx.BoolData(t.Impersonation),
+		"roleNames":         stringSliceData(roleNames),
+		"allowRedelegation": llx.BoolData(t.AllowRedelegation),
+		"remainingUses":     llx.IntData(int64(t.RemainingUses)),
+		"redelegationCount": llx.IntData(int64(t.RedelegationCount)),
+		"expiresAt":         llx.TimeDataPtr(timePtr(t.ExpiresAt)),
+		"expired":           llx.BoolDataPtr(expiredAt(t.ExpiresAt, now)),
+		"deletedAt":         llx.TimeDataPtr(timePtr(t.DeletedAt)),
+	}, roleIDs
+}
+
+// newMqlOpenstackTrusts turns trusts into resources. A trust has one id
+// whichever list it came from, so the list of all trusts and the lists of one
+// user yield the same object for it.
+func newMqlOpenstackTrusts(runtime *plugin.Runtime, items []trusts.Trust) ([]any, error) {
+	now := time.Now()
 	out := make([]any, 0, len(items))
 	for _, t := range items {
-		roleNames := make([]string, 0, len(t.Roles))
-		roleIDs := make([]string, 0, len(t.Roles))
-		for _, role := range t.Roles {
-			roleNames = append(roleNames, role.Name)
-			if role.ID != "" {
-				roleIDs = append(roleIDs, role.ID)
-			}
-		}
-		res, err := CreateResource(o.MqlRuntime, "openstack.trust", map[string]*llx.RawData{
-			"__id":              llx.StringData("openstack.trust/" + t.ID),
-			"id":                llx.StringData(t.ID),
-			"impersonation":     llx.BoolData(t.Impersonation),
-			"roleNames":         stringSliceData(roleNames),
-			"allowRedelegation": llx.BoolData(t.AllowRedelegation),
-			"remainingUses":     llx.IntData(int64(t.RemainingUses)),
-			"redelegationCount": llx.IntData(int64(t.RedelegationCount)),
-			"expiresAt":         llx.TimeDataPtr(timePtr(t.ExpiresAt)),
-		})
+		args, roleIDs := trustArgs(t, now)
+		res, err := CreateResource(runtime, "openstack.trust", args)
 		if err != nil {
 			return nil, err
 		}
@@ -282,6 +303,74 @@ func (o *mqlOpenstack) trusts() ([]any, error) {
 		out = append(out, mqlTrust)
 	}
 	return out, nil
+}
+
+// trustParty names the side of a trust a user is on.
+type trustParty int
+
+const (
+	// trustPartyTrustor is the user who delegates.
+	trustPartyTrustor trustParty = iota
+	// trustPartyTrustee is the user who receives the delegation.
+	trustPartyTrustee
+)
+
+// listUserTrusts reads the trusts one user is a party of, asking Keystone for
+// that user and that side only. The list of all trusts is not used here: a
+// token without admin scope may be refused it and still be allowed to list its
+// own trusts. An empty user id sends no request, since Keystone would answer a
+// list without a filter. The answer is filtered once more, so that a Keystone
+// that ignores the query cannot attribute another user's trust to this one. A
+// refusal is an error, so that it does not read as "no trusts".
+func listUserTrusts(client *gophercloud.ServiceClient, userID string, party trustParty) ([]trusts.Trust, error) {
+	if userID == "" {
+		return nil, nil
+	}
+	opts := trusts.ListOpts{}
+	if party == trustPartyTrustor {
+		opts.TrustorUserID = userID
+	} else {
+		opts.TrusteeUserID = userID
+	}
+	pages, err := trusts.List(client, opts).AllPages(ctx())
+	if err != nil {
+		return nil, classifyResponseError(err)
+	}
+	items, err := trusts.ExtractTrusts(pages)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]trusts.Trust, 0, len(items))
+	for _, t := range items {
+		id := t.TrusteeUserID
+		if party == trustPartyTrustor {
+			id = t.TrustorUserID
+		}
+		if id == userID {
+			out = append(out, t)
+		}
+	}
+	return out, nil
+}
+
+func (r *mqlOpenstackUser) userTrusts(party trustParty) ([]any, error) {
+	client, err := conn(r.MqlRuntime).IdentityClient()
+	if err != nil {
+		return nil, err
+	}
+	items, err := listUserTrusts(client, r.Id.Data, party)
+	if err != nil {
+		return nil, err
+	}
+	return newMqlOpenstackTrusts(r.MqlRuntime, items)
+}
+
+func (r *mqlOpenstackUser) delegatedTrusts() ([]any, error) {
+	return r.userTrusts(trustPartyTrustor)
+}
+
+func (r *mqlOpenstackUser) receivedTrusts() ([]any, error) {
+	return r.userTrusts(trustPartyTrustee)
 }
 
 func (r *mqlOpenstackTrust) trustee() (*mqlOpenstackUser, error) {
@@ -475,6 +564,82 @@ func (r *mqlOpenstackIdentityEndpoint) service() (*mqlOpenstackIdentityService, 
 		return nil, err
 	}
 	return res.(*mqlOpenstackIdentityService), nil
+}
+
+// listProjectEndpointIDs reads the ids of the endpoints associated with a
+// project through the endpoint filter extension (OS-EP-FILTER), in the order
+// of the answer and without repeats. An empty project id sends no request,
+// since it would not name a project. A refusal is an error, so that it does
+// not read as "no associated endpoints".
+func listProjectEndpointIDs(client *gophercloud.ServiceClient, projectID string) ([]string, error) {
+	if projectID == "" {
+		return nil, nil
+	}
+	pages, err := projectendpoints.List(client, projectID).AllPages(ctx())
+	if err != nil {
+		return nil, classifyResponseError(err)
+	}
+	items, err := projectendpoints.ExtractEndpoints(pages)
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]string, 0, len(items))
+	seen := make(map[string]struct{}, len(items))
+	for _, e := range items {
+		if e.ID == "" {
+			continue
+		}
+		if _, ok := seen[e.ID]; ok {
+			continue
+		}
+		seen[e.ID] = struct{}{}
+		ids = append(ids, e.ID)
+	}
+	return ids, nil
+}
+
+// listedEndpoints returns the endpoints of an endpoint list that have one of
+// the ids, in the order of the ids. An id the list does not hold is left out.
+func listedEndpoints(list []any, ids []string) []any {
+	byID := make(map[string]*mqlOpenstackIdentityEndpoint, len(list))
+	for _, raw := range list {
+		if e, ok := raw.(*mqlOpenstackIdentityEndpoint); ok {
+			byID[e.Id.Data] = e
+		}
+	}
+	out := make([]any, 0, len(ids))
+	for _, id := range ids {
+		if e, ok := byID[id]; ok {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+// endpoints resolves the endpoints associated with the project through the
+// endpoint list the connection already holds. A refused endpoint list is an
+// error, not a shorter list.
+func (r *mqlOpenstackProject) endpoints() ([]any, error) {
+	client, err := conn(r.MqlRuntime).IdentityClient()
+	if err != nil {
+		return nil, err
+	}
+	ids, err := listProjectEndpointIDs(client, r.Id.Data)
+	if err != nil {
+		return nil, err
+	}
+	if len(ids) == 0 {
+		return []any{}, nil
+	}
+	root, err := CreateResource(r.MqlRuntime, "openstack", map[string]*llx.RawData{})
+	if err != nil {
+		return nil, err
+	}
+	list := root.(*mqlOpenstack).GetIdentityEndpoints()
+	if list.Error != nil {
+		return nil, list.Error
+	}
+	return listedEndpoints(list.Data, ids), nil
 }
 
 // ---- openstack.identity.region ----

@@ -22,6 +22,9 @@ const (
 	ResourceTerraformFileposition             string = "terraform.fileposition"
 	ResourceTerraformContext                  string = "terraform.context"
 	ResourceTerraformBlock                    string = "terraform.block"
+	ResourceTerraformRootModule               string = "terraform.rootModule"
+	ResourceTerraformModuleCall               string = "terraform.moduleCall"
+	ResourceTerraformRootModuleBlock          string = "terraform.rootModule.block"
 	ResourceTerraformModule                   string = "terraform.module"
 	ResourceTerraformSettings                 string = "terraform.settings"
 	ResourceTerraformSettingsRequiredProvider string = "terraform.settings.requiredProvider"
@@ -69,6 +72,18 @@ func init() {
 		"terraform.block": {
 			Init:   initTerraformBlock,
 			Create: createTerraformBlock,
+		},
+		"terraform.rootModule": {
+			// to override args, implement: initTerraformRootModule(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createTerraformRootModule,
+		},
+		"terraform.moduleCall": {
+			// to override args, implement: initTerraformModuleCall(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createTerraformModuleCall,
+		},
+		"terraform.rootModule.block": {
+			// to override args, implement: initTerraformRootModuleBlock(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createTerraformRootModuleBlock,
 		},
 		"terraform.module": {
 			// to override args, implement: initTerraformModule(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -228,6 +243,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"terraform.blocks": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTerraform).GetBlocks()).ToDataRes(types.Array(types.Resource("terraform.block")))
 	},
+	"terraform.rootModules": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTerraform).GetRootModules()).ToDataRes(types.Array(types.Resource("terraform.rootModule")))
+	},
 	"terraform.providers": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTerraform).GetProviders()).ToDataRes(types.Array(types.Resource("terraform.block")))
 	},
@@ -312,8 +330,77 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"terraform.block.snippet": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTerraformBlock).GetSnippet()).ToDataRes(types.String)
 	},
+	"terraform.block.applications": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTerraformBlock).GetApplications()).ToDataRes(types.Array(types.Resource("terraform.rootModule.block")))
+	},
+	"terraform.block.rootModules": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTerraformBlock).GetRootModules()).ToDataRes(types.Array(types.Resource("terraform.rootModule")))
+	},
 	"terraform.block.context": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTerraformBlock).GetContext()).ToDataRes(types.Resource("terraform.context"))
+	},
+	"terraform.rootModule.dir": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTerraformRootModule).GetDir()).ToDataRes(types.String)
+	},
+	"terraform.rootModule.settings": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTerraformRootModule).GetSettings()).ToDataRes(types.Resource("terraform.settings"))
+	},
+	"terraform.rootModule.moduleCalls": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTerraformRootModule).GetModuleCalls()).ToDataRes(types.Array(types.Resource("terraform.moduleCall")))
+	},
+	"terraform.rootModule.blocks": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTerraformRootModule).GetBlocks()).ToDataRes(types.Array(types.Resource("terraform.rootModule.block")))
+	},
+	"terraform.rootModule.states": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTerraformRootModule).GetStates()).ToDataRes(types.Array(types.Resource("terraform.state")))
+	},
+	"terraform.rootModule.plans": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTerraformRootModule).GetPlans()).ToDataRes(types.Array(types.Resource("terraform.plan")))
+	},
+	"terraform.moduleCall.address": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTerraformModuleCall).GetAddress()).ToDataRes(types.String)
+	},
+	"terraform.moduleCall.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTerraformModuleCall).GetName()).ToDataRes(types.String)
+	},
+	"terraform.moduleCall.source": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTerraformModuleCall).GetSource()).ToDataRes(types.String)
+	},
+	"terraform.moduleCall.version": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTerraformModuleCall).GetVersion()).ToDataRes(types.String)
+	},
+	"terraform.moduleCall.resolution": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTerraformModuleCall).GetResolution()).ToDataRes(types.String)
+	},
+	"terraform.moduleCall.dir": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTerraformModuleCall).GetDir()).ToDataRes(types.String)
+	},
+	"terraform.moduleCall.repeated": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTerraformModuleCall).GetRepeated()).ToDataRes(types.Bool)
+	},
+	"terraform.moduleCall.block": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTerraformModuleCall).GetBlock()).ToDataRes(types.Resource("terraform.block"))
+	},
+	"terraform.moduleCall.rootModule": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTerraformModuleCall).GetRootModule()).ToDataRes(types.Resource("terraform.rootModule"))
+	},
+	"terraform.moduleCall.moduleCalls": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTerraformModuleCall).GetModuleCalls()).ToDataRes(types.Array(types.Resource("terraform.moduleCall")))
+	},
+	"terraform.moduleCall.module": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTerraformModuleCall).GetModule()).ToDataRes(types.Resource("terraform.module"))
+	},
+	"terraform.rootModule.block.address": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTerraformRootModuleBlock).GetAddress()).ToDataRes(types.String)
+	},
+	"terraform.rootModule.block.block": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTerraformRootModuleBlock).GetBlock()).ToDataRes(types.Resource("terraform.block"))
+	},
+	"terraform.rootModule.block.rootModule": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTerraformRootModuleBlock).GetRootModule()).ToDataRes(types.Resource("terraform.rootModule"))
+	},
+	"terraform.rootModule.block.moduleCall": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTerraformRootModuleBlock).GetModuleCall()).ToDataRes(types.Resource("terraform.moduleCall"))
 	},
 	"terraform.module.key": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTerraformModule).GetKey()).ToDataRes(types.String)
@@ -375,6 +462,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"terraform.state.terraformVersion": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTerraformState).GetTerraformVersion()).ToDataRes(types.String)
 	},
+	"terraform.state.serial": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTerraformState).GetSerial()).ToDataRes(types.Int)
+	},
+	"terraform.state.lineage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTerraformState).GetLineage()).ToDataRes(types.String)
+	},
 	"terraform.state.outputs": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTerraformState).GetOutputs()).ToDataRes(types.Array(types.Resource("terraform.state.output")))
 	},
@@ -386,6 +479,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"terraform.state.resources": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTerraformState).GetResources()).ToDataRes(types.Array(types.Resource("terraform.state.resource")))
+	},
+	"terraform.state.workspace": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTerraformState).GetWorkspace()).ToDataRes(types.String)
+	},
+	"terraform.state.hclSource": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTerraformState).GetHclSource()).ToDataRes(types.Asset("terraform"))
+	},
+	"terraform.state.hclRootModule": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTerraformState).GetHclRootModule()).ToDataRes(types.Resource("terraform.rootModule"))
 	},
 	"terraform.state.output.identifier": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTerraformStateOutput).GetIdentifier()).ToDataRes(types.String)
@@ -438,6 +540,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"terraform.state.resource.deposedKey": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTerraformStateResource).GetDeposedKey()).ToDataRes(types.String)
 	},
+	"terraform.state.resource.identity": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTerraformStateResource).GetIdentity()).ToDataRes(types.Dict)
+	},
+	"terraform.state.resource.identitySchemaVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTerraformStateResource).GetIdentitySchemaVersion()).ToDataRes(types.Int)
+	},
 	"terraform.plan.formatVersion": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTerraformPlan).GetFormatVersion()).ToDataRes(types.String)
 	},
@@ -473,6 +581,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"terraform.plan.deferredChanges": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTerraformPlan).GetDeferredChanges()).ToDataRes(types.Array(types.Resource("terraform.plan.deferredChange")))
+	},
+	"terraform.plan.workspace": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTerraformPlan).GetWorkspace()).ToDataRes(types.String)
+	},
+	"terraform.plan.hclSource": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTerraformPlan).GetHclSource()).ToDataRes(types.Asset("terraform"))
+	},
+	"terraform.plan.hclRootModule": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTerraformPlan).GetHclRootModule()).ToDataRes(types.Resource("terraform.rootModule"))
 	},
 	"terraform.plan.configuration.providerConfig": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTerraformPlanConfiguration).GetProviderConfig()).ToDataRes(types.Array(types.Dict))
@@ -642,6 +759,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlTerraform).Blocks, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"terraform.rootModules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTerraform).RootModules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"terraform.providers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlTerraform).Providers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -774,8 +895,112 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlTerraformBlock).Snippet, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"terraform.block.applications": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTerraformBlock).Applications, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"terraform.block.rootModules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTerraformBlock).RootModules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"terraform.block.context": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlTerraformBlock).Context, ok = plugin.RawToTValue[*mqlTerraformContext](v.Value, v.Error)
+		return
+	},
+	"terraform.rootModule.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTerraformRootModule).__id, ok = v.Value.(string)
+		return
+	},
+	"terraform.rootModule.dir": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTerraformRootModule).Dir, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"terraform.rootModule.settings": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTerraformRootModule).Settings, ok = plugin.RawToTValue[*mqlTerraformSettings](v.Value, v.Error)
+		return
+	},
+	"terraform.rootModule.moduleCalls": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTerraformRootModule).ModuleCalls, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"terraform.rootModule.blocks": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTerraformRootModule).Blocks, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"terraform.rootModule.states": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTerraformRootModule).States, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"terraform.rootModule.plans": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTerraformRootModule).Plans, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"terraform.moduleCall.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTerraformModuleCall).__id, ok = v.Value.(string)
+		return
+	},
+	"terraform.moduleCall.address": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTerraformModuleCall).Address, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"terraform.moduleCall.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTerraformModuleCall).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"terraform.moduleCall.source": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTerraformModuleCall).Source, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"terraform.moduleCall.version": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTerraformModuleCall).Version, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"terraform.moduleCall.resolution": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTerraformModuleCall).Resolution, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"terraform.moduleCall.dir": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTerraformModuleCall).Dir, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"terraform.moduleCall.repeated": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTerraformModuleCall).Repeated, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"terraform.moduleCall.block": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTerraformModuleCall).Block, ok = plugin.RawToTValue[*mqlTerraformBlock](v.Value, v.Error)
+		return
+	},
+	"terraform.moduleCall.rootModule": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTerraformModuleCall).RootModule, ok = plugin.RawToTValue[*mqlTerraformRootModule](v.Value, v.Error)
+		return
+	},
+	"terraform.moduleCall.moduleCalls": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTerraformModuleCall).ModuleCalls, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"terraform.moduleCall.module": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTerraformModuleCall).Module, ok = plugin.RawToTValue[*mqlTerraformModule](v.Value, v.Error)
+		return
+	},
+	"terraform.rootModule.block.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTerraformRootModuleBlock).__id, ok = v.Value.(string)
+		return
+	},
+	"terraform.rootModule.block.address": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTerraformRootModuleBlock).Address, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"terraform.rootModule.block.block": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTerraformRootModuleBlock).Block, ok = plugin.RawToTValue[*mqlTerraformBlock](v.Value, v.Error)
+		return
+	},
+	"terraform.rootModule.block.rootModule": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTerraformRootModuleBlock).RootModule, ok = plugin.RawToTValue[*mqlTerraformRootModule](v.Value, v.Error)
+		return
+	},
+	"terraform.rootModule.block.moduleCall": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTerraformRootModuleBlock).ModuleCall, ok = plugin.RawToTValue[*mqlTerraformModuleCall](v.Value, v.Error)
 		return
 	},
 	"terraform.module.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -882,6 +1107,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlTerraformState).TerraformVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"terraform.state.serial": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTerraformState).Serial, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"terraform.state.lineage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTerraformState).Lineage, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"terraform.state.outputs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlTerraformState).Outputs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -896,6 +1129,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"terraform.state.resources": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlTerraformState).Resources, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"terraform.state.workspace": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTerraformState).Workspace, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"terraform.state.hclSource": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTerraformState).HclSource, ok = plugin.RawToTValue[*llx.AssetValue](v.Value, v.Error)
+		return
+	},
+	"terraform.state.hclRootModule": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTerraformState).HclRootModule, ok = plugin.RawToTValue[*mqlTerraformRootModule](v.Value, v.Error)
 		return
 	},
 	"terraform.state.output.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -978,6 +1223,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlTerraformStateResource).DeposedKey, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"terraform.state.resource.identity": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTerraformStateResource).Identity, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"terraform.state.resource.identitySchemaVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTerraformStateResource).IdentitySchemaVersion, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
 	"terraform.plan.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlTerraformPlan).__id, ok = v.Value.(string)
 		return
@@ -1028,6 +1281,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"terraform.plan.deferredChanges": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlTerraformPlan).DeferredChanges, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"terraform.plan.workspace": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTerraformPlan).Workspace, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"terraform.plan.hclSource": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTerraformPlan).HclSource, ok = plugin.RawToTValue[*llx.AssetValue](v.Value, v.Error)
+		return
+	},
+	"terraform.plan.hclRootModule": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTerraformPlan).HclRootModule, ok = plugin.RawToTValue[*mqlTerraformRootModule](v.Value, v.Error)
 		return
 	},
 	"terraform.plan.configuration.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -1272,6 +1537,7 @@ type mqlTerraform struct {
 	Modules     plugin.TValue[[]any]
 	LockFiles   plugin.TValue[[]any]
 	Blocks      plugin.TValue[[]any]
+	RootModules plugin.TValue[[]any]
 	Providers   plugin.TValue[[]any]
 	Datasources plugin.TValue[[]any]
 	Variables   plugin.TValue[[]any]
@@ -1377,6 +1643,22 @@ func (c *mqlTerraform) GetBlocks() *plugin.TValue[[]any] {
 		}
 
 		return c.blocks()
+	})
+}
+
+func (c *mqlTerraform) GetRootModules() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.RootModules, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("terraform", c.__id, "rootModules")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.rootModules()
 	})
 }
 
@@ -1720,6 +2002,8 @@ type mqlTerraformBlock struct {
 	Blocks             plugin.TValue[[]any]
 	Related            plugin.TValue[[]any]
 	Snippet            plugin.TValue[string]
+	Applications       plugin.TValue[[]any]
+	RootModules        plugin.TValue[[]any]
 	Context            plugin.TValue[*mqlTerraformContext]
 }
 
@@ -1854,6 +2138,38 @@ func (c *mqlTerraformBlock) GetSnippet() *plugin.TValue[string] {
 	return &c.Snippet
 }
 
+func (c *mqlTerraformBlock) GetApplications() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Applications, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("terraform.block", c.__id, "applications")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.applications()
+	})
+}
+
+func (c *mqlTerraformBlock) GetRootModules() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.RootModules, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("terraform.block", c.__id, "rootModules")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.rootModules()
+	})
+}
+
 func (c *mqlTerraformBlock) GetContext() *plugin.TValue[*mqlTerraformContext] {
 	return plugin.GetOrCompute[*mqlTerraformContext](&c.Context, func() (*mqlTerraformContext, error) {
 		if c.MqlRuntime.HasRecording {
@@ -1868,6 +2184,339 @@ func (c *mqlTerraformBlock) GetContext() *plugin.TValue[*mqlTerraformContext] {
 
 		return c.context()
 	})
+}
+
+// mqlTerraformRootModule for the terraform.rootModule resource
+type mqlTerraformRootModule struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlTerraformRootModuleInternal
+	Dir         plugin.TValue[string]
+	Settings    plugin.TValue[*mqlTerraformSettings]
+	ModuleCalls plugin.TValue[[]any]
+	Blocks      plugin.TValue[[]any]
+	States      plugin.TValue[[]any]
+	Plans       plugin.TValue[[]any]
+}
+
+// createTerraformRootModule creates a new instance of this resource
+func createTerraformRootModule(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlTerraformRootModule{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("terraform.rootModule", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlTerraformRootModule) MqlName() string {
+	return "terraform.rootModule"
+}
+
+func (c *mqlTerraformRootModule) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlTerraformRootModule) GetDir() *plugin.TValue[string] {
+	return &c.Dir
+}
+
+func (c *mqlTerraformRootModule) GetSettings() *plugin.TValue[*mqlTerraformSettings] {
+	return plugin.GetOrCompute[*mqlTerraformSettings](&c.Settings, func() (*mqlTerraformSettings, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("terraform.rootModule", c.__id, "settings")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlTerraformSettings), nil
+			}
+		}
+
+		return c.settings()
+	})
+}
+
+func (c *mqlTerraformRootModule) GetModuleCalls() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ModuleCalls, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("terraform.rootModule", c.__id, "moduleCalls")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.moduleCalls()
+	})
+}
+
+func (c *mqlTerraformRootModule) GetBlocks() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Blocks, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("terraform.rootModule", c.__id, "blocks")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.blocks()
+	})
+}
+
+func (c *mqlTerraformRootModule) GetStates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.States, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("terraform.rootModule", c.__id, "states")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.states()
+	})
+}
+
+func (c *mqlTerraformRootModule) GetPlans() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Plans, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("terraform.rootModule", c.__id, "plans")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.plans()
+	})
+}
+
+// mqlTerraformModuleCall for the terraform.moduleCall resource
+type mqlTerraformModuleCall struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlTerraformModuleCallInternal
+	Address     plugin.TValue[string]
+	Name        plugin.TValue[string]
+	Source      plugin.TValue[string]
+	Version     plugin.TValue[string]
+	Resolution  plugin.TValue[string]
+	Dir         plugin.TValue[string]
+	Repeated    plugin.TValue[bool]
+	Block       plugin.TValue[*mqlTerraformBlock]
+	RootModule  plugin.TValue[*mqlTerraformRootModule]
+	ModuleCalls plugin.TValue[[]any]
+	Module      plugin.TValue[*mqlTerraformModule]
+}
+
+// createTerraformModuleCall creates a new instance of this resource
+func createTerraformModuleCall(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlTerraformModuleCall{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("terraform.moduleCall", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlTerraformModuleCall) MqlName() string {
+	return "terraform.moduleCall"
+}
+
+func (c *mqlTerraformModuleCall) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlTerraformModuleCall) GetAddress() *plugin.TValue[string] {
+	return &c.Address
+}
+
+func (c *mqlTerraformModuleCall) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlTerraformModuleCall) GetSource() *plugin.TValue[string] {
+	return &c.Source
+}
+
+func (c *mqlTerraformModuleCall) GetVersion() *plugin.TValue[string] {
+	return &c.Version
+}
+
+func (c *mqlTerraformModuleCall) GetResolution() *plugin.TValue[string] {
+	return &c.Resolution
+}
+
+func (c *mqlTerraformModuleCall) GetDir() *plugin.TValue[string] {
+	return &c.Dir
+}
+
+func (c *mqlTerraformModuleCall) GetRepeated() *plugin.TValue[bool] {
+	return &c.Repeated
+}
+
+func (c *mqlTerraformModuleCall) GetBlock() *plugin.TValue[*mqlTerraformBlock] {
+	return plugin.GetOrCompute[*mqlTerraformBlock](&c.Block, func() (*mqlTerraformBlock, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("terraform.moduleCall", c.__id, "block")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlTerraformBlock), nil
+			}
+		}
+
+		return c.block()
+	})
+}
+
+func (c *mqlTerraformModuleCall) GetRootModule() *plugin.TValue[*mqlTerraformRootModule] {
+	return &c.RootModule
+}
+
+func (c *mqlTerraformModuleCall) GetModuleCalls() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ModuleCalls, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("terraform.moduleCall", c.__id, "moduleCalls")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.moduleCalls()
+	})
+}
+
+func (c *mqlTerraformModuleCall) GetModule() *plugin.TValue[*mqlTerraformModule] {
+	return plugin.GetOrCompute[*mqlTerraformModule](&c.Module, func() (*mqlTerraformModule, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("terraform.moduleCall", c.__id, "module")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlTerraformModule), nil
+			}
+		}
+
+		return c.module()
+	})
+}
+
+// mqlTerraformRootModuleBlock for the terraform.rootModule.block resource
+type mqlTerraformRootModuleBlock struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlTerraformRootModuleBlockInternal it will be used here
+	Address    plugin.TValue[string]
+	Block      plugin.TValue[*mqlTerraformBlock]
+	RootModule plugin.TValue[*mqlTerraformRootModule]
+	ModuleCall plugin.TValue[*mqlTerraformModuleCall]
+}
+
+// createTerraformRootModuleBlock creates a new instance of this resource
+func createTerraformRootModuleBlock(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlTerraformRootModuleBlock{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("terraform.rootModule.block", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlTerraformRootModuleBlock) MqlName() string {
+	return "terraform.rootModule.block"
+}
+
+func (c *mqlTerraformRootModuleBlock) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlTerraformRootModuleBlock) GetAddress() *plugin.TValue[string] {
+	return &c.Address
+}
+
+func (c *mqlTerraformRootModuleBlock) GetBlock() *plugin.TValue[*mqlTerraformBlock] {
+	return &c.Block
+}
+
+func (c *mqlTerraformRootModuleBlock) GetRootModule() *plugin.TValue[*mqlTerraformRootModule] {
+	return &c.RootModule
+}
+
+func (c *mqlTerraformRootModuleBlock) GetModuleCall() *plugin.TValue[*mqlTerraformModuleCall] {
+	return &c.ModuleCall
 }
 
 // mqlTerraformModule for the terraform.module resource
@@ -2201,10 +2850,15 @@ type mqlTerraformState struct {
 	// optional: if you define mqlTerraformStateInternal it will be used here
 	FormatVersion    plugin.TValue[string]
 	TerraformVersion plugin.TValue[string]
+	Serial           plugin.TValue[int64]
+	Lineage          plugin.TValue[string]
 	Outputs          plugin.TValue[[]any]
 	RootModule       plugin.TValue[*mqlTerraformStateModule]
 	Modules          plugin.TValue[[]any]
 	Resources        plugin.TValue[[]any]
+	Workspace        plugin.TValue[string]
+	HclSource        plugin.TValue[*llx.AssetValue]
+	HclRootModule    plugin.TValue[*mqlTerraformRootModule]
 }
 
 // createTerraformState creates a new instance of this resource
@@ -2250,6 +2904,14 @@ func (c *mqlTerraformState) GetFormatVersion() *plugin.TValue[string] {
 
 func (c *mqlTerraformState) GetTerraformVersion() *plugin.TValue[string] {
 	return &c.TerraformVersion
+}
+
+func (c *mqlTerraformState) GetSerial() *plugin.TValue[int64] {
+	return &c.Serial
+}
+
+func (c *mqlTerraformState) GetLineage() *plugin.TValue[string] {
+	return &c.Lineage
 }
 
 func (c *mqlTerraformState) GetOutputs() *plugin.TValue[[]any] {
@@ -2313,6 +2975,32 @@ func (c *mqlTerraformState) GetResources() *plugin.TValue[[]any] {
 		}
 
 		return c.resources()
+	})
+}
+
+func (c *mqlTerraformState) GetWorkspace() *plugin.TValue[string] {
+	return &c.Workspace
+}
+
+func (c *mqlTerraformState) GetHclSource() *plugin.TValue[*llx.AssetValue] {
+	return plugin.GetOrCompute[*llx.AssetValue](&c.HclSource, func() (*llx.AssetValue, error) {
+		return c.hclSource()
+	})
+}
+
+func (c *mqlTerraformState) GetHclRootModule() *plugin.TValue[*mqlTerraformRootModule] {
+	return plugin.GetOrCompute[*mqlTerraformRootModule](&c.HclRootModule, func() (*mqlTerraformRootModule, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("terraform.state", c.__id, "hclRootModule")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlTerraformRootModule), nil
+			}
+		}
+
+		return c.hclRootModule()
 	})
 }
 
@@ -2472,16 +3160,18 @@ type mqlTerraformStateResource struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlTerraformStateResourceInternal it will be used here
-	Address       plugin.TValue[string]
-	Mode          plugin.TValue[string]
-	Type          plugin.TValue[string]
-	Name          plugin.TValue[string]
-	ProviderName  plugin.TValue[string]
-	SchemaVersion plugin.TValue[int64]
-	Values        plugin.TValue[any]
-	DependsOn     plugin.TValue[[]any]
-	Tainted       plugin.TValue[bool]
-	DeposedKey    plugin.TValue[string]
+	Address               plugin.TValue[string]
+	Mode                  plugin.TValue[string]
+	Type                  plugin.TValue[string]
+	Name                  plugin.TValue[string]
+	ProviderName          plugin.TValue[string]
+	SchemaVersion         plugin.TValue[int64]
+	Values                plugin.TValue[any]
+	DependsOn             plugin.TValue[[]any]
+	Tainted               plugin.TValue[bool]
+	DeposedKey            plugin.TValue[string]
+	Identity              plugin.TValue[any]
+	IdentitySchemaVersion plugin.TValue[int64]
 }
 
 // createTerraformStateResource creates a new instance of this resource
@@ -2561,6 +3251,14 @@ func (c *mqlTerraformStateResource) GetDeposedKey() *plugin.TValue[string] {
 	return &c.DeposedKey
 }
 
+func (c *mqlTerraformStateResource) GetIdentity() *plugin.TValue[any] {
+	return &c.Identity
+}
+
+func (c *mqlTerraformStateResource) GetIdentitySchemaVersion() *plugin.TValue[int64] {
+	return &c.IdentitySchemaVersion
+}
+
 // mqlTerraformPlan for the terraform.plan resource
 type mqlTerraformPlan struct {
 	MqlRuntime *plugin.Runtime
@@ -2578,6 +3276,9 @@ type mqlTerraformPlan struct {
 	OutputChanges    plugin.TValue[[]any]
 	Checks           plugin.TValue[[]any]
 	DeferredChanges  plugin.TValue[[]any]
+	Workspace        plugin.TValue[string]
+	HclSource        plugin.TValue[*llx.AssetValue]
+	HclRootModule    plugin.TValue[*mqlTerraformRootModule]
 }
 
 // createTerraformPlan creates a new instance of this resource
@@ -2722,6 +3423,32 @@ func (c *mqlTerraformPlan) GetDeferredChanges() *plugin.TValue[[]any] {
 		}
 
 		return c.deferredChanges()
+	})
+}
+
+func (c *mqlTerraformPlan) GetWorkspace() *plugin.TValue[string] {
+	return &c.Workspace
+}
+
+func (c *mqlTerraformPlan) GetHclSource() *plugin.TValue[*llx.AssetValue] {
+	return plugin.GetOrCompute[*llx.AssetValue](&c.HclSource, func() (*llx.AssetValue, error) {
+		return c.hclSource()
+	})
+}
+
+func (c *mqlTerraformPlan) GetHclRootModule() *plugin.TValue[*mqlTerraformRootModule] {
+	return plugin.GetOrCompute[*mqlTerraformRootModule](&c.HclRootModule, func() (*mqlTerraformRootModule, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("terraform.plan", c.__id, "hclRootModule")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlTerraformRootModule), nil
+			}
+		}
+
+		return c.hclRootModule()
 	})
 }
 

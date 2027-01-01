@@ -103,6 +103,7 @@ func (a *mqlAwsFsx) getFileSystems(conn *connection.AwsConnection) []*jobpool.Jo
 						"createdAt":       llx.TimeDataPtr(fs.CreationTime),
 						"region":          llx.StringData(regionVal),
 					}
+					args["deploymentType"], args["copyTagsToBackups"], args["copyTagsToVolumes"] = fsxDeployment(fs)
 					mqlFilesystem, err := CreateResource(a.MqlRuntime, ResourceAwsFsxFilesystem, args)
 					if err != nil {
 						return nil, err
@@ -782,4 +783,25 @@ func (a *mqlAwsFsxCache) tags() (map[string]any, error) {
 		}
 		return tags, nil
 	})
+}
+
+// fsxDeployment reads the settings that every file system type keeps in a
+// configuration of its own. A setting that the type does not have is null.
+func fsxDeployment(fs fsxtypes.FileSystem) (deploymentType, copyTagsToBackups, copyTagsToVolumes *llx.RawData) {
+	deploymentType, copyTagsToBackups, copyTagsToVolumes = llx.NilData, llx.NilData, llx.NilData
+	switch {
+	case fs.WindowsConfiguration != nil:
+		deploymentType = llx.StringDataPtr(nonEmptyEnum(fs.WindowsConfiguration.DeploymentType))
+		copyTagsToBackups = llx.BoolDataPtr(fs.WindowsConfiguration.CopyTagsToBackups)
+	case fs.LustreConfiguration != nil:
+		deploymentType = llx.StringDataPtr(nonEmptyEnum(fs.LustreConfiguration.DeploymentType))
+		copyTagsToBackups = llx.BoolDataPtr(fs.LustreConfiguration.CopyTagsToBackups)
+	case fs.OntapConfiguration != nil:
+		deploymentType = llx.StringDataPtr(nonEmptyEnum(fs.OntapConfiguration.DeploymentType))
+	case fs.OpenZFSConfiguration != nil:
+		deploymentType = llx.StringDataPtr(nonEmptyEnum(fs.OpenZFSConfiguration.DeploymentType))
+		copyTagsToBackups = llx.BoolDataPtr(fs.OpenZFSConfiguration.CopyTagsToBackups)
+		copyTagsToVolumes = llx.BoolDataPtr(fs.OpenZFSConfiguration.CopyTagsToVolumes)
+	}
+	return deploymentType, copyTagsToBackups, copyTagsToVolumes
 }

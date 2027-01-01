@@ -135,6 +135,9 @@ func TestGetCpuInfoFreeBSD(t *testing.T) {
 				Stdout: "Intel(R) Xeon(R) CPU E3-1220 v5 @ 3.00GHz\n4\n",
 			},
 		},
+		Files: map[string]*mock.MockFileData{
+			"/var/run/dmesg.boot": {Content: "FreeBSD/SMP: 1 package(s) x 4 core(s)\n"},
+		},
 	}))
 	require.NoError(t, err)
 
@@ -145,6 +148,20 @@ func TestGetCpuInfoFreeBSD(t *testing.T) {
 	assert.Equal(t, "Intel(R) Xeon(R) CPU E3-1220 v5 @ 3.00GHz", info.Model)
 	assert.Equal(t, int64(1), info.ProcessorCount)
 	assert.Equal(t, int64(4), info.Cores)
+}
+
+func TestParseFreeBSDPackageCount(t *testing.T) {
+	// Measured: FreeBSD 14.5 amd64 in QEMU with two sockets, 2026-12-31.
+	assert.Equal(t, int64(2), parseFreeBSDPackageCount(`CPU: QEMU Virtual CPU version 2.5+ (1000.10-MHz K8-class CPU)
+FreeBSD/SMP: Multiprocessor System Detected: 4 CPUs
+FreeBSD/SMP: 2 package(s) x 2 core(s)
+`))
+	// Measured: the same system with one CPU.
+	assert.Equal(t, int64(1), parseFreeBSDPackageCount("CPU: QEMU Virtual CPU version 2.5+ (1000.09-MHz K8-class CPU)\n"))
+	// Measured: FreeBSD 15.2 arm64 with four CPUs, 2026-12-31.
+	assert.Equal(t, int64(0), parseFreeBSDPackageCount("FreeBSD/SMP: Multiprocessor System Detected: 4 CPUs\n"))
+	// Synthetic: an empty file; no target showed this.
+	assert.Equal(t, int64(0), parseFreeBSDPackageCount(""))
 }
 
 func TestGetCpuInfoAIX(t *testing.T) {

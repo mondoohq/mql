@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"testing"
 	"time"
 
@@ -367,4 +368,33 @@ func TestClassifyOciRefusal(t *testing.T) {
 	assert.Equal(t, ociStatusError(404), classifyOciRefusal(ociStatusError(404)))
 	transport := errors.New("connection reset")
 	assert.Equal(t, transport, classifyOciRefusal(transport))
+
+	// Measured: us-sanjose-1, 2026-12-30. ListUrlFilteringProfiles in a tenancy
+	// that may not use the feature. Same status and code as a bad credential.
+	notEntitled := ociTestServiceError{
+		status: http.StatusUnauthorized, code: "NotAuthenticated",
+		msg: "Tenancy not authorised to use Advanced URL filtering profile",
+	}
+	assert.ErrorIs(t, classifyOciRefusal(notEntitled), llx.ErrNotApplicable)
+	assert.NotErrorIs(t, classifyOciRefusal(notEntitled), llx.ErrUnauthenticated)
+	// Synthetic: a bad credential keeps its kind.
+	badKey := ociTestServiceError{status: http.StatusUnauthorized, code: "NotAuthenticated", msg: "The required information to complete authentication was not provided or was incorrect."}
+	assert.ErrorIs(t, classifyOciRefusal(badKey), llx.ErrUnauthenticated)
+	assert.False(t, ociFeatureNotEntitled(badKey))
+	// Synthetic: the same words on another status are not this refusal.
+	assert.False(t, ociFeatureNotEntitled(ociTestServiceError{status: http.StatusForbidden, msg: "Tenancy not authorised to use X"}))
+}
+
+func TestNotebookIngress(t *testing.T) {
+	// Synthetic: two SSH keys and an exposed port; no target showed this.
+	ingress := &datascience.NotebookSessionIngressConfigDetails{
+		SshUsers:     []datascience.SshUser{{PubKey: new("ssh-ed25519 AAAA a")}, {}, {PubKey: new("ssh-rsa AAAB b")}},
+		PortMappings: []datascience.PortMapping{{Route: new("/app"), Port: new(9999)}, {Route: new("/broken")}},
+	}
+	assert.Equal(t, []any{"ssh-ed25519 AAAA a", "ssh-rsa AAAB b"}, notebookSshPublicKeys(ingress))
+	assert.Equal(t, map[string]any{"/app": int64(9999)}, notebookPortMappings(ingress))
+
+	// Synthetic: a session without ingress settings has nothing exposed; no target showed this.
+	assert.Equal(t, []any{}, notebookSshPublicKeys(nil))
+	assert.Equal(t, map[string]any{}, notebookPortMappings(nil))
 }
