@@ -28,6 +28,9 @@ func (c *LocalConnection) fileowner(stat os.FileInfo) (int64, int64) {
 	return uid, gid
 }
 
+// oemCodePage is 0: only Windows has an OEM code page.
+func oemCodePage() int { return 0 }
+
 // Each command owns a process group so cancellation also stops descendants
 // holding stdout/stderr open. Never signal the scanner's process group.
 type commandProcess struct{ cmd *exec.Cmd }
