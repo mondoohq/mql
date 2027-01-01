@@ -112,6 +112,18 @@ func nodeInstancePlatformID(providerID string) string {
 	return parseNodeCloud(providerID, nil).instancePlatformID()
 }
 
+// nodeHost returns the identity of the instance the node runs on. Like
+// nodeInstancePlatformID it follows the providerID: an edited zone label must
+// not relate the node to an instance in another zone. The region label is used
+// only where the providerID names no region, as in "aws:////i-0123".
+func nodeHost(providerID string, labels map[string]string) nodeCloud {
+	c := parseNodeCloud(providerID, nil)
+	if c.region == "" {
+		c.region = parseNodeCloud(providerID, labels).region
+	}
+	return c
+}
+
 func firstLabel(labels map[string]string, keys ...string) string {
 	for _, k := range keys {
 		if v := labels[k]; v != "" {

@@ -242,7 +242,8 @@ func discoverLegacy(runtime *plugin.Runtime, conn shared.Connection, invConfig *
 			log.Warn().Err(err).Msg("failed to discover cluster asset")
 		}
 	}
-	if err := appendNodes(runtime, conn, invConfig, in, cluster, nsFilter, resFilters, labelFilters); err != nil {
+	hasNodes, err := appendNodes(runtime, conn, invConfig, in, cluster, nsFilter, resFilters, labelFilters)
+	if err != nil {
 		return nil, err
 	}
 	inheritKeys, err := inheritedLabelKeys(invConfig)
@@ -281,6 +282,7 @@ func discoverLegacy(runtime *plugin.Runtime, conn shared.Connection, invConfig *
 		nsFilter, _ = newFilterOpts([]string{ns.Name}, nil)
 
 		od := NewPlatformIdOwnershipIndex(ns.PlatformIds[0])
+		od.relateNodes = hasNodes
 
 		// We don't want to discover the namespaces again since we have already done this above
 		assets, err := discoverAssets(runtime, conn, invConfig, ns.PlatformIds[0], k8s, nsFilter, resFilters, labelFilters, od, imgFilter)
@@ -354,7 +356,8 @@ func discoverClusterStage(runtime *plugin.Runtime, conn shared.Connection, invCo
 
 	// Nodes belong to no namespace, so stage 1 emits them; no namespace
 	// stage would.
-	if err := appendNodes(runtime, conn, invConfig, in, cluster, nsFilter, resFilters, labelFilters); err != nil {
+	hasNodes, err := appendNodes(runtime, conn, invConfig, in, cluster, nsFilter, resFilters, labelFilters)
+	if err != nil {
 		return nil, err
 	}
 
@@ -412,6 +415,9 @@ func discoverClusterStage(runtime *plugin.Runtime, conn shared.Connection, invCo
 		nsConfig := invConfig.Clone() // Clone() copies Options, propagating OPTION_STAGED_DISCOVERY
 		nsConfig.Options[shared.OPTION_NAMESPACE] = ns.Name
 		nsConfig.Options[shared.OPTION_NAMESPACE_STAGE] = ""
+		if hasNodes {
+			nsConfig.Options[shared.OPTION_NODES_DISCOVERED] = ""
+		}
 		// The namespace filter already chose this namespace. An exclude list
 		// left on the config would only keep the connection from scoping its
 		// requests to the namespace.
@@ -490,6 +496,7 @@ func discoverNamespaceStage(runtime *plugin.Runtime, conn shared.Connection, inv
 	namespacePlatformId := shared.NewNamespacePlatformId(basePlatformId, nsName, string(nsObj.UID))
 
 	od := NewPlatformIdOwnershipIndex(namespacePlatformId)
+	_, od.relateNodes = invConfig.Options[shared.OPTION_NODES_DISCOVERED]
 
 	assets, err := discoverAssets(runtime, conn, invConfig, namespacePlatformId, k8s, nsFilter, resFilters, labelFilters, od, imgFilter)
 	if err != nil {
@@ -663,7 +670,7 @@ func discoverPods(
 	// node's platform id builds on the cluster's (discoverNodes); clusterId
 	// is the namespace's in a namespace stage.
 	var nodeClusterId string
-	if stringx.ContainsAnyOf(invConfig.GetDiscover().GetTargets(), DiscoveryNodes, DiscoveryAll) {
+	if od.relateNodes {
 		if nodeClusterId, err = conn.AssetId(); err != nil {
 			log.Debug().Err(err).Msg("cannot identify the cluster, relating no pod to its node")
 			nodeClusterId = ""
@@ -873,21 +880,21 @@ func appendNodes(
 	nsFilter FilterOpts,
 	resFilters *ResourceFilters,
 	labelFilters *LabelSelectorFilters,
-) error {
+) (bool, error) {
 	if !stringx.ContainsAnyOf(invConfig.Discover.Targets, DiscoveryNodes, DiscoveryAll) {
-		return nil
+		return false, nil
 	}
 	res, err := runtime.CreateResource(runtime, "k8s", nil)
 	if err != nil {
-		return err
+		return false, err
 	}
 	nodes, err := discoverNodes(conn, invConfig, res.(*mqlK8s), nsFilter, resFilters, labelFilters)
 	if err = skipRefusedDiscovery("nodes", err); err != nil {
-		return err
+		return false, err
 	}
 	relateToCluster(cluster, nodes)
 	in.Spec.Assets = append(in.Spec.Assets, nodes...)
-	return nil
+	return len(nodes) > 0, nil
 }
 
 // discoverNodes returns an asset for each of the cluster's nodes. A node
@@ -961,7 +968,7 @@ func discoverNodes(
 			Connections: []*inventory.Config{invConfig.Clone(inventory.WithoutDiscovery(), inventory.WithParentConnectionId(invConfig.Id))}, // pass-in the parent connection config
 			Category:    conn.Asset().Category,
 		}
-		addHostRelationship(asset, nodeHostRelationship(node.cloud(), d))
+		addHostRelationship(asset, nodeHostRelationship(nodeHost(node.obj.Spec.ProviderID, node.obj.GetLabels()), d))
 		assetList = append(assetList, asset)
 	}
 	return assetList, nil

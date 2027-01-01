@@ -72,7 +72,7 @@ func TestNodeHostRelationship(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			r := nodeHostRelationship(parseNodeCloud(tt.providerID, tt.labels), &distro.Result{Name: distro.Unknown, Identity: distro.Identity{Account: tt.account}})
+			r := nodeHostRelationship(nodeHost(tt.providerID, tt.labels), &distro.Result{Name: distro.Unknown, Identity: distro.Identity{Account: tt.account}})
 			require.NotNil(t, r)
 			require.NoError(t, r.Validate())
 			assert.Equal(t, []string{tt.platformID}, r.GetAsset().GetPlatformIds())
@@ -81,6 +81,14 @@ func TestNodeHostRelationship(t *testing.T) {
 			assert.Empty(t, r.GetKind(), "the anchored kind")
 		})
 	}
+}
+
+// Synthetic: labels edited on the node object name another zone and region.
+func TestNodeHostFollowsTheProviderID(t *testing.T) {
+	labels := map[string]string{"topology.kubernetes.io/zone": "europe-west1-b", "topology.kubernetes.io/region": "eu-west-1"}
+	assert.Equal(t, "us-central1-a", nodeHost("gce://my-project/us-central1-a/node-1", labels).zone)
+	assert.Equal(t, "us-east-1", nodeHost("aws:///us-east-1a/i-0123456789abcdef0", labels).region)
+	assert.Equal(t, "eu-west-1", nodeHost("aws:////i-0123456789abcdef0", labels).region, "the providerID names no region")
 }
 
 func TestNodeHostRelationshipNeedsAnIdentity(t *testing.T) {
@@ -231,6 +239,18 @@ func TestDiscoverRelatesPodsToTheirNode(t *testing.T) {
 		assert.Empty(t, nodeRef(inv, "pending"), "staged=%v: an unscheduled pod runs on no node", staged)
 	}
 
+	// A scan narrowed to namespaces discovers no nodes, so a pod relates to none.
+	for _, staged := range []bool{false, true} {
+		conn := nodeTestConn(staged, map[string]string{shared.OPTION_NAMESPACE: "team-a"}, DiscoveryPods, DiscoveryNodes)
+		conn.pods = []corev1.Pod{podOn("web", "worker-1")}
+		inv, err := Discover(newDiscoveryTestRuntime(conn), mql.Features{})
+		require.NoError(t, err)
+		if staged {
+			inv = discoverNamespaceStageOf(t, inv, conn.pods, DiscoveryPods, DiscoveryNodes)
+		}
+		assert.Empty(t, nodeRef(inv, "web"), "staged=%v", staged)
+	}
+
 	// Without the nodes target the scan makes no node assets, and a pod
 	// relates to none.
 	conn := nodeTestConn(false, nil, DiscoveryPods)
@@ -252,10 +272,28 @@ func discoverAllStages(t *testing.T, staged bool, pods []corev1.Pod, targets ...
 	if !staged {
 		return inv
 	}
-	nsConn := nodeTestConn(true, map[string]string{shared.OPTION_NAMESPACE: "team-a", shared.OPTION_NAMESPACE_STAGE: ""}, targets...)
-	nsConn.pods = pods
-	nsInv, err := Discover(newDiscoveryTestRuntime(nsConn), mql.Features{})
-	require.NoError(t, err)
+	nsInv := discoverNamespaceStageOf(t, inv, pods, targets...)
 	inv.Spec.Assets = append(inv.Spec.Assets, nsInv.Spec.Assets...)
 	return inv
+}
+
+// discoverNamespaceStageOf runs the namespace stage with the options the
+// cluster stage gave the connection of team-a.
+func discoverNamespaceStageOf(t *testing.T, inv *inventory.Inventory, pods []corev1.Pod, targets ...string) *inventory.Inventory {
+	t.Helper()
+	for _, a := range inv.Spec.Assets {
+		if len(a.Connections) == 0 || a.Connections[0].Options[shared.OPTION_NAMESPACE] != "team-a" {
+			continue
+		}
+		if _, ok := a.Connections[0].Options[shared.OPTION_NAMESPACE_STAGE]; !ok {
+			continue
+		}
+		nsConn := nodeTestConn(true, a.Connections[0].Options, targets...)
+		nsConn.pods = pods
+		nsInv, err := Discover(newDiscoveryTestRuntime(nsConn), mql.Features{})
+		require.NoError(t, err)
+		return nsInv
+	}
+	t.Fatal("the cluster stage emitted no connection for team-a")
+	return nil
 }
