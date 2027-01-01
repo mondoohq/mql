@@ -1,11 +1,12 @@
 //go:build !windows
 
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package networkinterface
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -822,4 +823,116 @@ func TestAddIPRouteDetails(t *testing.T) {
 		addIPRouteDetails(routes, []Route{{Destination: "10.0.0.0/8", Interface: "eth1", Table: "main", Protocol: "kernel"}})
 		assert.Equal(t, "", routes[0].Protocol)
 	})
+}
+
+// /proc/net/route prints the first path of a multipath route only.
+func TestLinuxRouteDetector_List_Multipath(t *testing.T) {
+	conn, err := mock.New(0, &inventory.Asset{}, mock.WithPath("./testdata/linux_routes_ecmp.toml"))
+	require.NoError(t, err)
+	l := &linuxRouteDetector{conn: conn}
+	routes, err := l.List()
+	require.NoError(t, err)
+
+	defaults := []string{}
+	for _, r := range routes {
+		if r.IsDefaultRoute() {
+			defaults = append(defaults, r.Destination+" "+r.Gateway+" "+r.Interface+" "+r.Protocol+" "+strings.Join(r.Flags, ","))
+		}
+	}
+	assert.Equal(t, []string{
+		"0.0.0.0/0 10.70.0.1 eth0 static GATEWAY,UP",
+		"::/0 2001:db8:70::1 eth0 boot GATEWAY,UP",
+		"::/0 2001:db8:71::1 eth1 boot GATEWAY,UP",
+		"0.0.0.0/0 10.71.0.1 eth1 static GATEWAY,UP",
+	}, defaults)
+}
+
+// Measured: Debian 13.8 (iproute2 6.15.0, kernel 6.12.123), 2026-12-31, a
+// network namespace with `ip route add default src 10.5.0.5 via inet6 fd05::1`.
+func TestIPv4RouteThroughIPv6Gateway(t *testing.T) {
+	l := &linuxRouteDetector{}
+	ipRoutes, err := l.parseIpRouteJSON(`[{"type":"unicast","dst":"default","via":{"family":"inet6","host":"fd05::1"},"dev":"eth0","table":"main","protocol":"boot","scope":"global","prefsrc":"10.5.0.5","flags":[]}]`)
+	require.NoError(t, err)
+	require.Len(t, ipRoutes, 1)
+	assert.Equal(t, "fd05::1", ipRoutes[0].Gateway)
+
+	// The proc fs has no gateway for it
+	routes := []Route{{Destination: "0.0.0.0/0", Interface: "eth0", Table: "main"}}
+	addIPRouteDetails(routes, ipRoutes)
+	assert.Equal(t, "fd05::1", routes[0].Gateway)
+	assert.Equal(t, "10.5.0.5", routes[0].Source)
+}
+
+// Measured: Debian 13.8 (kernel 6.12.123), 2026-12-31.
+func TestParseLinuxRoutesFromProcDefaults(t *testing.T) {
+	l := &linuxRouteDetector{}
+
+	t.Run("the half routes of a VPN client are not default routes", func(t *testing.T) {
+		routes, err := l.parseLinuxRoutesFromProc(`Iface	Destination	Gateway 	Flags	RefCnt	Use	Metric	Mask		MTU	Window	IRTT
+tun0	00000000	0500080A	0003	0	0	0	00000080	0	0	0
+ppp9	00000000	00000000	0001	0	0	0	00000000	0	0	0
+tun0	00000080	0500080A	0003	0	0	0	00000080	0	0	0
+`)
+		require.NoError(t, err)
+		require.Len(t, routes, 3)
+		assert.Equal(t, "0.0.0.0/1", routes[0].Destination)
+		assert.False(t, routes[0].IsDefaultRoute())
+		assert.True(t, routes[1].IsDefaultRoute())
+		assert.Equal(t, "128.0.0.0/1", routes[2].Destination)
+	})
+
+	t.Run("a host without IPv4 routes prints the header only", func(t *testing.T) {
+		routes, err := l.parseLinuxRoutesFromProc("Iface	Destination	Gateway 	Flags	RefCnt	Use	Metric	Mask		MTU	Window	IRTT\n")
+		require.NoError(t, err)
+		assert.Empty(t, routes)
+	})
+}
+
+// iproute2 on RHEL 6 has no JSON output and leaves out usual values. A route
+// says more in its text than in the proc fs, which has no multipath either.
+func TestLinuxRouteDetector_List_CentOS6Text(t *testing.T) {
+	routes := linuxRoutesFromMock(t, "./testdata/linux_routes_centos6.toml")
+
+	subnet := findRoute(t, routes, "10.0.2.0/24", "eth0", 0)
+	assert.Equal(t, "kernel", subnet.Protocol)
+	assert.Equal(t, "link", subnet.Scope)
+	assert.Equal(t, "10.0.2.15", subnet.Source)
+	assert.Equal(t, "unicast", subnet.Type)
+
+	def := findRoute(t, routes, "0.0.0.0/0", "eth0", 0)
+	assert.Equal(t, "10.0.2.2", def.Gateway)
+	assert.Equal(t, "global", def.Scope)
+	assert.Equal(t, "", def.Source, "the source of the default route in table 100 is not this one's")
+
+	paths := []string{}
+	for _, r := range routes {
+		assert.NotEqual(t, "10.98.0.0/16", r.Destination, "blackhole route")
+		if r.Destination == "203.0.114.0/24" {
+			paths = append(paths, r.Gateway+" "+r.Interface)
+		}
+	}
+	assert.Equal(t, []string{"192.0.2.1 bond0", "10.0.2.2 eth0"}, paths)
+}
+
+func TestParseIPRouteText(t *testing.T) {
+	l := &linuxRouteDetector{}
+
+	// Measured: CentOS 6.10, 2026-12-31.
+	routes := l.convertIPRoutes(parseIPRouteText(`fec0::/64 dev eth0  proto kernel  metric 256  expires 86325sec mtu 1500
+default via 2001:db8:1::1 dev bond0  metric 900  mtu 1500
+unreachable default dev lo  table unspec  proto kernel  metric -1  error -101 hoplimit 255
+local 2001:db8:1::10 via :: dev lo  table local  proto none  metric 0  mtu 65536
+`, true))
+	assert.Equal(t, []Route{
+		{Destination: "fec0::/64", Interface: "eth0", Table: "main", Protocol: "kernel", Scope: "global", Metric: 256, Type: "unicast"},
+		{Destination: "::", Gateway: "2001:db8:1::1", Interface: "bond0", Table: "main", Protocol: "boot", Scope: "global", Metric: 900, Type: "unicast"},
+		{Destination: "2001:db8:1::10", Gateway: "::", Interface: "lo", Table: "local", Protocol: "none", Scope: "global", Type: "local"},
+	}, routes)
+
+	// Synthetic: an IPv4 route through an IPv6 router as text; the measured
+	// one was read as JSON. A cut off line must not panic.
+	routes = l.convertIPRoutes(parseIPRouteText("default via inet6 fd05::1 dev eth0 src 10.5.0.5\nnexthop\nunicast\n10.0.0.0/8 dev", false))
+	require.NotEmpty(t, routes)
+	assert.Equal(t, "fd05::1", routes[0].Gateway)
+	assert.Equal(t, "10.5.0.5", routes[0].Source)
 }

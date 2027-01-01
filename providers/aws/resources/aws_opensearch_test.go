@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -181,4 +181,27 @@ func TestOpensearchDomainEndpoints(t *testing.T) {
 	d = read(nil)
 	assert.False(t, d.Endpoints.IsNull())
 	assert.Empty(t, d.Endpoints.Data)
+}
+
+func TestOpensearchDomainIdentityCenterEnabled(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		options *opensearch_types.IdentityCenterOptions
+		want    bool
+	}{
+		// Synthetic: the option on, off, without a value, and absent; no target showed this.
+		{"on", &opensearch_types.IdentityCenterOptions{EnabledAPIAccess: convert.ToPtr(true)}, true},
+		{"off", &opensearch_types.IdentityCenterOptions{EnabledAPIAccess: convert.ToPtr(false)}, false},
+		{"without a value", &opensearch_types.IdentityCenterOptions{}, false},
+		{"absent", nil, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			d, err := newMqlAwsOpensearchDomain(testRuntime(), "us-east-1", "123456789012", opensearch_types.DomainStatus{
+				ARN: convert.ToPtr("arn:aws:es:us-east-1:123456789012:domain/logs"), IdentityCenterOptions: tc.options,
+			})
+			require.NoError(t, err)
+			assert.False(t, d.IdentityCenterEnabled.IsNull())
+			assert.Equal(t, tc.want, d.IdentityCenterEnabled.Data)
+		})
+	}
 }

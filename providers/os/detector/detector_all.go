@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package detector
@@ -1328,10 +1328,11 @@ var sles = &PlatformResolver{
 // transactional-update and zypper, so every consumer in the provider treats
 // them alike, and the services manager dispatches on both names.
 //
-// SUSE renamed the product with 6.0, and its os-release ID moved with it:
-// SUSE Linux Enterprise Micro 5 sets ID=suse-microos, SUSE Linux Micro 6.0 and
-// 6.1 set ID=sl-micro. 6.2 sets ID=sles and VERSION_ID=16.0, the SLES 16 code
-// base it is built from, and names itself only in SUSE_SUPPORT_PRODUCT and
+// The os-release ID moved between releases. SUSE Linux Enterprise Micro 5.1
+// and 5.2 set ID=suse-microos, 5.3 to 5.5 set ID=sle-micro, and SLE Micro for
+// Rancher 5.2 to 5.5 sets ID=sle-micro-rancher. SUSE Linux Micro 6.0 and 6.1
+// set ID=sl-micro. 6.2 sets ID=sles and VERSION_ID=16.0, the SLES 16 code base
+// it is built from, and names itself only in SUSE_SUPPORT_PRODUCT and
 // SUSE_SUPPORT_PRODUCT_VERSION. Left to the sles resolver it reported as SLES
 // 16.0, so this runs before sles. Every release of the product is reported as
 // suse-microos, so one platform name finds all of them; the version tells 5.x
@@ -1344,7 +1345,7 @@ var suseMicroOs = &PlatformResolver{
 	Detect: func(r *PlatformResolver, pf *inventory.Platform, conn shared.Connection) (bool, error) {
 		switch pf.Name {
 		case "suse-microos", "opensuse-microos", "opensuse-leap-micro":
-		case "sl-micro":
+		case "sl-micro", "sle-micro", "sle-micro-rancher":
 			pf.Name = "suse-microos"
 		case "sles":
 			osr, err := NewOSReleaseDetector(conn).osrelease()

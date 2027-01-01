@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package selfupdate
@@ -109,6 +109,9 @@ func Stage(ctx context.Context, cfg Config, skip func(version string) bool) (*St
 	}
 
 	if err := checkWritable(binPath); err != nil {
+		return nil, err
+	}
+	if err := cfg.checkSignature(manifestCtx, release); err != nil {
 		return nil, err
 	}
 	// Inside the bin path, so the final rename stays on one filesystem.

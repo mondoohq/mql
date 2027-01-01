@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -694,6 +694,12 @@ func initAzureSubscriptionWebServiceAppsite(runtime *plugin.Runtime, args map[st
 
 func (a *mqlAzureSubscriptionWebServiceAppsite) id() (string, error) {
 	return a.Id.Data, nil
+}
+
+// roleAssignments lists the role assignments ARM reports for the app scope.
+// See roleAssignmentsForScope for what that covers.
+func (a *mqlAzureSubscriptionWebServiceAppsite) roleAssignments() ([]any, error) {
+	return roleAssignmentsForScope(a.MqlRuntime, a.Id.Data, &a.RoleAssignments)
 }
 
 func (a *mqlAzureSubscriptionWebServiceAppsiteauthsettings) id() (string, error) {

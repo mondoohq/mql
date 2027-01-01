@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -597,9 +597,55 @@ func TestTerraformState_SerialAndLineage(t *testing.T) {
 }
 
 // Measured: aws.tfstate from `terraform apply` (Terraform v1.17.3, hashicorp/aws
-// v6.75.0) against a local AWS emulator (see connection/rawstate_test.go).
-func TestTerraformStateResource_ObjectIdAndArn(t *testing.T) {
-	rt := newRuntimeForStateFile(t, filepath.Join("..", "connection", "testdata", "rawstate", "aws", "aws.tfstate"))
+// v6.75.0) against a local AWS emulator (see connection/rawstate_test.go), and
+// the `terraform show -json` output taken right after it.
+func TestTerraformStateResource_Identity(t *testing.T) {
+	for _, file := range []string{"aws.tfstate", "aws.show.json"} {
+		t.Run(file, func(t *testing.T) {
+			byAddress := stateResourcesByAddress(t, filepath.Join("..", "connection", "testdata", "rawstate", "aws", file))
+
+			bucket := byAddress["aws_s3_bucket.logs"]
+			require.NotNil(t, bucket)
+			identity := bucket.GetIdentity()
+			require.NoError(t, identity.Error)
+			assert.Equal(t, map[string]any{"account_id": "123456789012", "bucket": "fixture-logs", "region": "us-east-1"}, identity.Data)
+			assert.Equal(t, int64(0), bucket.GetIdentitySchemaVersion().Data)
+
+			queue := byAddress["aws_sqs_queue.jobs"]
+			require.NotNil(t, queue)
+			assert.Equal(t, int64(1), queue.GetIdentitySchemaVersion().Data)
+
+			attachment := byAddress["aws_iam_role_policy_attachment.app"]
+			require.NotNil(t, attachment)
+			assert.Equal(t, map[string]any{
+				"account_id": "123456789012", "policy_arn": "arn:aws:iam::123456789012:policy/fixture-read-logs", "role": "fixture-app",
+			}, attachment.GetIdentity().Data)
+		})
+	}
+}
+
+// Measured: the providers of terraform/apply1 record no identity, in either
+// form, so both fields are null.
+func TestTerraformStateResource_NoIdentity(t *testing.T) {
+	for _, file := range []string{"apply1.tfstate", "apply1.show.json"} {
+		t.Run(file, func(t *testing.T) {
+			byAddress := stateResourcesByAddress(t, filepath.Join("..", "connection", "testdata", "rawstate", "terraform", file))
+			require.NotEmpty(t, byAddress)
+			for address, r := range byAddress {
+				identity := r.GetIdentity()
+				require.NoError(t, identity.Error, address)
+				assert.True(t, identity.IsNull(), "%s has no identity", address)
+				version := r.GetIdentitySchemaVersion()
+				require.NoError(t, version.Error, address)
+				assert.True(t, version.IsNull(), "%s has no identity schema version", address)
+			}
+		})
+	}
+}
+
+func stateResourcesByAddress(t *testing.T, path string) map[string]*mqlTerraformStateResource {
+	t.Helper()
+	rt := newRuntimeForStateFile(t, path)
 	obj, err := NewResource(rt, "terraform.state", map[string]*llx.RawData{})
 	require.NoError(t, err)
 	list, err := obj.(*mqlTerraformState).resources()
@@ -610,14 +656,5 @@ func TestTerraformStateResource_ObjectIdAndArn(t *testing.T) {
 		res := r.(*mqlTerraformStateResource)
 		byAddress[res.Address.Data] = res
 	}
-
-	role := byAddress["aws_iam_role.app"]
-	require.NotNil(t, role)
-	assert.Equal(t, "fixture-app", role.GetObjectId().Data)
-	assert.Equal(t, "arn:aws:iam::123456789012:role/fixture-app", role.GetArn().Data)
-
-	attachment := byAddress["aws_iam_role_policy_attachment.app"]
-	require.NotNil(t, attachment)
-	assert.Equal(t, "fixture-app/arn:aws:iam::123456789012:policy/fixture-read-logs", attachment.GetObjectId().Data)
-	assert.True(t, attachment.GetArn().IsNull(), "a resource with no arn attribute has a null arn")
+	return byAddress
 }

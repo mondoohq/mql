@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -392,5 +392,18 @@ func TestBedrockGuardrailVersions(t *testing.T) {
 		testRefusedRead(t, "bedrock:ListGuardrails", refuseAll, func(rt *plugin.Runtime) *plugin.TValue[[]any] {
 			return guardrail(rt).GetVersions()
 		})
+	})
+}
+
+func TestBedrockCustomModelExternalAccountPrincipals(t *testing.T) {
+	// Synthetic: no target showed these policies; the cases are in
+	// checkExternalAccountPrincipals.
+	checkExternalAccountPrincipals(t, func(doc, account string) externalAccountsSubject {
+		r := &mqlAwsBedrockCustomModel{
+			MqlRuntime: testRuntime(),
+			ModelArn:   setString("arn:aws:bedrock:us-east-1:" + account + ":custom-model/example-model"),
+		}
+		r.ResourcePolicy = setString(doc)
+		return externalAccountsSubject{r.externalAccountPrincipals, &r.ExternalAccountPrincipals, &r.PolicyStatements}
 	})
 }

@@ -1,9 +1,10 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
 
 import (
+	"strconv"
 	"sync"
 
 	"github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/common"
@@ -118,6 +119,68 @@ func postgresTDE(v *int64) *llx.RawData {
 // key lookup still runs and DescribeEncryptionKeys answers.
 func postgresKnownUnencrypted(encrypted plugin.TValue[bool]) bool {
 	return encrypted.State&plugin.StateIsNull == 0 && !encrypted.Data
+}
+
+// postgresAccountPageSize is the documented maximum Limit of DescribeAccounts.
+const postgresAccountPageSize = 100
+
+// fetchPostgresAccounts lists the accounts of an instance. The walk ends on a
+// short or empty page and ignores TotalCount, which the API documents as the
+// number of records this call returned, not the number that exist.
+func fetchPostgresAccounts(c *postgres.Client, id string) ([]*postgres.AccountInfo, error) {
+	return pageAll(postgresAccountPageSize, func(a *postgres.AccountInfo) string { return strVal(a.UserName) },
+		func(page, size uint64) ([]*postgres.AccountInfo, uint64, error) {
+			req := postgres.NewDescribeAccountsRequest()
+			req.DBInstanceId = common.StringPtr(id)
+			req.Offset, req.Limit = common.Int64Ptr(int64(offsetPage(page, size))), common.Int64Ptr(int64(size))
+			// A fixed order keeps the pages stable while the walk runs.
+			req.OrderBy, req.OrderByType = common.StringPtr("name"), common.StringPtr("asc")
+			resp, err := c.DescribeAccounts(req)
+			if err != nil || resp.Response == nil {
+				return nil, 0, err
+			}
+			return nonNil(resp.Response.Details), 0, nil
+		})
+}
+
+// postgresAccountState names the documented account Status codes. An
+// undocumented code is reported as its number, and an absent one as null.
+func postgresAccountState(v *int64) *llx.RawData {
+	if v == nil {
+		return llx.NilData
+	}
+	switch *v {
+	case 1:
+		return llx.StringData("creating")
+	case 2:
+		return llx.StringData("normal")
+	case 3:
+		return llx.StringData("modifying")
+	case 4:
+		return llx.StringData("resetting-password")
+	case 5:
+		return llx.StringData("locked")
+	case -1:
+		return llx.StringData("deleting")
+	}
+	return llx.StringData(strconv.FormatInt(*v, 10))
+}
+
+// postgresAccountArgs builds an account. scope is the region and instance
+// ID, which make the account name unique across instances.
+func postgresAccountArgs(scope string, a *postgres.AccountInfo) map[string]*llx.RawData {
+	return map[string]*llx.RawData{
+		"__id":                     llx.StringData("tencentcloud.postgresql.instance.account/" + scope + "/" + strVal(a.UserName)),
+		"name":                     llx.StringDataPtr(a.UserName),
+		"type":                     llx.StringDataPtr(nonEmpty(a.UserType)),
+		"state":                    postgresAccountState(a.Status),
+		"description":              llx.StringDataPtr(a.Remark),
+		"presetRoles":              llx.ArrayData(strSlice(a.PGRoles), types.String),
+		"camAuthenticationEnabled": llx.BoolDataPtr(a.OpenCam),
+		"createdAt":                llx.TimeDataPtr(parseTencentTime(a.CreateTime)),
+		"updatedAt":                llx.TimeDataPtr(parseTencentTime(a.UpdateTime)),
+		"passwordChangedAt":        llx.TimeDataPtr(parseTencentTime(a.PasswordUpdateTime)),
+	}
 }
 
 func (r *mqlTencentcloudPostgresql) id() (string, error) {
@@ -328,6 +391,27 @@ func (r *mqlTencentcloudPostgresqlInstance) kmsKey() (*mqlTencentcloudKmsKey, er
 		return nil, classifyError(err, "postgres:DescribeEncryptionKeys")
 	}
 	return kmsKeyField(r.MqlRuntime, keyID, &r.KmsKey)
+}
+
+func (r *mqlTencentcloudPostgresqlInstance) accounts() ([]any, error) {
+	c, err := r.client()
+	if err != nil {
+		return nil, err
+	}
+	accounts, err := fetchPostgresAccounts(c, r.InstanceId.Data)
+	if err != nil {
+		return nil, classifyError(err, "postgres:DescribeAccounts")
+	}
+	scope := r.Region.Data + "/" + r.InstanceId.Data
+	res := make([]any, 0, len(accounts))
+	for _, a := range accounts {
+		created, err := CreateResource(r.MqlRuntime, "tencentcloud.postgresql.instance.account", postgresAccountArgs(scope, a))
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, created)
+	}
+	return res, nil
 }
 
 // initTencentcloudPostgresqlInstance resolves an instance by instanceId

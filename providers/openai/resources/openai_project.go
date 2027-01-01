@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -55,6 +55,48 @@ func (r *mqlOpenai) projects() ([]any, error) {
 			return []any{}, nil
 		}
 		return nil, classifyError(fmt.Errorf("failed to list projects: %w", err))
+	}
+	return res, nil
+}
+
+// isArchivedProject reports whether a project is archived. The API can leave
+// out the status, so an archive time counts as well.
+func isArchivedProject(p openai.Project) bool {
+	return p.Status == "archived" || p.ArchivedAt != 0
+}
+
+func (r *mqlOpenai) archivedProjects() ([]any, error) {
+	client, err := adminPlaneClient(openaiConn(r.MqlRuntime), "openai.archivedProjects")
+	if err != nil {
+		return nil, err
+	}
+	if client == nil {
+		return []any{}, nil
+	}
+
+	// The endpoint has no filter for archived projects only: include_archived
+	// adds them to the active ones.
+	res := []any{}
+	err = walkPages(
+		client.Admin.Organization.Projects.ListAutoPaging(context.Background(),
+			openai.AdminOrganizationProjectListParams{
+				IncludeArchived: openai.Bool(true),
+				Limit:           openai.Int(100),
+			}),
+		func(p openai.Project) string { return p.ID },
+		func(p openai.Project) error {
+			if !isArchivedProject(p) {
+				return nil
+			}
+			mqlProject, err := CreateResource(r.MqlRuntime, "openai.project", mapProject(p))
+			if err != nil {
+				return err
+			}
+			res = append(res, mqlProject)
+			return nil
+		})
+	if err != nil {
+		return nil, classifyError(fmt.Errorf("failed to list archived projects: %w", err))
 	}
 	return res, nil
 }
@@ -145,7 +187,7 @@ func (r *mqlOpenaiProject) apiKeys() ([]any, error) {
 		}
 		key := mqlKey.(*mqlOpenaiProjectApiKey)
 		key.cacheOwnerId = ownerId
-		key.cacheProjectId = r.Id.Data
+		key.cacheProject = r
 		res = append(res, mqlKey)
 	}
 	if err := iter.Err(); err != nil {
@@ -355,8 +397,8 @@ func ownerProjectAccess(access openai.ProjectAPIKeyOwnerProjectAccess) *bool {
 }
 
 type mqlOpenaiProjectApiKeyInternal struct {
-	cacheOwnerId   string
-	cacheProjectId string
+	cacheOwnerId string
+	cacheProject *mqlOpenaiProject
 }
 
 func (r *mqlOpenaiProjectApiKey) owner() (*mqlOpenaiOrganizationUser, error) {
@@ -378,11 +420,13 @@ func (r *mqlOpenaiProjectApiKey) owner() (*mqlOpenaiOrganizationUser, error) {
 }
 
 func (r *mqlOpenaiProjectApiKey) serviceAccount() (*mqlOpenaiProjectServiceAccount, error) {
-	if r.OwnerType.Data != "service_account" {
+	if r.OwnerType.Data != "service_account" || r.cacheProject == nil {
 		r.ServiceAccount.State = plugin.StateIsSet | plugin.StateIsNull
 		return nil, nil
 	}
-	sa, err := findProjectServiceAccount(r.MqlRuntime, r.cacheProjectId, r.cacheOwnerId)
+	// the key's own project, not a lookup in the project list, which leaves out
+	// archived projects
+	sa, err := serviceAccountInProject(r.cacheProject, r.cacheOwnerId)
 	if err != nil {
 		return nil, err
 	}
@@ -412,6 +456,12 @@ func findProjectServiceAccount(runtime *plugin.Runtime, projectID, serviceAccoun
 	if project == nil {
 		return nil, nil
 	}
+	return serviceAccountInProject(project, serviceAccountID)
+}
+
+// serviceAccountInProject finds a service account in the project's service
+// account list, or returns (nil, nil) when the project has none with that id.
+func serviceAccountInProject(project *mqlOpenaiProject, serviceAccountID string) (*mqlOpenaiProjectServiceAccount, error) {
 	accounts := project.GetServiceAccounts()
 	if accounts.Error != nil {
 		return nil, accounts.Error

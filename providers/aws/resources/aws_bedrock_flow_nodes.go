@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -15,6 +15,7 @@ type bedrockFlowNode struct {
 	loopName  string
 	node      bedrockagenttypes.FlowNode
 	guardrail *bedrockagenttypes.GuardrailConfiguration
+	modelId   *string
 }
 
 // bedrockFlowNodes lists the nodes of a flow definition. A loop node holds a
@@ -31,8 +32,13 @@ func bedrockFlowNodes(def *bedrockagenttypes.FlowDefinition, loopName string) []
 		switch cfg := node.Configuration.(type) {
 		case *bedrockagenttypes.FlowNodeConfigurationMemberPrompt:
 			entry.guardrail = cfg.Value.GuardrailConfiguration
+			if inline, ok := cfg.Value.SourceConfiguration.(*bedrockagenttypes.PromptFlowNodeSourceConfigurationMemberInline); ok {
+				entry.modelId = inline.Value.ModelId
+			}
 		case *bedrockagenttypes.FlowNodeConfigurationMemberKnowledgeBase:
 			entry.guardrail = cfg.Value.GuardrailConfiguration
+			// Without a model the node returns the retrieved results as they are.
+			entry.modelId = cfg.Value.ModelId
 		case *bedrockagenttypes.FlowNodeConfigurationMemberLoop:
 			nested = bedrockFlowNodes(cfg.Value.Definition, aws.ToString(node.Name))
 		}
@@ -67,6 +73,7 @@ func (a *mqlAwsBedrockFlow) nodes() ([]any, error) {
 			"type":             llx.StringData(string(n.node.Type)),
 			"loopName":         llx.StringData(n.loopName),
 			"guardrailVersion": llx.StringData(aws.ToString(guardrail.GuardrailVersion)),
+			"modelId":          llx.StringDataPtr(nonEmptyEnum(aws.ToString(n.modelId))),
 		})
 		if err != nil {
 			return nil, err

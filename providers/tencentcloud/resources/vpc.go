@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -32,6 +32,12 @@ type mqlTencentcloudVpcInternal struct {
 	subnetIdx idIndex[*mqlTencentcloudVpcSubnet]
 	sgIdx     idIndex[*mqlTencentcloudVpcSecurityGroup]
 	aclIdx    idIndex[*mqlTencentcloudVpcNetworkAcl]
+	eipIdx    idIndex[*mqlTencentcloudVpcEip]
+
+	routeTableIdx        idIndex[*mqlTencentcloudVpcRouteTable]
+	natGatewayIdx        idIndex[*mqlTencentcloudVpcNatGateway]
+	vpnGatewayIdx        idIndex[*mqlTencentcloudVpcVpnGateway]
+	peeringConnectionIdx idIndex[*mqlTencentcloudVpcPeeringConnection]
 
 	subnetsByVpc     multiIndex[*mqlTencentcloudVpcSubnet]
 	flowLogsByVpc    multiIndex[*mqlTencentcloudVpcFlowLog]
@@ -208,6 +214,7 @@ func (r *mqlTencentcloudVpcVpc) endpoints() ([]any, error) {
 type mqlTencentcloudVpcSubnetInternal struct {
 	cacheVpcID        string
 	cacheNetworkAclID string
+	cacheRouteTableID string
 }
 
 func (r *mqlTencentcloudVpc) subnets() ([]any, error) {
@@ -219,6 +226,7 @@ func (r *mqlTencentcloudVpc) subnets() ([]any, error) {
 		sub := res.(*mqlTencentcloudVpcSubnet)
 		sub.cacheVpcID = strVal(s.VpcId)
 		sub.cacheNetworkAclID = strVal(s.NetworkAclId)
+		sub.cacheRouteTableID = strVal(s.RouteTableId)
 		return sub, nil
 	})
 }

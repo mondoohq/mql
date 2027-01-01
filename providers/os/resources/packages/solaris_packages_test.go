@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package packages
@@ -8,10 +8,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/package-url/packageurl-go"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers/os/connection/mock"
+	"go.mondoo.com/mql/providers/os/detector"
 )
 
 func TestFmriParser(t *testing.T) {
@@ -113,12 +115,51 @@ func TestSolarisPackageParserFrozen(t *testing.T) {
 pkg://solaris/compress/gzip@1.12-11.4.81.0.1.195.0:20250417T005638Z          if-
 pkg://solaris/library/security/openssl-3@3.0.16-11.4.81.0.1.195.0:20250417T051900Z i--`
 
-	m := ParseSolarisPackages(strings.NewReader(pkgList))
+	m := ParseSolarisPackages(&inventory.Platform{Name: "solaris"}, strings.NewReader(pkgList))
 	assert.Equal(t, []Package{
-		{Name: "compress/bzip2", Version: "1.0.8-11.4.81.0.1.195.0", Format: SolarisPkgFormat},
-		{Name: "compress/gzip", Version: "1.12-11.4.81.0.1.195.0", Format: SolarisPkgFormat, Pinned: true},
-		{Name: "library/security/openssl-3", Version: "3.0.16-11.4.81.0.1.195.0", Format: SolarisPkgFormat},
+		{Name: "compress/bzip2", Version: "1.0.8-11.4.81.0.1.195.0", Format: SolarisPkgFormat, PUrl: "pkg:generic/solaris/compress%2Fbzip2@1.0.8-11.4.81.0.1.195.0"},
+		{Name: "compress/gzip", Version: "1.12-11.4.81.0.1.195.0", Format: SolarisPkgFormat, PUrl: "pkg:generic/solaris/compress%2Fgzip@1.12-11.4.81.0.1.195.0", Pinned: true},
+		{Name: "library/security/openssl-3", Version: "3.0.16-11.4.81.0.1.195.0", Format: SolarisPkgFormat, PUrl: "pkg:generic/solaris/library%2Fsecurity%2Fopenssl-3@3.0.16-11.4.81.0.1.195.0"},
 	}, m)
+}
+
+func TestSolarisPackagePurl(t *testing.T) {
+	// Measured: os-release and uname -m of Solaris 11.4.86, 2026-12-05.
+	pf := &inventory.Platform{
+		Name:    "solaris",
+		Version: "11.4",
+		Build:   "11.4.86.0.1.201.2",
+		Arch:    "i86pc",
+		Labels:  map[string]string{detector.LabelDistroID: "solaris"},
+	}
+	cases := []struct {
+		fmri, publisher, name, version, want string
+	}{
+		// Measured: pkg list -Hv on Solaris 11.4.86, 2026-12-05.
+		{
+			"pkg://solaris/system/kernel@11.4-11.4.86.0.1.201.2:20251007T193533Z",
+			"solaris", "system/kernel", "11.4-11.4.86.0.1.201.2",
+			"pkg:generic/solaris/system%2Fkernel@11.4-11.4.86.0.1.201.2?arch=i86pc&distro=solaris-11.4",
+		},
+		// Measured: a local repository added as a publisher on the same host.
+		{
+			"pkg://my-pub.test/site/hello@1.2.3-0.1:20260929T210609Z",
+			"my-pub.test", "site/hello", "1.2.3-0.1",
+			"pkg:generic/my-pub.test/site%2Fhello@1.2.3-0.1?arch=i86pc&distro=solaris-11.4",
+		},
+	}
+	for _, c := range cases {
+		pkgs := ParseSolarisPackages(pf, strings.NewReader(c.fmri+" i--\n"))
+		require.Len(t, pkgs, 1, c.fmri)
+		assert.Equal(t, c.want, pkgs[0].PUrl)
+
+		// a consumer gets the full IPS name and the publisher back
+		parsed, err := packageurl.FromString(pkgs[0].PUrl)
+		require.NoError(t, err)
+		assert.Equal(t, c.publisher, parsed.Namespace)
+		assert.Equal(t, c.name, parsed.Name)
+		assert.Equal(t, c.version, parsed.Version)
+	}
 }
 
 func ipsUpdatesConn(t *testing.T, cmds map[string]*mock.Command) *SolarisPkgManager {
@@ -217,13 +258,14 @@ pkg://solaris/compress/bzip2@1.0.6,5.11-0.175.1.0.0.24.0:20120904T170602Z    i--
 pkg://solaris/compress/gzip@1.4,5.11-0.175.1.0.0.24.0:20120904T170603Z       i--
 pkg://solaris/compress/p7zip@9.20.1,5.11-0.175.1.0.0.24.0:20120904T170605Z   i--`
 
-	m := ParseSolarisPackages(strings.NewReader(pkgList))
+	m := ParseSolarisPackages(&inventory.Platform{Name: "solaris"}, strings.NewReader(pkgList))
 
 	assert.Equal(t, 4, len(m), "detected the right amount of packages")
 	p := Package{
 		Name:    "archiver/gnu-tar",
 		Version: "1.26-0.175.1.0.0.24.0",
 		Format:  SolarisPkgFormat,
+		PUrl:    "pkg:generic/solaris/archiver%2Fgnu-tar@1.26-0.175.1.0.0.24.0",
 	}
 	assert.Contains(t, m, p, "pkg detected")
 
@@ -231,6 +273,7 @@ pkg://solaris/compress/p7zip@9.20.1,5.11-0.175.1.0.0.24.0:20120904T170605Z   i--
 		Name:    "compress/bzip2",
 		Version: "1.0.6-0.175.1.0.0.24.0",
 		Format:  SolarisPkgFormat,
+		PUrl:    "pkg:generic/solaris/compress%2Fbzip2@1.0.6-0.175.1.0.0.24.0",
 	}
 	assert.Contains(t, m, p, "pkg detected")
 
@@ -238,6 +281,7 @@ pkg://solaris/compress/p7zip@9.20.1,5.11-0.175.1.0.0.24.0:20120904T170605Z   i--
 		Name:    "compress/p7zip",
 		Version: "9.20.1-0.175.1.0.0.24.0",
 		Format:  SolarisPkgFormat,
+		PUrl:    "pkg:generic/solaris/compress%2Fp7zip@9.20.1-0.175.1.0.0.24.0",
 	}
 	assert.Contains(t, m, p, "pkg detected")
 }
@@ -263,6 +307,7 @@ func TestSolaris111Manager(t *testing.T) {
 		Name:    "compress/p7zip",
 		Version: "9.20.1-0.175.1.0.0.24.0",
 		Format:  SolarisPkgFormat,
+		PUrl:    "pkg:generic/solaris/compress%2Fp7zip@9.20.1-0.175.1.0.0.24.0",
 	}
 	assert.Contains(t, pkgList, p, "pkg detected")
 }
@@ -288,6 +333,7 @@ func TestSolaris114Manager(t *testing.T) {
 		Name:    "compress/p7zip",
 		Version: "16.2.3-11.4.42.0.0.111.0",
 		Format:  SolarisPkgFormat,
+		PUrl:    "pkg:generic/solaris/compress%2Fp7zip@16.2.3-11.4.42.0.0.111.0",
 	}
 	assert.Contains(t, pkgList, p, "pkg detected")
 }
