@@ -3753,7 +3753,7 @@ func init() {
 			Create: createWindowsDefenderRemediationSettings,
 		},
 		"windows.defender.exclusions": {
-			// to override args, implement: initWindowsDefenderExclusions(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Init:   initWindowsDefenderExclusions,
 			Create: createWindowsDefenderExclusions,
 		},
 		"windows.defender.asrRule": {

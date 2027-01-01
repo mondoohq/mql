@@ -356,6 +356,7 @@ func TestWindowsDefenderSettingsByTheirOwnName(t *testing.T) {
 	require.NoError(t, err)
 
 	for _, name := range []string{
+		"windows.defender.exclusions",
 		"windows.defender.scanSettings",
 		"windows.defender.realTimeSettings",
 		"windows.defender.cloudSettings",

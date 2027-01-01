@@ -120,6 +120,10 @@ func initWindowsDefenderSetting[T plugin.Resource](
 	return args, v.Data, nil
 }
 
+func initWindowsDefenderExclusions(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
+	return initWindowsDefenderSetting(runtime, args, "exclusions", (*mqlWindowsDefenderPreferences).GetExclusions)
+}
+
 func initWindowsDefenderScanSettings(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
 	return initWindowsDefenderSetting(runtime, args, "scanSettings", (*mqlWindowsDefenderPreferences).GetScan)
 }
