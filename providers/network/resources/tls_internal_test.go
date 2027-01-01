@@ -4,6 +4,7 @@
 package resources
 
 import (
+	"bufio"
 	"crypto/tls"
 	"io"
 	"net"
@@ -309,4 +310,41 @@ func TestSplitTarget(t *testing.T) {
 		_, _, ok := splitTarget(target)
 		assert.False(t, ok, target)
 	}
+}
+
+// The connection that reads the certificate waits for a server that turns it
+// away because it still counts the probes' connections. The reply is
+// measured: Exim 4.97, default smtp_accept_max, 2026-12-27. The single
+// refusal is synthetic.
+func TestDialTCP_RetriesATemporaryRefusal(t *testing.T) {
+	delays := starttls.RetryDelays
+	starttls.RetryDelays = []time.Duration{time.Millisecond}
+	t.Cleanup(func() { starttls.RetryDelays = delays })
+	ln, err := net.Listen("tcp4", "127.0.0.1:0")
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = ln.Close() })
+	go func() {
+		conn, err := ln.Accept()
+		if err != nil {
+			return
+		}
+		_, _ = io.WriteString(conn, "421 Too many concurrent SMTP connections; please try again later.\r\n")
+		_ = conn.Close()
+		conn, err = ln.Accept()
+		if err != nil {
+			return
+		}
+		defer conn.Close()
+		_, _ = io.WriteString(conn, "220 mx ESMTP\r\n")
+		r := bufio.NewReader(conn)
+		_, _ = r.ReadString('\n')
+		_, _ = io.WriteString(conn, "250-mx\r\n250 STARTTLS\r\n")
+		_, _ = r.ReadString('\n')
+		_, _ = io.WriteString(conn, "220 go ahead\r\n")
+	}()
+	upgrade, err := starttls.Upgrade(starttls.SMTP)
+	require.NoError(t, err)
+	conn, err := dialTCP("tcp4", ln.Addr().String(), upgrade)
+	require.NoError(t, err)
+	_ = conn.Close()
 }

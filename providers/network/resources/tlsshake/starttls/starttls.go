@@ -15,7 +15,10 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"net/textproto"
 	"strings"
+	"sync/atomic"
+	"time"
 )
 
 const (
@@ -67,6 +70,59 @@ var ErrNotOffered = errors.New("the server does not offer a TLS upgrade")
 // about whether the server offers TLS, so it is never ErrNotOffered. The
 // error carries the server's reply.
 var ErrRefused = errors.New("the server refused the session")
+
+// temporaryRefusal is an ErrRefused whose reply code says that a later attempt
+// can succeed.
+type temporaryRefusal struct{ error }
+
+func (e temporaryRefusal) Unwrap() error { return e.error }
+
+// IsTemporary reports whether err is a refusal that the server marked as
+// temporary: a 4xx reply (RFC 5321 section 4.2.1), such as 421 from a server
+// that has reached its connection limit. err is an ErrRefused, or wraps the
+// textproto.Error of a client that reads the replies with net/textproto.
+func IsTemporary(err error) bool {
+	var t temporaryRefusal
+	if errors.As(err, &t) {
+		return true
+	}
+	var reply *textproto.Error
+	return errors.As(err, &reply) && reply.Code/100 == 4
+}
+
+// RetryDelays are the waits before Retry connects again. Exim accepts 20
+// connections at once by default and counts a closed one for a moment longer,
+// so the handshakes of one TLS scan exceed that limit although only a few are
+// open at a time. A var so tests can shorten it.
+var RetryDelays = []time.Duration{250 * time.Millisecond, 500 * time.Millisecond, time.Second, 2 * time.Second}
+
+// Retry calls dial, which connects and starts a session, again after a
+// temporary refusal. Once the attempts are used up it sets exhausted: the
+// server then refuses for another reason than the caller's own connections,
+// and callers that share exhausted stop waiting for it. It may be nil.
+func Retry[T any](dial func() (T, error), exhausted *atomic.Bool) (T, error) {
+	for _, delay := range RetryDelays {
+		conn, err := dial()
+		if err == nil || !IsTemporary(err) || (exhausted != nil && exhausted.Load()) {
+			return conn, err
+		}
+		time.Sleep(delay)
+	}
+	conn, err := dial()
+	if exhausted != nil && IsTemporary(err) {
+		exhausted.Store(true)
+	}
+	return conn, err
+}
+
+// refusedReply is the ErrRefused for a reply that turns the session away.
+func refusedReply(code string, lines []string) error {
+	err := fmt.Errorf("%w: %s", ErrRefused, smtpReplyText(code, lines))
+	if strings.HasPrefix(code, "4") {
+		return temporaryRefusal{err}
+	}
+	return err
+}
 
 // ErrMalformed reports a reply that is not valid for the protocol, or one
 // that exceeds the bounds of this reader.
@@ -287,7 +343,7 @@ func negotiateSMTP(conn net.Conn, r *lineReader) error {
 		return err
 	}
 	if code != "220" {
-		return fmt.Errorf("%w: %s", ErrRefused, smtpReplyText(code, lines))
+		return refusedReply(code, lines)
 	}
 
 	if err := send(conn, "EHLO "+EHLOName(conn.LocalAddr())); err != nil {
@@ -298,7 +354,7 @@ func negotiateSMTP(conn net.Conn, r *lineReader) error {
 		return err
 	}
 	if code != "250" {
-		return fmt.Errorf("%w: %s", ErrRefused, smtpReplyText(code, lines))
+		return refusedReply(code, lines)
 	}
 	offered := false
 	// The first line is the server's name, the rest are keywords.
@@ -701,7 +757,7 @@ func negotiateFTP(conn net.Conn, r *lineReader) error {
 	}
 	if code != "220" {
 		// 120 announces a delay, 421 a server that takes no session.
-		return fmt.Errorf("%w: %s", ErrRefused, smtpReplyText(code, lines))
+		return refusedReply(code, lines)
 	}
 
 	if err := send(conn, "AUTH TLS"); err != nil {
@@ -716,7 +772,7 @@ func negotiateFTP(conn net.Conn, r *lineReader) error {
 		return nil
 	case "421":
 		// The server ends the session, which says nothing about AUTH.
-		return fmt.Errorf("%w: %s", ErrRefused, smtpReplyText(code, lines))
+		return refusedReply(code, lines)
 	}
 	// 500, 502, 504, 530, 534 and 431: AUTH or TLS is unknown, switched off
 	// or not available.

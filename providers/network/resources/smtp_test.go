@@ -8,6 +8,7 @@ import (
 	"crypto/tls"
 	"errors"
 	"net"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -132,6 +133,57 @@ func TestReadSmtpSessionNotReady(t *testing.T) {
 			require.Error(t, err)
 			assert.True(t, errors.Is(err, tt.want), "got %v", err)
 		})
+	}
+}
+
+// A server at its connection limit ends the session with 421, in its greeting or
+// after EHLO. The session is read on the next attempt; a 421 after EHLO does not
+// read as a server without extensions. The greeting is measured: Exim 4.97,
+// default smtp_accept_max, 2026-12-27. The reply to EHLO is synthetic.
+func TestReadSmtpSessionRetriesATemporaryRefusal(t *testing.T) {
+	delays := starttls.RetryDelays
+	starttls.RetryDelays = []time.Duration{time.Millisecond}
+	t.Cleanup(func() { starttls.RetryDelays = delays })
+
+	for name, refusal := range map[string][]string{
+		"greeting": {"421 Too many concurrent SMTP connections; please try again later.\r\n"},
+		"ehlo":     {"220 mx ESMTP\r\n", "421 4.3.2 closing\r\n"},
+	} {
+		// refusals is how many sessions the server refuses before it serves one.
+		for refusals, wantErr := range map[int]bool{1: false, 2: true} {
+			t.Run(name+strconv.Itoa(refusals), func(t *testing.T) {
+				ln, err := net.Listen("tcp", "127.0.0.1:0")
+				require.NoError(t, err)
+				t.Cleanup(func() { ln.Close() })
+				go func() {
+					for i := 0; ; i++ {
+						conn, err := ln.Accept()
+						if err != nil {
+							return
+						}
+						replies := refusal
+						if i >= refusals {
+							replies = []string{"220 mx ESMTP\r\n", "250-mx\r\n250 STARTTLS\r\n", "221 bye\r\n"}
+						}
+						r := bufio.NewReader(conn)
+						for j, reply := range replies {
+							if j > 0 {
+								_, _ = r.ReadString('\n')
+							}
+							_, _ = conn.Write([]byte(reply))
+						}
+						conn.Close()
+					}
+				}()
+				session, err := readSmtpSession("tcp", ln.Addr().String(), time.Second)
+				if wantErr {
+					require.ErrorIs(t, err, llx.ErrTargetUnavailable)
+					return
+				}
+				require.NoError(t, err)
+				assert.Contains(t, session.extensions, "STARTTLS")
+			})
+		}
 	}
 }
 

@@ -22,8 +22,10 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
+	"go.mondoo.com/mql/providers/network/resources/tlsshake/starttls"
 	"go.mondoo.com/mql/utils/multierr"
 	"golang.org/x/crypto/ocsp"
 )
@@ -107,6 +109,8 @@ type Tester struct {
 	// upgrades to TLS, such as SMTP's EHLO and STARTTLS. Nil for a port that
 	// speaks TLS from the first byte.
 	StartTLS func(net.Conn) error
+	// refusesRetries is set once the server refused every attempt of a probe.
+	refusesRetries atomic.Bool
 }
 
 // StartTLSTimeout bounds the StartTLS exchange of one probe connection. Mail
@@ -115,8 +119,14 @@ type Tester struct {
 var StartTLSTimeout = 30 * time.Second
 
 // dialProbe connects for one probe handshake, runs StartTLS when it is set,
-// and leaves the connection with the probe's response deadline.
+// and leaves the connection with the probe's response deadline. It connects
+// again after a temporary refusal, so a server's connection limit does not
+// read as a missing cipher suite or version.
 func (s *Tester) dialProbe() (net.Conn, error) {
+	return starttls.Retry(s.dialProbeOnce, &s.refusesRetries)
+}
+
+func (s *Tester) dialProbeOnce() (net.Conn, error) {
 	conn, err := net.DialTimeout(s.proto, s.target, probeDialTimeout)
 	if err != nil {
 		return nil, multierr.Wrap(err, "failed to connect to target")

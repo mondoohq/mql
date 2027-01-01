@@ -7,7 +7,9 @@ import (
 	"crypto/tls"
 	"io"
 	"net"
+	"net/textproto"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -211,6 +213,7 @@ func TestNegotiate_ServerRefusesTheSession(t *testing.T) {
 			srv := starttlstest.New(t, tc.script, nil)
 			err := starttls.Negotiate(dial(t, srv), starttls.SMTP)
 			require.ErrorIs(t, err, starttls.ErrRefused)
+			assert.Equal(t, tc.reply[0] == '4', starttls.IsTemporary(err), "only a 4xx reply is temporary")
 			assert.NotErrorIs(t, err, starttls.ErrNotOffered)
 			assert.ErrorContains(t, err, tc.reply)
 			assert.NotContains(t, srv.Received(), tc.notSent)
@@ -870,4 +873,39 @@ func TestValid(t *testing.T) {
 	for _, p := range []string{"SMTP", "mysql", "postgresql", "xmpp-client", "starttls", "true", "none"} {
 		assert.False(t, starttls.Valid(p), p)
 	}
+}
+
+// Synthetic: covers how often Retry calls dial; the servers it runs against
+// are covered by the tests of its callers.
+func TestRetry(t *testing.T) {
+	delays := starttls.RetryDelays
+	starttls.RetryDelays = []time.Duration{time.Millisecond, time.Millisecond}
+	t.Cleanup(func() { starttls.RetryDelays = delays })
+
+	busy := &textproto.Error{Code: 421, Msg: "too many connections"}
+	attempts := func(exhausted *atomic.Bool, errs ...error) (int, error) {
+		n := 0
+		_, err := starttls.Retry(func() (int, error) {
+			n++
+			return n, errs[min(n, len(errs))-1]
+		}, exhausted)
+		return n, err
+	}
+
+	n, err := attempts(nil, busy, nil)
+	assert.Equal(t, 2, n, "a temporary refusal is retried")
+	assert.NoError(t, err)
+
+	n, err = attempts(nil, &textproto.Error{Code: 554, Msg: "denied"})
+	assert.Equal(t, 1, n, "a permanent refusal is not")
+	assert.Error(t, err)
+
+	var exhausted atomic.Bool
+	n, err = attempts(&exhausted, busy)
+	assert.Equal(t, 3, n, "the first attempt and one per delay")
+	assert.ErrorIs(t, err, busy)
+	assert.True(t, exhausted.Load())
+
+	n, _ = attempts(&exhausted, busy)
+	assert.Equal(t, 1, n, "a caller that shares exhausted does not wait again")
 }
