@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package networki
@@ -307,4 +307,77 @@ func TestInterfacesHaveNoIPs(t *testing.T) {
 	withIP := Interface{Name: "eth0"}
 	withIP.AddOrUpdateIP(NewIPv4WithPrefixLength("10.0.0.1", 24))
 	assert.False(t, interfacesHaveNoIPs([]Interface{{Name: "lo"}, withIP}))
+}
+
+// Measured: Debian 13.8 (kernel 6.12.123), 2026-12-31, a network namespace set up
+// the way Calico does a pod: a /32 on eth0 and a default route through
+// 169.254.1.1. `ip addr` there prints "inet 10.244.1.7/32 scope global eth0".
+const calicoProcNetRoute = `Iface	Destination	Gateway 	Flags	RefCnt	Use	Metric	Mask		MTU	Window	IRTT
+eth0	00000000	0101FEA9	0007	0	0	0	00000000	0	0	0
+eth0	0101FEA9	00000000	0005	0	0	0	FFFFFFFF	0	0	0
+`
+
+func TestAttributeAllIPv4(t *testing.T) {
+	calico := parseProcNetRoutes(strings.NewReader(calicoProcNetRoute))
+	loopback := net.ParseIP("127.0.0.1")
+	pod := net.ParseIP("10.244.1.7")
+
+	t.Run("a /32 pod address is on the default route interface", func(t *testing.T) {
+		attributed, unattributed := attributeAllIPv4([]net.IP{loopback, pod}, calico)
+		assert.Equal(t, []attributedIPv4{
+			{addr: loopback, iface: "lo", prefixLen: 8},
+			{addr: pod, iface: "eth0", prefixLen: 32},
+		}, attributed)
+		assert.Empty(t, unattributed)
+	})
+
+	// Synthetic: two /32 addresses, where either could be on the loopback; no
+	// target showed this.
+	t.Run("two /32 addresses are not placed", func(t *testing.T) {
+		attributed, unattributed := attributeAllIPv4([]net.IP{pod, net.ParseIP("10.255.0.1")}, calico)
+		assert.Empty(t, attributed)
+		assert.Len(t, unattributed, 2)
+	})
+
+	// Synthetic: a host with an ordinary address and a /32 on the loopback;
+	// no target showed this.
+	t.Run("a /32 beside an ordinary address is not placed", func(t *testing.T) {
+		routes := parseProcNetRoutes(strings.NewReader(`Iface	Destination	Gateway 	Flags	RefCnt	Use	Metric	Mask		MTU	Window	IRTT
+bond0	00000000	010200C0	0003	0	0	0	00000000	0	0	0
+bond0	000200C0	00000000	0001	0	0	0	00FFFFFF	0	0	0
+`))
+		attributed, unattributed := attributeAllIPv4([]net.IP{net.ParseIP("192.0.2.10"), net.ParseIP("10.255.0.1")}, routes)
+		require.Len(t, attributed, 1)
+		assert.Equal(t, "bond0", attributed[0].iface)
+		assert.Len(t, unattributed, 1)
+	})
+}
+
+// Measured: Debian 13.8 (kernel 6.12.123), 2026-12-31. A VPN client's 0.0.0.0/1
+// route starts at 0.0.0.0 like the default route but is not one, and a
+// blackhole route is printed with the device "*".
+func TestParseProcNetRoutesDefaultAndDiscard(t *testing.T) {
+	routes := parseProcNetRoutes(strings.NewReader(`Iface	Destination	Gateway 	Flags	RefCnt	Use	Metric	Mask		MTU	Window	IRTT
+tun0	00000000	0500080A	0003	0	0	0	00000080	0	0	0
+ppp9	00000000	00000000	0001	0	0	0	00000000	0	0	0
+*	0000000A	00000000	0001	0	0	0	000000FF	0	0	0
+`))
+	assert.Empty(t, routes.gatewayFor)
+	assert.Equal(t, []string{"ppp9"}, routes.defaultIfaces)
+	assert.Empty(t, routes.connected)
+}
+
+func TestInterfaceWithAddrs(t *testing.T) {
+	// Measured: Debian 13.8, 2026-12-31, the addresses of the WireGuard
+	// interface wg0 set up with 10.99.0.1/32 and fd99::1/128.
+	in := interfaceWithAddrs("wg0", []net.Addr{
+		&net.IPNet{IP: net.ParseIP("10.99.0.1"), Mask: net.CIDRMask(32, 32)},
+		&net.IPNet{IP: net.ParseIP("fd99::1"), Mask: net.CIDRMask(128, 128)},
+		// Synthetic: not a network address; no target showed this.
+		&net.UnixAddr{Name: "x"},
+	})
+	assert.Equal(t, "wg0", in.Name)
+	require.Len(t, in.IPAddresses, 2)
+	assert.Equal(t, "10.99.0.1/32", in.IPAddresses[0].CIDR)
+	assert.Equal(t, "fd99::1/128", in.IPAddresses[1].CIDR)
 }

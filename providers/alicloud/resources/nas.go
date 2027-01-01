@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -34,6 +34,7 @@ func (r *mqlAlicloudNas) fileSystems() ([]any, error) {
 	}
 
 	res := []any{}
+	sweep := newRegionSweep("NAS", "nas:DescribeFileSystems")
 	for _, region := range regions {
 		client, err := conn.NasClient(region)
 		if err != nil {
@@ -42,21 +43,18 @@ func (r *mqlAlicloudNas) fileSystems() ([]any, error) {
 
 		pageNumber := int32(1)
 		pageSize := int32(100)
-		firstPage := true
 		for {
 			resp, err := client.DescribeFileSystems(&nasclient.DescribeFileSystemsRequest{
 				PageNumber: new(pageNumber),
 				PageSize:   new(pageSize),
 			})
 			if err != nil {
-				if firstPage {
-					// the region may not have NAS enabled or the credential may
-					// lack access there; skip it rather than failing the scan
-					break
+				if err := sweep.failed(region, err); err != nil {
+					return nil, err
 				}
-				return nil, err
+				break
 			}
-			firstPage = false
+			sweep.answered(region)
 			if resp == nil || resp.Body == nil || resp.Body.FileSystems == nil {
 				break
 			}
@@ -77,7 +75,7 @@ func (r *mqlAlicloudNas) fileSystems() ([]any, error) {
 			pageNumber++
 		}
 	}
-	return res, nil
+	return sweep.result(res, &r.FileSystems)
 }
 
 // mqlAlicloudNasFileSystemInternal caches the KMS key id and the nested mount
@@ -292,6 +290,7 @@ func (r *mqlAlicloudNas) accessGroups() ([]any, error) {
 	}
 
 	res := []any{}
+	sweep := newRegionSweep("NAS access group", "nas:DescribeAccessGroups")
 	for _, region := range regions {
 		client, err := conn.NasClient(region)
 		if err != nil {
@@ -299,19 +298,18 @@ func (r *mqlAlicloudNas) accessGroups() ([]any, error) {
 		}
 		pageNumber := int32(1)
 		pageSize := int32(100)
-		firstPage := true
 		for {
 			resp, err := client.DescribeAccessGroups(&nasclient.DescribeAccessGroupsRequest{
 				PageNumber: new(pageNumber),
 				PageSize:   new(pageSize),
 			})
 			if err != nil {
-				if firstPage {
-					break
+				if err := sweep.failed(region, err); err != nil {
+					return nil, err
 				}
-				return nil, err
+				break
 			}
-			firstPage = false
+			sweep.answered(region)
 			if resp == nil || resp.Body == nil || resp.Body.AccessGroups == nil {
 				break
 			}
@@ -332,7 +330,7 @@ func (r *mqlAlicloudNas) accessGroups() ([]any, error) {
 			pageNumber++
 		}
 	}
-	return res, nil
+	return sweep.result(res, &r.AccessGroups)
 }
 
 func newNasAccessGroup(runtime *plugin.Runtime, region string, ag *nasclient.DescribeAccessGroupsResponseBodyAccessGroupsAccessGroup) (*mqlAlicloudNasAccessGroup, error) {

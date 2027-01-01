@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package connection
@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"github.com/IBM/ibm-cos-sdk-go/aws/awserr"
 	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
 
@@ -17,6 +18,7 @@ import (
 	"github.com/go-openapi/runtime"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/vault"
 )
@@ -109,4 +111,33 @@ func TestNewIbmConnectionCredentialSource(t *testing.T) {
 	_, ok = conn.auth.(*core.IamAuthenticator)
 	assert.True(t, ok, "auth is %T", conn.auth)
 	assert.Empty(t, conn.AccountID())
+}
+
+// Synthetic: the answers of the IAM token endpoint to an API key, through the
+// SDK's own authenticator; no live account showed this.
+func TestVerifyAPIKeyFailures(t *testing.T) {
+	for status, tt := range map[int]struct {
+		kind llx.ErrorKind
+		msg  string
+	}{
+		http.StatusBadRequest:          {llx.ErrorKind_ERROR_KIND_UNAUTHENTICATED, "invalid IBM Cloud API key"},
+		http.StatusUnauthorized:        {llx.ErrorKind_ERROR_KIND_UNAUTHENTICATED, "invalid IBM Cloud API key"},
+		http.StatusServiceUnavailable:  {llx.ErrorKind_ERROR_KIND_UNAVAILABLE, "failed to verify"},
+		http.StatusInternalServerError: {llx.ErrorKind_ERROR_KIND_UNSPECIFIED, "failed to verify"},
+	} {
+		t.Run(http.StatusText(status), func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(status)
+				_, _ = w.Write([]byte(`{"errorCode":"BXNIM0415E","errorMessage":"Provided API key could not be found."}`))
+			}))
+			t.Cleanup(srv.Close)
+			auth, err := core.NewIamAuthenticatorBuilder().SetApiKey("key").SetURL(srv.URL).Build()
+			require.NoError(t, err)
+
+			err = (&IbmConnection{apiKey: "key", auth: auth}).Verify()
+			assert.ErrorContains(t, err, tt.msg)
+			assert.Equal(t, tt.kind, llx.KindOf(err))
+		})
+	}
 }

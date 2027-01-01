@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package detector
@@ -111,6 +111,50 @@ func TestRhel7SLESOSDetector(t *testing.T) {
 	assert.Equal(t, "7.4", di.Version, "os version should be identified")
 	assert.Equal(t, "x86_64", di.Arch, "os arch should be identified")
 	assert.Equal(t, []string{"redhat", "linux", "unix", "os"}, di.Family)
+	assert.Equal(t, "true", di.Metadata[LabelSuseLibertyLinux])
+}
+
+func TestRhel9SLESOSDetector(t *testing.T) {
+	di, err := detectPlatformFromMock("./testdata/detect-rhel-9-sles.toml")
+	require.NoError(t, err)
+
+	assert.Equal(t, "redhat", di.Name, "os name should be identified")
+	assert.Equal(t, "9.0", di.Version, "os version should be identified")
+	assert.Equal(t, []string{"redhat", "linux", "unix", "os"}, di.Family)
+	assert.Equal(t, "true", di.Metadata[LabelSuseLibertyLinux])
+}
+
+func TestNotSuseLibertyLinux(t *testing.T) {
+	for _, name := range []string{"rhel-7", "rhel-8", "rhel-9", "almalinux-9", "rocky-linux-9", "centos-7"} {
+		t.Run(name, func(t *testing.T) {
+			di, err := detectPlatformFromMock("./testdata/detect-" + name + ".toml")
+			require.NoError(t, err)
+			assert.NotContains(t, di.Metadata, LabelSuseLibertyLinux)
+		})
+	}
+}
+
+func TestIsSuseLibertyLinux(t *testing.T) {
+	const rhel = "Red Hat Enterprise Linux Server release 7.2 (Maipo)"
+	tests := []struct {
+		name, redhatRelease, osRelease string
+		want                           bool
+	}{
+		{"7.2 Server variant", rhel + "\n# This is a \"SLES Expanded Support platform Server release 7.2\"", "", true},
+		{"marker only in os-release", rhel, "ID=\"rhel\"\n# This is a \"SUSE Liberty Linux 9.0\"", true},
+		{"named in an os-release field", rhel, "PRETTY_NAME=\"SUSE Liberty Linux\"", true},
+		{"no marker", rhel, "ID=\"rhel\"", false},
+		{"os-release not read without Red Hat", "AlmaLinux release 9.0", "# SUSE Liberty Linux", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			conn, err := mock.New(0, &inventory.Asset{}, mock.WithData(&mock.TomlData{
+				Files: map[string]*mock.MockFileData{"/etc/os-release": {Content: tt.osRelease}},
+			}))
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, isSuseLibertyLinux(conn, tt.redhatRelease))
+		})
+	}
 }
 
 func TestRhel8OSDetector(t *testing.T) {
@@ -682,6 +726,33 @@ func TestSuse5MicroDetector(t *testing.T) {
 	assert.Equal(t, "5.1", di.Version, "os version should be identified")
 	assert.Equal(t, "aarch64", di.Arch, "os arch should be identified")
 	assert.Equal(t, []string{"suse", "linux", "unix", "os"}, di.Family)
+}
+
+// SUSE Linux Enterprise Micro 5.3 to 5.5 and its Rancher edition set IDs of
+// their own. Both report as suse-microos, keeping the os-release ID as the
+// distro id.
+func TestSleMicro5Detector(t *testing.T) {
+	for _, tc := range []struct {
+		fixture  string
+		distroID string
+		title    string
+	}{
+		// Measured: installed SLE Micro 5.5 host, os-release published at github.com/jirib/notes
+		{"./testdata/detect-sle-micro-5.5.toml", "sle-micro", "SUSE Linux Enterprise Micro 5.5"},
+		// Measured: registry.suse.com/suse/sle-micro/base-5.5, 2026-12-30
+		{"./testdata/detect-sle-micro-rancher-5.5.toml", "sle-micro-rancher", "SUSE Linux Enterprise Micro for Rancher 5.5"},
+	} {
+		t.Run(tc.distroID, func(t *testing.T) {
+			di, err := detectPlatformFromMock(tc.fixture)
+			require.NoError(t, err)
+
+			assert.Equal(t, "suse-microos", di.Name)
+			assert.Equal(t, tc.distroID, di.Metadata[LabelDistroID])
+			assert.Equal(t, "5.5", di.Version)
+			assert.Equal(t, tc.title, di.Title)
+			assert.Equal(t, []string{"suse", "linux", "unix", "os"}, di.Family)
+		})
+	}
 }
 
 // SUSE Linux Micro 6.0 and 6.1 set ID=sl-micro. They are the same product as

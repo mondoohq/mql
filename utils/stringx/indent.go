@@ -1,10 +1,9 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package stringx
 
 import (
-	"bufio"
 	"strconv"
 	"strings"
 )
@@ -16,10 +15,10 @@ func Indent(indent int, message string) string {
 	}
 
 	var sb strings.Builder
-	scanner := bufio.NewScanner(strings.NewReader(message))
-	for scanner.Scan() {
+	for line := range strings.Lines(message) {
+		line = strings.TrimSuffix(strings.TrimSuffix(line, "\n"), "\r")
 		sb.WriteString(indentTxt.String())
-		sb.WriteString(scanner.Text())
+		sb.WriteString(line)
 		sb.WriteString("\n")
 	}
 	return sb.String()

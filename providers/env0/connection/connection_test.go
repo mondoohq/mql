@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package connection
@@ -14,6 +14,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/vault"
 )
@@ -39,6 +40,7 @@ func TestPickOrganization(t *testing.T) {
 	// IpBlockedOrganization: {ipBlocked: true, id, name}
 	_, err = pickOrganization([]organization{{ID: "org-1", Name: "Acme", IPBlocked: true}})
 	assert.ErrorContains(t, err, "blocks requests from this IP address")
+	assert.ErrorIs(t, err, llx.ErrForbidden)
 }
 
 func TestOrganizationIDDiscoveredOnce(t *testing.T) {
@@ -119,4 +121,21 @@ func TestMemo(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 2, v)
 	assert.Equal(t, 2, builds, "a successful build is reused")
+}
+
+// Synthetic: an API key the organization list refuses; no target showed this.
+func TestOrganizationIDRejectedKey(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusUnauthorized)
+	}))
+	defer srv.Close()
+	t.Setenv(EnvOrganizationID, "")
+	conn, err := NewEnv0Connection(1, &inventory.Asset{}, &inventory.Config{
+		Options:     map[string]string{OptionAPIEndpoint: srv.URL},
+		Credentials: []*vault.Credential{vault.NewPasswordCredential("k", "s")},
+	})
+	require.NoError(t, err)
+
+	_, err = conn.OrganizationID(context.Background())
+	assert.ErrorIs(t, err, llx.ErrUnauthenticated)
 }

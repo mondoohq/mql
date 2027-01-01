@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 import core
@@ -56,7 +56,8 @@ jenkins.security @defaults("securityEnabled csrfProtectionEnabled") @maturity("e
   // True when a request without credentials to the controller's remote API
   // is answered with its data, which happens when anonymous users hold
   // Overall/Read under any authorization strategy, or when security is
-  // disabled. A redirect to a login page counts as refused.
+  // disabled. A redirect to a login page counts as refused, one to the same
+  // API at another address (http to https) is followed.
   anonymousReadAllowed() bool
   // Security realm that authenticates users
   //

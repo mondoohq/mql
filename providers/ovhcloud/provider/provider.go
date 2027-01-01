@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package provider
@@ -64,7 +64,7 @@ func ParseFlags(connector string, flags map[string]*llx.Primitive) *inventory.Co
 			conf.Options[opt] = v
 		}
 	}
-	for _, cred := range []string{connection.CredApplicationSecret, connection.CredConsumerKey, connection.CredClientSecret} {
+	for _, cred := range []string{connection.CredApplicationSecret, connection.CredConsumerKey, connection.CredClientSecret, connection.CredAccessToken} {
 		if v := str(cred); v != "" {
 			conf.Credentials = append(conf.Credentials, vault.NewPasswordCredential(cred, v))
 		}

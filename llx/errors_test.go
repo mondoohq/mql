@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package llx
@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/types"
+	"go.mondoo.com/mql/utils/multierr"
 )
 
 func TestKindOf(t *testing.T) {
@@ -196,4 +197,42 @@ func TestErrorMarshalZerologObject(t *testing.T) {
 func logTo(buf *bytes.Buffer) *zerolog.Event {
 	l := zerolog.New(buf)
 	return l.Log()
+}
+
+// The errors a block collects per element: each classified one is found, in
+// order, through wrapping and errors.Join; an unclassified one adds nothing.
+func TestClassifiedErrorsLookThroughCollectedErrors(t *testing.T) {
+	forbidden := Forbidden(errors.New("permission denied"))
+	notApplicable := NotApplicable(errors.New("not served"))
+	var collected multierr.Errors
+	collected.Add(errors.New("timeout"), forbidden, fmt.Errorf("reading x: %w", notApplicable), forbidden)
+	agg := collected.Deduplicate()
+
+	assert.Equal(t, []*Error{forbidden, notApplicable}, ClassifiedErrors(agg))
+	assert.Equal(t, forbidden, Classified(agg))
+	assert.Equal(t, ErrorKind_ERROR_KIND_FORBIDDEN, KindOf(agg))
+	assert.Equal(t, ErrorKind_ERROR_KIND_FORBIDDEN, ErrorDetailOf(agg).GetKind())
+
+	wrapped := fmt.Errorf("map: %w", agg)
+	assert.Equal(t, ErrorKind_ERROR_KIND_FORBIDDEN, KindOf(wrapped))
+	assert.Len(t, ClassifiedErrors(errors.Join(errors.New("x"), wrapped)), 2)
+
+	// A kind does not make a sentinel match: errors.Is still stops at the
+	// collected errors, so one element's error never stands for all of them.
+	assert.False(t, errors.Is(agg, ErrForbidden))
+
+	var plain multierr.Errors
+	plain.Add(errors.New("a"), errors.New("b"))
+	assert.Nil(t, Classified(plain.Deduplicate()))
+	assert.Nil(t, ErrorDetailOf(plain.Deduplicate()))
+	assert.Equal(t, ErrorKind_ERROR_KIND_UNSPECIFIED, KindOf(plain.Deduplicate()))
+	assert.Empty(t, ClassifiedErrors(nil))
+}
+
+// An unclassified Error, such as a coverage gap with only a partition, does not
+// hide a classified one it wraps.
+func TestClassifiedLooksPastAnUnclassifiedError(t *testing.T) {
+	inner := Forbidden(errors.New("denied"))
+	outer := NewError(ErrorKind_ERROR_KIND_UNSPECIFIED, inner, WithScope(ErrorScope_ERROR_SCOPE_PARTITION, "eu-west-1"))
+	assert.Equal(t, inner, Classified(outer))
 }

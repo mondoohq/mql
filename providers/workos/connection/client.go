@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package connection
@@ -17,6 +17,7 @@ import (
 
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
 
 // pageLimit is the largest page the WorkOS list endpoints accept.
@@ -121,7 +122,7 @@ func classify(err *APIError) error {
 		}
 		return llx.TooManyRequests(err)
 	case err.StatusCode >= 500:
-		return llx.Unavailable(err)
+		return plugin.ClassifyHTTPStatus(err, err.StatusCode, nil)
 	default:
 		return err
 	}

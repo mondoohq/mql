@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 import core
@@ -417,7 +417,9 @@ private ibm.iam.user @defaults("userId state") {
 // IBM Cloud IAM trusted profile
 //
 // An identity that compute resources and federated users assume to receive
-// access, with its last authentication.
+// access, with its last authentication, who may assume it (claim rules,
+// compute resource links, and identities), and the access it grants (policies
+// and access groups).
 private ibm.iam.trustedProfile @defaults("name") {
   // Trusted profile ID
   id string
@@ -435,6 +437,107 @@ private ibm.iam.trustedProfile @defaults("name") {
   lastAuthentication() time
   // Number of authentications recorded for the profile
   authenticationCount() int
+  // Claim rules: the conditions under which federated users or compute resources may assume the profile
+  claimRules() []ibm.iam.trustedProfile.claimRule
+  // Links to the specific compute resources that may assume the profile
+  links() []ibm.iam.trustedProfile.link
+  // Users, service IDs, and CRNs that may assume the profile
+  identities() []ibm.iam.trustedProfile.identity
+  // Access policies assigned to the profile directly, not through an access group
+  policies() []ibm.iam.policy
+  // Access groups the profile is a member of
+  accessGroups() []ibm.iam.accessGroup
+}
+
+// IBM Cloud IAM trusted profile claim rule
+//
+// A rule that lets every federated user or compute resource matching its
+// conditions assume the trusted profile. The type says which: Profile-SAML
+// rules match the claims of users of the identity provider in realmName,
+// Profile-CR rules match the attributes of compute resources of crType. All
+// conditions of a rule must hold.
+private ibm.iam.trustedProfile.claimRule @defaults("type name") {
+  // Claim rule ID
+  id string
+  // Claim rule name; empty when the rule has none
+  name string
+  // Rule type: Profile-SAML (federated users) or Profile-CR (compute resources)
+  type string
+  // Realm of the identity provider a Profile-SAML rule applies to; empty for Profile-CR rules
+  realmName string
+  // Compute resource type a Profile-CR rule applies to; empty for Profile-SAML rules
+  //
+  // One of VSI, PVS, BMS, IKS_SA, ROKS_SA, or CE.
+  crType string
+  // Conditions of the rule
+  //
+  // Each entry has `claim` (the claim or attribute evaluated), `operator`
+  // (EQUALS, NOT_EQUALS, EQUALS_IGNORE_CASE, NOT_EQUALS_IGNORE_CASE, CONTAINS,
+  // or IN), and `value` (the JSON-encoded value compared against, so a string
+  // carries its quotes).
+  conditions []dict
+  // Lifetime in seconds of a session started through the rule; null when IBM Cloud returns none
+  sessionExpirationSeconds int
+  // Creation timestamp
+  createdAt time
+  // Last modification timestamp
+  modifiedAt time
+}
+
+// IBM Cloud IAM trusted profile link
+//
+// A link that lets one compute resource assume the trusted profile: a virtual
+// server instance, or a service account of a Kubernetes Service or OpenShift
+// cluster, or a Code Engine component.
+private ibm.iam.trustedProfile.link @defaults("crType resourceCrn") {
+  // Link ID
+  id string
+  // Link name; empty when the link has none
+  name string
+  // Compute resource type
+  //
+  // One of VSI, PVS, BMS, IKS_SA, ROKS_SA, or CE.
+  crType string
+  // Whether the link grants access to a compute resource of another account; null when IBM Cloud does not say
+  crossAccount bool
+  // CRN of the linked compute resource
+  resourceCrn string
+  // Kubernetes namespace of the linked service account (IKS_SA and ROKS_SA links)
+  namespace string
+  // Name of the linked service account (IKS_SA and ROKS_SA links)
+  resourceName string
+  // Component type of the linked Code Engine resource (CE links)
+  componentType string
+  // Component name of the linked Code Engine resource (CE links)
+  componentName string
+  // Creation timestamp
+  createdAt time
+  // Last modification timestamp
+  modifiedAt time
+  // Linked virtual server instance (VSI links); null for other link types, and when the instance is not listed in vpcInstances
+  instance() ibm.vpc.instance
+  // Linked cluster (IKS_SA and ROKS_SA links); null for other link types, and when the cluster is not listed in kubernetesClusters
+  cluster() ibm.kubernetes.cluster
+}
+
+// IBM Cloud IAM trusted profile identity
+//
+// A user, service ID, or CRN that is allowed to assume the trusted profile.
+private ibm.iam.trustedProfile.identity @defaults("type identifier") {
+  // IAM ID of the identity
+  iamId string
+  // Identifier of the identity: the IAM ID of a user, the ID of a service ID, or a CRN
+  identifier string
+  // Identity type: user, serviceid, or crn
+  type string
+  // Accounts from which a user may assume the profile (user identities)
+  accounts []string
+  // Description of the identity
+  description string
+  // User the identity names; null for other identity types, and when the user is not listed in iamUsers
+  user() ibm.iam.user
+  // Service ID the identity names; null for other identity types, and when the service ID is not listed in iamServiceIds
+  serviceId() ibm.iam.serviceId
 }
 
 // IBM Cloud VPC region
