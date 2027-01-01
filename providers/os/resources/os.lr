@@ -3138,7 +3138,9 @@ auditd.config {
 // watches, and syscall rules. By default the rules are read the way
 // augenrules assembles them: the top-level *.rules files in
 // /etc/audit/rules.d in natural sort order, falling back to
-// /etc/audit/audit.rules when that directory has none. Pass a path to
+// /etc/audit/audit.rules when that directory has none. On a host whose
+// audit service does not run augenrules (the default on RHEL 6, Debian 8
+// and Ubuntu 16.04) only the file it loads is read. Pass a path to
 // point at a different file or directory. When no rules are found the
 // rule lists are empty and `exists` is false, so a check can tell a
 // missing ruleset apart from one that lacks a rule. Use this to confirm
