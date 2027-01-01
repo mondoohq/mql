@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 //go:build !windows
@@ -64,7 +64,7 @@ type ctxRunner struct {
 
 func (c *ctxRunner) RunCommandContext(ctx context.Context, command string) (*shared.Command, error) {
 	if !strings.Contains(command, "head -c") {
-		return c.shellRunner.RunCommand(command)
+		return c.RunCommand(command)
 	}
 	defer close(c.finished)
 	close(c.started)
