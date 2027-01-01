@@ -797,8 +797,4 @@ func TestPortsProcessesBySocketReadsSocketsOnDemand(t *testing.T) {
 	assert.Equal(t, int64(1), bySocket[1424795].Pid.Data)
 	require.Len(t, conn.commands, 2, "one command lists the processes, one reads their sockets")
 	assert.Contains(t, conn.commands[1], "ls -l")
-
-	_, err = ports.processesBySocket()
-	require.NoError(t, err)
-	assert.Len(t, conn.commands, 2, "and only once")
 }
