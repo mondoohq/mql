@@ -218,14 +218,24 @@ func (c *mqlNetwork) ipv6() ([]any, error) {
 // global one sat on en0. Where no routable address remains the field reads
 // null, which is the answer a host with no default route already gets.
 func (c *mqlNetwork) primaryIPByDefaultRoute(version uint8, defaultDests []string) (llx.RawIP, error) {
+	ip, _, err := c.findPrimaryIP(version, defaultDests)
+	return ip, err
+}
+
+// findPrimaryIP is primaryIPByDefaultRoute's search. It also returns the
+// address resource when the search found the address on an interface, so the
+// ipAddress resource can hand that one back rather than build a second one for
+// the same address. The resource is nil when the route itself named a source address
+// that its interface does not report, and the address is unset where no routable one remains.
+func (c *mqlNetwork) findPrimaryIP(version uint8, defaultDests []string) (llx.RawIP, *mqlIpAddress, error) {
 	routes := c.GetRoutes()
 	if routes.Error != nil {
-		return llx.RawIP{}, routes.Error
+		return llx.RawIP{}, nil, routes.Error
 	}
 
 	defaults := routes.Data.GetDefaults()
 	if defaults.Error != nil {
-		return llx.RawIP{}, defaults.Error
+		return llx.RawIP{}, nil, defaults.Error
 	}
 
 	destSet := make(map[string]bool, len(defaultDests))
@@ -249,7 +259,12 @@ func (c *mqlNetwork) primaryIPByDefaultRoute(version uint8, defaultDests []strin
 		// The address the route itself says traffic leaves from. It need not
 		// be on the interface: a host routing with BGP sends from its loopback.
 		if src := llx.ParseIP(route.Source.Data); isPrimaryIPCandidate(src, version) {
-			return src, nil
+			// Several interfaces can carry the same address; the one the
+			// route uses has the matching gateway and subnet.
+			if iface := route.GetIface(); iface.Error == nil {
+				return src, interfaceIPAddress(iface.Data, src), nil
+			}
+			return src, nil, nil
 		}
 
 		iface := route.GetIface()
@@ -274,11 +289,116 @@ func (c *mqlNetwork) primaryIPByDefaultRoute(version uint8, defaultDests []strin
 			if !isPrimaryIPCandidate(ip.Data, version) {
 				continue
 			}
-			return ip.Data, nil
+			return ip.Data, ipAddr, nil
 		}
 	}
 
-	return llx.RawIP{}, nil
+	return llx.RawIP{}, nil, nil
+}
+
+// interfaceIPAddress returns the resource of ip on iface, or nil when the
+// interface does not report that address.
+func interfaceIPAddress(iface *mqlNetworkInterface, ip llx.RawIP) *mqlIpAddress {
+	if iface == nil {
+		return nil
+	}
+	ips := iface.GetIps()
+	if ips.Error != nil {
+		return nil
+	}
+	for _, ipRes := range ips.Data {
+		if addr, ok := ipRes.(*mqlIpAddress); ok && addr.Ip.Data.Equal(ip.IP) {
+			return addr
+		}
+	}
+	return nil
+}
+
+// ipAddressResource returns the address resource of the interface that carries
+// ip. An address no interface reports has no network context to give, so its
+// other fields are null.
+func (c *mqlNetwork) ipAddressResource(ip llx.RawIP) (*mqlIpAddress, error) {
+	interfaces := c.GetInterfaces()
+	if interfaces.Error != nil {
+		return nil, interfaces.Error
+	}
+	for _, ifaceRes := range interfaces.Data {
+		iface, _ := ifaceRes.(*mqlNetworkInterface)
+		if addr := interfaceIPAddress(iface, ip); addr != nil {
+			return addr, nil
+		}
+	}
+
+	// The ID differs from the plain address the cloud instance metadata uses
+	// for its own ipAddress, which does have a subnet and a gateway.
+	res, err := CreateResource(c.MqlRuntime, "ipAddress", map[string]*llx.RawData{
+		"__id":      llx.StringData("route-source/" + ip.IP.String()),
+		"ip":        llx.IPData(ip),
+		"subnet":    llx.NilData,
+		"cidr":      llx.NilData,
+		"broadcast": llx.NilData,
+		"gateway":   llx.NilData,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlIpAddress), nil
+}
+
+// initIpAddress answers a bare `ipAddress` query with the address the host is
+// reached at.
+//
+// The resource is otherwise only ever built with its values already supplied,
+// by network.interfaces and by the cloud instance metadata. Reached on its own
+// -- which the os.base.ipAddress alias invites -- it had nothing to resolve
+// from, so every field came back null and the runtime logged "provider
+// returned no data and no error for a field" five times over.
+//
+// The answer is the primary IPv4 address, or the primary IPv6 one on a host
+// with no IPv4 default route, matching network.primaryIPv4 and primaryIPv6
+// down to the link-local addresses those skip.
+func initIpAddress(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
+	// The args-already-complete fast path: network.interfaces and the cloud
+	// instance metadata both pass every field.
+	if len(args) > 0 {
+		return args, nil, nil
+	}
+
+	obj, err := CreateResource(runtime, "network", map[string]*llx.RawData{})
+	if err != nil {
+		return nil, nil, err
+	}
+	network, ok := obj.(*mqlNetwork)
+	if !ok {
+		return nil, nil, errors.New("cannot determine the network configuration of this system")
+	}
+
+	for _, candidate := range []struct {
+		version uint8
+		dests   []string
+	}{
+		{4, []string{"0.0.0.0/0", "0.0.0.0", "default"}},
+		{6, []string{"::/0", "::"}},
+	} {
+		ip, res, err := network.findPrimaryIP(candidate.version, candidate.dests)
+		if err != nil {
+			return nil, nil, err
+		}
+		if ip.IP == nil {
+			continue
+		}
+		if res == nil {
+			if res, err = network.ipAddressResource(ip); err != nil {
+				return nil, nil, err
+			}
+		}
+		return nil, res, nil
+	}
+
+	// Falling through to an empty args map is what produced the null fields.
+	// A host with no default route has no address to be reached at, and saying
+	// so is the honest answer.
+	return nil, nil, errors.New("this system has no routable IP address on a default route")
 }
 
 // compareDefaultRoutes orders default routes by which one the host uses. A
