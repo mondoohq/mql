@@ -795,6 +795,6 @@ func TestPortsProcessesBySocketReadsSocketsOnDemand(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, bySocket, 1)
 	assert.Equal(t, int64(1), bySocket[1424795].Pid.Data)
-	require.Len(t, conn.commands, 2, "one command lists the processes, one reads their sockets")
-	assert.Contains(t, conn.commands[1], "ls -l")
+	require.Len(t, conn.commands, 3, "one command checks for hidepid, one lists the processes, one reads their sockets")
+	assert.Contains(t, conn.commands[2], "ls -l")
 }
