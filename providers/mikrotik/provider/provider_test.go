@@ -54,6 +54,7 @@ func TestParseCLI_Defaults(t *testing.T) {
 	assert.Equal(t, int32(0), conf.Port, "port is left unset so the connection can pick the protocol default")
 	assert.False(t, conf.Insecure)
 	assert.NotContains(t, conf.Options, "tls")
+	assert.NotContains(t, conf.Options, "plaintext")
 
 	// the user is preserved as a credential even without a password
 	require.Len(t, conf.Credentials, 1)
@@ -75,4 +76,37 @@ func TestParseCLI_PortFlag(t *testing.T) {
 
 	conf := res.Asset.Connections[0]
 	assert.Equal(t, "8729", conf.Options["port"])
+}
+
+func TestParseCLI_Plaintext(t *testing.T) {
+	s := &Service{Service: plugin.NewService()}
+
+	res, err := s.ParseCLI(&plugin.ParseCLIReq{
+		Connector: "mikrotik",
+		Args:      []string{"admin@192.168.88.1"},
+		Flags: map[string]*llx.Primitive{
+			"plaintext": llx.BoolPrimitive(true),
+			"tls":       llx.BoolPrimitive(false),
+		},
+	})
+	require.NoError(t, err)
+
+	conf := res.Asset.Connections[0]
+	assert.Equal(t, "true", conf.Options["plaintext"])
+	assert.NotContains(t, conf.Options, "tls")
+}
+
+func TestParseCLI_TLSAndPlaintextConflict(t *testing.T) {
+	s := &Service{Service: plugin.NewService()}
+
+	_, err := s.ParseCLI(&plugin.ParseCLIReq{
+		Connector: "mikrotik",
+		Args:      []string{"admin@192.168.88.1"},
+		Flags: map[string]*llx.Primitive{
+			"plaintext": llx.BoolPrimitive(true),
+			"tls":       llx.BoolPrimitive(true),
+		},
+	})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "mutually exclusive")
 }
