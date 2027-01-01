@@ -256,20 +256,41 @@ func instanceAddress(base *url.URL) string {
 	return host + "/" + p
 }
 
-func newGitLabGroupID(groupID int64) string {
-	return "//platformid.api.mondoo.app/runtime/gitlab/group/" + strconv.FormatInt(groupID, 10)
+// platformIDScope returns the host segment ("/host/<address>") that the
+// platform ids of groups and projects carry on every instance other than
+// gitlab.com. Group and project numbers and paths are only unique within one
+// instance. gitlab.com has no such segment, which keeps the ids its assets
+// always had. A port that is the default of the URL's scheme is dropped, so
+// that an instance has the same ids with and without it.
+func platformIDScope(base *url.URL) string {
+	if base == nil {
+		return ""
+	}
+	u := *base
+	if (u.Scheme == "https" && u.Port() == "443") || (u.Scheme == "http" && u.Port() == "80") {
+		u.Host = strings.TrimSuffix(u.Host, ":"+u.Port())
+	}
+	address := instanceAddress(&u)
+	if address == "" || isGitLabSaaS(address) {
+		return ""
+	}
+	return "/host/" + address
 }
 
-func newGitLabGroupIDFromPath(groupPath string) string {
-	return "//platformid.api.mondoo.app/runtime/gitlab/group/" + groupPath
+func newGitLabGroupID(scope string, groupID int64) string {
+	return newGitLabGroupIDFromPath(scope, strconv.FormatInt(groupID, 10))
 }
 
-func newGitLabProjectID(groupID int64, projectID int64) string {
-	return "//platformid.api.mondoo.app/runtime/gitlab/group/" + strconv.FormatInt(groupID, 10) + "/project/" + strconv.FormatInt(projectID, 10)
+func newGitLabGroupIDFromPath(scope string, groupPath string) string {
+	return "//platformid.api.mondoo.app/runtime/gitlab" + scope + "/group/" + groupPath
 }
 
-func newGitLabProjectIDFromPaths(groupPath string, projectPath string) string {
-	return "//platformid.api.mondoo.app/runtime/gitlab/group/" + groupPath + "/project/" + projectPath
+func newGitLabProjectID(scope string, groupID int64, projectID int64) string {
+	return newGitLabProjectIDFromPaths(scope, strconv.FormatInt(groupID, 10), strconv.FormatInt(projectID, 10))
+}
+
+func newGitLabProjectIDFromPaths(scope string, groupPath string, projectPath string) string {
+	return newGitLabGroupIDFromPath(scope, groupPath) + "/project/" + projectPath
 }
 
 func (s *Service) detect(asset *inventory.Asset, conn *connection.GitLabConnection) error {
@@ -303,32 +324,34 @@ func (s *Service) detect(asset *inventory.Asset, conn *connection.GitLabConnecti
 		} else if group, gerr := conn.Group(); gerr == nil && group != nil {
 			groupID, groupFullPath = group.ID, group.FullPath
 		}
-		s.detectAsProject(asset, groupID, groupFullPath, project)
+		s.detectAsProject(asset, conn, groupID, groupFullPath, project)
 	} else {
 		group, err := conn.Group()
 		if err != nil {
 			return err
 		}
-		s.detectAsGroup(asset, group)
+		s.detectAsGroup(asset, conn, group)
 	}
 	return nil
 }
 
-func (s *Service) detectAsProject(asset *inventory.Asset, groupID int64, groupFullPath string, project *gitlab.Project) {
+func (s *Service) detectAsProject(asset *inventory.Asset, conn *connection.GitLabConnection, groupID int64, groupFullPath string, project *gitlab.Project) {
+	scope := platformIDScope(conn.Client().BaseURL())
 	asset.Platform = projectPlatform()
 	asset.Name = "GitLab Project " + project.Name
 	asset.PlatformIds = []string{
-		newGitLabProjectID(groupID, project.ID),
-		newGitLabProjectIDFromPaths(groupFullPath, project.Path), // for backwards compatibility with v8
+		newGitLabProjectID(scope, groupID, project.ID),
+		newGitLabProjectIDFromPaths(scope, groupFullPath, project.Path), // for backwards compatibility with v8
 	}
 }
 
-func (s *Service) detectAsGroup(asset *inventory.Asset, group *gitlab.Group) error {
+func (s *Service) detectAsGroup(asset *inventory.Asset, conn *connection.GitLabConnection, group *gitlab.Group) error {
+	scope := platformIDScope(conn.Client().BaseURL())
 	asset.Platform = groupPlatform()
 	asset.Name = "GitLab Group " + group.Name
 	asset.PlatformIds = []string{
-		newGitLabGroupID(group.ID),
-		newGitLabGroupIDFromPath(group.FullPath), // for backwards compatibility with v8
+		newGitLabGroupID(scope, group.ID),
+		newGitLabGroupIDFromPath(scope, group.FullPath), // for backwards compatibility with v8
 	}
 	return nil
 }

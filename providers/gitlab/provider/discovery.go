@@ -288,7 +288,7 @@ func (s *Service) discoverGroups(root *inventory.Asset, conn *connection.GitLabC
 		Connections: []*inventory.Config{conf},
 	}
 
-	s.detectAsGroup(asset, group)
+	s.detectAsGroup(asset, conn, group)
 
 	groups := []*gitlab.Group{group}
 	assets := []*inventory.Asset{asset}
@@ -355,7 +355,7 @@ func (s *Service) discoverProjects(root *inventory.Asset, conn *connection.GitLa
 				Connections: []*inventory.Config{conf},
 			}
 
-			s.detectAsProject(asset, ownerID, ownerPath, project)
+			s.detectAsProject(asset, conn, ownerID, ownerPath, project)
 
 			assets = append(assets, asset)
 			projects[project.ID] = project
@@ -411,7 +411,7 @@ func (s *Service) convertGitlabGroupsToAssetGroups(groups []*gitlab.Group, conn 
 		asset := &inventory.Asset{
 			Connections: []*inventory.Config{conf},
 		}
-		err := s.detectAsGroup(asset, group)
+		err := s.detectAsGroup(asset, conn, group)
 		if err != nil {
 			log.Error().Err(err).Msg("cannot detect as group")
 			continue
