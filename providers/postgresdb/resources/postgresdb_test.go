@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -180,6 +180,28 @@ func TestRedactOptions(t *testing.T) {
 	want := []any{"user=remoteuser", "host=remote", "password_required=false"}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("redactOptions = %v, want %v", got, want)
+	}
+}
+
+// Measured: PostgreSQL 18, 2026-12-21. The access-control list of a table on
+// which u_opts and g1 both granted SELECT to u_inf:
+// {u_opts=arwdDxtm/u_opts,g1=r*/u_opts,u_inf=r/g1,u_inf=r*/u_opts}
+func TestMergeGrants(t *testing.T) {
+	got := mergeGrants([]aclGrant{
+		{"u_opts", "SELECT", false},
+		{"g1", "SELECT", true},
+		{"u_inf", "SELECT", false},
+		{"u_inf", "SELECT", true},
+		{"u_opts", "INSERT", false},
+	})
+	want := []aclGrant{
+		{"u_opts", "SELECT", false},
+		{"g1", "SELECT", true},
+		{"u_inf", "SELECT", true},
+		{"u_opts", "INSERT", false},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("mergeGrants = %v, want %v", got, want)
 	}
 }
 

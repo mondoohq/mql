@@ -1,15 +1,26 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/digitalocean/godo"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
 )
+
+// Synthetic: no engine is documented without log sinks, so every engine asks; a refused listing carries the forbidden kind.
+func TestLogsinksRefusalIsClassified(t *testing.T) {
+	rt := statusRuntime(t, map[string]route{
+		"/v2/databases/db1/logsink": {403, `{"id":"forbidden","message":"You are not authorized to perform this operation"}`},
+	})
+	_, err := dbWithEngine(rt, "valkey").logsinks()
+	assert.True(t, errors.Is(err, llx.ErrForbidden), "%v", err)
+}
 
 func TestLogsinkArgs_Rsyslog(t *testing.T) {
 	args, err := logsinkArgs("db-1", &godo.DatabaseLogsink{

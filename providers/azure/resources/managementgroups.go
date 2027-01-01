@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -356,7 +356,7 @@ func (a *mqlAzureManagementGroup) roleAssignments() ([]any, error) {
 	for pager.More() {
 		page, err := pager.NextPage(ctx)
 		if err != nil {
-			return nil, err
+			return nil, classifyAzureRefusal(err, "Microsoft.Authorization/roleAssignments/read")
 		}
 		for _, ra := range page.Value {
 			if ra == nil {

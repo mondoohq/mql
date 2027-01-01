@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -130,6 +130,9 @@ func resolveServiceAccountRef(runtime *plugin.Runtime, raw, fallbackProjectId st
 	if projectId == "" || email == "" {
 		return nil, nil
 	}
+	if email == defaultServiceAccountAlias {
+		return projectDefaultServiceAccount(runtime, projectId)
+	}
 	res, err := NewResource(runtime, "gcp.project.iamService.serviceAccount", map[string]*llx.RawData{
 		"projectId": llx.StringData(projectId),
 		"email":     llx.StringData(email),
@@ -213,8 +216,10 @@ func resolveArtifactRegistryRepoRef(runtime *plugin.Runtime, project, location, 
 
 // parentFolderFromId resolves the typed folder for a Cloud Resource Manager
 // parent reference. It returns nil when the parent is not a folder (for example
-// an organization or an empty reference), leaving the caller to mark the field
-// null.
+// an organization or an empty reference), leaving the caller to mark the
+// field null. A folder the identity may not read (it can read a project but
+// not its folder) is a classified error under structured errors and, as
+// other unreadable references here, a null without them.
 func parentFolderFromId(parentId string, runtime *plugin.Runtime) (*mqlGcpFolder, error) {
 	const prefix = "folders/"
 	if !strings.HasPrefix(parentId, prefix) {
@@ -224,7 +229,15 @@ func parentFolderFromId(parentId string, runtime *plugin.Runtime) (*mqlGcpFolder
 		"id": llx.StringData(strings.TrimPrefix(parentId, prefix)),
 	})
 	if err != nil {
-		return nil, err
+		rerr := classifyRefusal(err, "resourcemanager.folders.get")
+		if rerr == nil {
+			return nil, err
+		}
+		if !plugin.StructuredErrors() {
+			log.Warn().Err(err).Str("folder", parentId).Msg("cannot read parent folder; reporting it as null")
+			return nil, nil
+		}
+		return nil, rerr
 	}
 	return res.(*mqlGcpFolder), nil
 }
@@ -763,6 +776,28 @@ func cachedResource(runtime *plugin.Runtime, resourceName, id string) plugin.Res
 	return nil
 }
 
+// cachedByResourceName returns a resource already built in this runtime whose id
+// is its full resource name (projects/{project}/locations/...), or nil.
+//
+// Several APIs, Vertex AI among them, answer with the project number in the
+// name, while a caller usually has the project id. Both spellings are tried;
+// the number is known once the project itself is cached.
+func cachedByResourceName(runtime *plugin.Runtime, resourceName, name string) plugin.Resource {
+	if cached := cachedResource(runtime, resourceName, name); cached != nil {
+		return cached
+	}
+	projectId := parseProjectFromPath(name)
+	project, ok := cachedResource(runtime, ResourceGcpProject, projectId).(*mqlGcpProject)
+	if !ok || !project.Number.IsSet() || project.Number.Data == "" {
+		return nil
+	}
+	_, rest, ok := strings.Cut(name, "projects/"+projectId+"/")
+	if !ok {
+		return nil
+	}
+	return cachedResource(runtime, resourceName, "projects/"+project.Number.Data+"/"+rest)
+}
+
 // secretProtoFields names, per protobuf message type, the fields that hold
 // secret material and never reach a dict: environment variable values (the
 // names stay), inline source archives, and container build argument values
@@ -1169,4 +1204,22 @@ func resolveLocationScopedRef(ref, kind, defaultProject string, defaultProjectNu
 		}
 	}
 	return nil, nil
+}
+
+// projectDefaultServiceAccount resolves the project's Compute Engine default
+// service account, which is what GKE means by the "default" it reports for a
+// node pool or node auto-provisioning config that names no service account.
+// Nil when the project reports none.
+func projectDefaultServiceAccount(runtime *plugin.Runtime, projectId string) (*mqlGcpProjectIamServiceServiceAccount, error) {
+	obj, err := CreateResource(runtime, "gcp.project.computeService", map[string]*llx.RawData{
+		"projectId": llx.StringData(projectId),
+	})
+	if err != nil {
+		return nil, err
+	}
+	sa := obj.(*mqlGcpProjectComputeService).GetDefaultServiceAccount()
+	if sa.Error != nil {
+		return nil, sa.Error
+	}
+	return sa.Data, nil
 }

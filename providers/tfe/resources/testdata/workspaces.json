@@ -26,11 +26,48 @@
         "inherits-project-auto-destroy": false
       },
       "relationships": {
-        "project": { "data": { "id": "prj-W6k9K23oSXRHGpj3", "type": "projects" } },
-        "current-run": { "data": { "id": "run-hjy7ndEkmCtn31ps", "type": "runs" } },
-        "ssh-key": { "data": { "id": "sshkey-GxrePWre1Ezug7aM", "type": "ssh-keys" } },
-        "organization": { "data": { "id": "hashicorp", "type": "organizations" } },
-        "effective-tag-bindings": { "data": [ { "id": "etb-env", "type": "effective-tag-bindings" }, { "id": "etb-team", "type": "effective-tag-bindings" } ] }
+        "project": {
+          "data": {
+            "id": "prj-W6k9K23oSXRHGpj3",
+            "type": "projects"
+          }
+        },
+        "current-run": {
+          "data": {
+            "id": "run-hjy7ndEkmCtn31ps",
+            "type": "runs"
+          }
+        },
+        "ssh-key": {
+          "data": {
+            "id": "sshkey-GxrePWre1Ezug7aM",
+            "type": "ssh-keys"
+          }
+        },
+        "organization": {
+          "data": {
+            "id": "hashicorp",
+            "type": "organizations"
+          }
+        },
+        "agent-pool": {
+          "data": {
+            "id": "apool-yoGUFz5zcRMMz53i",
+            "type": "agent-pools"
+          }
+        },
+        "effective-tag-bindings": {
+          "data": [
+            {
+              "id": "etb-env",
+              "type": "effective-tag-bindings"
+            },
+            {
+              "id": "etb-team",
+              "type": "effective-tag-bindings"
+            }
+          ]
+        }
       }
     },
     {
@@ -50,17 +87,36 @@
           "repository-http-url": "https://github.com/hashicorp/infra",
           "service-provider": "github"
         },
-        "tag-names": ["prod"],
+        "tag-names": [
+          "prod"
+        ],
         "locked": false,
         "resource-count": 0,
         "auto-destroy-at": null,
         "inherits-project-auto-destroy": true
       },
       "relationships": {
-        "project": { "data": { "id": "prj-AwfuCJTkdai4xj9w", "type": "projects" } },
-        "current-run": { "data": null },
-        "ssh-key": { "data": null },
-        "organization": { "data": { "id": "hashicorp", "type": "organizations" } }
+        "project": {
+          "data": {
+            "id": "prj-AwfuCJTkdai4xj9w",
+            "type": "projects"
+          }
+        },
+        "current-run": {
+          "data": null
+        },
+        "ssh-key": {
+          "data": null
+        },
+        "organization": {
+          "data": {
+            "id": "hashicorp",
+            "type": "organizations"
+          }
+        },
+        "agent-pool": {
+          "data": null
+        }
       }
     }
   ],
@@ -79,10 +135,30 @@
         "message": "Custom message"
       }
     },
-    { "id": "etb-env", "type": "effective-tag-bindings", "attributes": { "key": "env", "value": "dev" } },
-    { "id": "etb-team", "type": "effective-tag-bindings", "attributes": { "key": "owner" } }
+    {
+      "id": "etb-env",
+      "type": "effective-tag-bindings",
+      "attributes": {
+        "key": "env",
+        "value": "dev"
+      }
+    },
+    {
+      "id": "etb-team",
+      "type": "effective-tag-bindings",
+      "attributes": {
+        "key": "owner"
+      }
+    }
   ],
   "meta": {
-    "pagination": { "current-page": 1, "next-page": null, "page-size": 20, "prev-page": null, "total-count": 2, "total-pages": 1 }
+    "pagination": {
+      "current-page": 1,
+      "next-page": null,
+      "page-size": 20,
+      "prev-page": null,
+      "total-count": 2,
+      "total-pages": 1
+    }
   }
 }

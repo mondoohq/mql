@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -54,7 +54,27 @@ func initTfeOrganization(runtime *plugin.Runtime, args map[string]*llx.RawData) 
 	return nil, res, nil
 }
 
+// twoFactorRequired reports whether an organization's authentication policy
+// makes two-factor authentication mandatory. It returns nil for a policy the
+// instance did not report or that this provider does not know, so an unread
+// policy never reads as "not required".
+func twoFactorRequired(policy tfe.AuthPolicyType) *bool {
+	var required bool
+	switch policy {
+	case tfe.AuthPolicyTwoFactor:
+		required = true
+	case tfe.AuthPolicyPassword:
+		required = false
+	default:
+		return nil
+	}
+	return &required
+}
+
 func newMqlTfeOrganization(runtime *plugin.Runtime, org *tfe.Organization) (*mqlTfeOrganization, error) {
+	if cached, ok := cachedResource[*mqlTfeOrganization](runtime, "tfe.organization", "tfe.organization/"+org.Name); ok {
+		return cached, nil
+	}
 	res, err := CreateResource(runtime, "tfe.organization", map[string]*llx.RawData{
 		"__id":                   llx.StringData("tfe.organization/" + org.Name),
 		"name":                   llx.StringData(org.Name),
@@ -63,6 +83,7 @@ func newMqlTfeOrganization(runtime *plugin.Runtime, org *tfe.Organization) (*mql
 		"createdAt":              llx.TimeDataPtr(timePtr(org.CreatedAt)),
 		"collaboratorAuthPolicy": llx.StringData(string(org.CollaboratorAuthPolicy)),
 		"twoFactorConformant":    llx.BoolData(org.TwoFactorConformant),
+		"twoFactorRequired":      llx.BoolDataPtr(twoFactorRequired(org.CollaboratorAuthPolicy)),
 		"sessionTimeoutMinutes":  llx.IntData(org.SessionTimeout),
 		"sessionRememberMinutes": llx.IntData(org.SessionRemember),
 		"costEstimationEnabled":  llx.BoolData(org.CostEstimationEnabled),
@@ -83,6 +104,9 @@ func newMqlTfeOrganization(runtime *plugin.Runtime, org *tfe.Organization) (*mql
 	if org.DefaultProject != nil {
 		mqlOrg.cacheDefaultProjectID = org.DefaultProject.ID
 	}
+	if org.DefaultAgentPool != nil {
+		mqlOrg.cacheDefaultAgentPoolID = org.DefaultAgentPool.ID
+	}
 	if org.Permissions != nil {
 		mqlOrg.canManageAPIToken = org.Permissions.CanUpdateAPIToken
 	}
@@ -90,7 +114,8 @@ func newMqlTfeOrganization(runtime *plugin.Runtime, org *tfe.Organization) (*mql
 }
 
 type mqlTfeOrganizationInternal struct {
-	cacheDefaultProjectID string
+	cacheDefaultProjectID   string
+	cacheDefaultAgentPoolID string
 	// canManageAPIToken is the caller's can-update-api-token permission on the
 	// organization.
 	canManageAPIToken bool

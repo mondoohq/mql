@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -225,27 +225,50 @@ func TestEcsContainerInstanceCluster(t *testing.T) {
 // Every non-computed field must be set, including for an instance without
 // tags or an EC2 id, so no field reports "no data and no error".
 func TestEcsContainerInstanceArgs(t *testing.T) {
-	runtime := &plugin.Runtime{Resources: &syncx.Map[plugin.Resource]{}}
 	// Synthetic: an external (non-EC2) instance with no tags.
-	args, err := ecsContainerInstanceArgs(runtime, ecstypes.ContainerInstance{
+	args, err := ecsContainerInstanceArgs(ecstypes.ContainerInstance{
 		ContainerInstanceArn: aws.String("arn:aws:ecs:us-west-2:123456789012:container-instance/prod/0a1b2c3d4e5f60718293a4b5c6d7e8f9"),
 		Ec2InstanceId:        aws.String("mi-0123456789abcdef0"),
-	}, "us-west-2", "123456789012")
+	}, "us-west-2")
 	require.NoError(t, err)
 
-	for _, field := range []string{"arn", "agentConnected", "id", "capacityProvider", "region", "status", "statusReason", "healthStatus", "runningTasksCount", "pendingTasksCount", "registeredAt", "versionInfo", "attributes", "tags", "version", "gpuDevices", "ec2Instance"} {
+	for _, field := range []string{"arn", "agentConnected", "id", "capacityProvider", "region", "status", "statusReason", "healthStatus", "runningTasksCount", "pendingTasksCount", "registeredAt", "versionInfo", "attributes", "tags", "version", "gpuDevices"} {
 		assert.Contains(t, args, field)
 	}
 	assert.Equal(t, map[string]any{}, args["tags"].Value)
-	assert.Nil(t, args["ec2Instance"].Value)
 	assert.Equal(t, "us-west-2", args["region"].Value)
 
-	args, err = ecsContainerInstanceArgs(runtime, ecstypes.ContainerInstance{
+	args, err = ecsContainerInstanceArgs(ecstypes.ContainerInstance{
 		ContainerInstanceArn: aws.String("arn:aws:ecs:us-west-2:123456789012:container-instance/prod/0a1b2c3d4e5f60718293a4b5c6d7e8f9"),
 		Tags:                 []ecstypes.Tag{{Key: aws.String("Owner"), Value: aws.String("team-a")}},
-	}, "us-west-2", "123456789012")
+	}, "us-west-2")
 	require.NoError(t, err)
 	assert.Equal(t, map[string]any{"Owner": "team-a"}, args["tags"].Value)
+}
+
+// ec2Instance is computed: when the args pre-set it, the runtime returned that
+// value (an aws.ec2.instance built with only its ARN, every other field unset)
+// and never resolved the instance.
+func TestEcsContainerInstanceArgsLeaveEc2InstanceComputed(t *testing.T) {
+	args, err := ecsContainerInstanceArgs(ecstypes.ContainerInstance{
+		ContainerInstanceArn: aws.String("arn:aws:ecs:us-west-2:123456789012:container-instance/prod/0a1b2c3d4e5f60718293a4b5c6d7e8f9"),
+		Ec2InstanceId:        aws.String("i-0123456789abcdef0"),
+	}, "us-west-2")
+	require.NoError(t, err)
+	assert.NotContains(t, args, "ec2Instance")
+}
+
+// External (ECS Anywhere) instances register with an mi- id and have no EC2
+// instance, so ec2Instance is null without an API call.
+func TestEcsInstanceEc2InstanceExternal(t *testing.T) {
+	inst := &mqlAwsEcsInstance{
+		Id:     plugin.TValue[string]{Data: "mi-0123456789abcdef0", State: plugin.StateIsSet},
+		Region: plugin.TValue[string]{Data: "us-west-2", State: plugin.StateIsSet},
+	}
+	res, err := inst.ec2Instance()
+	require.NoError(t, err)
+	assert.Nil(t, res)
+	assert.True(t, inst.Ec2Instance.IsNull())
 }
 
 // fakeEcsDescriber answers DescribeContainerInstances per cluster: an error,
@@ -317,4 +340,195 @@ func TestEcsManagedInstancesStorage(t *testing.T) {
 	assert.Equal(t, int32(120), aws.ToInt32(got.StorageSizeGiB))
 	assert.Equal(t, int32(6000), aws.ToInt32(got.Iops))
 	assert.Equal(t, int32(500), aws.ToInt32(got.ThroughputMiBps))
+}
+
+func TestEcsExecEncryptionNeedsADestination(t *testing.T) {
+	// Synthetic: AWS sends both encryption flags as false whether or not the
+	// destination they belong to is configured.
+	read := func(log *ecstypes.ExecuteCommandLogConfiguration) *mqlAwsEcsClusterExecuteCommandConfiguration {
+		res, err := newMqlEcsExecuteCommandConfiguration(testRuntime(),
+			"arn:aws:ecs:us-east-1:123456789012:cluster/web", "us-east-1", "123456789012",
+			&ecstypes.ClusterConfiguration{ExecuteCommandConfiguration: &ecstypes.ExecuteCommandConfiguration{LogConfiguration: log}})
+		require.NoError(t, err)
+		return res.(*mqlAwsEcsClusterExecuteCommandConfiguration)
+	}
+
+	none := read(nil)
+	assert.True(t, none.CloudWatchEncryptionEnabled.IsNull())
+	assert.True(t, none.S3EncryptionEnabled.IsNull())
+
+	logs := read(&ecstypes.ExecuteCommandLogConfiguration{CloudWatchLogGroupName: aws.String("exec")})
+	assert.False(t, logs.CloudWatchEncryptionEnabled.IsNull())
+	assert.False(t, logs.CloudWatchEncryptionEnabled.Data)
+	assert.True(t, logs.S3EncryptionEnabled.IsNull())
+
+	bucket := read(&ecstypes.ExecuteCommandLogConfiguration{S3BucketName: aws.String("exec"), S3EncryptionEnabled: true})
+	assert.True(t, bucket.CloudWatchEncryptionEnabled.IsNull())
+	assert.False(t, bucket.S3EncryptionEnabled.IsNull())
+	assert.True(t, bucket.S3EncryptionEnabled.Data)
+}
+
+func TestEcsTaskSetIds(t *testing.T) {
+	// Synthetic: made-up IDs in the form `ecs-svc/<digits>` that DescribeServices
+	// returned for the one task set measured in eu-west-3 on 2026-12-25; entries
+	// without an ID were not seen on a target.
+	t.Run("a service without task sets yields no IDs", func(t *testing.T) {
+		assert.Empty(t, ecsTaskSetIds(nil))
+	})
+
+	t.Run("IDs are returned in order and entries without one are skipped", func(t *testing.T) {
+		ids := ecsTaskSetIds([]ecstypes.TaskSet{
+			{Id: aws.String("ecs-svc/1111111111111111111")},
+			{},
+			{Id: aws.String("")},
+			{Id: aws.String("ecs-svc/2222222222222222222")},
+		})
+		assert.Equal(t, []string{"ecs-svc/1111111111111111111", "ecs-svc/2222222222222222222"}, ids)
+	})
+}
+
+// No AWS account was available for the container hardening fields, so the
+// cases below are synthetic, shaped after the ECS API reference for
+// ContainerDefinition, LinuxParameters, EnvironmentFile and Secret.
+
+func TestEcsContainerHardeningArgs(t *testing.T) {
+	// Synthetic: a container that sets none of the hardening fields reads empty
+	// lists and maps, and null (not 0 MiB, not "") for the unset scalars.
+	args := ecsContainerHardeningArgs(&ecstypes.ContainerDefinition{})
+	require.Empty(t, args["dockerSecurityOptions"].Value)
+	require.Empty(t, args["systemControls"].Value)
+	require.Empty(t, args["linuxDevices"].Value)
+	require.Empty(t, args["linuxTmpfs"].Value)
+	require.Empty(t, args["credentialSpecs"].Value)
+	require.Empty(t, args["firelensOptions"].Value)
+	require.Empty(t, args["environmentSecretLikeKeys"].Value)
+	require.Nil(t, args["linuxSharedMemorySizeMib"].Value)
+	require.Nil(t, args["firelensType"].Value)
+
+	// Synthetic: linuxParameters present without a shared memory size still
+	// reads null.
+	args = ecsContainerHardeningArgs(&ecstypes.ContainerDefinition{LinuxParameters: &ecstypes.LinuxParameters{}})
+	require.Nil(t, args["linuxSharedMemorySizeMib"].Value)
+
+	// Synthetic: every hardening field set.
+	args = ecsContainerHardeningArgs(&ecstypes.ContainerDefinition{
+		DockerSecurityOptions: []string{"seccomp:unconfined", "apparmor:unconfined"},
+		SystemControls: []ecstypes.SystemControl{
+			{Namespace: aws.String("net.ipv4.ip_forward"), Value: aws.String("1")},
+			{Namespace: aws.String("kernel.msgmax"), Value: aws.String("65536")},
+			{Value: aws.String("orphan")},
+		},
+		CredentialSpecs: []string{"credentialspec:arn:aws:s3:::specs/gmsa.json"},
+		LinuxParameters: &ecstypes.LinuxParameters{
+			SharedMemorySize: aws.Int32(256),
+			Devices: []ecstypes.Device{
+				{
+					HostPath:      aws.String("/dev/fuse"),
+					ContainerPath: aws.String("/dev/fuse0"),
+					Permissions:   []ecstypes.DeviceCgroupPermission{ecstypes.DeviceCgroupPermissionRead, ecstypes.DeviceCgroupPermissionMknod},
+				},
+				{HostPath: aws.String("/dev/kvm")},
+			},
+			Tmpfs: []ecstypes.Tmpfs{
+				{ContainerPath: aws.String("/run"), Size: 64, MountOptions: []string{"noexec", "nosuid"}},
+			},
+		},
+		FirelensConfiguration: &ecstypes.FirelensConfiguration{
+			Type:    ecstypes.FirelensConfigurationTypeFluentbit,
+			Options: map[string]string{"enable-ecs-log-metadata": "true"},
+		},
+		Environment: []ecstypes.KeyValuePair{
+			{Name: aws.String("DB_PASSWORD"), Value: aws.String("hunter2")},
+			{Name: aws.String("LOG_LEVEL"), Value: aws.String("debug")},
+		},
+	})
+	require.Equal(t, []any{"seccomp:unconfined", "apparmor:unconfined"}, args["dockerSecurityOptions"].Value)
+	// A system control without a namespace has no key and is left out.
+	require.Equal(t, map[string]any{"net.ipv4.ip_forward": "1", "kernel.msgmax": "65536"}, args["systemControls"].Value)
+	require.Equal(t, []any{"credentialspec:arn:aws:s3:::specs/gmsa.json"}, args["credentialSpecs"].Value)
+	require.Equal(t, int64(256), args["linuxSharedMemorySizeMib"].Value)
+	require.Equal(t, []any{
+		map[string]any{"hostPath": "/dev/fuse", "containerPath": "/dev/fuse0", "permissions": []any{"read", "mknod"}},
+		// A device without a container path keeps a null, not an empty path.
+		map[string]any{"hostPath": "/dev/kvm", "containerPath": nil, "permissions": []any{}},
+	}, args["linuxDevices"].Value)
+	require.Equal(t, []any{
+		map[string]any{"containerPath": "/run", "sizeMib": int64(64), "mountOptions": []any{"noexec", "nosuid"}},
+	}, args["linuxTmpfs"].Value)
+	require.Equal(t, "fluentbit", args["firelensType"].Value)
+	require.Equal(t, map[string]any{"enable-ecs-log-metadata": "true"}, args["firelensOptions"].Value)
+	require.Equal(t, []any{"DB_PASSWORD"}, args["environmentSecretLikeKeys"].Value)
+}
+
+func TestEcsEnvironmentSecretLikeKeys(t *testing.T) {
+	// Synthetic: only names are matched. A benign name with a secret-looking
+	// value is not reported, and the result is sorted without duplicates.
+	got := ecsEnvironmentSecretLikeKeys([]ecstypes.KeyValuePair{
+		{Name: aws.String("SMTP_TOKEN"), Value: aws.String("x")},
+		{Name: aws.String("REGION"), Value: aws.String("password=hunter2")},
+		{Name: aws.String("API_KEY"), Value: aws.String("x")},
+		{Name: aws.String("KMS_KEY_ID"), Value: aws.String("x")},
+		{Name: aws.String("API_KEY"), Value: aws.String("y")},
+		{Value: aws.String("secret")},
+	})
+	require.Equal(t, []any{"API_KEY", "SMTP_TOKEN"}, got)
+
+	// Synthetic: no environment reads an empty list, not null.
+	got = ecsEnvironmentSecretLikeKeys(nil)
+	require.NotNil(t, got)
+	require.Empty(t, got)
+}
+
+func TestEcsEnvironmentFileS3Location(t *testing.T) {
+	// Synthetic: an S3 object ARN splits at the first slash; the key keeps the
+	// rest of the path.
+	bucket, key, ok := ecsEnvironmentFileS3Location("arn:aws:s3:::config-bucket/envs/prod/app.env")
+	require.True(t, ok)
+	require.Equal(t, "config-bucket", bucket)
+	require.Equal(t, "envs/prod/app.env", key)
+
+	// Synthetic: another partition.
+	bucket, key, ok = ecsEnvironmentFileS3Location("arn:aws-us-gov:s3:::gov-bucket/app.env")
+	require.True(t, ok)
+	require.Equal(t, "gov-bucket", bucket)
+	require.Equal(t, "app.env", key)
+
+	// Synthetic: a bucket ARN without an object, another service's ARN, and
+	// values that are no ARN at all name no S3 object.
+	for _, v := range []string{
+		"arn:aws:s3:::config-bucket",
+		"arn:aws:s3:::config-bucket/",
+		"arn:aws:ssm:us-east-1:123456789012:parameter/app/env",
+		"s3://config-bucket/app.env",
+		"",
+	} {
+		_, _, ok := ecsEnvironmentFileS3Location(v)
+		require.False(t, ok, v)
+	}
+}
+
+func TestEcsSecretsManagerSecretArn(t *testing.T) {
+	const secretArn = "arn:aws:secretsmanager:us-east-1:123456789012:secret:prod/db-AbCdEf"
+	// Synthetic: a plain secret ARN is returned as is.
+	require.Equal(t, secretArn, ecsSecretsManagerSecretArn(secretArn))
+	// Synthetic: the JSON key, version stage and version ID are cut off, also
+	// when some of them are left empty.
+	require.Equal(t, secretArn, ecsSecretsManagerSecretArn(secretArn+":password:AWSCURRENT:"))
+	require.Equal(t, secretArn, ecsSecretsManagerSecretArn(secretArn+":password::"))
+	// Synthetic: another partition.
+	require.Equal(t, "arn:aws-cn:secretsmanager:cn-north-1:123456789012:secret:app-XyZ123",
+		ecsSecretsManagerSecretArn("arn:aws-cn:secretsmanager:cn-north-1:123456789012:secret:app-XyZ123"))
+
+	// Synthetic: Systems Manager parameters, by ARN or by bare name, and
+	// truncated ARNs name no Secrets Manager secret.
+	for _, v := range []string{
+		"arn:aws:ssm:us-east-1:123456789012:parameter/app/db-password",
+		"/app/db-password",
+		"db-password",
+		"arn:aws:secretsmanager:us-east-1:123456789012:secret:",
+		"arn:aws:secretsmanager:us-east-1:123456789012",
+		"",
+	} {
+		require.Empty(t, ecsSecretsManagerSecretArn(v), v)
+	}
 }

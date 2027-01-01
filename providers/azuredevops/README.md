@@ -14,6 +14,14 @@ Azure DevOps Server (on-premises) is not supported.
   (Read)` scopes, or a Microsoft Entra service principal that was added to the
   organization.
 
+Some fields need more scopes on the token. Without them, only those fields report a forbidden
+error:
+
+| Scope                      | API name       | Fields                                                             |
+| -------------------------- | -------------- | ------------------------------------------------------------------ |
+| `Identity (Read)`          | `vso.identity` | `privilegedIdentities` and `blockCreations` of a branch protection |
+| `Advanced Security (Read)` | `vso.advsec`   | `advancedSecurity` of a repository                                 |
+
 ## Authentication
 
 Arguments:

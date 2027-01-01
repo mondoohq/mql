@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -742,6 +742,17 @@ func TestIsVpcEndpointNotFoundError(t *testing.T) {
 	assert.True(t, isVpcEndpointNotFoundError(fmt.Errorf("operation error EC2: DescribeVpcEndpoints, %w", &smithy.GenericAPIError{Code: "InvalidVpcEndpointId.Malformed"})))
 	assert.False(t, isVpcEndpointNotFoundError(&smithy.GenericAPIError{Code: "UnauthorizedOperation"}))
 	assert.False(t, isVpcEndpointNotFoundError(fmt.Errorf("dial tcp: connection refused")))
+}
+
+func TestBlockPublicAccessData(t *testing.T) {
+	// Measured: motoserver/moto (mock AWS API), 2026-12-21. DescribeVpcs has no
+	// BlockPublicAccessStates.
+	assert.Same(t, llx.NilData, blockPublicAccessData(nil))
+	// Synthetic: follows the ec2 BlockPublicAccessStates model.
+	assert.Same(t, llx.NilData, blockPublicAccessData(&ec2types.BlockPublicAccessStates{}))
+	assert.Equal(t, "block-ingress", blockPublicAccessData(&ec2types.BlockPublicAccessStates{
+		InternetGatewayBlockMode: ec2types.BlockPublicAccessModeBlockIngress,
+	}).Value)
 }
 
 // Synthetic: DescribeSubnets omits NetworkFirewallConnectivityType for a

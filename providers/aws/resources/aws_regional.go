@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -11,6 +11,7 @@ import (
 
 	"github.com/cockroachdb/errors"
 	"github.com/rs/zerolog/log"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/aws/connection"
 )
 
@@ -42,6 +43,31 @@ func perRegion[T any](conn *connection.AwsConnection, service string,
 		return nil, err
 	}
 	return forRegions(conn, service, regions, fn)
+}
+
+// perRegionOrRefused is perRegion for the list behind field, except that a list
+// that every region refused is refused as a whole. perRegion alone answers it
+// with an empty list, which reads as an account that has none.
+func perRegionOrRefused(conn *connection.AwsConnection, service, permission string, field *plugin.TValue[[]any],
+	fn func(ctx context.Context, region string) ([]any, error),
+) ([]any, error) {
+	var reads regionReads
+	res, err := perRegion(conn, service, func(ctx context.Context, region string) ([]any, error) {
+		items, err := fn(ctx, region)
+		if err == nil {
+			reads.answer()
+		} else if classifyError(service, err) == dispositionUnreadable {
+			reads.refuse(region, err)
+		}
+		return items, err
+	})
+	if err != nil {
+		return nil, err
+	}
+	if err := reads.refusedEverywhere(); err != nil {
+		return refusedRead(err, permission, field)
+	}
+	return res, nil
 }
 
 // forRegions is perRegion over an explicit region list, for the few listers

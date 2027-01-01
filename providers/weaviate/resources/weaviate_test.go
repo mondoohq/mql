@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -37,7 +37,7 @@ func TestModuleNames(t *testing.T) {
 }
 
 func TestBuiltinRoles(t *testing.T) {
-	for _, name := range []string{"root", "admin", "viewer", "read-only"} {
+	for _, name := range []string{"root", "admin", "viewer", "read-only", "operator_metadata_reader"} {
 		if _, ok := builtinRoles[name]; !ok {
 			t.Errorf("%q should be a built-in role", name)
 		}

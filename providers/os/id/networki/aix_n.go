@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package networki
@@ -18,14 +18,14 @@ import (
 // link rows of netstat -in carry; the default gateways come from
 // netstat -rn as on BSD.
 func (n *neti) detectAixInterfaces() ([]Interface, error) {
+	interfaces := []Interface{}
 	detectors := []func() ([]Interface, error){
 		n.getBSDIfconfigInterfaces,
 		n.getAixNetstatLinks,
-		n.getBSDGatewayDetails,
+		func() ([]Interface, error) { return n.getBSDGatewayDetails(interfaceNames(interfaces)) },
 	}
 
 	var errs []error
-	interfaces := []Interface{}
 	for _, detectFn := range detectors {
 		detected, err := detectFn()
 		if err != nil {

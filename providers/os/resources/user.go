@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -182,10 +182,10 @@ func (x *mqlUsers) list() ([]any, error) {
 }
 
 // userEnabledData is the enabled field of a listed user. An unknown state is
-// null: the account has no entry in a readable /etc/shadow (a directory
-// service account), the file does not exist, or v13 behavior is on. A shadow
-// file the scan may not read is a refusal (ADR 046), returned only with
-// structured errors on, since v13 returned null here.
+// null: the account has no entry in a readable /etc/shadow or, on a BSD,
+// /etc/master.passwd (a directory service account), the file does not exist,
+// or v13 behavior is on. A file the scan may not read is a refusal (ADR 046),
+// returned only with structured errors on, since v13 returned null here.
 func userEnabledData(u *users.User) *llx.RawData {
 	if !u.EnabledUnknown {
 		return llx.BoolData(u.Enabled)

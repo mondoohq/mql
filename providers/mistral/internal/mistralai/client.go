@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package mistralai
@@ -371,6 +371,25 @@ func (c *Client) ListWorkflowSchedules(ctx context.Context) ([]WorkflowSchedule,
 	return listCursor(ctx, c, "/v1/workflows/schedules", nil, "page_size", smallPageSize, "next_page_token", func(p workflowSchedulePage) ([]WorkflowSchedule, *string) {
 		return p.Schedules, p.NextPageToken
 	})
+}
+
+// MaxWorkflowRuns is how many runs ListWorkflowRuns returns at most.
+const MaxWorkflowRuns = 100
+
+// ListWorkflowRuns returns the most recently started runs of a workflow,
+// newest first, up to MaxWorkflowRuns. It reads one page and does not follow
+// the token to older runs, since a busy workflow has an unbounded history.
+func (c *Client) ListWorkflowRuns(ctx context.Context, workflowID string) ([]WorkflowRun, error) {
+	q := url.Values{}
+	q.Set("workflow_identifier", workflowID)
+	q.Set("sort_by", "start_time")
+	q.Set("order", "desc")
+	q.Set("page_size", strconv.Itoa(MaxWorkflowRuns))
+	var page workflowRunPage
+	if err := c.request(ctx, http.MethodGet, "/v1/workflows/runs?"+q.Encode(), &page); err != nil {
+		return nil, err
+	}
+	return page.Executions, nil
 }
 
 // listOffset walks every page of an endpoint paginated by offset and limit

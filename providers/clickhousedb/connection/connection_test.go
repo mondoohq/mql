@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package connection
@@ -36,6 +36,9 @@ func TestServerIDAndDefaults(t *testing.T) {
 	c := newTestConn(t, nil)
 	if got := c.ServerID(); got != "ch.example.com:9000" {
 		t.Errorf("ServerID = %q", got)
+	}
+	if got := newTestConn(t, map[string]string{OptionHost: "::1"}).ServerID(); got != "[::1]:9000" {
+		t.Errorf("ServerID of an IPv6 host = %q", got)
 	}
 	if c.database != "default" {
 		t.Errorf("default database = %q, want default", c.database)

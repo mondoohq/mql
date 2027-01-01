@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -26,10 +26,16 @@ type mqlMongoUserInternal struct {
 }
 
 // mqlMongoInstanceInternal caches the getParameter '*' answer shared by
-// parameters() and the typed parameter fields.
+// parameters() and the typed parameter fields, and the name of the replica set
+// shared by the replica set fields.
 type mqlMongoInstanceInternal struct {
 	paramsLock    sync.Mutex
 	paramsFetched bool
 	params        bson.M
 	paramsErr     error
+
+	replicaSetLock    sync.Mutex
+	replicaSetFetched bool
+	replicaSet        string
+	replicaSetErr     error
 }

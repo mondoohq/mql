@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -31,6 +31,22 @@ func TestTeamsFromFixture(t *testing.T) {
 	users, err := team.members()
 	require.NoError(t, err)
 	assert.Empty(t, users)
+}
+
+func TestTeamAccessCanApply(t *testing.T) {
+	// Synthetic: the access levels of the team access and project team access documentation.
+	for access, want := range map[string]bool{"read": false, "plan": false, "write": true, "admin": true, "": false} {
+		assert.Equal(t, want, teamAccessCanApply(access, "apply"), access)
+	}
+	assert.True(t, teamAccessCanApply("custom", "apply"))
+	assert.False(t, teamAccessCanApply("custom", "plan"))
+	assert.False(t, teamAccessCanApply("custom", ""))
+
+	for access, want := range map[string]bool{"read": false, "write": true, "maintain": true, "admin": true, "": false} {
+		assert.Equal(t, want, teamProjectAccessCanApply(access, ""), access)
+	}
+	assert.True(t, teamProjectAccessCanApply("custom", "apply"))
+	assert.False(t, teamProjectAccessCanApply("custom", "read"))
 }
 
 func TestTeamTokensFromFixture(t *testing.T) {

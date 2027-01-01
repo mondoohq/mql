@@ -1,10 +1,11 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 	"time"
 
@@ -97,10 +98,15 @@ func (r *mqlYugabyteCluster) health() (map[string]any, error) {
 }
 
 func healthDict(h connection.Health) map[string]any {
+	// Nil when the release does not report them, so "none" is not claimed.
+	var leaderless any
+	if h.LeaderlessTablets != nil {
+		leaderless = toAnySlice(h.LeaderlessTablets)
+	}
 	return map[string]any{
 		"deadNodes":              toAnySlice(h.DeadNodes),
 		"underReplicatedTablets": toAnySlice(h.UnderReplicatedTablets),
-		"leaderlessTablets":      toAnySlice(h.LeaderlessTablets),
+		"leaderlessTablets":      leaderless,
 		"mostRecentUptime":       h.MostRecentUptime,
 	}
 }
@@ -152,7 +158,7 @@ func serverFlags(runtime *plugin.Runtime, server, addr string) ([]any, error) {
 		res, err := CreateResource(runtime, "yugabyte.flag", map[string]*llx.RawData{
 			"__id":  llx.StringData("yugabyte.flag/" + server + "/" + f.Name),
 			"name":  llx.StringData(f.Name),
-			"value": llx.StringData(f.Value),
+			"value": llx.StringData(flagValue(f)),
 			"type":  llx.StringData(f.Type),
 		})
 		if err != nil {
@@ -163,22 +169,47 @@ func serverFlags(runtime *plugin.Runtime, server, addr string) ([]any, error) {
 	return list, nil
 }
 
-// tserverFlagEverywhere reports whether every tablet server of the cluster
-// runs with the boolean flag name set to true. A tablet server whose flags
-// cannot be read fails the answer.
-func tserverFlagEverywhere(runtime *plugin.Runtime, name string) (bool, error) {
+// flagValue returns the value of a flag as reported. The server masks the
+// flags it knows to be sensitive; the ones that hold host-based authentication
+// rules, and with them possibly a password, are masked here as well.
+func flagValue(f connection.Flag) string {
+	if f.Value != "" && slices.Contains(hbaFlags, f.Name) {
+		return redacted
+	}
+	return f.Value
+}
+
+// tserverFlagSets reads the flags of every tablet server of the cluster. A
+// tablet server whose flags cannot be read fails the answer. The answers are
+// cached per server on the connection.
+func tserverFlagSets(runtime *plugin.Runtime) ([][]connection.Flag, error) {
 	conn := ybConnection(runtime)
 	tservers, err := conn.TabletServers()
 	if err != nil {
-		return false, err
+		return nil, err
 	}
-	values := make([]map[string]string, 0, len(tservers))
+	sets := make([][]connection.Flag, 0, len(tservers))
 	for _, ts := range tservers {
 		addr := conn.ServerAddress(ts.UUID, ts.Address, conn.TserverEndpoint())
 		flags, err := conn.Varz(addr)
 		if err != nil {
-			return false, fmt.Errorf("tablet server %s: %w", ts.UUID, err)
+			return nil, fmt.Errorf("tablet server %s: %w", ts.UUID, err)
 		}
+		sets = append(sets, flags)
+	}
+	return sets, nil
+}
+
+// tserverFlagEverywhere reports whether every tablet server of the cluster
+// runs with the boolean flag name set to true. A tablet server whose flags
+// cannot be read fails the answer.
+func tserverFlagEverywhere(runtime *plugin.Runtime, name string) (bool, error) {
+	sets, err := tserverFlagSets(runtime)
+	if err != nil {
+		return false, err
+	}
+	values := make([]map[string]string, 0, len(sets))
+	for _, flags := range sets {
 		m := make(map[string]string, len(flags))
 		for _, f := range flags {
 			m[f.Name] = f.Value

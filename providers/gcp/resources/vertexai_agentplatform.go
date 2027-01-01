@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -364,7 +364,7 @@ func (a *mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureView) iamPolicy() 
 	}
 	defer client.Close()
 	policy, err := client.GetIamPolicy(ctx, vertexaiIamPolicyRequest(name))
-	return vertexaiIamPolicyBindings(a.MqlRuntime, name, policy, err, "aiplatform.featureViews.getIamPolicy")
+	return vertexaiIamPolicyBindings(a.MqlRuntime, &a.IamPolicy, name, policy, err, "aiplatform.featureViews.getIamPolicy")
 }
 
 func (a *mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureView) public() (bool, error) {

@@ -7,11 +7,23 @@
       ],
       "flags": [
         {
+          "long": "identity-token-file",
+          "type": "String"
+        },
+        {
+          "long": "oidc-provider-id",
+          "type": "String"
+        },
+        {
           "long": "region",
           "type": "String"
         },
         {
           "long": "regions",
+          "type": "String"
+        },
+        {
+          "long": "role-arn",
           "type": "String"
         },
         {

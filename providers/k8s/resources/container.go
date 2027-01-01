@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -128,7 +128,7 @@ func getContainers(
 		return nil, fmt.Errorf("unknown container type %s", containerType)
 	}
 
-	id, err := objId(obj, meta)
+	id, err := objId(pluginRuntime, obj, meta)
 	if err != nil {
 		return nil, err
 	}

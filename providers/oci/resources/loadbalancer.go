@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -55,10 +55,6 @@ func (o *mqlOciLoadBalancer) loadBalancers() ([]any, error) {
 			var res []any
 			for i := range lbs {
 				lb := lbs[i]
-
-				if conn.Filters.IsFilteredOutByTags(lb.FreeformTags, lb.DefinedTags) {
-					continue
-				}
 
 				var created *time.Time
 				if lb.TimeCreated != nil {

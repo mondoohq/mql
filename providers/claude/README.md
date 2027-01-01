@@ -165,7 +165,8 @@ usage, cost, activities, encryption keys, RBAC, spend limits, plugins) require
 an Admin API key. RBAC groups and roles, effective spend limits, plugins, and
 plugin marketplaces are available to Claude Enterprise organizations only; on
 other organizations those fields report an error instead of an empty list. The plugin
-endpoints need a key with the `read:plugins` or `read:org_audit` scope. Admin keys can only be
+endpoints need a key with the `read:plugins` or `read:org_audit` scope, connectors and connector
+requests one with `read:connectors` or `read:org_audit`. Admin keys can only be
 created by organization admins and are always read-write (no read-only option
 exists). The provider uses only read operations.
 
@@ -233,6 +234,7 @@ mql shell claude --admin-token sk-ant-admin01-...
 > claude.organization.costReport { startingAt amount costType workspaceId }
 > claude.organization.externalKeys { id provider attached workspaces { name } }
 > claude.organization.complianceApiState
+> claude.organization.analyticsActorUsage.where(deploymentId != null) { actorType actorId deploymentId totalTokens }
 
 # Claude Enterprise organizations only
 > claude.organization.rbacGroups { name sourceType roles { name } members { email } }
@@ -240,6 +242,8 @@ mql shell claude --admin-token sk-ant-admin01-...
 > claude.organization.effectiveSpendLimits { actorEmail period amount periodToDateSpend sourceType }
 > claude.organization.plugins { name reach installationPreference contentScanAssessment components { type name } }
 > claude.organization.pluginMarketplaces { name source syncStatus }
+> claude.organization.connectors { name urlHost enabled createdByType createdBy { email } }
+> claude.organization.connectorRequests { directoryConnectorName status resolvedBy { email } requesters { member { email } } }
 
 # Combined: both standard and admin resources
 mql shell claude --token sk-ant-api03-... --admin-token sk-ant-admin01-...

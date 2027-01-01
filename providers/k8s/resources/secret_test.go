@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -197,6 +197,16 @@ func TestSecretPrivateKeyAndCA(t *testing.T) {
 	raw, ok = tlsSecret.secretValue("ca.crt")
 	assert.True(t, ok)
 	assert.Equal(t, []byte("ca"), raw)
+
+	// Synthetic: the API server writes stringData over the same key in data.
+	both := &mqlK8sSecret{}
+	both.obj = &corev1.Secret{
+		Data:       map[string][]byte{"tls.crt": []byte("old")},
+		StringData: map[string]string{"tls.crt": "new"},
+	}
+	raw, ok = both.secretValue("tls.crt")
+	assert.True(t, ok)
+	assert.Equal(t, []byte("new"), raw)
 
 	sshSecret := &mqlK8sSecret{}
 	sshSecret.obj = &corev1.Secret{

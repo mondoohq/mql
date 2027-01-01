@@ -24,7 +24,9 @@ Or pass it directly:
 mql shell mistral --token <your-api-key>
 ```
 
-The provider also accepts `MISTRAL_KEY` as a fallback environment variable.
+`MISTRAL_API_KEY` is the variable the Mistral SDKs read. The provider also
+accepts `MISTRAL_KEY`, but it is deprecated and will be removed in Mondoo 16;
+using it logs a warning.
 
 ## Usage
 

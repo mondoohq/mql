@@ -12,6 +12,10 @@
           "type": "String"
         },
         {
+          "long": "filters",
+          "type": "KeyValue"
+        },
+        {
           "long": "token",
           "type": "String"
         }

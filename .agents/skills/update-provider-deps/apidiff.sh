@@ -1,5 +1,5 @@
 #!/bin/bash
-# Copyright Mondoo, Inc. 2024, 2026
+# Copyright Mondoo, Inc. 2024, 2027
 # SPDX-License-Identifier: BUSL-1.1
 #
 # apidiff.sh <old-path> <old-ver> <new-path> <new-ver>

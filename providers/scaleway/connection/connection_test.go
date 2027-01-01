@@ -1,10 +1,11 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package connection
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -15,6 +16,8 @@ import (
 	"github.com/scaleway/scaleway-sdk-go/scw"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 )
 
 func TestFilterZones(t *testing.T) {
@@ -59,7 +62,7 @@ func jsonAnswer(status int, body string) func(w http.ResponseWriter) {
 
 func testClient(t *testing.T, srv *httptest.Server, creds Credentials) *scw.Client {
 	t.Helper()
-	c, err := newClient(creds, srv.URL, srv.Client())
+	c, err := newClient(creds, srv.URL, srv.Client(), "", "")
 	require.NoError(t, err)
 	return c
 }
@@ -154,7 +157,30 @@ func TestVerify(t *testing.T) {
 			}`),
 		})
 		c := &ScalewayConnection{client: testClient(t, srv, creds), creds: creds}
-		assert.ErrorContains(t, c.Verify(), "invalid Scaleway credentials")
+		err := c.Verify()
+		assert.ErrorContains(t, err, "invalid Scaleway credentials")
+		assert.ErrorIs(t, err, llx.ErrUnauthenticated)
+	})
+
+	t.Run("organization the key may not read", func(t *testing.T) {
+		noOrg := creds
+		noOrg.OrganizationID = ""
+		// Synthetic: from https://www.scaleway.com/en/developers/api/#permissions_denied
+		srv := newTestServer(t, map[string]func(http.ResponseWriter){
+			"/iam/v1alpha1/api-keys/" + testAccessKey: jsonAnswer(403, `{"type": "permissions_denied", "message": "insufficient permissions", "details": []}`),
+		})
+		c := &ScalewayConnection{client: testClient(t, srv, noOrg), creds: noOrg}
+		err := c.Verify()
+		assert.ErrorContains(t, err, "could not determine the Scaleway organization")
+		assert.ErrorIs(t, err, llx.ErrForbidden)
+	})
+
+	t.Run("other failures", func(t *testing.T) {
+		// Synthetic: SDK errors by status, and a failure without an answer.
+		assert.Equal(t, llx.ErrorKind_ERROR_KIND_UNAVAILABLE, llx.KindOf(verifyError(&scw.ResponseError{StatusCode: 503})))
+		for _, err := range []error{&scw.ResponseError{StatusCode: 500}, errors.New("i/o timeout")} {
+			assert.Equal(t, llx.ErrorKind_ERROR_KIND_UNSPECIFIED, llx.KindOf(verifyError(err)), err)
+		}
 	})
 
 	t.Run("organization read from the API key", func(t *testing.T) {
@@ -241,4 +267,13 @@ func TestS3ClientDoesNotRetryTwice(t *testing.T) {
 	// own retries on top.
 	c := &ScalewayConnection{creds: Credentials{AccessKey: testAccessKey, SecretKey: "11111111-1111-1111-1111-111111111111"}}
 	assert.IsType(t, aws.NopRetryer{}, c.S3Client("fr-par", "proj-1").Options().Retryer)
+}
+
+func TestOptionOrEnv(t *testing.T) {
+	// Synthetic: an endpoint pinned from a CLI profile beats the environment,
+	// so a profile's API key is not sent to a host set later; no target showed this.
+	t.Setenv(SCW_API_URL_VAR, "https://other.example.test")
+	pinned := &inventory.Config{Options: map[string]string{OPTION_API_URL: DefaultAPIURL}}
+	assert.Equal(t, DefaultAPIURL, optionOrEnv(pinned, OPTION_API_URL, SCW_API_URL_VAR))
+	assert.Equal(t, "https://other.example.test", optionOrEnv(&inventory.Config{}, OPTION_API_URL, SCW_API_URL_VAR))
 }

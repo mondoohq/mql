@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package connection
@@ -6,7 +6,6 @@ package connection
 import (
 	"errors"
 	"net/http"
-	"os"
 	"time"
 
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
@@ -37,17 +36,14 @@ func NewNetlifyConnection(id uint32, asset *inventory.Asset, conf *inventory.Con
 		client:     &http.Client{Timeout: 60 * time.Second},
 	}
 
-	token := os.Getenv("NETLIFY_AUTH_TOKEN")
-	if token == "" {
-		token = os.Getenv("NETLIFY_TOKEN")
-	}
+	token := TokenFromEnv()
 	for _, cred := range conf.Credentials {
 		if cred.Type == vault.CredentialType_password && len(cred.Secret) > 0 {
 			token = string(cred.Secret)
 		}
 	}
 	if token == "" {
-		return nil, errors.New("a valid Netlify token is required (set NETLIFY_AUTH_TOKEN or use --token)")
+		return nil, errors.New("a valid Netlify token is required (set NETLIFY_AUTH_TOKEN, use --token, or run `netlify login`)")
 	}
 	conn.token = token
 

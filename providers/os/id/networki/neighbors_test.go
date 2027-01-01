@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package networki
@@ -6,6 +6,7 @@ package networki
 import (
 	"testing"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/providers/os/connection/mock"
 )
@@ -185,4 +186,42 @@ func TestIfconfigHasRedactedMAC(t *testing.T) {
 	require.False(t, ifconfigHasRedactedMAC(ifconfigEn0Root))
 	// Synthetic: interfaces without a hardware address; no target showed this.
 	require.False(t, ifconfigHasRedactedMAC("lo0: flags=8049<UP,LOOPBACK,RUNNING,MULTICAST> mtu 16384\n\tinet 127.0.0.1 netmask 0xff000000\n"))
+}
+
+func TestParseIPNeighText(t *testing.T) {
+	// Measured: Ubuntu 16.04 (iproute2 4.3), 2026-12-31.
+	got := parseIPNeighText(`192.0.2.20 dev bond0  FAILED
+10.0.2.3 dev ens3 lladdr 52:55:0a:00:02:03 DELAY
+10.0.2.2 dev ens3 lladdr 52:55:0a:00:02:02 REACHABLE
+2001:db8:1::1 dev bond0  FAILED
+fe80::2 dev ens3 lladdr 52:56:00:00:00:02 router REACHABLE
+`)
+	assert.Equal(t, []Neighbor{
+		{IP: "192.0.2.20", Interface: "bond0", State: "failed"},
+		{IP: "10.0.2.3", MAC: "52:55:0a:00:02:03", Interface: "ens3", State: "delay"},
+		{IP: "10.0.2.2", MAC: "52:55:0a:00:02:02", Interface: "ens3", State: "reachable"},
+		{IP: "2001:db8:1::1", Interface: "bond0", State: "failed"},
+		{IP: "fe80::2", MAC: "52:56:00:00:00:02", Interface: "ens3", State: "reachable"},
+	}, got)
+
+	// Synthetic: an error message instead of neighbors; no target showed this.
+	assert.Empty(t, parseIPNeighText("Object \"neigh\" is unknown, try \"ip help\"."))
+}
+
+// Measured: Debian 8.11 (iproute2 3.16), 2026-12-31. It has no -j.
+func TestDetectLinuxNeighborsWithoutJSON(t *testing.T) {
+	n := darwinNeti(t, map[string]*mock.Command{
+		"ip -j neigh show": {Stderr: "Option \"-j\" is unknown, try \"ip -help\".\n", ExitStatus: 255},
+		"ip neigh show":    {Stdout: "fe80::2 dev eth0 lladdr 52:56:00:00:00:02 router DELAY\n192.0.2.20 dev bond0  FAILED\n"},
+	})
+
+	_, err := n.runLinuxIP("-j neigh show")
+	assert.ErrorContains(t, err, "exit status 255")
+
+	got, err := n.detectLinuxNeighbors()
+	require.NoError(t, err)
+	assert.Equal(t, []Neighbor{
+		{IP: "fe80::2", MAC: "52:56:00:00:00:02", Interface: "eth0", State: "delay"},
+		{IP: "192.0.2.20", Interface: "bond0", State: "failed"},
+	}, got)
 }

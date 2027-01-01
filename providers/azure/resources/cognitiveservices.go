@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -100,6 +100,10 @@ func cognitiveServicesAccountToMql(runtime *plugin.Runtime, account *armcognitiv
 		return nil, err
 	}
 	accountSku := orZero(account.SKU)
+	trustedSources, err := cognitiveServicesTrustedSourcesToMql(runtime, convert.ToValue(account.ID), orZero(account.Properties).TrustedCertificateSources)
+	if err != nil {
+		return nil, err
+	}
 	identity, err := convert.JsonToDict(account.Identity)
 	if err != nil {
 		return nil, err
@@ -334,6 +338,8 @@ func cognitiveServicesAccountToMql(runtime *plugin.Runtime, account *armcognitiv
 		"provisioningState":               llx.StringData(provisioningState),
 		"storedCompletionsDisabled":       llx.BoolData(storedCompletionsDisabled),
 		"allowProjectManagement":          llx.BoolDataPtr(allowProjectManagement),
+		"agent365LoggingEnabled":          llx.BoolDataPtr(orZero(account.Properties).A365LoggingEnabled),
+		"trustedCertificateSources":       llx.ArrayData(trustedSources, types.Resource(ResourceAzureSubscriptionCognitiveServicesServiceAccountTrustedCertificateSource)),
 		"associatedProjects":              llx.ArrayData(associatedProjects, types.String),
 		"creationTime":                    llx.TimeDataPtr(creationTime),
 		"allowedFqdnList":                 llx.ArrayData(allowedFqdnList, types.String),
@@ -374,6 +380,40 @@ func cognitiveServicesAccountToMql(runtime *plugin.Runtime, account *armcognitiv
 		mqlAccount.cachePrivateEndpointConnections = account.Properties.PrivateEndpointConnections
 	}
 	return mqlAccount, nil
+}
+
+type mqlAzureSubscriptionCognitiveServicesServiceAccountTrustedCertificateSourceInternal struct {
+	cacheVaultID string
+}
+
+func (a *mqlAzureSubscriptionCognitiveServicesServiceAccountTrustedCertificateSource) vault() (*mqlAzureSubscriptionKeyVaultServiceVault, error) {
+	return newKeyVaultVaultResource(a.MqlRuntime, a.cacheVaultID, &a.Vault)
+}
+
+func cognitiveServicesTrustedSourcesToMql(runtime *plugin.Runtime, accountID string, sources []*armcognitiveservices.TrustedCertificateSource) ([]any, error) {
+	res := []any{}
+	for i, s := range sources {
+		if s == nil {
+			continue
+		}
+		names := []any{}
+		for _, ref := range s.CertificateBundleReferences {
+			if ref != nil && ref.SecretName != nil {
+				names = append(names, *ref.SecretName)
+			}
+		}
+		r, err := CreateResource(runtime, ResourceAzureSubscriptionCognitiveServicesServiceAccountTrustedCertificateSource, map[string]*llx.RawData{
+			"__id":        llx.StringData(fmt.Sprintf("%s/trustedCertificateSources/%d", accountID, i)),
+			"type":        llx.StringDataPtr(stringEnumPtr(s.Type)),
+			"secretNames": llx.ArrayData(names, types.String),
+		})
+		if err != nil {
+			return nil, err
+		}
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountTrustedCertificateSource).cacheVaultID = convert.ToValue(s.ResourceID)
+		res = append(res, r)
+	}
+	return res, nil
 }
 
 type mqlAzureSubscriptionCognitiveServicesServiceAccountInternal struct {
@@ -433,7 +473,7 @@ func (a *mqlAzureSubscriptionCognitiveServicesServiceAccount) networkSecurityPer
 // group ancestors, so the result reflects effective RBAC access to the account
 // (not just assignments made directly on it).
 func (a *mqlAzureSubscriptionCognitiveServicesServiceAccount) roleAssignments() ([]any, error) {
-	return roleAssignmentsForScope(a.MqlRuntime, a.Id.Data, "cognitive services account")
+	return roleAssignmentsForScope(a.MqlRuntime, a.Id.Data, &a.RoleAssignments)
 }
 
 func (a *mqlAzureSubscriptionCognitiveServicesServiceAccount) diagnosticSettings() ([]any, error) {
@@ -1013,6 +1053,24 @@ func cognitiveServicesDeploymentToMql(runtime *plugin.Runtime, dep *armcognitive
 		}
 	}
 
+	routingModels := []any{}
+	for i, m := range orZero(orZero(dep.Properties).Routing).Models {
+		if m == nil {
+			continue
+		}
+		model, err := CreateResource(runtime, ResourceAzureSubscriptionCognitiveServicesServiceAccountDeploymentRoutingModel, map[string]*llx.RawData{
+			"__id":      llx.StringData(fmt.Sprintf("%s/routingModels/%d", convert.ToValue(dep.ID), i)),
+			"name":      llx.StringDataPtr(m.Name),
+			"version":   llx.StringDataPtr(m.Version),
+			"format":    llx.StringDataPtr(m.Format),
+			"publisher": llx.StringDataPtr(m.Publisher),
+		})
+		if err != nil {
+			return nil, err
+		}
+		routingModels = append(routingModels, model)
+	}
+
 	res, err := CreateResource(runtime, "azure.subscription.cognitiveServicesService.account.deployment", map[string]*llx.RawData{
 		"id":                       llx.StringDataPtr(dep.ID),
 		"name":                     llx.StringDataPtr(dep.Name),
@@ -1033,6 +1091,8 @@ func cognitiveServicesDeploymentToMql(runtime *plugin.Runtime, dep *armcognitive
 		"state":                    state,
 		"serviceTier":              serviceTier,
 		"routingMode":              routingMode,
+		"routingModels":            llx.ArrayData(routingModels, types.Resource(ResourceAzureSubscriptionCognitiveServicesServiceAccountDeploymentRoutingModel)),
+		"contextCacheContainerId":  llx.StringDataPtr(orZero(dep.Properties).ContextCacheContainerID),
 	})
 	if err != nil {
 		return nil, err

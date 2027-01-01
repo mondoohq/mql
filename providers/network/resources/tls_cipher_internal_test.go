@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -75,6 +75,22 @@ func TestClassifyCipher(t *testing.T) {
 				keyExchange: "NULL", authentication: "NULL",
 				encryption: "NULL", mac: "NULL",
 				null: true,
+			},
+		},
+		{
+			name: "TLS_ECDHE_ECDSA_WITH_AES_128_CCM_8",
+			want: cipherInfo{
+				keyExchange: "ECDHE", authentication: "ECDSA",
+				encryption: "AES_128_CCM_8", mac: "SHA256",
+				forwardSecrecy: true, aead: true,
+			},
+		},
+		{
+			name: "TLS_DH_anon_EXPORT_WITH_RC4_40_MD5",
+			want: cipherInfo{
+				keyExchange: "DH", authentication: "anon",
+				encryption: "RC4_40", mac: "MD5",
+				export: true, anonymous: true,
 			},
 		},
 		{

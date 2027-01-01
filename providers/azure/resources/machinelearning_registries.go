@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -102,7 +102,7 @@ func (a *mqlAzureSubscriptionMachineLearningServiceRegistry) privateEndpointConn
 }
 
 func (a *mqlAzureSubscriptionMachineLearningServiceRegistry) roleAssignments() ([]any, error) {
-	return roleAssignmentsForScope(a.MqlRuntime, a.Id.Data, "machine learning registry")
+	return roleAssignmentsForScope(a.MqlRuntime, a.Id.Data, &a.RoleAssignments)
 }
 
 func (a *mqlAzureSubscriptionMachineLearningServiceRegistry) systemMetadata() (*mqlAzureSubscriptionSystemData, error) {

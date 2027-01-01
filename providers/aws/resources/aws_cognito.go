@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -191,7 +191,14 @@ func initAwsCognitoUserPool(runtime *plugin.Runtime, args map[string]*llx.RawDat
 type mqlAwsCognitoUserPoolInternal struct {
 	descFetched bool
 	descData    *cognitoidentityprovider.DescribeUserPoolOutput
-	descLock    sync.Mutex
+	// descDenied is the refusal fetchDescribeUserPool remembers when AWS did not
+	// allow DescribeUserPool.
+	descDenied error
+	descLock   sync.Mutex
+
+	mfaFetched bool
+	mfaData    *cognitoidentityprovider.GetUserPoolMfaConfigOutput
+	mfaLock    sync.Mutex
 }
 
 func (a *mqlAwsCognitoUserPool) fetchDescribeUserPool() (*cognitoidentityprovider.DescribeUserPoolOutput, error) {
@@ -220,6 +227,7 @@ func (a *mqlAwsCognitoUserPool) fetchDescribeUserPool() (*cognitoidentityprovide
 			log.Warn().Str("userPoolId", poolId).Err(err).Msg("access denied describing Cognito user pool")
 			a.descFetched = true
 			a.descData = nil
+			a.descDenied = err
 			return nil, nil
 		}
 		return nil, err
@@ -275,7 +283,14 @@ func (a *mqlAwsCognitoUserPool) deletionProtection() (bool, error) {
 	return resp.UserPool.DeletionProtection == cognitoidentityprovidertypes.DeletionProtectionTypeActive, nil
 }
 
-func (a *mqlAwsCognitoUserPool) mfaConfiguration() (string, error) {
+// fetchMfaConfig reads the user pool's MFA configuration once.
+func (a *mqlAwsCognitoUserPool) fetchMfaConfig() (*cognitoidentityprovider.GetUserPoolMfaConfigOutput, error) {
+	a.mfaLock.Lock()
+	defer a.mfaLock.Unlock()
+	if a.mfaFetched {
+		return a.mfaData, nil
+	}
+
 	poolId := a.Id.Data
 	region := a.Region.Data
 
@@ -287,9 +302,96 @@ func (a *mqlAwsCognitoUserPool) mfaConfiguration() (string, error) {
 		UserPoolId: &poolId,
 	})
 	if err != nil {
+		return nil, err
+	}
+	a.mfaFetched = true
+	a.mfaData = resp
+	return resp, nil
+}
+
+func (a *mqlAwsCognitoUserPool) mfaConfiguration() (string, error) {
+	resp, err := a.fetchMfaConfig()
+	if err != nil {
 		return "", err
 	}
 	return string(resp.MfaConfiguration), nil
+}
+
+// cognitoMfaMethods lists the MFA methods set up on a user pool. AWS reports
+// TOTP with a flag of its own. SMS and email are set up when their
+// configuration is present, and SMS needs the SNS settings that send it.
+func cognitoMfaMethods(cfg *cognitoidentityprovider.GetUserPoolMfaConfigOutput) []any {
+	methods := []any{}
+	if cfg.SmsMfaConfiguration != nil && cfg.SmsMfaConfiguration.SmsConfiguration != nil {
+		methods = append(methods, "SMS_MFA")
+	}
+	if cfg.SoftwareTokenMfaConfiguration != nil && cfg.SoftwareTokenMfaConfiguration.Enabled {
+		methods = append(methods, "SOFTWARE_TOKEN_MFA")
+	}
+	if cfg.EmailMfaConfiguration != nil {
+		methods = append(methods, "EMAIL_OTP")
+	}
+	return methods
+}
+
+func (a *mqlAwsCognitoUserPool) mfaMethods() ([]any, error) {
+	resp, err := a.fetchMfaConfig()
+	if err != nil {
+		return readError(err, "cognito-idp:GetUserPoolMfaConfig", &a.MfaMethods)
+	}
+	return cognitoMfaMethods(resp), nil
+}
+
+func (a *mqlAwsCognitoUserPool) webAuthnRelyingPartyId() (string, error) {
+	resp, err := a.fetchMfaConfig()
+	if err != nil {
+		return readError(err, "cognito-idp:GetUserPoolMfaConfig", &a.WebAuthnRelyingPartyId)
+	}
+	if resp.WebAuthnConfiguration == nil {
+		return nullOnEmpty(&a.WebAuthnRelyingPartyId, "")
+	}
+	return nullOnEmpty(&a.WebAuthnRelyingPartyId, convert.ToValue(resp.WebAuthnConfiguration.RelyingPartyId))
+}
+
+func (a *mqlAwsCognitoUserPool) webAuthnUserVerification() (string, error) {
+	resp, err := a.fetchMfaConfig()
+	if err != nil {
+		return readError(err, "cognito-idp:GetUserPoolMfaConfig", &a.WebAuthnUserVerification)
+	}
+	if resp.WebAuthnConfiguration == nil {
+		return nullOnEmpty(&a.WebAuthnUserVerification, "")
+	}
+	return nullOnEmpty(&a.WebAuthnUserVerification, string(resp.WebAuthnConfiguration.UserVerification))
+}
+
+func (a *mqlAwsCognitoUserPool) webAuthnFactorConfiguration() (string, error) {
+	resp, err := a.fetchMfaConfig()
+	if err != nil {
+		return readError(err, "cognito-idp:GetUserPoolMfaConfig", &a.WebAuthnFactorConfiguration)
+	}
+	if resp.WebAuthnConfiguration == nil {
+		return nullOnEmpty(&a.WebAuthnFactorConfiguration, "")
+	}
+	if resp.WebAuthnConfiguration.FactorConfiguration == "" {
+		// Cognito documents an unset factor configuration as a single factor.
+		return string(cognitoidentityprovidertypes.WebAuthnFactorConfigurationTypeSingleFactor), nil
+	}
+	return string(resp.WebAuthnConfiguration.FactorConfiguration), nil
+}
+
+func (a *mqlAwsCognitoUserPool) adminCreateUserOnly() (bool, error) {
+	resp, err := a.fetchDescribeUserPool()
+	if err != nil {
+		return false, err
+	}
+	if resp == nil && a.descDenied != nil {
+		return refusedRead(a.descDenied, "cognito-idp:DescribeUserPool", &a.AdminCreateUserOnly)
+	}
+	if resp == nil || resp.UserPool == nil || resp.UserPool.AdminCreateUserConfig == nil {
+		a.AdminCreateUserOnly.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	return resp.UserPool.AdminCreateUserConfig.AllowAdminCreateUserOnly, nil
 }
 
 func (a *mqlAwsCognitoUserPool) passwordPolicy() (any, error) {
@@ -798,7 +900,7 @@ func (a *mqlAwsCognitoUserPool) clients() ([]any, error) {
 		page, err := paginator.NextPage(ctx)
 		if err != nil {
 			if Is400AccessDeniedError(err) {
-				return res, nil
+				return refusedRead(err, "cognito-idp:ListUserPoolClients", &a.Clients)
 			}
 			return nil, err
 		}
@@ -808,6 +910,9 @@ func (a *mqlAwsCognitoUserPool) clients() ([]any, error) {
 				ClientId:   c.ClientId,
 			})
 			if err != nil {
+				if Is400AccessDeniedError(err) {
+					return refusedRead(err, "cognito-idp:DescribeUserPoolClient", &a.Clients)
+				}
 				log.Warn().Str("userPoolId", aws.ToString(c.UserPoolId)).Str("clientId", aws.ToString(c.ClientId)).Err(err).Msg("could not describe Cognito user pool client")
 				continue
 			}
@@ -824,10 +929,17 @@ func (a *mqlAwsCognitoUserPool) clients() ([]any, error) {
 	return res, nil
 }
 
+// cognitoTokenValidityUnitsSet reports whether the client sets a unit for any
+// token. Cognito returns an empty object, not null, for a client that sets
+// none.
+func cognitoTokenValidityUnitsSet(u *cognitoidentityprovidertypes.TokenValidityUnitsType) bool {
+	return u != nil && (u.AccessToken != "" || u.IdToken != "" || u.RefreshToken != "")
+}
+
 func newMqlAwsCognitoUserPoolClient(runtime *plugin.Runtime, region string, c *cognitoidentityprovidertypes.UserPoolClientType) (plugin.Resource, error) {
 	tokenUnits := map[string]any{}
 	mqlTokenUnits := llx.NilData
-	if c.TokenValidityUnits != nil {
+	if cognitoTokenValidityUnitsSet(c.TokenValidityUnits) {
 		tokenUnits["accessToken"] = string(c.TokenValidityUnits.AccessToken)
 		tokenUnits["idToken"] = string(c.TokenValidityUnits.IdToken)
 		tokenUnits["refreshToken"] = string(c.TokenValidityUnits.RefreshToken)
@@ -858,14 +970,16 @@ func newMqlAwsCognitoUserPoolClient(runtime *plugin.Runtime, region string, c *c
 	hasSecret := c.ClientSecret != nil && *c.ClientSecret != ""
 
 	res, err := CreateResource(runtime, "aws.cognito.userPoolClient", map[string]*llx.RawData{
-		"clientId":                        llx.StringDataPtr(c.ClientId),
-		"clientName":                      llx.StringDataPtr(c.ClientName),
-		"userPoolId":                      llx.StringDataPtr(c.UserPoolId),
-		"region":                          llx.StringData(region),
-		"generateSecret":                  llx.BoolData(hasSecret),
-		"refreshTokenValidity":            llx.IntData(int64(c.RefreshTokenValidity)),
-		"accessTokenValidity":             llx.IntData(int64(aws.ToInt32(c.AccessTokenValidity))),
-		"idTokenValidity":                 llx.IntData(int64(aws.ToInt32(c.IdTokenValidity))),
+		"clientId":             llx.StringDataPtr(c.ClientId),
+		"clientName":           llx.StringDataPtr(c.ClientName),
+		"userPoolId":           llx.StringDataPtr(c.UserPoolId),
+		"region":               llx.StringData(region),
+		"generateSecret":       llx.BoolData(hasSecret),
+		"refreshTokenValidity": llx.IntData(int64(c.RefreshTokenValidity)),
+		// Null when the client keeps the service default: a 0 would pass a
+		// "validity <= N" check on a value that was never set.
+		"accessTokenValidity":             llx.IntDataPtr(c.AccessTokenValidity),
+		"idTokenValidity":                 llx.IntDataPtr(c.IdTokenValidity),
 		"tokenValidityUnits":              llx.DictData(tokenUnits),
 		"validityUnits":                   mqlTokenUnits,
 		"explicitAuthFlows":               llx.ArrayData(authFlows, types.String),
@@ -878,7 +992,7 @@ func newMqlAwsCognitoUserPoolClient(runtime *plugin.Runtime, region string, c *c
 		"allowedOAuthFlowsUserPoolClient": llx.BoolData(aws.ToBool(c.AllowedOAuthFlowsUserPoolClient)),
 		"preventUserExistenceErrors":      llx.StringData(string(c.PreventUserExistenceErrors)),
 		"enableTokenRevocation":           llx.BoolData(aws.ToBool(c.EnableTokenRevocation)),
-		"authSessionValidity":             llx.IntData(int64(aws.ToInt32(c.AuthSessionValidity))),
+		"authSessionValidity":             llx.IntDataPtr(c.AuthSessionValidity),
 		"createdAt":                       llx.TimeDataPtr(c.CreationDate),
 		"updatedAt":                       llx.TimeDataPtr(c.LastModifiedDate),
 	})
@@ -1013,7 +1127,7 @@ func (a *mqlAwsCognitoUserPool) identityProviders() ([]any, error) {
 		page, err := paginator.NextPage(ctx)
 		if err != nil {
 			if Is400AccessDeniedError(err) {
-				return res, nil
+				return refusedRead(err, "cognito-idp:ListIdentityProviders", &a.IdentityProviders)
 			}
 			return nil, err
 		}
@@ -1023,6 +1137,9 @@ func (a *mqlAwsCognitoUserPool) identityProviders() ([]any, error) {
 				ProviderName: p.ProviderName,
 			})
 			if err != nil {
+				if Is400AccessDeniedError(err) {
+					return refusedRead(err, "cognito-idp:DescribeIdentityProvider", &a.IdentityProviders)
+				}
 				log.Warn().Str("userPoolId", poolId).Str("providerName", aws.ToString(p.ProviderName)).Err(err).Msg("could not describe Cognito identity provider")
 				continue
 			}

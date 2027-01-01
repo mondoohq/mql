@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package logrotate_test
@@ -767,4 +767,32 @@ func TestParseContent_LoneBraceWithInterveningComment(t *testing.T) {
 	assert.Equal(t, []string{"/var/log/commented.log"}, entryPaths(entries))
 	require.Len(t, entries, 1)
 	assert.Equal(t, 3, entries[0].LineNumber)
+}
+
+// Measured: logrotate 3.22.0 on Ubuntu 26.04.1 arm64, 2026-12-23. `logrotate -d`
+// accepts each of these. The third reports "after 1 days ... (7 rotations)",
+// so both directives of the first line apply.
+func TestParseContent_FlagsShareALine(t *testing.T) {
+	_, entries := logrotate.ParseContent("/etc/logrotate.d/q", `/var/log/a.log { nocompress }
+/var/log/b.log { missingok compress daily # c }
+}
+/var/log/c.log { daily rotate 7
+ missingok }
+/var/log/d.log {
+  rotate 3
+}
+`)
+	got := map[string]map[string]string{}
+	for _, e := range entries {
+		got[e.Path] = e.Config
+	}
+	assert.Equal(t, map[string]map[string]string{
+		"/var/log/a.log": {"nocompress": ""},
+		"/var/log/b.log": {"missingok": "", "compress": "", "daily": ""},
+		"/var/log/c.log": {"daily": "", "rotate": "7", "missingok": ""},
+		"/var/log/d.log": {"rotate": "3"},
+	}, got)
+
+	global, _ := logrotate.ParseContent("/etc/logrotate.conf", "compress daily\nrotate 4\n")
+	assert.Equal(t, map[string]string{"compress": "", "daily": "", "rotate": "4"}, global)
 }

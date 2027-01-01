@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -7,11 +7,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/netip"
 	"strings"
 
 	alloydb "cloud.google.com/go/alloydb/apiv1"
 	"cloud.google.com/go/alloydb/apiv1/alloydbpb"
-	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers-sdk/v1/util/convert"
@@ -77,18 +77,14 @@ func (g *mqlGcpProjectAlloydbService) clusters() ([]any, error) {
 		Parent: fmt.Sprintf("projects/%s/locations/-", projectId),
 	})
 
-	var res []any
+	res := []any{}
 	for {
 		cluster, err := it.Next()
 		if err == iterator.Done {
 			break
 		}
 		if err != nil {
-			if isSkippable(err) {
-				log.Warn().Err(err).Msg("could not list AlloyDB clusters")
-				break
-			}
-			return nil, err
+			return refusedRead(err, &g.Clusters, "could not list AlloyDB clusters", "alloydb.clusters.list")
 		}
 
 		networkConfig, err := protoToDict(cluster.NetworkConfig)
@@ -358,11 +354,7 @@ func (g *mqlGcpProjectAlloydbServiceCluster) users() ([]any, error) {
 			break
 		}
 		if err != nil {
-			if isSkippable(err) {
-				log.Warn().Err(err).Msg("could not list AlloyDB users")
-				break
-			}
-			return nil, err
+			return refusedRead(err, &g.Users, "could not list AlloyDB users", "alloydb.users.list")
 		}
 		mqlUser, err := CreateResource(g.MqlRuntime, "gcp.project.alloydbService.cluster.user", map[string]*llx.RawData{
 			"projectId":     llx.StringData(projectId),
@@ -500,18 +492,14 @@ func (g *mqlGcpProjectAlloydbServiceCluster) instances() ([]any, error) {
 		Parent: clusterName,
 	})
 
-	var res []any
+	res := []any{}
 	for {
 		inst, err := it.Next()
 		if err == iterator.Done {
 			break
 		}
 		if err != nil {
-			if isSkippable(err) {
-				log.Warn().Err(err).Msg("could not list AlloyDB instances")
-				break
-			}
-			return nil, err
+			return refusedRead(err, &g.Instances, "could not list AlloyDB instances", "alloydb.instances.list")
 		}
 
 		machineConfig, err := protoToDict(inst.MachineConfig)
@@ -575,39 +563,43 @@ func (g *mqlGcpProjectAlloydbServiceCluster) instances() ([]any, error) {
 		}
 
 		mqlInst, err := CreateResource(g.MqlRuntime, "gcp.project.alloydbService.instance", map[string]*llx.RawData{
-			"projectId":                 llx.StringData(projectId),
-			"clusterName":               llx.StringData(clusterName),
-			"name":                      llx.StringData(inst.Name),
-			"displayName":               llx.StringData(inst.DisplayName),
-			"uid":                       llx.StringData(inst.Uid),
-			"state":                     llx.StringData(inst.State.String()),
-			"instanceType":              llx.StringData(inst.InstanceType.String()),
-			"machineConfig":             llx.DictData(machineConfig),
-			"availabilityType":          llx.StringData(inst.AvailabilityType.String()),
-			"gceZone":                   llx.StringData(inst.GceZone),
-			"ipAddress":                 llx.StringData(inst.IpAddress),
-			"publicIpAddress":           llx.StringData(inst.PublicIpAddress),
-			"networkConfig":             llx.DictData(networkConfig),
-			"enablePublicIp":            llx.BoolData(enablePublicIp),
-			"outboundPublicIpAddresses": llx.ArrayData(convert.SliceAnyToInterface(inst.OutboundPublicIpAddresses), types.String),
-			"databaseFlags":             llx.MapData(convert.MapToInterfaceMap(inst.DatabaseFlags), types.String),
-			"labels":                    llx.MapData(convert.MapToInterfaceMap(inst.Labels), types.String),
-			"queryInsightsConfig":       llx.DictData(queryInsightsConfig),
-			"readPoolConfig":            llx.DictData(readPoolConfig),
-			"clientConnectionConfig":    llx.DictData(clientConnectionConfig),
-			"pscInstanceConfig":         llx.DictData(pscInstanceConfig),
-			"activationPolicy":          llx.StringData(inst.ActivationPolicy.String()),
-			"connectionPoolConfig":      llx.DictData(connectionPoolConfig),
-			"nodes":                     llx.ArrayData(nodes, types.Dict),
-			"writableNode":              llx.DictData(writableNode),
-			"reconciling":               llx.BoolData(inst.Reconciling),
-			"etag":                      llx.StringData(inst.Etag),
-			"createdAt":                 createdAt,
-			"updatedAt":                 updatedAt,
-			"deletedAt":                 llx.TimeDataPtr(timestampAsTimePtr(inst.DeleteTime)),
-			"annotations":               llx.MapData(convert.MapToInterfaceMap(inst.Annotations), types.String),
-			"satisfiesPzs":              llx.BoolData(inst.SatisfiesPzs),
-			"observabilityConfig":       llx.DictData(alloydbObservability(inst)),
+			"projectId":                  llx.StringData(projectId),
+			"clusterName":                llx.StringData(clusterName),
+			"name":                       llx.StringData(inst.Name),
+			"displayName":                llx.StringData(inst.DisplayName),
+			"uid":                        llx.StringData(inst.Uid),
+			"state":                      llx.StringData(inst.State.String()),
+			"instanceType":               llx.StringData(inst.InstanceType.String()),
+			"machineConfig":              llx.DictData(machineConfig),
+			"availabilityType":           llx.StringData(inst.AvailabilityType.String()),
+			"gceZone":                    llx.StringData(inst.GceZone),
+			"ipAddress":                  llx.StringData(inst.IpAddress),
+			"publicIpAddress":            llx.StringData(inst.PublicIpAddress),
+			"networkConfig":              llx.DictData(networkConfig),
+			"enablePublicIp":             llx.BoolData(enablePublicIp),
+			"outboundPublicIpAddresses":  llx.ArrayData(convert.SliceAnyToInterface(inst.OutboundPublicIpAddresses), types.String),
+			"outboundPublicIpEnabled":    llx.BoolDataPtr(alloydbOutboundPublicIpEnabled(inst.NetworkConfig)),
+			"authorizedExternalNetworks": alloydbAuthorizedExternalNetworks(inst.NetworkConfig),
+			"sslMode":                    llx.StringDataPtr(alloydbSslMode(inst.ClientConnectionConfig)),
+			"connectorsRequired":         llx.BoolDataPtr(alloydbConnectorsRequired(inst.ClientConnectionConfig)),
+			"databaseFlags":              llx.MapData(convert.MapToInterfaceMap(inst.DatabaseFlags), types.String),
+			"labels":                     llx.MapData(convert.MapToInterfaceMap(inst.Labels), types.String),
+			"queryInsightsConfig":        llx.DictData(queryInsightsConfig),
+			"readPoolConfig":             llx.DictData(readPoolConfig),
+			"clientConnectionConfig":     llx.DictData(clientConnectionConfig),
+			"pscInstanceConfig":          llx.DictData(pscInstanceConfig),
+			"activationPolicy":           llx.StringData(inst.ActivationPolicy.String()),
+			"connectionPoolConfig":       llx.DictData(connectionPoolConfig),
+			"nodes":                      llx.ArrayData(nodes, types.Dict),
+			"writableNode":               llx.DictData(writableNode),
+			"reconciling":                llx.BoolData(inst.Reconciling),
+			"etag":                       llx.StringData(inst.Etag),
+			"createdAt":                  createdAt,
+			"updatedAt":                  updatedAt,
+			"deletedAt":                  llx.TimeDataPtr(timestampAsTimePtr(inst.DeleteTime)),
+			"annotations":                llx.MapData(convert.MapToInterfaceMap(inst.Annotations), types.String),
+			"satisfiesPzs":               llx.BoolData(inst.SatisfiesPzs),
+			"observabilityConfig":        llx.DictData(alloydbObservability(inst)),
 		})
 		if err != nil {
 			return nil, err
@@ -665,18 +657,14 @@ func (g *mqlGcpProjectAlloydbServiceCluster) backups() ([]any, error) {
 		Filter: fmt.Sprintf("cluster_name=%q", clusterName),
 	})
 
-	var res []any
+	res := []any{}
 	for {
 		backup, err := it.Next()
 		if err == iterator.Done {
 			break
 		}
 		if err != nil {
-			if isSkippable(err) {
-				log.Warn().Err(err).Msg("could not list AlloyDB backups")
-				break
-			}
-			return nil, err
+			return refusedRead(err, &g.Backups, "could not list AlloyDB backups", "alloydb.backups.list")
 		}
 
 		mqlBackup, err := newMqlAlloydbBackup(g.MqlRuntime, projectId, backup)
@@ -962,6 +950,119 @@ func alloydbObservability(inst *alloydbpb.Instance) map[string]any {
 		"queryPlansPerMinute":   optInt(cfg.QueryPlansPerMinute),
 		"trackActiveQueries":    optBool(cfg.TrackActiveQueries),
 	}
+}
+
+// alloydbOutboundPublicIpEnabled reports whether the instance has an outbound
+// public IP. Nil when the instance reports no network settings.
+func alloydbOutboundPublicIpEnabled(cfg *alloydbpb.Instance_InstanceNetworkConfig) *bool {
+	if cfg == nil {
+		return nil
+	}
+	v := cfg.GetEnableOutboundPublicIp()
+	return &v
+}
+
+// alloydbAuthorizedExternalNetworks returns the CIDR ranges authorized to
+// reach the public IP endpoint: null when the instance reports no network
+// settings, an empty list when it reports them without any range.
+func alloydbAuthorizedExternalNetworks(cfg *alloydbpb.Instance_InstanceNetworkConfig) *llx.RawData {
+	if cfg == nil {
+		return llx.NilData
+	}
+	cidrs := make([]any, 0, len(cfg.GetAuthorizedExternalNetworks()))
+	for _, n := range cfg.GetAuthorizedExternalNetworks() {
+		if n == nil {
+			continue
+		}
+		cidrs = append(cidrs, n.GetCidrRange())
+	}
+	return llx.ArrayData(cidrs, types.String)
+}
+
+// alloydbSslMode returns the SSL mode of the instance. Nil when the instance
+// reports none: no client connection settings, no SSL settings, or the
+// unspecified mode.
+func alloydbSslMode(cfg *alloydbpb.Instance_ClientConnectionConfig) *string {
+	ssl := cfg.GetSslConfig()
+	if ssl == nil || ssl.GetSslMode() == alloydbpb.SslConfig_SSL_MODE_UNSPECIFIED {
+		return nil
+	}
+	v := ssl.GetSslMode().String()
+	return &v
+}
+
+// alloydbConnectorsRequired reports whether the instance accepts connections
+// only through the Auth Proxy or a language connector. Nil when the instance
+// reports no client connection settings.
+func alloydbConnectorsRequired(cfg *alloydbpb.Instance_ClientConnectionConfig) *bool {
+	if cfg == nil {
+		return nil
+	}
+	v := cfg.GetRequireConnectors()
+	return &v
+}
+
+// alloydbAuthorizedNetworksOpen reports whether the authorized CIDR ranges,
+// taken together, admit the internet (see internetSourceFamilies). The second
+// result is false when the answer is not known: no range that can be read
+// admits the internet, and at least one entry is not a CIDR range, so it
+// cannot be ruled out.
+func alloydbAuthorizedNetworksOpen(cidrs []any) (open bool, known bool) {
+	if v4, v6 := internetSourceFamilies(cidrs); v4 || v6 {
+		return true, true
+	}
+	for _, c := range cidrs {
+		s, ok := c.(string)
+		if !ok {
+			return false, false
+		}
+		if _, err := netip.ParsePrefix(strings.TrimSpace(s)); err != nil {
+			return false, false
+		}
+	}
+	return false, true
+}
+
+func (g *mqlGcpProjectAlloydbServiceInstance) hasOpenAuthorizedNetworks() (bool, error) {
+	if g.AuthorizedExternalNetworks.Error != nil {
+		return false, g.AuthorizedExternalNetworks.Error
+	}
+	if g.AuthorizedExternalNetworks.IsNull() {
+		g.HasOpenAuthorizedNetworks.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	open, known := alloydbAuthorizedNetworksOpen(g.AuthorizedExternalNetworks.Data)
+	if !known {
+		g.HasOpenAuthorizedNetworks.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	return open, nil
+}
+
+func (g *mqlGcpProjectAlloydbServiceInstance) internetReachable() (bool, error) {
+	if g.AuthorizedExternalNetworks.Error != nil {
+		return false, g.AuthorizedExternalNetworks.Error
+	}
+	if g.EnablePublicIp.Error != nil {
+		return false, g.EnablePublicIp.Error
+	}
+	// No network settings reported: the public IP state is not known.
+	if g.AuthorizedExternalNetworks.IsNull() {
+		g.InternetReachable.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	if !g.EnablePublicIp.Data {
+		return false, nil
+	}
+	open := g.GetHasOpenAuthorizedNetworks()
+	if open.Error != nil {
+		return false, open.Error
+	}
+	if open.IsNull() {
+		g.InternetReachable.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	return open.Data, nil
 }
 
 // alloydbFlagBool reads a boolean database flag. PostgreSQL accepts on/off,

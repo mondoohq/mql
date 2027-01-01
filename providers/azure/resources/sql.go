@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -50,6 +50,8 @@ type mqlAzureSubscriptionSqlServiceServerInternal struct {
 	encryptionProtectorErr  error
 
 	cachePrimaryUserAssignedIdentityId string
+	// nil when the server record does not say
+	cacheEntraOnlyAuthentication *bool
 }
 
 func (a *mqlAzureSubscriptionSqlServiceServer) diagnosticSettings() ([]any, error) {
@@ -242,6 +244,7 @@ func (a *mqlAzureSubscriptionSqlService) servers() ([]any, error) {
 			if primaryUserAssignedIdentityId != nil {
 				mqlServer.cachePrimaryUserAssignedIdentityId = *primaryUserAssignedIdentityId
 			}
+			mqlServer.cacheEntraOnlyAuthentication = listedEntraOnlyAuthentication(dbServer)
 			res = append(res, mqlAzureDbServer)
 		}
 	}
@@ -367,7 +370,7 @@ func (a *mqlAzureSubscriptionSqlServiceServer) firewallRules() ([]any, error) {
 	for pager.More() {
 		page, err := pager.NextPage(ctx)
 		if err != nil {
-			return nil, err
+			return nil, classifyAzureRefusal(err, "Microsoft.Sql/servers/firewallRules/read")
 		}
 		for _, entry := range page.Value {
 			if entry == nil {
@@ -617,7 +620,21 @@ func (a *mqlAzureSubscriptionSqlServiceServer) encryptionProtectorKey() (*mqlAzu
 	return nil, nil
 }
 
+// listedEntraOnlyAuthentication returns the Entra-only setting from a server's
+// record. The record names it with the server's Entra administrator, and leaves
+// it out for a server that has none and for one that was given one just now.
+func listedEntraOnlyAuthentication(server *sql.Server) *bool {
+	if server.Properties == nil || server.Properties.Administrators == nil {
+		return nil
+	}
+	return server.Properties.Administrators.AzureADOnlyAuthentication
+}
+
 func (a *mqlAzureSubscriptionSqlServiceServer) azureAdOnlyAuthentication() (bool, error) {
+	if a.cacheEntraOnlyAuthentication != nil {
+		return *a.cacheEntraOnlyAuthentication, nil
+	}
+
 	conn := a.MqlRuntime.Connection.(*connection.AzureConnection)
 	ctx := context.Background()
 	token := conn.Token()
@@ -639,21 +656,33 @@ func (a *mqlAzureSubscriptionSqlServiceServer) azureAdOnlyAuthentication() (bool
 		return false, err
 	}
 	result, err := client.Get(ctx, resourceID.ResourceGroup, server, sql.AuthenticationNameDefault, &sql.ServerAzureADOnlyAuthenticationsClientGetOptions{})
+	return entraOnlyAuthentication(&a.AzureAdOnlyAuthentication, result.Properties, err)
+}
+
+// entraOnlyAuthentication turns the answer to the Entra-only authentication
+// read into the field's value.
+//
+// A 404 is an answer: the server has no such setting, so SQL logins work. A
+// refused read says nothing about the setting, so it must not report false.
+// Legacy mode answers null, structured errors a Forbidden naming the
+// permission.
+func entraOnlyAuthentication(field *plugin.TValue[bool], props *sql.AzureADOnlyAuthProperties, err error) (bool, error) {
 	if err != nil {
-		// Only tolerate access-denied / not-found: swallowing every error would
-		// report a transient/permission failure as Azure-AD-only-auth disabled,
-		// which is the insecure value for a security check. Some server SKUs
-		// don't support the endpoint and return 404 rather than 403.
-		var rerr *azcore.ResponseError
-		if errors.As(err, &rerr) && (rerr.StatusCode == http.StatusForbidden || rerr.StatusCode == http.StatusNotFound) {
+		if azureFault(err) == faultAbsent {
 			return false, nil
 		}
-		return false, err
+		if isAzureAccessDenied(err) && !plugin.StructuredErrors() {
+			log.Warn().Err(err).Msg("could not read Entra-only authentication due to access denied")
+			field.State = plugin.StateIsSet | plugin.StateIsNull
+			return false, nil
+		}
+		return false, classifyAzureRefusal(err, "Microsoft.Sql/servers/azureADOnlyAuthentications/read")
 	}
-	if result.Properties != nil && result.Properties.AzureADOnlyAuthentication != nil {
-		return *result.Properties.AzureADOnlyAuthentication, nil
+	if props == nil || props.AzureADOnlyAuthentication == nil {
+		field.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
 	}
-	return false, nil
+	return *props.AzureADOnlyAuthentication, nil
 }
 
 func (a *mqlAzureSubscriptionSqlServiceServer) vulnerabilityAssessmentSettings() (*mqlAzureSubscriptionSqlServiceServerVulnerabilityassessmentsettings, error) {

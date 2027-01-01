@@ -19,7 +19,7 @@ Arguments:
 mql shell fastly --api-token API_TOKEN
 ```
 
-The `FASTLY_API_KEY` environment variable can replace the flag, and `FASTLY_API_URL` can set the base URL:
+Without the flag, the provider reads the token from `FASTLY_API_KEY` (go-fastly and the Fastly Terraform provider), then `FASTLY_API_TOKEN` (Fastly CLI). Without `--base-url`, it reads the endpoint from `FASTLY_API_URL`, then `FASTLY_API_ENDPOINT` (Fastly CLI):
 
 ```shell
 export FASTLY_API_KEY=API_TOKEN
@@ -111,5 +111,5 @@ A connection error means the token is invalid or lacks read access. An empty res
 
 ## Troubleshooting
 
-- **`a Fastly API token is required`** - pass `--api-token` or set `FASTLY_API_KEY`.
+- **`a Fastly API token is required`** - pass `--api-token` or set `FASTLY_API_KEY` or `FASTLY_API_TOKEN`.
 - **`failed to authenticate with Fastly`** - the token is invalid, expired, or revoked. Create a new token in the Fastly web interface.

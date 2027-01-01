@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	network "github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/network/armnetwork/v12"
+	network "github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/network/armnetwork/v13"
 	trafficmanager "github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/trafficmanager/armtrafficmanager/v2"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -216,6 +216,8 @@ func TestFirewallHubFields(t *testing.T) {
 		got := firewallHubFields(nil)
 		assert.Equal(t, []any{}, got.publicIPs)
 		assert.Nil(t, got.privateIP)
+		assert.Equal(t, []any{}, got.publicIPv6s)
+		assert.Nil(t, got.privateIPv6)
 		assert.Empty(t, got.virtualHubID)
 		assert.Empty(t, got.ipGroupIDs)
 	})
@@ -232,6 +234,8 @@ func TestFirewallHubFields(t *testing.T) {
 		})
 		assert.Equal(t, []any{}, got.publicIPs)
 		assert.Nil(t, got.privateIP)
+		assert.Equal(t, []any{}, got.publicIPv6s)
+		assert.Nil(t, got.privateIPv6)
 		assert.Empty(t, got.virtualHubID)
 		assert.Equal(t, []string{"/subscriptions/s/resourceGroups/rg/providers/Microsoft.Network/ipGroups/g1"}, got.ipGroupIDs)
 	})
@@ -241,7 +245,9 @@ func TestFirewallHubFields(t *testing.T) {
 		got := firewallHubFields(&network.AzureFirewallPropertiesFormat{
 			VirtualHub: &network.SubResource{ID: &hubID},
 			HubIPAddresses: &network.HubIPAddresses{
-				PrivateIPAddress: ptr("10.0.64.4"),
+				PrivateIPAddress:   ptr("10.0.64.4"),
+				PrivateIPv6Address: ptr("fd00::4"),
+				PublicIPv6S:        &network.HubPublicIPAddresses{Addresses: []*network.AzureFirewallPublicIPAddress{nil, {Address: ptr("2001:db8::1")}}},
 				PublicIPs: &network.HubPublicIPAddresses{
 					Count:     ptr[int32](2),
 					Addresses: []*network.AzureFirewallPublicIPAddress{{Address: ptr("20.1.2.3")}, nil, {Address: ptr("20.1.2.4")}},
@@ -250,6 +256,8 @@ func TestFirewallHubFields(t *testing.T) {
 		})
 		assert.Equal(t, []any{"20.1.2.3", "20.1.2.4"}, got.publicIPs)
 		assert.Equal(t, "10.0.64.4", *got.privateIP)
+		assert.Equal(t, []any{"2001:db8::1"}, got.publicIPv6s)
+		assert.Equal(t, "fd00::4", *got.privateIPv6)
 		assert.Equal(t, hubID, got.virtualHubID)
 	})
 }
@@ -758,4 +766,102 @@ func TestDecodeEffectiveNsgGroups(t *testing.T) {
 	assert.Empty(t, groups[1].nsgID)
 	assert.True(t, groups[1].adminRules)
 	assert.Len(t, groups[1].rules, 1)
+}
+
+// The connection of the test runtime reaches no Azure, so an answer proves that
+// the peerings came from the network's own record.
+//
+// Measured: the shape of a peering in the virtual network list of a
+// subscription, 2026-12-25. Names and ids are replaced.
+func TestVirtualNetworkPeeringsFromItsRecord(t *testing.T) {
+	const vnetID = "/subscriptions/sub-1/resourceGroups/rg/providers/Microsoft.Network/virtualNetworks/a"
+	const remoteID = "/subscriptions/sub-1/resourceGroups/rg/providers/Microsoft.Network/virtualNetworks/b"
+
+	var vn network.VirtualNetwork
+	require.NoError(t, json.Unmarshal([]byte(`{
+		"id": "`+vnetID+`",
+		"name": "a",
+		"properties": {"virtualNetworkPeerings": [{
+			"id": "`+vnetID+`/virtualNetworkPeerings/a-to-b",
+			"name": "a-to-b",
+			"properties": {
+				"peeringState": "Connected",
+				"peeringSyncLevel": "FullyInSync",
+				"provisioningState": "Succeeded",
+				"remoteVirtualNetwork": {"id": "`+remoteID+`"},
+				"allowVirtualNetworkAccess": true,
+				"allowForwardedTraffic": true,
+				"allowGatewayTransit": false,
+				"useRemoteGateways": false
+			}
+		}]}
+	}`), &vn))
+	mqlVn, err := azureVirtualNetworkToMql(azureTestRuntime(), vn)
+	require.NoError(t, err)
+
+	got, err := mqlVn.peerings()
+	require.NoError(t, err)
+	require.Len(t, got, 1)
+	peering := got[0].(*mqlAzureSubscriptionNetworkServiceVirtualNetworkPeering)
+	assert.Equal(t, "a-to-b", peering.Name.Data)
+	assert.Equal(t, "Connected", peering.PeeringState.Data)
+	assert.True(t, peering.AllowForwardedTraffic.Data)
+	assert.False(t, peering.AllowGatewayTransit.Data)
+	assert.Equal(t, remoteID, peering.cacheRemoteVirtualNetworkId)
+}
+
+func TestVirtualNetworkKnowsWhetherItsRecordHadPeerings(t *testing.T) {
+	// Measured: a virtual network without peerings lists an empty array,
+	// 2026-12-25.
+	mqlVn, err := azureVirtualNetworkToMql(azureTestRuntime(), network.VirtualNetwork{
+		ID:         new("/subscriptions/sub-1/resourceGroups/rg/providers/Microsoft.Network/virtualNetworks/none"),
+		Properties: &network.VirtualNetworkPropertiesFormat{VirtualNetworkPeerings: []*network.VirtualNetworkPeering{}},
+	})
+	require.NoError(t, err)
+	got, err := mqlVn.peerings()
+	require.NoError(t, err)
+	assert.Empty(t, got)
+
+	// Synthetic: a record that leaves the peerings out says nothing about them,
+	// so they still have to be asked for; no target showed this.
+	mqlVn, err = azureVirtualNetworkToMql(azureTestRuntime(), network.VirtualNetwork{
+		ID:         new("/subscriptions/sub-1/resourceGroups/rg/providers/Microsoft.Network/virtualNetworks/unknown"),
+		Properties: &network.VirtualNetworkPropertiesFormat{},
+	})
+	require.NoError(t, err)
+	assert.False(t, mqlVn.hasPeerings)
+}
+
+// Synthetic: two regions with a flow log each and one that refuses.
+func TestCollectWatcherFlowLogs(t *testing.T) {
+	const nsgA = "/subscriptions/sub-1/resourceGroups/rg/providers/Microsoft.Network/networkSecurityGroups/A"
+	str := func(s string) plugin.TValue[string] { return plugin.TValue[string]{Data: s, State: plugin.StateIsSet} }
+	flowLogs := map[string]*mqlAzureSubscriptionNetworkServiceWatcherFlowlog{
+		"/Watchers/East": {TargetResourceId: str(nsgA)},
+		// a flow log that names no target
+		"/Watchers/West": {TargetResourceId: plugin.TValue[string]{State: plugin.StateIsSet | plugin.StateIsNull}},
+	}
+	list := func(w *mqlAzureSubscriptionNetworkServiceWatcher) ([]any, error) {
+		if flowLog, ok := flowLogs[w.Id.Data]; ok {
+			return []any{flowLog}, nil
+		}
+		return nil, errors.New("refused")
+	}
+	watcher := func(id string) any { return &mqlAzureSubscriptionNetworkServiceWatcher{Id: str(id)} }
+
+	got := collectWatcherFlowLogs([]any{watcher("/Watchers/East"), watcher("/Watchers/West")}, list)
+	require.Len(t, got, 2)
+	assert.Equal(t, []any{flowLogs["/Watchers/East"]}, got["/watchers/east"].flowLogs)
+	assert.Equal(t, []any{flowLogs["/Watchers/West"]}, got["/watchers/west"].flowLogs)
+
+	index, err := indexFlowLogsByTarget(got)
+	require.NoError(t, err)
+	require.Len(t, index, 1)
+	assert.Same(t, flowLogs["/Watchers/East"], index[strings.ToLower(nsgA)])
+
+	got = collectWatcherFlowLogs([]any{watcher("/Watchers/East"), watcher("/Watchers/Denied")}, list)
+	assert.NoError(t, got["/watchers/east"].err, "a refused watcher does not fail the others")
+	assert.Error(t, got["/watchers/denied"].err)
+	_, err = indexFlowLogsByTarget(got)
+	assert.Error(t, err, "a missing region must not read as a target without a flow log")
 }

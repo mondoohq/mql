@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -6,6 +6,7 @@ package resources
 import (
 	"testing"
 
+	"github.com/linode/linodego"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -78,6 +79,50 @@ func TestFirewalls(t *testing.T) {
 	require.NoError(t, nbs.Error)
 	require.Len(t, nbs.Data, 1)
 	assert.Equal(t, int64(321), nbs.Data[0].(*mqlLinodeNodeBalancer).Id.Data)
+}
+
+// Synthetic: one entity per device type; no target showed this.
+func TestFirewallInterfaceIDs(t *testing.T) {
+	entities := []linodego.FirewallDeviceEntity{
+		{ID: 1, Type: linodego.FirewallDeviceLinode},
+		{ID: 99, Type: linodego.FirewallDeviceLinodeInterface, ParentEntity: &linodego.FirewallDeviceEntity{ID: 1, Type: linodego.FirewallDeviceLinode}},
+		{ID: 7, Type: linodego.FirewallDeviceNodeBalancer},
+	}
+	assert.Equal(t, []int{99}, firewallInterfaceIDs(entities))
+	assert.Empty(t, firewallInterfaceIDs(nil))
+}
+
+// Synthetic: rule sets built by hand; no target showed these.
+func TestAdmitsAnyInbound(t *testing.T) {
+	rule := func(action string, ipv4, ipv6 []string) linodego.FirewallRule {
+		r := linodego.FirewallRule{Action: action, Protocol: linodego.TCP, Ports: "22"}
+		if ipv4 != nil {
+			r.Addresses.IPv4 = &ipv4
+		}
+		if ipv6 != nil {
+			r.Addresses.IPv6 = &ipv6
+		}
+		return r
+	}
+	cases := []struct {
+		name  string
+		rules linodego.FirewallRuleSet
+		want  bool
+	}{
+		{"default policy accepts", linodego.FirewallRuleSet{InboundPolicy: "ACCEPT"}, true},
+		{"default policy drops, no rules", linodego.FirewallRuleSet{InboundPolicy: "DROP"}, false},
+		{"accept from any IPv4", linodego.FirewallRuleSet{InboundPolicy: "DROP", Inbound: []linodego.FirewallRule{rule("ACCEPT", []string{"0.0.0.0/0"}, nil)}}, true},
+		{"accept from any IPv6 only", linodego.FirewallRuleSet{InboundPolicy: "DROP", Inbound: []linodego.FirewallRule{rule("ACCEPT", nil, []string{"::/0"})}}, true},
+		{"accept from one network", linodego.FirewallRuleSet{InboundPolicy: "DROP", Inbound: []linodego.FirewallRule{rule("ACCEPT", []string{"192.0.2.0/24"}, nil)}}, false},
+		{"a drop rule for any address admits nothing", linodego.FirewallRuleSet{InboundPolicy: "DROP", Inbound: []linodego.FirewallRule{rule("DROP", []string{"0.0.0.0/0"}, []string{"::/0"})}}, false},
+		{"an accepting outbound rule does not count", linodego.FirewallRuleSet{InboundPolicy: "DROP", OutboundPolicy: "ACCEPT", Outbound: []linodego.FirewallRule{rule("ACCEPT", []string{"0.0.0.0/0"}, nil)}}, false},
+		{"an unset policy admits nothing", linodego.FirewallRuleSet{}, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			assert.Equal(t, c.want, admitsAnyInbound(c.rules))
+		})
+	}
 }
 
 func TestAnyAddress(t *testing.T) {

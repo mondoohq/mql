@@ -1,11 +1,10 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
 
 import (
 	"errors"
-	"time"
 
 	"github.com/slack-go/slack"
 	"go.mondoo.com/mql/llx"
@@ -46,8 +45,6 @@ func (s *mqlSlack) accessLogs() ([]any, error) {
 }
 
 func newMqlSlackLogin(runtime *plugin.Runtime, login slack.Login) (any, error) {
-	dateFirst := time.Unix(int64(login.DateFirst), 0)
-	dateLast := time.Unix(int64(login.DateLast), 0)
 	return CreateResource(runtime, "slack.login", map[string]*llx.RawData{
 		"userID":    llx.StringData(login.UserID),
 		"username":  llx.StringData(login.Username),
@@ -57,8 +54,8 @@ func newMqlSlackLogin(runtime *plugin.Runtime, login slack.Login) (any, error) {
 		"isp":       llx.StringData(login.ISP),
 		"country":   llx.StringData(login.Country),
 		"region":    llx.StringData(login.Region),
-		"dateFirst": llx.TimeData(dateFirst),
-		"dateLast":  llx.TimeData(dateLast),
+		"dateFirst": unixTimeData(int64(login.DateFirst)),
+		"dateLast":  unixTimeData(int64(login.DateLast)),
 	})
 }
 

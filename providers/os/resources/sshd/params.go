@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package sshd
@@ -6,6 +6,8 @@ package sshd
 import (
 	"errors"
 	"io/fs"
+	"maps"
+	"strconv"
 	"strings"
 
 	"github.com/rs/zerolog/log"
@@ -49,6 +51,64 @@ func setParam(m map[string]any, key string, value string) {
 	}
 }
 
+// rawParams are the keywords whose argument sshd takes as written, quotes
+// included.
+var rawParams = map[string]bool{
+	"ForceCommand":    true,
+	"Subsystem":       true,
+	"VersionAddendum": true,
+}
+
+// listParams are the keywords that take several arguments separated by blanks,
+// so a quoted argument with a blank in it (`AllowGroups "domain admins"`) has
+// to keep its quotes to stay one argument.
+var listParams = map[string]bool{
+	"AcceptEnv":             true,
+	"AllowGroups":           true,
+	"AllowUsers":            true,
+	"AuthenticationMethods": true,
+	"AuthorizedKeysFile":    true,
+	"DenyGroups":            true,
+	"DenyUsers":             true,
+	"IPQoS":                 true,
+	"LogVerbose":            true,
+	"PermitListen":          true,
+	"PermitOpen":            true,
+	"RekeyLimit":            true,
+	"SetEnv":                true,
+}
+
+// argvEscaper escapes an argument for double quotes, the reverse of argvSplit.
+var argvEscaper = strings.NewReplacer(`\`, `\\`, `"`, `\"`)
+
+// paramValue returns the value sshd reads from a keyword's arguments, so
+// `PermitRootLogin "no"` is `no`. Among several arguments, and for keywords
+// that take a list, an argument with a blank in it keeps its quotes.
+func paramValue(key, args string) string {
+	if !strings.ContainsAny(args, `"'`) || rawParams[key] {
+		return args
+	}
+	fields, ok := argvSplit(args)
+	if !ok || len(fields) == 0 {
+		return args
+	}
+	if len(fields) == 1 && !listParams[key] {
+		value := fields[0]
+		if _, ok := keysWithTimeValue[strings.ToLower(key)]; ok {
+			if secs, ok := convtime(value); ok {
+				value = strconv.Itoa(secs)
+			}
+		}
+		return value
+	}
+	for i, f := range fields {
+		if f == "" || strings.ContainsAny(f, " \t") {
+			fields[i] = `"` + argvEscaper.Replace(f) + `"`
+		}
+	}
+	return strings.Join(fields, " ")
+}
+
 type MatchBlocks []*MatchBlock
 
 var isMultiParam = map[string]bool{
@@ -69,6 +129,11 @@ var isMultiParam = map[string]bool{
 // `params["PermitRootLogin"] == "no"` passes on a server whose global
 // setting still permits root logins. Match blocks are available on their own.
 //
+// "Match all" is the exception: it applies to every connection, and sshd -T
+// reports its values. sshd reads the global section first and lets matching
+// blocks replace its values, so they win over a global value wherever either
+// is written, and replace the list of a keyword such as AllowUsers.
+//
 // The criteria of all Match blocks are joined under the informational
 // "Match" key.
 func (m MatchBlocks) Flatten() map[string]any {
@@ -77,18 +142,32 @@ func (m MatchBlocks) Flatten() map[string]any {
 	}
 
 	res := map[string]any{}
+	matchAll := map[string]any{}
 	matchConditions := []string{}
 	for i := range m {
 		cur := m[i]
 
 		if cur.Criteria != "" {
 			matchConditions = append(matchConditions, cur.Criteria)
+			if isMatchAll(cur.Criteria) {
+				for k, v := range cur.Params {
+					setParam(matchAll, k, v.(string))
+				}
+			}
 			continue
 		}
 
 		for k, v := range cur.Params {
 			setParam(res, k, v.(string))
 		}
+	}
+
+	for k, v := range matchAll {
+		// an unknown keyword may be stored under a different case
+		maps.DeleteFunc(res, func(global string, _ any) bool {
+			return strings.EqualFold(global, k)
+		})
+		res[k] = v
 	}
 
 	// We are adding one flattened key for all match groups. This is
@@ -101,9 +180,19 @@ func (m MatchBlocks) Flatten() map[string]any {
 	return res
 }
 
+// isMatchAll reports whether the criteria of a Match block are the single
+// keyword "all", which sshd reads in any case and with or without quotes.
+func isMatchAll(criteria string) bool {
+	fields, ok := argvSplit(criteria)
+	return ok && len(fields) == 1 && strings.EqualFold(fields[0], "all")
+}
+
+// mergeIncludedBlocks adds the blocks of a file included in curBlock. What
+// applies to every connection there, its default block and its "Match all",
+// applies only where curBlock does.
 func mergeIncludedBlocks(matchConditions map[string]*MatchBlock, blocks MatchBlocks, curBlock string) {
 	for _, block := range blocks {
-		if block.Criteria == "" {
+		if block.Criteria == "" || (curBlock != "" && isMatchAll(block.Criteria)) {
 			// Default block: merge into the current block
 			existing := matchConditions[curBlock]
 			if existing == nil {
@@ -215,7 +304,7 @@ func ParseBlocks(filePath string, content string) (MatchBlocks, error) {
 			continue
 		}
 
-		setParam(curBlock.Params, key, l.args)
+		setParam(curBlock.Params, key, paramValue(key, l.args))
 	}
 
 	keys := sortx.Keys(matchConditions)
@@ -449,7 +538,7 @@ func ParseBlocksWithGlobRecursive(filePath string, content string, fileContent f
 			continue
 		}
 
-		setParam(curBlock.Params, key, l.args)
+		setParam(curBlock.Params, key, paramValue(key, l.args))
 	}
 
 	keys := sortx.Keys(matchConditions)

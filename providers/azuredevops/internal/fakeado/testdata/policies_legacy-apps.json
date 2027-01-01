@@ -1,0 +1,31 @@
+{
+  "count": 1,
+  "value": [
+    {
+      "id": 31,
+      "revision": 1,
+      "isEnabled": true,
+      "isBlocking": true,
+      "isDeleted": false,
+      "isEnterpriseManaged": false,
+      "type": {
+        "id": "0609b952-1397-4640-95ec-e00a01b2c241",
+        "displayName": "Build"
+      },
+      "settings": {
+        "buildDefinitionId": 2,
+        "queueOnSourceUpdateOnly": true,
+        "manualQueueOnly": false,
+        "displayName": "required build",
+        "validDuration": 720,
+        "scope": [
+          {
+            "repositoryId": "2b000000-0000-4000-8000-000000000006",
+            "refName": "refs/heads/main",
+            "matchKind": "Exact"
+          }
+        ]
+      }
+    }
+  ]
+}

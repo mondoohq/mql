@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -101,5 +101,8 @@ func (r *mqlNmap) version() (*mqlNmapVersionInformation, error) {
 		"compiledWithout": llx.ArrayData(convert.SliceAnyToInterface(info.CompiledWithout), types.String),
 		"nsockEngines":    llx.ArrayData(convert.SliceAnyToInterface(info.AvailableNsockEngines), types.String),
 	})
-	return resource.(*mqlNmapVersionInformation), err
+	if err != nil {
+		return nil, err
+	}
+	return resource.(*mqlNmapVersionInformation), nil
 }

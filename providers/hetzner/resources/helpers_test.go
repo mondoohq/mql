@@ -1,10 +1,11 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
 
 import (
 	"errors"
+	"fmt"
 	"net"
 	"net/http"
 	"testing"
@@ -112,6 +113,20 @@ func TestPaginate(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, 1, seen.Page)
 		assert.Equal(t, 50, seen.PerPage)
+		assert.Empty(t, seen.LabelSelector)
+	})
+
+	t.Run("paginateSelected sends the selector on every page", func(t *testing.T) {
+		var selectors []string
+		next := 2
+		_, err := paginateSelected("env==prod", func(opts hcloud.ListOpts) ([]int, *hcloud.Response, error) {
+			selectors = append(selectors, opts.LabelSelector)
+			resp := &hcloud.Response{Meta: hcloud.Meta{Pagination: &hcloud.Pagination{NextPage: next}}}
+			next = 0
+			return []int{1}, resp, nil
+		})
+		require.NoError(t, err)
+		assert.Equal(t, []string{"env==prod", "env==prod"}, selectors)
 	})
 
 	t.Run("propagates non-permission errors", func(t *testing.T) {
@@ -332,4 +347,24 @@ func TestAssetIDArg(t *testing.T) {
 		_, err := assetIDArg(runtime, map[string]*llx.RawData{}, connection.OptionStorageBox, "storageBox")
 		require.Error(t, err)
 	})
+}
+
+func TestClassifyHcloudError(t *testing.T) {
+	cases := []struct {
+		err  error
+		want llx.ErrorKind
+	}{
+		{hcloud.Error{Code: hcloud.ErrorCodeUnauthorized}, llx.ErrorKind_ERROR_KIND_UNAUTHENTICATED},
+		{hcloud.Error{Code: hcloud.ErrorCodeForbidden}, llx.ErrorKind_ERROR_KIND_FORBIDDEN},
+		{hcloud.Error{Code: hcloud.ErrorCodeRateLimitExceeded}, llx.ErrorKind_ERROR_KIND_TOO_MANY_REQUESTS},
+		{fmt.Errorf("listing: %w", hcloud.Error{Code: hcloud.ErrorCodeForbidden}), llx.ErrorKind_ERROR_KIND_FORBIDDEN},
+		{hcloud.Error{Code: hcloud.ErrorCodeNotFound}, llx.ErrorKind_ERROR_KIND_UNSPECIFIED},
+		{hcloud.Error{Code: hcloud.ErrorCodeServiceError}, llx.ErrorKind_ERROR_KIND_UNSPECIFIED},
+		{errors.New("connection refused"), llx.ErrorKind_ERROR_KIND_UNSPECIFIED},
+	}
+	for _, tc := range cases {
+		got := classifyHcloudError(tc.err)
+		assert.Equal(t, tc.want, llx.KindOf(got), tc.err.Error())
+		assert.ErrorIs(t, got, tc.err, "the SDK error stays reachable")
+	}
 }

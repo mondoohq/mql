@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package connection
@@ -66,8 +66,10 @@ func NewMysqldbServerPlatform(serverID, flavor string) *inventory.Platform {
 
 // NewMysqldbDatabasePlatform returns the platform for a single-schema asset
 // discovered under a server.
-func NewMysqldbDatabasePlatform(serverID, database string) *inventory.Platform {
+// The version is that of the server: a database has none of its own.
+func NewMysqldbDatabasePlatform(serverID, database, version string) *inventory.Platform {
 	pf := &inventory.Platform{
+		Version:               version,
 		TechnologyUrlSegments: []string{"db", "mysqldb", "server", serverID, "database", database},
 	}
 	PlatformByName("mysqldb-database").Apply(pf)

@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -102,4 +102,122 @@ func TestSecurityGroupInternetReachable(t *testing.T) {
 	got, err = group(true).internetReachable()
 	assert.NoError(t, err)
 	assert.False(t, got, "open rules on a group attached to no port")
+}
+
+func TestAPIAddressHost(t *testing.T) {
+	// Synthetic: api_address spellings built for the parser; no target showed
+	// this.
+	for in, want := range map[string]string{
+		"https://203.0.113.10:6443":   "203.0.113.10",
+		"https://[2001:db8::10]:6443": "2001:db8::10",
+		"https://api.example.test":    "api.example.test",
+		"10.0.0.5:6443":               "10.0.0.5",
+		" https://10.0.0.5:6443 ":     "10.0.0.5",
+		"":                            "",
+		"https://%zz":                 "",
+	} {
+		assert.Equal(t, want, apiAddressHost(in), in)
+	}
+}
+
+func TestClusterAPIFloatingIPAssigned(t *testing.T) {
+	// Synthetic: combinations of the cluster's floating IP settings; no target
+	// showed this.
+	yes, no := true, false
+	tests := []struct {
+		name              string
+		masterLb          bool
+		floatingIPEnabled bool
+		label             *bool
+		want              bool
+	}{
+		{"load balancer, label on overrides nodes off", true, false, &yes, true},
+		{"load balancer, label off overrides nodes on", true, true, &no, false},
+		{"load balancer, no label falls back to nodes on", true, true, nil, true},
+		{"load balancer, no label falls back to nodes off", true, false, nil, false},
+		{"no load balancer ignores the label", false, false, &yes, false},
+		{"no load balancer follows the nodes", false, true, &no, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, clusterAPIFloatingIPAssigned(tt.masterLb, tt.floatingIPEnabled, tt.label))
+		})
+	}
+}
+
+func TestClusterAPIPubliclyAccessible(t *testing.T) {
+	// Synthetic: API addresses built for each outcome; no target showed this.
+	yes, no := true, false
+	tests := []struct {
+		name          string
+		hasFloatingIP bool
+		apiAddress    string
+		want          *bool
+	}{
+		{"floating IP on a private range", true, "https://172.24.4.10:6443", &yes},
+		{"floating IP, no address yet", true, "", &yes},
+		{"public address without a floating IP", false, "https://8.8.8.8:6443", &yes},
+		{"public IPv6 address", false, "https://[2600:1f00::10]:6443", &yes},
+		{"private address without a floating IP", false, "https://10.0.0.5:6443", &no},
+		{"shared address space is not public", false, "https://100.64.0.5:6443", &no},
+		{"unique local IPv6 address", false, "https://[fd00::5]:6443", &no},
+		{"loopback address", false, "https://127.0.0.1:6443", &no},
+		// Unknown must stay null: a false here would read as "closed".
+		{"no address yet", false, "", nil},
+		{"host name", false, "https://api.example.test:6443", nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, clusterAPIPubliclyAccessible(tt.hasFloatingIP, tt.apiAddress))
+		})
+	}
+}
+
+func TestClusterAPIOpenToWorld(t *testing.T) {
+	// Synthetic: allowed-CIDR lists built for each outcome; no target showed
+	// this.
+	yes, no := true, false
+	tests := []struct {
+		name     string
+		masterLb bool
+		cidrs    []string
+		want     *bool
+	}{
+		{"no list is allow-all", true, nil, &yes},
+		{"any address", true, []string{"0.0.0.0/0"}, &yes},
+		{"two halves of the internet", true, []string{"0.0.0.0/1", "128.0.0.0/1"}, &yes},
+		{"private ranges only", true, []string{"192.168.0.0/16", "10.0.0.0/8"}, &no},
+		{"open entry beside an unreadable one", true, []string{"not-a-cidr", "0.0.0.0/0"}, &yes},
+		// Unknown must stay null: a false here would read as "restricted".
+		{"restricted entry beside an unreadable one", true, []string{"10.0.0.0/8", "not-a-cidr"}, nil},
+		{"only unreadable entries", true, []string{"not-a-cidr"}, nil},
+		{"no load balancer, no list", false, nil, nil},
+		{"no load balancer, restricted list does not apply", false, []string{"10.0.0.0/8"}, nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, clusterAPIOpenToWorld(tt.masterLb, tt.cidrs))
+		})
+	}
+}
+
+func TestBothTrue(t *testing.T) {
+	// Synthetic: the nine combinations of two three-valued answers.
+	yes, no := true, false
+	tests := []struct {
+		a, b, want *bool
+	}{
+		{&yes, &yes, &yes},
+		{&yes, &no, &no},
+		{&no, &yes, &no},
+		{&no, &no, &no},
+		{&no, nil, &no},
+		{nil, &no, &no},
+		{&yes, nil, nil},
+		{nil, &yes, nil},
+		{nil, nil, nil},
+	}
+	for _, tt := range tests {
+		assert.Equal(t, tt.want, bothTrue(tt.a, tt.b))
+	}
 }

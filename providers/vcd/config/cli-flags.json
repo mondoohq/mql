@@ -10,10 +10,7 @@
         },
         {
           "long": "host",
-          "type": "String",
-          "options": [
-            "Required"
-          ]
+          "type": "String"
         },
         {
           "long": "insecure",
@@ -35,10 +32,7 @@
         },
         {
           "long": "user",
-          "type": "String",
-          "options": [
-            "Required"
-          ]
+          "type": "String"
         }
       ]
     }

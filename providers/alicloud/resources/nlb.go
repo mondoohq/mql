@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -29,6 +29,7 @@ func (r *mqlAlicloudNlb) loadBalancers() ([]any, error) {
 	}
 
 	res := []any{}
+	sweep := newRegionSweep("NLB", "nlb:ListLoadBalancers")
 	for _, region := range regions {
 		client, err := conn.NlbClient(region)
 		if err != nil {
@@ -36,7 +37,6 @@ func (r *mqlAlicloudNlb) loadBalancers() ([]any, error) {
 		}
 
 		var nextToken *string
-		firstPage := true
 		for {
 			resp, err := client.ListLoadBalancers(&nlbclient.ListLoadBalancersRequest{
 				RegionId:   new(region),
@@ -44,16 +44,12 @@ func (r *mqlAlicloudNlb) loadBalancers() ([]any, error) {
 				NextToken:  nextToken,
 			})
 			if err != nil {
-				if firstPage {
-					// the region may not have NLB enabled or the credential may
-					// lack access there; skip it rather than failing the scan
-					break
+				if err := sweep.failed(region, err); err != nil {
+					return nil, err
 				}
-				// a mid-pagination failure means the region is reachable, so the
-				// error is real and must not be masked as a partial result
-				return nil, err
+				break
 			}
-			firstPage = false
+			sweep.answered(region)
 			if resp == nil || resp.Body == nil {
 				break
 			}
@@ -76,7 +72,7 @@ func (r *mqlAlicloudNlb) loadBalancers() ([]any, error) {
 			nextToken = resp.Body.NextToken
 		}
 	}
-	return res, nil
+	return sweep.result(res, &r.LoadBalancers)
 }
 
 // mqlAlicloudNlbLoadBalancerInternal caches the identifiers for the typed
@@ -407,22 +403,12 @@ func (r *mqlAlicloudNlbListener) certificateIds() ([]any, error) {
 		return resp.Body, nil
 	})
 	if err != nil {
-		if !plugin.StructuredErrors() && nlbIsRefusal(err) {
+		if !plugin.StructuredErrors() && alicloudIsRefusal(err) {
 			return r.cacheCertificateIds, nil
 		}
 		return nil, err
 	}
 	return ids, nil
-}
-
-// nlbIsRefusal reports whether err is a refused call: the credential may not
-// read the certificates, or the service is not open to the account.
-func nlbIsRefusal(err error) bool {
-	switch llx.KindOf(err) {
-	case llx.ErrorKind_ERROR_KIND_UNAUTHENTICATED, llx.ErrorKind_ERROR_KIND_FORBIDDEN, llx.ErrorKind_ERROR_KIND_NOT_APPLICABLE:
-		return true
-	}
-	return false
 }
 
 // collectNlbListenerCertificateIds walks the ListListenerCertificates pages and
@@ -468,13 +454,13 @@ func (r *mqlAlicloudNlb) serverGroups() ([]any, error) {
 	}
 
 	res := []any{}
+	sweep := newRegionSweep("NLB server group", "nlb:ListServerGroups")
 	for _, region := range regions {
 		client, err := conn.NlbClient(region)
 		if err != nil {
 			return nil, err
 		}
 		var nextToken *string
-		firstPage := true
 		for {
 			resp, err := client.ListServerGroups(&nlbclient.ListServerGroupsRequest{
 				RegionId:   new(region),
@@ -482,12 +468,12 @@ func (r *mqlAlicloudNlb) serverGroups() ([]any, error) {
 				NextToken:  nextToken,
 			})
 			if err != nil {
-				if firstPage {
-					break
+				if err := sweep.failed(region, err); err != nil {
+					return nil, err
 				}
-				return nil, err
+				break
 			}
-			firstPage = false
+			sweep.answered(region)
 			if resp == nil || resp.Body == nil {
 				break
 			}
@@ -507,7 +493,7 @@ func (r *mqlAlicloudNlb) serverGroups() ([]any, error) {
 			nextToken = resp.Body.NextToken
 		}
 	}
-	return res, nil
+	return sweep.result(res, &r.ServerGroups)
 }
 
 // mqlAlicloudNlbServerGroupInternal caches the region and VPC id for the typed

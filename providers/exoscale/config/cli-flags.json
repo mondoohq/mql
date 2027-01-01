@@ -4,6 +4,10 @@
       "name": "exoscale",
       "flags": [
         {
+          "long": "account",
+          "type": "String"
+        },
+        {
           "long": "api-key",
           "type": "String"
         },

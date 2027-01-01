@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -839,8 +840,7 @@ func (a *mqlAwsLambdaFunction) concurrency() (int64, error) {
 	functionConcurrency, err := svc.GetFunctionConcurrency(ctx, &lambda.GetFunctionConcurrencyInput{FunctionName: &funcName})
 	if err != nil {
 		if Is400AccessDeniedError(err) {
-			a.Concurrency.State = plugin.StateIsSet | plugin.StateIsNull
-			return 0, nil
+			return refusedRead(err, "lambda:GetFunctionConcurrency", &a.Concurrency)
 		}
 		return 0, errors.Wrap(err, "could not gather aws lambda function concurrency")
 	}
@@ -927,49 +927,84 @@ func hasWildcardPrincipal(principals any) bool {
 }
 
 // hasSourceScopingCondition reports whether a statement condition map scopes
-// access with a non-wildcard aws:SourceArn, aws:SourceAccount,
-// aws:SourceOwner, or aws:PrincipalOrgID value.
+// access to specific callers: one of the keys in isSourceScopingKey, with an
+// operator that restricts, and a value that does not match everyone.
 func hasSourceScopingCondition(conditions any) bool {
 	m, ok := conditions.(map[string]any)
 	if !ok {
 		return false
 	}
 	for op, opVal := range m {
+		keys, ok := opVal.(map[string]any)
+		if !ok {
+			continue
+		}
 		// The operator decides whether a condition narrows or widens the grant.
 		// StringNotEquals on aws:PrincipalOrgID means "allow everyone OUTSIDE my
 		// org" and Null means "allow principals for which the key is absent" --
 		// both strictly worse than an unconditional public grant, yet the
 		// operator-blind version read them as "scoped" and reported not-public.
-		if !isRestrictingConditionOperator(op) {
-			continue
-		}
-		keys, ok := opVal.(map[string]any)
-		if !ok {
+		base, passesWithoutKey := conditionOperator(op)
+		if !isMatchOperator(base) {
 			continue
 		}
 		for key, val := range keys {
-			if isSourceScopingKey(key) && !conditionValueIsWildcard(val) {
-				return true
+			if !isSourceScopingKey(key) || conditionValueMatchesAll(val, base) {
+				continue
 			}
+			if passesWithoutKey && !conditionRequiresKey(m, key) {
+				continue
+			}
+			return true
 		}
 	}
 	return false
 }
 
-// isRestrictingConditionOperator reports whether an IAM condition operator
-// narrows a grant. Negated forms (StringNotEquals, ArnNotLike, ...) and Null
-// widen it, so a scoping key under one of those must not count as scoped.
-// The ForAllValues:/ForAnyValue: set qualifiers and the IfExists suffix are
-// stripped first; IfExists still restricts when the key is present.
-func isRestrictingConditionOperator(op string) bool {
+// conditionOperator splits an IAM condition operator into its lower-case base
+// and whether the condition is true for a request without the key, as it is
+// with the IfExists suffix and the ForAllValues: qualifier. A caller without
+// credentials has no aws:PrincipalOrgID and a direct call no aws:SourceArn, so
+// such a condition alone does not keep them out.
+func conditionOperator(op string) (string, bool) {
 	o := strings.ToLower(op)
-	o = strings.TrimPrefix(o, "forallvalues:")
+	o, forAll := strings.CutPrefix(o, "forallvalues:")
 	o = strings.TrimPrefix(o, "foranyvalue:")
-	o = strings.TrimSuffix(o, "ifexists")
-	switch o {
+	o, ifExists := strings.CutSuffix(o, "ifexists")
+	return o, forAll || ifExists
+}
+
+// isMatchOperator reports whether a base operator compares a key for a match.
+// Negated forms (StringNotEquals, ArnNotLike, ...) and Null widen a grant, so a
+// scoping key under one of those must not count as scoped.
+func isMatchOperator(base string) bool {
+	switch base {
 	case "stringequals", "stringlike", "stringequalsignorecase",
 		"arnequals", "arnlike":
 		return true
+	}
+	return false
+}
+
+// conditionRequiresKey reports whether the statement also has the condition
+// "Null": {key: "false"}, which is true only for a request with the key.
+func conditionRequiresKey(conditions map[string]any, key string) bool {
+	for op, opVal := range conditions {
+		if !strings.EqualFold(op, "Null") {
+			continue
+		}
+		keys, _ := opVal.(map[string]any)
+		for k, val := range keys {
+			if !strings.EqualFold(k, key) {
+				continue
+			}
+			if list, ok := val.([]any); ok && len(list) == 1 {
+				val = list[0]
+			}
+			if strings.EqualFold(fmt.Sprint(val), "false") {
+				return true
+			}
+		}
 	}
 	return false
 }
@@ -978,6 +1013,10 @@ func isRestrictingConditionOperator(op string) bool {
 // to a specific caller. aws:SourceOwner is the account-ID form SNS uses, and is
 // what the AWS-generated default topic policy carries; it scopes a grant
 // exactly as aws:SourceAccount does.
+//
+// aws:ResourceOrgID, aws:ResourceAccount and aws:ResourceOrgPaths are not among
+// them: they describe the owner of the resource, so they have the same value
+// for every caller.
 func isSourceScopingKey(key string) bool {
 	switch strings.ToLower(key) {
 	case "aws:sourcearn", "aws:sourceaccount", "aws:sourceowner", "aws:principalorgid",
@@ -985,7 +1024,7 @@ func isSourceScopingKey(key string) bool {
 		// these, AWS's own service-linked KMS grants (kms:CallerAccount +
 		// kms:ViaService) and VPC-endpoint-restricted buckets reported public.
 		"aws:principalorgpaths", "aws:principalaccount", "aws:principalarn",
-		"aws:sourceorgid", "aws:sourceorgpaths", "aws:resourceorgid",
+		"aws:sourceorgid", "aws:sourceorgpaths",
 		"aws:sourcevpc", "aws:sourcevpce",
 		"kms:calleraccount":
 		return true
@@ -993,18 +1032,46 @@ func isSourceScopingKey(key string) bool {
 	return false
 }
 
-func conditionValueIsWildcard(val any) bool {
-	switch v := val.(type) {
-	case string:
-		return v == "*"
-	case []any:
-		for _, item := range v {
-			if s, ok := item.(string); ok && s == "*" {
-				return true
-			}
+// conditionValueMatchesAll reports whether one of a condition's values matches
+// callers of any account. Only the Like operators and ArnEquals read * and ? as
+// wildcards; a lone "*" is taken as one under every operator.
+func conditionValueMatchesAll(val any, base string) bool {
+	patterns := base == "stringlike" || base == "arnlike" || base == "arnequals"
+	matchesAll := func(v any) bool {
+		s, ok := v.(string)
+		return ok && (s == "*" || patterns && patternMatchesAnyAccount(s))
+	}
+	if list, ok := val.([]any); ok {
+		return slices.ContainsFunc(list, matchesAll)
+	}
+	return matchesAll(val)
+}
+
+// patternMatchesAnyAccount reports whether a pattern leaves the account or
+// organization open. An ARN is judged by its account: a role or topic of a
+// given name can exist in every account. An ARN without an account, such as
+// that of an S3 bucket, is judged by its resource.
+func patternMatchesAnyAccount(pattern string) bool {
+	onlyWildcards := func(s string) bool {
+		return s != "" && strings.Trim(s, "*?") == ""
+	}
+	if strings.HasPrefix(pattern, "arn:") {
+		parts := strings.SplitN(pattern, ":", 6)
+		if len(parts) < 5 {
+			return strings.HasSuffix(pattern, "*")
+		}
+		if parts[4] == "" && len(parts) == 6 {
+			return onlyWildcards(parts[5])
+		}
+		return onlyWildcards(parts[4])
+	}
+	// the fixed prefixes of organization, VPC endpoint and VPC IDs
+	for _, prefix := range []string{"o-", "vpce-", "vpc-"} {
+		if id, ok := strings.CutPrefix(pattern, prefix); ok {
+			return onlyWildcards(strings.ReplaceAll(id, "/", ""))
 		}
 	}
-	return false
+	return onlyWildcards(pattern)
 }
 
 func (a *mqlAwsLambdaFunction) urlConfig() (*mqlAwsLambdaFunctionUrlConfig, error) {

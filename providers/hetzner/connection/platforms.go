@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package connection
@@ -31,6 +31,13 @@ var Platforms = []*plugin.PlatformInfo{
 	{
 		Name:    "hetzner-storagebox",
 		Title:   "Hetzner Storage Box",
+		Family:  []string{"hetzner"},
+		Kind:    []string{"api"},
+		Runtime: []string{"hetzner"},
+	},
+	{
+		Name:    "hetzner-server",
+		Title:   "Hetzner Cloud Server",
 		Family:  []string{"hetzner"},
 		Kind:    []string{"api"},
 		Runtime: []string{"hetzner"},

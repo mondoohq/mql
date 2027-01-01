@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package docker
@@ -121,6 +121,12 @@ func NewDockerfileConnection(_ uint32,
 		conf.PlatformId = platformID
 		asset.PlatformIds = []string{platformID}
 		asset.Name = "Dockerfile " + filename
+	}
+
+	// Labels only: the platform ID stays the one above, so a Dockerfile that
+	// was scanned before remains the same asset.
+	if gc, found := plugin.ReadGitCheckout(absSrc); found {
+		gc.SetLabels(asset)
 	}
 
 	conn := &DockerfileConnection{

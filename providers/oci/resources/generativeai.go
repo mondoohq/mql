@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -205,15 +205,9 @@ func (o *mqlOciAiGenerativeAi) fetchEndpoints(svc *generativeai.GenerativeAiClie
 		return nil, err
 	}
 
-	conn := o.MqlRuntime.Connection.(*connection.OciConnection)
-
 	res := make([]any, 0, len(items))
 	for i := range items {
 		e := items[i]
-
-		if conn.Filters.IsFilteredOutByTags(e.FreeformTags, e.DefinedTags) {
-			continue
-		}
 
 		var cmEnabled, piEnabled, piiEnabled bool
 		var cmMode, piMode, piiMode string

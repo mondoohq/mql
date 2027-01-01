@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package provider
@@ -35,6 +35,22 @@ var iacTargets = []string{
 	DiscoveryKustomize,
 }
 
+// expandTargets replaces "all", which the CLI offers for every provider, with
+// the targets it stands for. The instance asset is left to "auto", so that a
+// scan scoped to a group or a project does not get one.
+func expandTargets(targets []string) []string {
+	if !slices.Contains(targets, DiscoveryAll) {
+		return targets
+	}
+	expanded := append([]string{DiscoveryAuto, DiscoveryGroup, DiscoveryProject}, iacTargets...)
+	for _, t := range targets {
+		if t != DiscoveryAll && !slices.Contains(expanded, t) {
+			expanded = append(expanded, t)
+		}
+	}
+	return expanded
+}
+
 func (s *Service) discover(root *inventory.Asset, conn *connection.GitLabConnection) (*inventory.Inventory, error) {
 	// Targets, not just the pointer. inventory.WithoutDiscovery() clones a
 	// config with Discover set to an empty &Discovery{} rather than nil, and
@@ -57,7 +73,7 @@ func (s *Service) discover(root *inventory.Asset, conn *connection.GitLabConnect
 
 	assets := []*inventory.Asset{}
 
-	targets := conn.Conf.Discover.Targets
+	targets := expandTargets(conn.Conf.Discover.Targets)
 
 	// The following calls to discover Groups and Projects will always return
 	// gitlab.Group and gitlab.Project objects, no matter if we connect to only
@@ -662,10 +678,15 @@ func cloudformationTemplatePaths(client *gitlab.Client, pid any) ([]string, erro
 
 // gitCredentials clones the parent GitLab connection credentials for use in a
 // git clone, defaulting the user to "oauth2" so the token works over HTTPS.
+// An OAuth token goes to git as the password of that user, like a personal
+// access token.
 func gitCredentials(in []*vault.Credential) []*vault.Credential {
 	creds := make([]*vault.Credential, len(in))
 	for i := range in {
 		cc := in[i].CloneVT()
+		if cc.Type == vault.CredentialType_bearer {
+			cc.Type = vault.CredentialType_password
+		}
 		if cc.User == "" {
 			cc.User = "oauth2"
 		}

@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -8,6 +8,7 @@ import (
 	"slices"
 	"sort"
 	"strconv"
+	"sync"
 
 	instance "github.com/scaleway/scaleway-sdk-go/api/instance/v1"
 	"github.com/scaleway/scaleway-sdk-go/scw"
@@ -53,6 +54,16 @@ type mqlScalewayInstanceServerInternal struct {
 	cacheSecurityGroupID string
 	cachePublicIPIDs     []string
 	cacheVolumeIDs       []string
+	// cachePrivateNetworkIDs holds the Private Networks of the server's
+	// private NICs.
+	cachePrivateNetworkIDs []string
+	// cacheImage is the image the server answer embeds.
+	cacheImage *instance.Image
+	// userDataOnce guards cacheUserDataKeys, the names of the server's user
+	// data keys, listed once. The content of a key is never fetched.
+	userDataOnce      sync.Once
+	cacheUserDataKeys []string
+	userDataErr       error
 }
 
 func (r *mqlScaleway) instanceServers() ([]any, error) {
@@ -82,6 +93,8 @@ func (r *mqlScaleway) instanceServers() ([]any, error) {
 		}
 		srv.cachePublicIPIDs = serverPublicIPIDs(s)
 		srv.cacheVolumeIDs = serverVolumeIDs(s)
+		srv.cachePrivateNetworkIDs = serverPrivateNetworkIDs(s)
+		srv.cacheImage = s.Image
 		out = append(out, res)
 	}
 	return out, nil
@@ -119,6 +132,18 @@ func serverPublicIPIDs(s *instance.Server) []string {
 	for _, ip := range s.PublicIPs {
 		if ip != nil && ip.ID != "" {
 			ids = append(ids, ip.ID)
+		}
+	}
+	return ids
+}
+
+// serverPrivateNetworkIDs returns the Private Networks of the server's
+// private NICs, once each.
+func serverPrivateNetworkIDs(s *instance.Server) []string {
+	ids := []string{}
+	for _, nic := range s.PrivateNics {
+		if nic != nil && nic.PrivateNetworkID != "" && !slices.Contains(ids, nic.PrivateNetworkID) {
+			ids = append(ids, nic.PrivateNetworkID)
 		}
 	}
 	return ids
@@ -194,6 +219,84 @@ func (r *mqlScalewayInstanceServer) volumes() ([]any, error) {
 		return nil, vols.Error
 	}
 	return pickIndexed(r.MqlRuntime, vols.Data, r.cacheVolumeIDs, func(v *mqlScalewayInstanceVolume) string { return v.Id.Data })
+}
+
+func (r *mqlScalewayInstanceServer) blockVolumes() ([]any, error) {
+	if len(r.cacheVolumeIDs) == 0 {
+		return []any{}, nil
+	}
+	rt, err := root(r.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	vols := rt.GetBlockVolumes()
+	if vols.Error != nil {
+		return nil, vols.Error
+	}
+	return pickIndexed(r.MqlRuntime, vols.Data, r.cacheVolumeIDs, func(v *mqlScalewayBlockVolume) string { return v.Id.Data })
+}
+
+// cloudInitUserDataKey is the user data key whose content cloud-init runs at
+// first boot.
+const cloudInitUserDataKey = "cloud-init"
+
+// listServerUserDataKeys returns the names of a server's user data keys,
+// sorted. It lists the names only: the content of a key often holds secrets
+// and is never requested. The list call is not paginated.
+func listServerUserDataKeys(api *instance.API, zone scw.Zone, serverID string) ([]string, error) {
+	resp, err := api.ListServerUserData(&instance.ListServerUserDataRequest{Zone: zone, ServerID: serverID})
+	if err != nil {
+		return nil, classifyError(err, permInstancesReadOnly)
+	}
+	return userDataKeyNames(resp), nil
+}
+
+// userDataKeyNames returns the key names of a user data listing, sorted and
+// once each, without empty names.
+func userDataKeyNames(resp *instance.ListServerUserDataResponse) []string {
+	keys := []string{}
+	if resp == nil {
+		return keys
+	}
+	for _, k := range resp.UserData {
+		if k != "" && !slices.Contains(keys, k) {
+			keys = append(keys, k)
+		}
+	}
+	slices.Sort(keys)
+	return keys
+}
+
+func (r *mqlScalewayInstanceServer) fetchUserDataKeys() ([]string, error) {
+	r.userDataOnce.Do(func() {
+		r.cacheUserDataKeys, r.userDataErr = listServerUserDataKeys(instanceAPI(r.MqlRuntime), scw.Zone(r.Zone.Data), r.Id.Data)
+	})
+	return r.cacheUserDataKeys, r.userDataErr
+}
+
+func (r *mqlScalewayInstanceServer) userDataKeys() ([]any, error) {
+	keys, err := r.fetchUserDataKeys()
+	if err != nil {
+		return nil, err
+	}
+	return strsToAny(keys), nil
+}
+
+// hasCloudInitUserData fails when the keys could not be listed: an unknown
+// answer never reads as false.
+func (r *mqlScalewayInstanceServer) hasCloudInitUserData() (bool, error) {
+	keys, err := r.fetchUserDataKeys()
+	if err != nil {
+		return false, err
+	}
+	return hasCloudInitKey(keys), nil
+}
+
+// hasCloudInitKey reports whether the cloud-init key is among the key names.
+// The match is exact: the metadata service serves a key under the name it
+// was stored with.
+func hasCloudInitKey(keys []string) bool {
+	return slices.Contains(keys, cloudInitUserDataKey)
 }
 
 // serverByID resolves a server id through the once-listed servers.
@@ -592,4 +695,96 @@ func (r *mqlScalewayInstanceSnapshot) baseVolume() (*mqlScalewayInstanceVolume, 
 		return nil, nil
 	}
 	return v, nil
+}
+
+// ---- images ----
+
+type mqlScalewayInstanceImageInternal struct {
+	cacheFromServerID string
+	cacheProjectID    string
+}
+
+// image builds the server's image from the copy the server answer embeds,
+// so it costs no call. A marketplace image is not in the organization's
+// image list, which only holds images it owns.
+func (r *mqlScalewayInstanceServer) image() (*mqlScalewayInstanceImage, error) {
+	if r.cacheImage == nil || r.cacheImage.ID == "" {
+		r.Image.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return newImage(r.MqlRuntime, r.cacheImage)
+}
+
+func (r *mqlScaleway) instanceImages() ([]any, error) {
+	images, err := listInstanceZones(r.MqlRuntime, func(api *instance.API, org *string, z scw.Zone) ([]*instance.Image, error) {
+		resp, err := api.ListImages(&instance.ListImagesRequest{Zone: z, Organization: org}, scw.WithAllPages())
+		if err != nil {
+			return nil, err
+		}
+		return resp.Images, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]any, 0, len(images))
+	for _, img := range images {
+		if img == nil {
+			continue
+		}
+		res, err := newImage(r.MqlRuntime, img)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, res)
+	}
+	return out, nil
+}
+
+func newImage(runtime *plugin.Runtime, img *instance.Image) (*mqlScalewayInstanceImage, error) {
+	res, err := CreateResource(runtime, "scaleway.instance.image", instanceImageArgs(img))
+	if err != nil {
+		return nil, err
+	}
+	out := res.(*mqlScalewayInstanceImage)
+	out.cacheFromServerID = img.FromServer
+	out.cacheProjectID = img.Project
+	return out, nil
+}
+
+func instanceImageArgs(img *instance.Image) map[string]*llx.RawData {
+	rootSize := llx.NilData
+	// The Instance API does not know the size of a Block Storage snapshot and
+	// sends 0 for it.
+	if v := img.RootVolume; v != nil && (v.Size > 0 || v.VolumeType != instance.VolumeVolumeTypeSbsSnapshot) {
+		rootSize = llx.IntData(sizeInGB(v.Size))
+	}
+	return map[string]*llx.RawData{
+		"__id":             llx.StringData("scaleway.instance.image/" + img.ID),
+		"id":               llx.StringData(img.ID),
+		"name":             llx.StringData(img.Name),
+		"arch":             llx.StringData(enumString(img.Arch)),
+		"state":            llx.StringData(enumString(img.State)),
+		"public":           llx.BoolData(img.Public),
+		"zone":             llx.StringData(string(img.Zone)),
+		"tags":             llx.ArrayData(tagsToAny(img.Tags), types.String),
+		"createdAt":        llx.TimeDataPtr(img.CreationDate),
+		"updatedAt":        llx.TimeDataPtr(img.ModificationDate),
+		"rootVolumeSizeGb": rootSize,
+	}
+}
+
+func (r *mqlScalewayInstanceImage) fromServer() (*mqlScalewayInstanceServer, error) {
+	srv, ok, err := serverByID(r.MqlRuntime, r.cacheFromServerID)
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		r.FromServer.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return srv, nil
+}
+
+func (r *mqlScalewayInstanceImage) project() (*mqlScalewayProject, error) {
+	return setProject(r.MqlRuntime, &r.Project, r.cacheProjectID)
 }

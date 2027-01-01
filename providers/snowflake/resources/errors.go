@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -34,6 +34,15 @@ func isAccessDenied(err error) bool {
 		return false
 	}
 	return sfErr.SQLState == sqlStateInsufficientPrivilege
+}
+
+// classifySnowflakeError marks a privilege refusal as Forbidden and returns any
+// other error unchanged.
+func classifySnowflakeError(err error) error {
+	if isAccessDenied(err) {
+		return llx.Forbidden(err)
+	}
+	return err
 }
 
 // snowflakeErrNoWarehouse is Snowflake error 000606, "No active warehouse

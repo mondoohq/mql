@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package connection
@@ -10,11 +10,11 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"os"
 	"time"
 
 	"github.com/go-resty/resty/v2"
 	"github.com/linode/linodego"
+	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers-sdk/v1/vault"
@@ -26,10 +26,6 @@ const (
 	// OPTION_API_URL overrides the Linode API base URL. It has no CLI flag;
 	// tests and API-compatible endpoints set it on the connection options.
 	OPTION_API_URL = "api-url"
-
-	// LINODE_TOKEN_VAR is the environment variable the Linode CLI and
-	// Terraform provider read the personal access token from.
-	LINODE_TOKEN_VAR = "LINODE_TOKEN"
 )
 
 // requestTimeout bounds a single Linode API request. The plugin runtime hands
@@ -76,26 +72,31 @@ type LinodeConnection struct {
 	account *linodego.Account
 }
 
-// GetToken returns the personal access token from the connection
-// credentials, falling back to the LINODE_TOKEN environment variable.
+// GetToken returns the personal access token: the connection credentials,
+// then the token option, then LINODE_TOKEN and LINODE_CLI_TOKEN. It never
+// reads the linode-cli login of the host: the CLI resolves that in ParseCLI
+// and puts it in the credentials, so an inventory from elsewhere cannot send
+// this host's linode-cli token to an API URL of its choosing.
 func GetToken(conf *inventory.Config) string {
+	token := ""
 	if conf != nil {
 		for _, cred := range conf.Credentials {
 			if cred.Type == vault.CredentialType_password && len(cred.Secret) > 0 {
-				return string(cred.Secret)
+				token = string(cred.Secret)
+				break
 			}
 		}
-		if t := conf.Options[OPTION_TOKEN]; t != "" {
-			return t
+		if token == "" {
+			token = conf.Options[OPTION_TOKEN]
 		}
 	}
-	return os.Getenv(LINODE_TOKEN_VAR)
+	return ResolveEnvToken(token)
 }
 
 func NewLinodeConnection(id uint32, asset *inventory.Asset, conf *inventory.Config) (*LinodeConnection, error) {
 	token := GetToken(conf)
 	if token == "" {
-		return nil, fmt.Errorf("a Linode personal access token is required. Use the --%s flag or set the %s environment variable", OPTION_TOKEN, LINODE_TOKEN_VAR)
+		return nil, fmt.Errorf("a Linode personal access token is required. Use the --%s flag, set the %s or %s environment variable, or log in with `linode-cli configure`", OPTION_TOKEN, LINODE_TOKEN_VAR, LINODE_CLI_TOKEN_VAR)
 	}
 
 	client := linodego.NewClient(&http.Client{Timeout: requestTimeout})
@@ -129,13 +130,29 @@ func (c *LinodeConnection) Verify() error {
 		c.account = account
 		return nil
 	}
-	if linodego.ErrHasStatus(err, http.StatusUnauthorized) {
-		return errors.New("invalid Linode personal access token; verify your credentials")
-	}
 	if linodego.ErrHasStatus(err, http.StatusForbidden) {
 		return nil
 	}
-	return fmt.Errorf("failed to verify Linode connection: %w", err)
+	return verifyError(err)
+}
+
+// verifyError classifies a failed Verify by the status the API answered with
+// (ADR 046). A failure without an answer stays unclassified.
+func verifyError(err error) error {
+	if linodego.ErrHasStatus(err, http.StatusUnauthorized) {
+		return llx.Unauthenticated(fmt.Errorf("invalid Linode personal access token; verify your credentials: %w", err),
+			llx.WithScope(llx.ErrorScope_ERROR_SCOPE_ASSET, ""))
+	}
+	wrapped := fmt.Errorf("failed to verify Linode connection: %w", err)
+	var apiErr *linodego.Error
+	if !errors.As(err, &apiErr) {
+		return wrapped
+	}
+	var header http.Header
+	if apiErr.Response != nil {
+		header = apiErr.Response.Header
+	}
+	return plugin.ClassifyHTTPStatus(wrapped, apiErr.StatusCode(), header)
 }
 
 func (c *LinodeConnection) Name() string               { return "linode" }

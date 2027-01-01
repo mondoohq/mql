@@ -1,10 +1,11 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
 
 import (
 	"context"
+	"fmt"
 	"testing"
 
 	"cloud.google.com/go/cloudbuild/apiv1/v2/cloudbuildpb"
@@ -364,4 +365,215 @@ func TestCloudBuildPushedArtifacts(t *testing.T) {
 		assert.Equal(t, []string{"PYTHON_PACKAGE", "MAVEN_ARTIFACT", "GO_MODULE"}, []string{res[0].kind, res[1].kind, res[2].kind})
 		assert.Equal(t, []string{"py", "mvn", "go"}, []string{res[0].uri, res[1].uri, res[2].uri})
 	})
+}
+
+func TestFlattenCloudBuildTriggerDefinition(t *testing.T) {
+	// Synthetic: a trigger with no approval configuration, no build template
+	// and no service account; no target showed this.
+	t.Run("bare trigger", func(t *testing.T) {
+		d := flattenCloudBuildTriggerDefinition(&cloudbuildpb.BuildTrigger{Id: "t1"})
+		assert.False(t, d.approvalRequired)
+		assert.Empty(t, d.includedFiles)
+		assert.Empty(t, d.ignoredFiles)
+		assert.Nil(t, d.buildDefinitionType)
+		assert.Nil(t, d.gitFileSource)
+		assert.Nil(t, d.sourceToBuild)
+		assert.Nil(t, d.inlineBuildSteps)
+		assert.Nil(t, d.inlineBuildSubstitutions)
+		assert.Nil(t, d.inlineBuildUsesSecrets, "no inline build must not read as free of secrets")
+		require.NotNil(t, d.usesDefaultServiceAccount)
+		assert.True(t, *d.usesDefaultServiceAccount)
+	})
+
+	// Synthetic: approval gate, file filters, a build file in the triggering
+	// repository and a user-managed service account; no target showed this.
+	t.Run("gated filename trigger", func(t *testing.T) {
+		d := flattenCloudBuildTriggerDefinition(&cloudbuildpb.BuildTrigger{
+			ApprovalConfig: &cloudbuildpb.ApprovalConfig{ApprovalRequired: true},
+			IncludedFiles:  []string{"src/**"},
+			IgnoredFiles:   []string{"docs/**", "README.md"},
+			BuildTemplate:  &cloudbuildpb.BuildTrigger_Filename{Filename: "cloudbuild.yaml"},
+			ServiceAccount: "projects/p/serviceAccounts/build@p.iam.gserviceaccount.com",
+		})
+		assert.True(t, d.approvalRequired)
+		assert.Equal(t, []any{"src/**"}, d.includedFiles)
+		assert.Equal(t, []any{"docs/**", "README.md"}, d.ignoredFiles)
+		require.NotNil(t, d.buildDefinitionType)
+		assert.Equal(t, "FILENAME", *d.buildDefinitionType)
+		assert.Nil(t, d.inlineBuildSteps)
+		assert.Nil(t, d.inlineBuildUsesSecrets)
+		require.NotNil(t, d.usesDefaultServiceAccount)
+		assert.False(t, *d.usesDefaultServiceAccount)
+	})
+
+	// Synthetic: an approval configuration that is present but switched off;
+	// no target showed this.
+	t.Run("approval configuration present but off", func(t *testing.T) {
+		d := flattenCloudBuildTriggerDefinition(&cloudbuildpb.BuildTrigger{
+			ApprovalConfig: &cloudbuildpb.ApprovalConfig{},
+			BuildTemplate:  &cloudbuildpb.BuildTrigger_Autodetect{Autodetect: true},
+		})
+		assert.False(t, d.approvalRequired)
+		require.NotNil(t, d.buildDefinitionType)
+		assert.Equal(t, "AUTODETECT", *d.buildDefinitionType)
+	})
+
+	// Synthetic: a manual trigger whose build file and source live in other
+	// repositories; no target showed this.
+	t.Run("git file source and source to build", func(t *testing.T) {
+		d := flattenCloudBuildTriggerDefinition(&cloudbuildpb.BuildTrigger{
+			BuildTemplate: &cloudbuildpb.BuildTrigger_GitFileSource{GitFileSource: &cloudbuildpb.GitFileSource{
+				Path:     "ci/cloudbuild.yaml",
+				Uri:      "https://github.com/example/ci-config",
+				RepoType: cloudbuildpb.GitFileSource_GITHUB,
+				Revision: "refs/heads/main",
+			}},
+			SourceToBuild: &cloudbuildpb.GitRepoSource{
+				Ref:      "refs/tags/v1",
+				RepoType: cloudbuildpb.GitFileSource_BITBUCKET_SERVER,
+				Source:   &cloudbuildpb.GitRepoSource_Repository{Repository: "projects/p/locations/l/connections/c/repositories/r"},
+				EnterpriseConfig: &cloudbuildpb.GitRepoSource_BitbucketServerConfig{
+					BitbucketServerConfig: "projects/p/locations/l/bitbucketServerConfigs/b",
+				},
+			},
+		})
+		require.NotNil(t, d.buildDefinitionType)
+		assert.Equal(t, "GIT_FILE_SOURCE", *d.buildDefinitionType)
+		assert.Equal(t, map[string]any{
+			"path":     "ci/cloudbuild.yaml",
+			"uri":      "https://github.com/example/ci-config",
+			"repoType": "GITHUB",
+			"revision": "refs/heads/main",
+		}, d.gitFileSource)
+		assert.Equal(t, map[string]any{
+			"ref":                   "refs/tags/v1",
+			"repoType":              "BITBUCKET_SERVER",
+			"repository":            "projects/p/locations/l/connections/c/repositories/r",
+			"bitbucketServerConfig": "projects/p/locations/l/bitbucketServerConfigs/b",
+		}, d.sourceToBuild)
+	})
+
+	// Synthetic: an inline build with credentials in an environment value, an
+	// argument, a script and a substitution value; no target showed this. The
+	// values must not appear anywhere in the result.
+	t.Run("inline build keeps structure and drops values", func(t *testing.T) {
+		d := flattenCloudBuildTriggerDefinition(&cloudbuildpb.BuildTrigger{
+			BuildTemplate: &cloudbuildpb.BuildTrigger_Build{Build: &cloudbuildpb.Build{
+				Steps: []*cloudbuildpb.BuildStep{
+					{
+						Id:         "deploy",
+						Name:       "gcr.io/cloud-builders/gcloud",
+						Entrypoint: "bash",
+						Env:        []string{"API_TOKEN=dropped-value-env", "REGION=us=east", "FLAG"},
+						Args:       []string{"--target=dropped-value-arg"},
+						SecretEnv:  []string{"DB_PASSWORD"},
+						WaitFor:    []string{"-"},
+					},
+					nil,
+					{Name: "ubuntu", Script: "echo dropped-value-script", AllowFailure: true, Dir: "app"},
+				},
+				Substitutions: map[string]string{"_TOKEN": "dropped-value-subst", "_ENV": "prod"},
+			}},
+		})
+		require.NotNil(t, d.buildDefinitionType)
+		assert.Equal(t, "INLINE", *d.buildDefinitionType)
+		assert.Equal(t, []any{
+			map[string]any{
+				"id":           "deploy",
+				"name":         "gcr.io/cloud-builders/gcloud",
+				"entrypoint":   "bash",
+				"envNames":     []any{"API_TOKEN", "REGION", "FLAG"},
+				"secretEnv":    []any{"DB_PASSWORD"},
+				"waitFor":      []any{"-"},
+				"hasArgs":      true,
+				"hasScript":    false,
+				"allowFailure": false,
+			},
+			map[string]any{
+				"name":         "ubuntu",
+				"dir":          "app",
+				"envNames":     []any{},
+				"secretEnv":    []any{},
+				"waitFor":      []any{},
+				"hasArgs":      false,
+				"hasScript":    true,
+				"allowFailure": true,
+			},
+		}, d.inlineBuildSteps)
+		assert.Equal(t, []any{"_ENV", "_TOKEN"}, d.inlineBuildSubstitutions)
+		require.NotNil(t, d.inlineBuildUsesSecrets)
+		assert.True(t, *d.inlineBuildUsesSecrets)
+		assert.NotContains(t, fmt.Sprintf("%v", d), "dropped-value")
+	})
+
+	// Synthetic: an inline build with no steps and no substitutions reads as
+	// empty lists and a measured false, not as null; no target showed this.
+	t.Run("empty inline build", func(t *testing.T) {
+		d := flattenCloudBuildTriggerDefinition(&cloudbuildpb.BuildTrigger{
+			BuildTemplate: &cloudbuildpb.BuildTrigger_Build{Build: &cloudbuildpb.Build{}},
+		})
+		assert.Equal(t, []any{}, d.inlineBuildSteps)
+		assert.Equal(t, []any{}, d.inlineBuildSubstitutions)
+		require.NotNil(t, d.inlineBuildUsesSecrets)
+		assert.False(t, *d.inlineBuildUsesSecrets)
+	})
+
+	// Synthetic: only the inline build names a service account, so the
+	// identity is unknown from the trigger record; no target showed this.
+	t.Run("service account only on the inline build", func(t *testing.T) {
+		d := flattenCloudBuildTriggerDefinition(&cloudbuildpb.BuildTrigger{
+			BuildTemplate: &cloudbuildpb.BuildTrigger_Build{Build: &cloudbuildpb.Build{
+				ServiceAccount: "projects/p/serviceAccounts/build@p.iam.gserviceaccount.com",
+			}},
+		})
+		assert.Nil(t, d.usesDefaultServiceAccount)
+	})
+}
+
+func TestCloudBuildTriggerDefinitionAddTo(t *testing.T) {
+	// Synthetic: absent values must reach the resource as null, and the
+	// approval gate as a false; no target showed this.
+	args := map[string]*llx.RawData{}
+	flattenCloudBuildTriggerDefinition(&cloudbuildpb.BuildTrigger{
+		BuildTemplate: &cloudbuildpb.BuildTrigger_Build{Build: &cloudbuildpb.Build{ServiceAccount: "sa"}},
+	}).addTo(args)
+	assert.Equal(t, false, args["approvalRequired"].Value)
+	assert.Equal(t, []any{}, args["includedFiles"].Value)
+	assert.Equal(t, "INLINE", args["buildDefinitionType"].Value)
+	assert.Equal(t, []any{}, args["inlineBuildSteps"].Value)
+	assert.Equal(t, false, args["inlineBuildUsesSecrets"].Value)
+	for _, field := range []string{"gitFileSource", "sourceToBuild", "usesDefaultServiceAccount"} {
+		require.Contains(t, args, field)
+		assert.Nil(t, args[field].Value, field)
+	}
+
+	args = map[string]*llx.RawData{}
+	flattenCloudBuildTriggerDefinition(&cloudbuildpb.BuildTrigger{}).addTo(args)
+	for _, field := range []string{"buildDefinitionType", "inlineBuildSteps", "inlineBuildSubstitutionNames", "inlineBuildUsesSecrets"} {
+		require.Contains(t, args, field)
+		assert.Nil(t, args[field].Value, field)
+	}
+	assert.Equal(t, true, args["usesDefaultServiceAccount"].Value)
+}
+
+func TestCloudBuildUsesSecrets(t *testing.T) {
+	// Synthetic: each way an inline build can be given secrets; no target
+	// showed this.
+	cases := map[string]struct {
+		build *cloudbuildpb.Build
+		want  bool
+	}{
+		"none":            {&cloudbuildpb.Build{Steps: []*cloudbuildpb.BuildStep{{Env: []string{"A=b"}}}}, false},
+		"legacy kms":      {&cloudbuildpb.Build{Secrets: []*cloudbuildpb.Secret{{KmsKeyName: "k"}}}, true},
+		"secret manager":  {&cloudbuildpb.Build{AvailableSecrets: &cloudbuildpb.Secrets{SecretManager: []*cloudbuildpb.SecretManagerSecret{{Env: "A"}}}}, true},
+		"inline kms":      {&cloudbuildpb.Build{AvailableSecrets: &cloudbuildpb.Secrets{Inline: []*cloudbuildpb.InlineSecret{{KmsKeyName: "k"}}}}, true},
+		"global secret":   {&cloudbuildpb.Build{Options: &cloudbuildpb.BuildOptions{SecretEnv: []string{"A"}}}, true},
+		"step secret":     {&cloudbuildpb.Build{Steps: []*cloudbuildpb.BuildStep{{}, {SecretEnv: []string{"A"}}}}, true},
+		"empty available": {&cloudbuildpb.Build{AvailableSecrets: &cloudbuildpb.Secrets{}}, false},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			assert.Equal(t, tc.want, cloudBuildUsesSecrets(tc.build))
+		})
+	}
 }

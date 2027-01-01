@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package config
@@ -15,7 +15,7 @@ var Config = plugin.Provider{
 	// Every kind this provider hands out as its own asset is a root (ADR 031).
 	Root:    "databricks",
 	ID:      "go.mondoo.com/mql/providers/databricks",
-	Version: "14.4.0",
+	Version: "14.8.0",
 	// Every root carries `asset`, which core owns (ADR 042).
 	Requires: []plugin.ProviderDep{
 		{ID: "go.mondoo.com/mql/providers/core", Name: "core", MinVersion: "13.0.0"},
@@ -39,11 +39,16 @@ with a personal access token.
 Examples:
   cnspec shell databricks --account-id <account-id> --client-id <id> --client-secret <secret>
   cnspec shell databricks --host <workspace-url> --token <pat>
+  cnspec shell databricks --profile <profile>
 
 Notes:
   Set DATABRICKS_ACCOUNT_ID, DATABRICKS_HOST, DATABRICKS_CLIENT_ID,
   DATABRICKS_CLIENT_SECRET, DATABRICKS_TOKEN, or DATABRICKS_WAREHOUSE_ID to omit
   the matching flags.
+
+  Profiles in ~/.databrickscfg work as they do for the Databricks CLI, including
+  logins from 'databricks auth login'. Without flags or DATABRICKS_* variables,
+  the default profile is used. A profile can supply host and account_id.
 
   Governed tags are read through a SQL warehouse: pass --warehouse-id when
   connecting a single workspace. Workspaces discovered from the account console
@@ -87,6 +92,24 @@ Notes:
 					Type:    plugin.FlagType_String,
 					Default: "",
 					Desc:    "Personal access token for a direct workspace connect",
+				},
+				{
+					Long:    "profile",
+					Type:    plugin.FlagType_String,
+					Default: "",
+					Desc:    "Profile in the Databricks config file to authenticate with (or set DATABRICKS_CONFIG_PROFILE)",
+				},
+				{
+					Long:    "auth-type",
+					Type:    plugin.FlagType_String,
+					Default: "",
+					Desc:    "Databricks auth method to use, such as pat, oauth-m2m, or databricks-cli (or set DATABRICKS_AUTH_TYPE)",
+				},
+				{
+					Long:    "config-file",
+					Type:    plugin.FlagType_String,
+					Default: "",
+					Desc:    "Path of the Databricks config file, default ~/.databrickscfg (or set DATABRICKS_CONFIG_FILE)",
 				},
 				{
 					Long:    "warehouse-id",

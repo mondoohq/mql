@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -88,6 +88,18 @@ func credentialsByID(runtime *plugin.Runtime) (map[string]*mqlN8nCredential, err
 		return nil, list.Error
 	}
 	return byID(list.Data, func(c *mqlN8nCredential) string { return c.Id.Data }), nil
+}
+
+func usersByID(runtime *plugin.Runtime) (map[string]*mqlN8nUser, error) {
+	root, err := rootResource(runtime)
+	if err != nil {
+		return nil, err
+	}
+	list := root.GetUsers()
+	if list.Error != nil {
+		return nil, list.Error
+	}
+	return byID(list.Data, func(u *mqlN8nUser) string { return u.Id.Data }), nil
 }
 
 func tagsByID(runtime *plugin.Runtime) (map[string]*mqlN8nTag, error) {

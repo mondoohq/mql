@@ -22,6 +22,59 @@ and `TAILSCALE_TAILNET` to provide your credentials.
 
 If you are using an API access token instead of an OAuth client, use the `TAILSCALE_API_KEY` variable instead.
 
+### Workload identity federation
+
+A workload that already holds an OIDC identity token (GitHub Actions, a cloud identity, a Kubernetes service account)
+can trade it for a short-lived Tailscale API token, so no long-lived key is stored. Tailscale's documentation:
+[Workload identity federation](https://tailscale.com/docs/features/workload-identity-federation).
+
+Set it up in Tailscale:
+
+1. In the admin console, open **Trust credentials**, add a credential and select **OpenID Connect**.
+2. Pick the issuer (for example GitHub Actions) or enter a custom issuer URL. The issuer must be publicly reachable.
+3. Set the subject your workload presents (wildcards are allowed) and, optionally, custom claims.
+4. Grant read scopes for what you plan to query (at minimum `devices:core:read`).
+5. Copy the **Client ID** and the **Audience**. Neither is a secret.
+
+Then pass the client ID and a file holding the identity token:
+
+```
+mql shell tailscale --client-id <client-id> --identity-token-file <path>
+```
+
+The client ID can also come from `TAILSCALE_OAUTH_CLIENT_ID`. The identity token must carry the audience Tailscale
+generated (`api.tailscale.com/<client-id>`). mql exchanges it at `https://api.tailscale.com/api/v2/oauth/token-exchange`,
+exchanges again before the API token expires, and once more if the API answers 401. The file is read again whenever a
+new exchange needs a fresh identity token, so a rotated file is picked up. `--identity-token-file` cannot be combined
+with `--token`, `--client-secret`, `TAILSCALE_API_KEY` or `TAILSCALE_OAUTH_CLIENT_SECRET`.
+
+GitHub Actions example:
+
+```yaml
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fetch the OIDC identity token
+        env:
+          TS_CLIENT_ID: ${{ vars.TS_CLIENT_ID }}
+        run: |
+          curl -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=api.tailscale.com/$TS_CLIENT_ID" \
+            | jq -r .value > "$RUNNER_TEMP/tailscale-id-token"
+      - name: Scan the tailnet
+        run: |
+          cnspec scan tailscale --client-id "${{ vars.TS_CLIENT_ID }}" \
+            --identity-token-file "$RUNNER_TEMP/tailscale-id-token"
+```
+
+GitHub's identity tokens are valid for a few minutes. For a scan that runs longer, fetch the token again into the same
+file before it expires.
+
 ## Examples
 
 **List all devices in a tailnet**

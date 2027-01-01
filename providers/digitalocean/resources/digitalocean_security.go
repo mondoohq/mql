@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/digitalocean/godo"
 	"go.mondoo.com/mql/llx"
@@ -141,6 +142,38 @@ type mqlDigitaloceanInternal struct {
 	logExportDestinationIndexOnce sync.Once
 	logExportDestinationIndex     map[string]*mqlDigitaloceanInsightsLogExportDestination
 	logExportDestinationIndexErr  error
+
+	// insightsAlertRuleIndex maps alert rule id to rule, so an alert instance
+	// resolves the rule that fired from the listing.
+	insightsAlertRuleIndexOnce sync.Once
+	insightsAlertRuleIndex     map[string]*mqlDigitaloceanInsightsAlertRule
+	insightsAlertRuleIndexErr  error
+
+	// hostedAgentConfigIndex maps hosted agent config id to config, so a
+	// resource naming a config resolves it from the listing.
+	hostedAgentConfigIndexOnce sync.Once
+	hostedAgentConfigIndex     map[string]*mqlDigitaloceanHostedAgentConfig
+	hostedAgentConfigIndexErr  error
+
+	// pendingReclaimIndex maps droplet id to the time a scheduled spot
+	// reclaim is estimated to happen. Droplets with nothing scheduled are
+	// absent from the map.
+	pendingReclaimIndexOnce sync.Once
+	pendingReclaimIndex     map[int64]time.Time
+	pendingReclaimIndexErr  error
+
+	// hostedAgentSessionIndex maps hosted agent session id to session, so a
+	// config, trigger, workspace, or forked session resolves the sessions it
+	// names from the listing.
+	hostedAgentSessionIndexOnce sync.Once
+	hostedAgentSessionIndex     map[string]*mqlDigitaloceanHostedAgentSession
+	hostedAgentSessionIndexErr  error
+
+	// hostedAgentWorkspaceIndex maps persistent workspace id to workspace, so
+	// a session resolves the workspace it attaches from the listing.
+	hostedAgentWorkspaceIndexOnce sync.Once
+	hostedAgentWorkspaceIndex     map[string]*mqlDigitaloceanHostedAgentWorkspace
+	hostedAgentWorkspaceIndexErr  error
 
 	// agentDataRegions is the set of regions Agent Data Services is offered
 	// in, read once and shared by the workspace and token listings.

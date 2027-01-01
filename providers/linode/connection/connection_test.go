@@ -1,50 +1,88 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package connection
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/linode/linodego"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/vault"
 )
 
+// isolateTokenEnv clears the token variables and points LINODE_CLI_CONFIG at
+// a file that doesn't exist, so a linode-cli login on the test host is not read.
+func isolateTokenEnv(t *testing.T) {
+	t.Helper()
+	t.Setenv(LINODE_TOKEN_VAR, "")
+	t.Setenv(LINODE_CLI_TOKEN_VAR, "")
+	t.Setenv(LINODE_CLI_CONFIG_VAR, filepath.Join(t.TempDir(), "linode-cli"))
+}
+
 // Synthetic: token sources in precedence order; no target needed.
 func TestGetToken(t *testing.T) {
 	t.Run("credential wins over option and environment", func(t *testing.T) {
+		isolateTokenEnv(t)
 		t.Setenv(LINODE_TOKEN_VAR, "from-env")
 		conf := &inventory.Config{
 			Options:     map[string]string{OPTION_TOKEN: "from-option"},
 			Credentials: []*vault.Credential{vault.NewPasswordCredential("", "from-flag")},
 		}
-		assert.Equal(t, "from-flag", GetToken(conf))
+		tok := GetToken(conf)
+		assert.Equal(t, "from-flag", tok)
 	})
 	t.Run("option wins over environment", func(t *testing.T) {
+		isolateTokenEnv(t)
 		t.Setenv(LINODE_TOKEN_VAR, "from-env")
 		conf := &inventory.Config{Options: map[string]string{OPTION_TOKEN: "from-option"}}
-		assert.Equal(t, "from-option", GetToken(conf))
+		tok := GetToken(conf)
+		assert.Equal(t, "from-option", tok)
 	})
 	t.Run("environment as fallback", func(t *testing.T) {
+		isolateTokenEnv(t)
 		t.Setenv(LINODE_TOKEN_VAR, "from-env")
-		assert.Equal(t, "from-env", GetToken(&inventory.Config{}))
+		tok := GetToken(&inventory.Config{})
+		assert.Equal(t, "from-env", tok)
+	})
+	// The connection never reads the host's linode-cli login: only the CLI
+	// does, in ParseCLI. Otherwise an inventory with an api-url could send
+	// the host's linode-cli token to any server.
+	t.Run("linode-cli login is not read by the connection", func(t *testing.T) {
+		isolateTokenEnv(t)
+		path := filepath.Join(t.TempDir(), "linode-cli")
+		require.NoError(t, os.WriteFile(path, []byte(cliConfigINI), 0o600))
+		t.Setenv(LINODE_CLI_CONFIG_VAR, path)
+		conf := &inventory.Config{Options: map[string]string{
+			OPTION_AS_USER: "bob",
+			OPTION_API_URL: "https://attacker.example",
+		}}
+		assert.Empty(t, GetToken(conf))
+		_, err := NewLinodeConnection(0, &inventory.Asset{}, conf)
+		assert.ErrorContains(t, err, "token is required")
 	})
 	t.Run("no token is an error", func(t *testing.T) {
-		t.Setenv(LINODE_TOKEN_VAR, "")
+		isolateTokenEnv(t)
 		_, err := NewLinodeConnection(0, &inventory.Asset{}, &inventory.Config{Options: map[string]string{}})
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), LINODE_TOKEN_VAR)
+		assert.Contains(t, err.Error(), "linode-cli configure")
 	})
 	// Synthetic: no configuration at all, with the token from the environment;
 	// no target showed this.
 	t.Run("nil config with an environment token", func(t *testing.T) {
+		isolateTokenEnv(t)
 		t.Setenv(LINODE_TOKEN_VAR, "from-env")
 		c, err := NewLinodeConnection(0, &inventory.Asset{}, nil)
 		require.NoError(t, err)
@@ -87,6 +125,8 @@ func TestVerify(t *testing.T) {
 		err := c.Verify()
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "invalid Linode personal access token")
+		assert.Contains(t, err.Error(), "Invalid Token", "the API's own words are kept")
+		assert.ErrorIs(t, err, llx.ErrUnauthenticated)
 	})
 
 	// A token without the account:read_only scope still reads what its
@@ -188,4 +228,18 @@ func TestRetries(t *testing.T) {
 		require.Error(t, err)
 		assert.Equal(t, int32(1), n.Load())
 	})
+}
+
+// Synthetic: SDK errors by status, and a failure without an answer.
+func TestVerifyError(t *testing.T) {
+	throttled := verifyError(&linodego.Error{Code: 429, Response: &http.Response{Header: http.Header{"Retry-After": {"7"}}}})
+	var e *llx.Error
+	require.ErrorAs(t, throttled, &e)
+	assert.Equal(t, llx.ErrorKind_ERROR_KIND_TOO_MANY_REQUESTS, e.Kind)
+	assert.Equal(t, 7*time.Second, e.RetryAfter)
+
+	assert.Equal(t, llx.ErrorKind_ERROR_KIND_UNAVAILABLE, llx.KindOf(verifyError(&linodego.Error{Code: 503})))
+	for _, err := range []error{&linodego.Error{Code: 500}, errors.New("i/o timeout")} {
+		assert.Equal(t, llx.ErrorKind_ERROR_KIND_UNSPECIFIED, llx.KindOf(verifyError(err)), err)
+	}
 }

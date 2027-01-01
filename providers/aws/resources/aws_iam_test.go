@@ -1,17 +1,22 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
 
 import (
+	"context"
+	"errors"
+	"fmt"
 	"testing"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/service/iam"
 	iamtypes "github.com/aws/aws-sdk-go-v2/service/iam/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
 
 // TestIamPolicyCacheKeysAreDistinct is the regression test for the deleted
@@ -334,4 +339,115 @@ func TestNewSSHPublicKeyDetail(t *testing.T) {
 			assert.Equal(t, tt.want, newSSHPublicKeyDetail(tt.key))
 		})
 	}
+}
+
+// Synthetic: a refused ListMFADevices, on the first page or a later one, does
+// not say which MFA devices the user has.
+func TestIamUserMfaDevicesRefused(t *testing.T) {
+	secondPageRefused := func(params any) (any, error) {
+		in, ok := params.(*iam.ListMFADevicesInput)
+		if !ok {
+			return nil, fmt.Errorf("unexpected operation %T", params)
+		}
+		if in.Marker != nil {
+			return refuseAll(params)
+		}
+		return &iam.ListMFADevicesOutput{
+			MFADevices:  []iamtypes.MFADevice{{SerialNumber: aws.String("arn:aws:iam::123456789012:mfa/alice")}},
+			IsTruncated: true,
+			Marker:      aws.String("page2"),
+		}, nil
+	}
+	for name, answer := range map[string]func(any) (any, error){"first page": refuseAll, "second page": secondPageRefused} {
+		t.Run(name, func(t *testing.T) {
+			testRefusedRead(t, "iam:ListMFADevices", answer, func(rt *plugin.Runtime) *plugin.TValue[[]any] {
+				return (&mqlAwsIamUser{MqlRuntime: rt, Name: setString("alice")}).GetMfaDevices()
+			})
+			// The second accessor answers from the shared fetch.
+			testRefusedRead(t, "iam:ListMFADevices", answer, func(rt *plugin.Runtime) *plugin.TValue[[]any] {
+				u := &mqlAwsIamUser{MqlRuntime: rt, Name: setString("alice")}
+				u.GetMfaDevices()
+				return u.GetAssignedMfaDevices()
+			})
+		})
+	}
+}
+
+// Synthetic: a refused GetLoginProfile is an error with or without structured
+// errors, and a missing profile stays null.
+func TestIamUserLoginProfileRefused(t *testing.T) {
+	user := func(t *testing.T, answer func(any) (any, error)) *mqlAwsIamUser {
+		rt := testRuntime()
+		rt.Connection = stubAwsConn(t, answer)
+		return &mqlAwsIamUser{MqlRuntime: rt, Name: setString("alice"), Arn: setString("arn:aws:iam::123456789012:user/alice")}
+	}
+	t.Run("structured errors off", func(t *testing.T) {
+		requireStructuredErrorsOff(t)
+		require.Error(t, user(t, refuseAll).GetLoginProfile().Error)
+	})
+	t.Run("structured errors on", func(t *testing.T) {
+		enableStructuredErrors(t)
+		requireForbidden(t, user(t, refuseAll).GetLoginProfile().Error, "iam:GetLoginProfile")
+	})
+	t.Run("no profile", func(t *testing.T) {
+		enableStructuredErrors(t)
+		got := user(t, func(any) (any, error) {
+			return nil, awsAPIErr(404, "NoSuchEntity", "Login Profile for User alice cannot be found.")
+		}).GetLoginProfile()
+		require.NoError(t, got.Error)
+		assert.True(t, got.IsNull())
+	})
+}
+
+// virtualMfaPages serves one page per call; the marker is the page index.
+type virtualMfaPages struct {
+	pages [][]iamtypes.VirtualMFADevice
+	err   error // returned instead of the page after the last one
+	calls []*iam.ListVirtualMFADevicesInput
+}
+
+func (f *virtualMfaPages) ListVirtualMFADevices(_ context.Context, in *iam.ListVirtualMFADevicesInput, _ ...func(*iam.Options)) (*iam.ListVirtualMFADevicesOutput, error) {
+	page := len(f.calls)
+	f.calls = append(f.calls, in)
+	if page == len(f.pages) {
+		return nil, f.err
+	}
+	out := &iam.ListVirtualMFADevicesOutput{VirtualMFADevices: f.pages[page]}
+	if page+1 < len(f.pages) || f.err != nil {
+		out.IsTruncated = true
+		out.Marker = aws.String(fmt.Sprintf("page-%d", page+1))
+	}
+	return out, nil
+}
+
+func TestListVirtualMfaDevices(t *testing.T) {
+	device := func(serial string) iamtypes.VirtualMFADevice {
+		return iamtypes.VirtualMFADevice{SerialNumber: aws.String(serial)}
+	}
+	first := []iamtypes.VirtualMFADevice{device("arn:aws:iam::123456789012:mfa/alice")}
+	second := []iamtypes.VirtualMFADevice{device("arn:aws:iam::123456789012:mfa/root-account-mfa-device")}
+
+	t.Run("reads every page", func(t *testing.T) {
+		client := &virtualMfaPages{pages: [][]iamtypes.VirtualMFADevice{first, second}}
+		devices, err := listVirtualMfaDevices(context.Background(), client)
+		require.NoError(t, err)
+		require.Len(t, devices, 2)
+		assert.Equal(t, "arn:aws:iam::123456789012:mfa/root-account-mfa-device", aws.ToString(devices[1].SerialNumber))
+		assert.Equal(t, "page-1", aws.ToString(client.calls[1].Marker))
+	})
+
+	t.Run("asks for the largest page, so most accounts need one call", func(t *testing.T) {
+		client := &virtualMfaPages{pages: [][]iamtypes.VirtualMFADevice{first}}
+		_, err := listVirtualMfaDevices(context.Background(), client)
+		require.NoError(t, err)
+		require.Len(t, client.calls, 1)
+		assert.Equal(t, int32(1000), aws.ToInt32(client.calls[0].MaxItems))
+	})
+
+	t.Run("a failure on a later page is an error, not a short list", func(t *testing.T) {
+		client := &virtualMfaPages{pages: [][]iamtypes.VirtualMFADevice{first}, err: errors.New("Throttling: Rate exceeded")}
+		devices, err := listVirtualMfaDevices(context.Background(), client)
+		require.Error(t, err)
+		assert.Nil(t, devices)
+	})
 }

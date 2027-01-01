@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package connection
@@ -23,6 +23,8 @@ import (
 	"github.com/IBM/platform-services-go-sdk/resourcemanagerv2"
 	"github.com/IBM/vpc-go-sdk/vpcv1"
 	"github.com/go-openapi/runtime"
+	"github.com/rs/zerolog/log"
+	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
@@ -46,9 +48,13 @@ type IbmConnection struct {
 	Conf  *inventory.Config
 	asset *inventory.Asset
 
-	// auth is shared by every client: it caches the IAM token and refreshes
-	// it, so one token serves all services.
-	auth      *core.IamAuthenticator
+	// auth is shared by every client. With an API key it is an IAM
+	// authenticator that caches the token and refreshes it, so one token
+	// serves all services; with an `ibmcloud login` session it carries the
+	// session's access token.
+	auth core.Authenticator
+	// apiKey is empty when the connection uses the CLI login.
+	apiKey    string
 	accountID string
 	// regionFilter restricts the VPC regions queried; empty means all.
 	regionFilter []string
@@ -84,21 +90,42 @@ func NewIbmConnection(id uint32, asset *inventory.Asset, conf *inventory.Config)
 	if err != nil {
 		return nil, err
 	}
-	if key == "" {
-		return nil, fmt.Errorf("an IBM Cloud API key is required. Use the --api-key or --%s flag, or set the %s environment variable",
-			OptionAPIKeyFile, APIKeyEnvVar)
+
+	var auth core.Authenticator
+	accountID := ""
+	if key != "" {
+		log.Debug().Msg("ibm> using an API key")
+		iam, err := core.NewIamAuthenticatorBuilder().SetApiKey(key).Build()
+		if err != nil {
+			return nil, fmt.Errorf("configuring IBM Cloud IAM authentication: %w", err)
+		}
+		iam.Client = newHTTPClient()
+		auth = iam
+	} else {
+		bearer := BearerToken(conf)
+		if bearer == "" {
+			return nil, fmt.Errorf("an IBM Cloud API key or CLI login is required. Use the --api-key or --%s flag, set the %s environment variable, or run `ibmcloud login`",
+				OptionAPIKeyFile, APIKeyEnvVar)
+		}
+		login, err := ParseIAMToken(bearer, time.Now())
+		if err != nil {
+			return nil, err
+		}
+		log.Debug().Time("expires", login.ExpiresAt).Msg("ibm> using an IAM access token")
+		auth, err = core.NewBearerTokenAuthenticator(login.Token)
+		if err != nil {
+			return nil, fmt.Errorf("configuring IBM Cloud authentication from the CLI login: %w", err)
+		}
+		accountID = login.AccountID
 	}
-	auth, err := core.NewIamAuthenticatorBuilder().SetApiKey(key).Build()
-	if err != nil {
-		return nil, fmt.Errorf("configuring IBM Cloud IAM authentication: %w", err)
-	}
-	auth.Client = newHTTPClient()
 
 	return &IbmConnection{
 		Connection:   plugin.NewConnection(id, asset),
 		Conf:         conf,
 		asset:        asset,
 		auth:         auth,
+		apiKey:       key,
+		accountID:    accountID,
 		regionFilter: GetRegions(conf),
 		Filters:      DiscoveryFiltersFromOpts(conf.Options),
 	}, nil
@@ -118,24 +145,40 @@ func configure(svc *core.BaseService) {
 
 // Verify confirms the API key and resolves the account it belongs to, which
 // every account-scoped API needs and which anchors the asset's platform id.
+// A CLI login names its account in the token, so it needs no call.
 func (c *IbmConnection) Verify() error {
 	if err := c.initClients(); err != nil {
 		return err
 	}
-	key := c.auth.ApiKey
+	if c.apiKey == "" {
+		if c.accountID == "" {
+			return errors.New("the IBM Cloud CLI login names no account")
+		}
+		return nil
+	}
+	key := c.apiKey
 	details, _, err := c.iamIdentity.GetAPIKeysDetails(&iamidentityv1.GetAPIKeysDetailsOptions{IamAPIKey: &key})
 	if err != nil {
-		var authErr *core.AuthenticationError
-		if errors.As(err, &authErr) || StatusCode(err) == http.StatusUnauthorized || StatusCode(err) == http.StatusBadRequest {
-			return fmt.Errorf("invalid IBM Cloud API key; verify the key: %w", err)
-		}
-		return fmt.Errorf("failed to verify the IBM Cloud connection: %w", err)
+		return verifyError(err)
 	}
 	if details == nil || details.AccountID == nil || *details.AccountID == "" {
 		return errors.New("IBM Cloud did not report the account of this API key")
 	}
 	c.accountID = *details.AccountID
 	return nil
+}
+
+// verifyError classifies a failed Verify by the status the API answered with
+// (ADR 046). The IAM token endpoint answers 400 for an API key it does not
+// know. Any other status, an outage of that endpoint included, says nothing
+// about the key.
+func verifyError(err error) error {
+	code := StatusCode(err)
+	if code == http.StatusUnauthorized || code == http.StatusBadRequest {
+		return llx.Unauthenticated(fmt.Errorf("invalid IBM Cloud API key; verify the key: %w", err),
+			llx.WithScope(llx.ErrorScope_ERROR_SCOPE_ASSET, ""))
+	}
+	return plugin.ClassifyHTTPStatus(fmt.Errorf("failed to verify the IBM Cloud connection: %w", err), code, nil)
 }
 
 func (c *IbmConnection) initClients() error {

@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package sudoers
@@ -7,6 +7,7 @@ import (
 	"net/netip"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -70,39 +71,47 @@ type Alias struct {
 	Members    []string
 }
 
+// logicalLine is an entry of a sudoers file without its comment, joined from
+// the lines a trailing backslash continues. number is the first of them.
+type logicalLine struct {
+	text   string
+	number int
+}
+
+// logicalLines splits sudoers content into its entries, leaving out empty and
+// comment lines. As in sudo's lexer, a comment ends at the newline even if its
+// last character is a backslash, so it never continues on the next line.
+func logicalLines(content string) []logicalLine {
+	var res []logicalLine
+	var continued string
+	var number int
+
+	for i, line := range strings.Split(content, "\n") {
+		if continued == "" {
+			number = i + 1
+		}
+
+		text, hasComment := cutComment(continued + line)
+		if !hasComment && strings.HasSuffix(text, "\\") {
+			continued = strings.TrimSuffix(text, "\\") + " "
+			continue
+		}
+
+		continued = ""
+		if text != "" {
+			res = append(res, logicalLine{text: text, number: number})
+		}
+	}
+
+	return res
+}
+
 // ParseUserSpecs parses user specification entries from sudoers content
 func ParseUserSpecs(filePath string, content string) []UserSpec {
 	var entries []UserSpec
-	lines := strings.Split(content, "\n")
 
-	// Track line continuations
-	var continuedLine string
-	var continuedLineNum int
-
-	for lineNum, line := range lines {
-		actualLineNum := lineNum + 1
-
-		// Handle line continuations
-		if strings.HasSuffix(strings.TrimSpace(line), "\\") {
-			if continuedLine == "" {
-				continuedLineNum = actualLineNum
-			}
-			continuedLine += strings.TrimSuffix(strings.TrimSpace(line), "\\") + " "
-			continue
-		}
-
-		// If we were continuing a line, append this final part
-		if continuedLine != "" {
-			line = continuedLine + line
-			actualLineNum = continuedLineNum
-			continuedLine = ""
-		}
-
-		// Skip empty lines and comments, including one after an entry
-		line = StripComment(line)
-		if line == "" {
-			continue
-		}
+	for _, l := range logicalLines(content) {
+		line := l.text
 
 		// Skip include directives
 		if IncludeRegex.MatchString(line) || IncludedirRegex.MatchString(line) {
@@ -128,7 +137,7 @@ func ParseUserSpecs(filePath string, content string) []UserSpec {
 		for i, p := range specs {
 			entries = append(entries, UserSpec{
 				File:        filePath,
-				LineNumber:  actualLineNum,
+				LineNumber:  l.number,
 				Index:       i,
 				Users:       p.users,
 				Hosts:       p.hosts,
@@ -146,36 +155,9 @@ func ParseUserSpecs(filePath string, content string) []UserSpec {
 // ParseDefaults parses Defaults entries from sudoers content
 func ParseDefaults(filePath string, content string) []Default {
 	var defaults []Default
-	lines := strings.Split(content, "\n")
 
-	// Track line continuations
-	var continuedLine string
-	var continuedLineNum int
-
-	for lineNum, line := range lines {
-		actualLineNum := lineNum + 1
-
-		// Handle line continuations
-		if strings.HasSuffix(strings.TrimSpace(line), "\\") {
-			if continuedLine == "" {
-				continuedLineNum = actualLineNum
-			}
-			continuedLine += strings.TrimSuffix(strings.TrimSpace(line), "\\") + " "
-			continue
-		}
-
-		// If we were continuing a line, append this final part
-		if continuedLine != "" {
-			line = continuedLine + line
-			actualLineNum = continuedLineNum
-			continuedLine = ""
-		}
-
-		// Skip empty lines and comments, including one after an entry
-		line = StripComment(line)
-		if line == "" {
-			continue
-		}
+	for _, l := range logicalLines(content) {
+		line := l.text
 
 		// Only process Defaults lines
 		if !DefaultsRegex.MatchString(line) {
@@ -187,7 +169,7 @@ func ParseDefaults(filePath string, content string) []Default {
 		for i, setting := range settings {
 			defaults = append(defaults, Default{
 				File:       filePath,
-				LineNumber: actualLineNum,
+				LineNumber: l.number,
 				Index:      i,
 				Raw:        line,
 				Scope:      scope,
@@ -206,36 +188,9 @@ func ParseDefaults(filePath string, content string) []Default {
 // ParseAliases parses alias definitions from sudoers content
 func ParseAliases(filePath string, content string) []Alias {
 	var aliases []Alias
-	lines := strings.Split(content, "\n")
 
-	// Track line continuations
-	var continuedLine string
-	var continuedLineNum int
-
-	for lineNum, line := range lines {
-		actualLineNum := lineNum + 1
-
-		// Handle line continuations
-		if strings.HasSuffix(strings.TrimSpace(line), "\\") {
-			if continuedLine == "" {
-				continuedLineNum = actualLineNum
-			}
-			continuedLine += strings.TrimSuffix(strings.TrimSpace(line), "\\") + " "
-			continue
-		}
-
-		// If we were continuing a line, append this final part
-		if continuedLine != "" {
-			line = continuedLine + line
-			actualLineNum = continuedLineNum
-			continuedLine = ""
-		}
-
-		// Skip empty lines and comments, including one after an entry
-		line = StripComment(line)
-		if line == "" {
-			continue
-		}
+	for _, l := range logicalLines(content) {
+		line := l.text
 
 		// Check for alias definitions
 		matches := AliasRegex.FindStringSubmatch(line)
@@ -257,13 +212,20 @@ func ParseAliases(filePath string, content string) []Alias {
 				continue
 			}
 
+			// Commands stay as written: their escapes (`\,`) are part of the
+			// command line sudoers documents.
+			members := splitCmndSpecs(aliasValue)
+			if typeStr != "cmnd" {
+				members = splitNames(aliasValue)
+			}
+
 			aliases = append(aliases, Alias{
 				File:       filePath,
-				LineNumber: actualLineNum,
+				LineNumber: l.number,
 				Index:      index,
 				Type:       typeStr,
 				Name:       aliasName,
-				Members:    splitAndTrim(aliasValue, ","),
+				Members:    members,
 			})
 			index++
 		}
@@ -563,10 +525,10 @@ func parseLine(line string) *parsedLine {
 
 	// Join and parse
 	userPart := strings.Join(userTokens, " ")
-	result.users = splitAndTrim(userPart, ",")
+	result.users = splitNames(userPart)
 
 	hostPart := strings.Join(hostTokens, " ")
-	result.hosts = splitAndTrim(hostPart, ",")
+	result.hosts = splitNames(hostPart)
 
 	// Extract tags and commands from remaining
 	extractTagsAndCommands(result, remaining)
@@ -582,7 +544,7 @@ func parseHostSpec(spec string) *parsedLine {
 	}
 	result := &parsedLine{
 		entryType: "user_spec",
-		hosts:     splitAndTrim(hosts, ","),
+		hosts:     splitNames(hosts),
 	}
 	extractTagsAndCommands(result, strings.TrimSpace(cmnds))
 	return result
@@ -754,10 +716,10 @@ func extractTagsAndCommands(result *parsedLine, remaining string) {
 // parseRunasSpec parses the inside of a `(users:groups)` runas spec. Without a
 // colon only users are given and groups stay nil.
 func parseRunasSpec(spec string) ([]string, []string) {
-	if users, groups, ok := strings.Cut(spec, ":"); ok {
-		return splitAndTrim(users, ","), splitAndTrim(groups, ",")
+	if parts := splitUnquoted(spec, ':'); len(parts) > 1 {
+		return splitNames(parts[0]), splitNames(strings.Join(parts[1:], ":"))
 	}
-	return splitAndTrim(spec, ","), nil
+	return splitNames(spec), nil
 }
 
 func appendUnique(list []string, items ...string) []string {
@@ -900,31 +862,74 @@ func SplitCommands(s string) []string {
 	return commands
 }
 
-// splitAndTrim splits a string by the given separator and trims each part
-func splitAndTrim(s string, sep string) []string {
-	if s == "" {
-		return []string{}
-	}
-
-	parts := strings.Split(s, sep)
+// splitNames splits a comma-separated list of users, groups or hosts into the
+// names sudo compares with, so `"%domain admins", dom\ user` gives
+// `%domain admins` and `dom user`. Empty items are dropped.
+func splitNames(s string) []string {
+	parts := splitUnquoted(s, ',')
 	result := make([]string, 0, len(parts))
 	for _, part := range parts {
-		trimmed := strings.TrimSpace(part)
-		if trimmed != "" {
-			result = append(result, trimmed)
+		if name := unescapeName(strings.TrimSpace(part)); name != "" {
+			result = append(result, name)
 		}
 	}
 	return result
 }
 
+// splitUnquoted splits s at each sep that is neither inside double quotes nor
+// escaped with a backslash.
+func splitUnquoted(s string, sep byte) []string {
+	var parts []string
+	start := 0
+	inQuote := false
+	for i := 0; i < len(s); i++ {
+		switch {
+		case s[i] == '\\':
+			i++
+		case s[i] == '"':
+			inQuote = !inQuote
+		case s[i] == sep && !inQuote:
+			parts = append(parts, s[start:i])
+			start = i + 1
+		}
+	}
+	return append(parts, s[start:])
+}
+
+// unescapeName drops the quotes and backslashes of a name the way sudo's lexer
+// does (fill_txt and the INSTR state in toke.l). Outside double quotes a
+// backslash is dropped and the next character kept, and `\x41` is the
+// character with that hex code. Inside double quotes only `\"` is an escape.
+func unescapeName(s string) string {
+	if !strings.ContainsAny(s, `"\`) {
+		return s
+	}
+	var b strings.Builder
+	inQuote := false
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		switch {
+		case c == '"':
+			inQuote = !inQuote
+			continue
+		case c == '\\' && i+1 < len(s) && (!inQuote || s[i+1] == '"'):
+			i++
+			c = s[i]
+			if c == 'x' && i+2 < len(s) {
+				if v, err := strconv.ParseUint(s[i+1:i+3], 16, 8); err == nil {
+					c = byte(v)
+					i += 2
+				}
+			}
+		}
+		b.WriteByte(c)
+	}
+	return b.String()
+}
+
 // SmartSplit is exported for testing
 func SmartSplit(s string) []string {
 	return smartSplit(s)
-}
-
-// SplitAndTrim is exported for testing
-func SplitAndTrim(s string, sep string) []string {
-	return splitAndTrim(s, sep)
 }
 
 // ParseLine is exported for testing

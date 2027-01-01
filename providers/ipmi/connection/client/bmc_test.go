@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package client
@@ -58,6 +58,31 @@ func TestDecodeSELInfoUnsetTimestamps(t *testing.T) {
 	assert.False(t, info.SupportsPartialAdd)
 	assert.False(t, info.SupportsReserve)
 	assert.False(t, info.SupportsGetAllocationInfo)
+}
+
+// Measured: OpenIPMI simulator 1.0.13, 2026-12-21 (`ipmitool raw 0x0a 0x40`).
+// `ipmitool sel info` prints both times of this log as "Not Available".
+func TestDecodeSELInfoNeverWritten(t *testing.T) {
+	info, err := decodeSELInfo([]byte{0x51, 0x00, 0x00, 0x80, 0x3e, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x0a})
+	require.NoError(t, err)
+	assert.Equal(t, int64(0), info.Entries)
+	assert.Equal(t, int64(16000), info.FreeSpaceBytes)
+	assert.Nil(t, info.LastAddTime)
+	assert.Nil(t, info.LastEraseTime)
+	assert.True(t, info.SupportsDelete)
+	assert.False(t, info.SupportsPartialAdd)
+	assert.True(t, info.SupportsReserve)
+	assert.False(t, info.SupportsGetAllocationInfo)
+}
+
+// Synthetic: timestamps up to 0x20000000 count from the start of the controller
+// (IPMI 2.0 §37.1), so they are no date; no target showed one.
+func TestDecodeSELTimestampBeforeClockWasSet(t *testing.T) {
+	assert.Nil(t, decodeSELTimestamp(3600))
+	assert.Nil(t, decodeSELTimestamp(0x20000000))
+	got := decodeSELTimestamp(0x20000001)
+	require.NotNil(t, got)
+	assert.Equal(t, 1987, got.Year())
 }
 
 func TestDecodeSELInfoShort(t *testing.T) {

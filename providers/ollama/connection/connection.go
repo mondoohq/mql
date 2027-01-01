@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package connection
@@ -24,6 +24,42 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
+
+const (
+	// EnvAPIKey is the ollama.com API key variable Ollama's docs and client
+	// libraries use.
+	EnvAPIKey = "OLLAMA_API_KEY"
+	// EnvDeprecatedToken is a name only this provider reads. It is removed in Mondoo 16.
+	EnvDeprecatedToken = "OLLAMA_API_TOKEN"
+)
+
+var deprecatedTokenWarning sync.Once
+
+// TokenFromEnv returns the API key from OLLAMA_API_KEY, then from the
+// deprecated OLLAMA_API_TOKEN, or the empty string. It logs a deprecation
+// warning once per process when the key comes from OLLAMA_API_TOKEN.
+func TokenFromEnv() string {
+	token, name := tokenFromEnv(os.Getenv)
+	if name == EnvDeprecatedToken {
+		deprecatedTokenWarning.Do(func() {
+			log.Warn().Msgf("%s is deprecated and will be removed in Mondoo 16, use %s instead", EnvDeprecatedToken, EnvAPIKey)
+		})
+	}
+	if name != "" {
+		log.Debug().Str("source", name).Msg("ollama> using API key from environment")
+	}
+	return token
+}
+
+// tokenFromEnv returns the first non-empty API key variable and its name.
+func tokenFromEnv(getenv func(string) string) (string, string) {
+	for _, name := range []string{EnvAPIKey, EnvDeprecatedToken} {
+		if token := strings.TrimSpace(getenv(name)); token != "" {
+			return token, name
+		}
+	}
+	return "", ""
+}
 
 const (
 	HostOption  = "host"
@@ -83,7 +119,7 @@ func NewOllamaConnection(id uint32, asset *inventory.Asset, conf *inventory.Conf
 
 	token := conf.Options[TokenOption]
 	if token == "" {
-		token = os.Getenv("OLLAMA_API_TOKEN")
+		token = TokenFromEnv()
 	}
 
 	parsed, err := parseHost(host)
@@ -294,8 +330,9 @@ func (c *OllamaConnection) TLS() bool {
 	return strings.EqualFold(c.baseURL.Scheme, "https")
 }
 
-// IsLocal reports whether the configured host is a loopback address, meaning
-// the API is only reachable from the machine running the server. Only the
+// IsLocal reports whether the configured host is a loopback address. It does
+// not say where the server listens: one that listens on every address is
+// reached over loopback from its own machine as well. Only the
 // configured address is inspected; no name resolution is performed, so a
 // hostname that happens to resolve to 127.0.0.1 reports false. A configured
 // bind-all address (0.0.0.0, ::) reports false even though the client talks to

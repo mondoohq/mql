@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package config
@@ -14,7 +14,7 @@ import (
 var Config = plugin.Provider{
 	Name:    "jenkins",
 	ID:      "go.mondoo.com/mql/providers/jenkins",
-	Version: "14.0.0",
+	Version: "14.1.3",
 	// Every kind this provider hands out as its own asset is a root (ADR 031).
 	Root: "jenkins",
 	// Every root carries `asset`, which core owns (ADR 042).
@@ -37,12 +37,12 @@ over HTTP Basic auth:
 
   mql shell jenkins --url https://jenkins.example.com --user <user> --token <token>
 
-You can also use the default environment variables '%s', '%s',
+You can also use the jenkins-cli environment variables '%s', '%s',
 and '%s' to provide your connection details.
 `,
 				connection.JENKINS_URL_VAR,
-				connection.JENKINS_USER_VAR,
-				connection.JENKINS_TOKEN_VAR,
+				connection.JENKINS_USER_ID_VAR,
+				connection.JENKINS_API_TOKEN_VAR,
 			),
 			Discovery: []string{},
 			Flags: []plugin.Flag{
@@ -50,19 +50,19 @@ and '%s' to provide your connection details.
 					Long:    connection.OPTION_URL,
 					Type:    plugin.FlagType_String,
 					Default: "",
-					Desc:    "Jenkins base URL (e.g. https://jenkins.example.com)",
+					Desc:    "Jenkins base URL (e.g. https://jenkins.example.com, or set JENKINS_URL)",
 				},
 				{
 					Long:    connection.OPTION_USER,
 					Type:    plugin.FlagType_String,
 					Default: "",
-					Desc:    "Jenkins username",
+					Desc:    "Jenkins username (or set JENKINS_USER_ID)",
 				},
 				{
 					Long:    connection.OPTION_TOKEN,
 					Type:    plugin.FlagType_String,
 					Default: "",
-					Desc:    "Jenkins API token",
+					Desc:    "Jenkins API token (or set JENKINS_API_TOKEN)",
 				},
 				{
 					Long:        connection.OPTION_INSECURE,

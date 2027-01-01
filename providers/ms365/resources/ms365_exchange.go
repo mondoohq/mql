@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -42,10 +42,10 @@ const (
 //     @($null) is a one-element array holding null, not null.
 
 var securityAndComplianceReport = `
-$appId = '%s'
-$organization = '%s'
-$tenantId = '%s'
-$complianceToken = '%s'
+$appId = %s
+$organization = %s
+$tenantId = %s
+$complianceToken = %s
 
 if (-not (Get-Module -ListAvailable -Name ExchangeOnlineManagement)) { Install-Module -Name ExchangeOnlineManagement -Scope CurrentUser -Force }
 Import-Module ExchangeOnlineManagement
@@ -67,10 +67,10 @@ ConvertTo-Json -Depth 6 $securityAndCompliance
 `
 
 var exchangeReport = `
-$appId = '%s'
-$organization = '%s'
-$tenantId = '%s'
-$outlookToken= '%s'
+$appId = %s
+$organization = %s
+$tenantId = %s
+$outlookToken= %s
 
 if (-not (Get-Module -ListAvailable -Name ExchangeOnlineManagement)) { Install-Module -Name ExchangeOnlineManagement -Scope CurrentUser -Force }
 Import-Module ExchangeOnlineManagement
@@ -143,6 +143,10 @@ $EOPProtectionPolicyRule = $null
 try { $EOPProtectionPolicyRule = @(Get-EOPProtectionPolicyRule -ErrorAction Stop) } catch { $EOPProtectionPolicyRule = $null }
 $ATPProtectionPolicyRule = $null
 try { $ATPProtectionPolicyRule = @(Get-ATPProtectionPolicyRule -ErrorAction Stop) } catch { $ATPProtectionPolicyRule = $null }
+$SafeLinksRule = $null
+try { $SafeLinksRule = @(Get-SafeLinksRule -ErrorAction Stop) } catch { $SafeLinksRule = $null }
+$SafeAttachmentRule = $null
+try { $SafeAttachmentRule = @(Get-SafeAttachmentRule -ErrorAction Stop) } catch { $SafeAttachmentRule = $null }
 
 $exchangeOnline = New-Object PSObject
 Add-Member -InputObject $exchangeOnline -MemberType NoteProperty -Name MalwareFilterPolicy -Value $MalwareFilterPolicy
@@ -176,6 +180,8 @@ Add-Member -InputObject $exchangeOnline -MemberType NoteProperty -Name MailboxAu
 Add-Member -InputObject $exchangeOnline -MemberType NoteProperty -Name EmailTenantSettings -Value $EmailTenantSettings
 Add-Member -InputObject $exchangeOnline -MemberType NoteProperty -Name EOPProtectionPolicyRule -Value $EOPProtectionPolicyRule
 Add-Member -InputObject $exchangeOnline -MemberType NoteProperty -Name ATPProtectionPolicyRule -Value $ATPProtectionPolicyRule
+Add-Member -InputObject $exchangeOnline -MemberType NoteProperty -Name SafeLinksRule -Value $SafeLinksRule
+Add-Member -InputObject $exchangeOnline -MemberType NoteProperty -Name SafeAttachmentRule -Value $SafeAttachmentRule
 
 Disconnect-ExchangeOnline -Confirm:$false
 
@@ -217,6 +223,8 @@ type ExchangeOnlineReport struct {
 	EmailTenantSettings     any   `json:"EmailTenantSettings"`
 	EOPProtectionPolicyRule []any `json:"EOPProtectionPolicyRule"`
 	ATPProtectionPolicyRule []any `json:"ATPProtectionPolicyRule"`
+	SafeLinksRule           []any `json:"SafeLinksRule"`
+	SafeAttachmentRule      []any `json:"SafeAttachmentRule"`
 }
 
 type MailboxAuditBypassAssociation struct {
@@ -280,6 +288,7 @@ type ReportSubmissionPolicy struct {
 	ReportJunkAddresses                         []string `json:"ReportJunkAddresses"`
 	ReportNotJunkAddresses                      []string `json:"ReportNotJunkAddresses"`
 	ReportPhishAddresses                        []string `json:"ReportPhishAddresses"`
+	ReportChatMessageAddresses                  []string `json:"ReportChatMessageAddresses"`
 	ReportChatMessageEnabled                    bool     `json:"ReportChatMessageEnabled"`
 	ReportChatMessageToCustomizedAddressEnabled bool     `json:"ReportChatMessageToCustomizedAddressEnabled"`
 	EnableReportToMicrosoft                     bool     `json:"EnableReportToMicrosoft"`
@@ -402,6 +411,7 @@ func convertReportSubmissionPolicy(r *mqlMs365Exchangeonline, data []*ReportSubm
 				"reportJunkAddresses":                         llx.ArrayData(llx.TArr2Raw(t.ReportJunkAddresses), types.Any),
 				"reportNotJunkAddresses":                      llx.ArrayData(llx.TArr2Raw(t.ReportNotJunkAddresses), types.Any),
 				"reportPhishAddresses":                        llx.ArrayData(llx.TArr2Raw(t.ReportPhishAddresses), types.Any),
+				"reportChatMessageAddresses":                  llx.ArrayData(llx.TArr2Raw(t.ReportChatMessageAddresses), types.String),
 				"reportChatMessageEnabled":                    llx.BoolData(t.ReportChatMessageEnabled),
 				"reportChatMessageToCustomizedAddressEnabled": llx.BoolData(t.ReportChatMessageToCustomizedAddressEnabled),
 				"enableReportToMicrosoft":                     llx.BoolData(t.EnableReportToMicrosoft),
@@ -513,7 +523,7 @@ func (r *mqlMs365Exchangeonline) fetchExchangeReport(ctx context.Context, conn *
 }
 
 func (r *mqlMs365Exchangeonline) fetchExchangeReportViaPowershell(conn *connection.Ms365Connection, organization string, token string) (*ExchangeOnlineReport, error) {
-	fmtScript := fmt.Sprintf(exchangeReport, conn.ClientId(), organization, conn.TenantId(), token)
+	fmtScript := renderScript(exchangeReport, conn.ClientId(), organization, conn.TenantId(), token)
 	res, err := conn.CheckAndRunPowershellScript(fmtScript)
 	if err != nil {
 		return nil, err
@@ -877,6 +887,12 @@ func (r *mqlMs365Exchangeonline) getExchangeReport() error {
 		isAbsentSection(report.EOPProtectionPolicyRule) || isAbsentSection(report.ATPProtectionPolicyRule),
 		protectionPolicyRules, protectionPolicyRulesErr)
 
+	safeLinksRules, safeLinksRulesErr := convertSafeLinksRules(r, report.SafeLinksRule)
+	r.SafeLinksRules = exchangeNullableList(isAbsentSection(report.SafeLinksRule), safeLinksRules, safeLinksRulesErr)
+
+	safeAttachmentRules, safeAttachmentRulesErr := convertSafeAttachmentRules(r, report.SafeAttachmentRule)
+	r.SafeAttachmentRules = exchangeNullableList(isAbsentSection(report.SafeAttachmentRule), safeAttachmentRules, safeAttachmentRulesErr)
+
 	r.fetched = true
 	return nil
 }
@@ -1085,7 +1101,7 @@ func (r *mqlMs365ExchangeonlineSecurityAndCompliance) getSecurityAndComplianceRe
 		return errHandler(err)
 	}
 
-	fmtScript := fmt.Sprintf(securityAndComplianceReport, conn.ClientId(), organization, conn.TenantId(), complianceToken.Token)
+	fmtScript := renderScript(securityAndComplianceReport, conn.ClientId(), organization, conn.TenantId(), complianceToken.Token)
 	res, err := conn.CheckAndRunPowershellScript(fmtScript)
 	if err != nil {
 		return errHandler(err)

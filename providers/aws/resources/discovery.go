@@ -1,9 +1,12 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
 
 import (
+	"context"
+	"fmt"
+	"runtime/debug"
 	"slices"
 	"strconv"
 	"strings"
@@ -15,6 +18,7 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/aws/connection"
 	"go.mondoo.com/mql/utils/stringx"
+	"golang.org/x/sync/errgroup"
 )
 
 // Discovery Flags
@@ -28,73 +32,77 @@ const (
 	DiscoveryAuto = "auto" // account + resources
 
 	// API scan
-	DiscoveryAccounts                    = "accounts"
-	DiscoveryOrg                         = "organization"
-	DiscoveryResources                   = "resources"          // all the resources
-	DiscoveryECSContainersAPI            = "ecs-containers-api" // need dedup story
-	DiscoveryECRImageAPI                 = "ecr-image-api"      // need policy + dedup story
-	DiscoveryEC2InstanceAPI              = "ec2-instances-api"  // need policy + dedup story
-	DiscoverySSMInstanceAPI              = "ssm-instances-api"  // need policy + dedup story
-	DiscoveryS3Buckets                   = "s3-buckets"
-	DiscoveryEKSClusters                 = "eks-clusters"
-	DiscoveryCloudtrailTrails            = "cloudtrail-trails"
-	DiscoveryRdsDbInstances              = "rds-dbinstances"
-	DiscoveryRdsDbClusters               = "rds-dbclusters"
-	DiscoveryRdsSnapshots                = "rds-snapshots"
-	DiscoveryVPCs                        = "vpcs"
-	DiscoverySecurityGroups              = "security-groups"
-	DiscoveryIAMUsers                    = "iam-users"
-	DiscoveryIAMGroups                   = "iam-groups"
-	DiscoveryCloudwatchLoggroups         = "cloudwatch-loggroups"
-	DiscoveryLambdaFunctions             = "lambda-functions"
-	DiscoveryDynamoDBTables              = "dynamodb-tables"
-	DiscoveryDynamoDBGlobalTables        = "dynamodb-global-tables"
-	DiscoveryRedshiftClusters            = "redshift-clusters"
-	DiscoveryVolumes                     = "ec2-volumes"
-	DiscoverySnapshots                   = "ec2-snapshots"
-	DiscoveryEFSFilesystems              = "efs-filesystems"
-	DiscoveryAPIGatewayRestAPIs          = "gateway-restapis"
-	DiscoveryELBLoadBalancers            = "elb-loadbalancers"
-	DiscoveryESDomains                   = "es-domains"
-	DiscoveryOpenSearchDomains           = "opensearch-domains"
-	DiscoveryKMSKeys                     = "kms-keys"
-	DiscoverySagemakerNotebookInstances  = "sagemaker-notebookinstances"
-	DiscoverySagemakerProcessingJobs     = "sagemaker-processingjobs"
-	DiscoverySagemakerTrainingJobs       = "sagemaker-trainingjobs"
-	DiscoverySagemakerDomains            = "sagemaker-domains"
-	DiscoverySagemakerModels             = "sagemaker-models"
-	DiscoverySecretsManagerSecrets       = "secretsmanager-secrets"
-	DiscoveryElasticacheClusters         = "elasticache-clusters"
-	DiscoveryCloudfrontDistributions     = "cloudfront-distributions"
-	DiscoveryNeptuneClusters             = "neptune-clusters"
-	DiscoveryEMRClusters                 = "emr-clusters"
-	DiscoveryDocumentDBClusters          = "documentdb-clusters"
-	DiscoveryMskClusters                 = "msk-clusters"
-	DiscoveryMqBrokers                   = "mq-brokers"
-	DiscoveryEcsTaskDefinitions          = "ecs-taskdefinitions"
-	DiscoveryEcsClusters                 = "ecs-clusters"
-	DiscoveryRoute53HostedZones          = "route53-hostedzones"
-	DiscoveryEcrRepositories             = "ecr-repositories"
-	DiscoveryMemorydbClusters            = "memorydb-clusters"
-	DiscoveryCodebuildProjects           = "codebuild-projects"
-	DiscoveryCognitoUserPools            = "cognito-userpools"
-	DiscoveryTransferServers             = "transfer-servers"
-	DiscoveryAPIGatewayV2APIs            = "apigatewayv2-apis"
-	DiscoveryAthenaWorkgroups            = "athena-workgroups"
-	DiscoveryAppStreamFleets             = "appstream-fleets"
-	DiscoveryBatchJobDefinitions         = "batch-jobdefinitions"
-	DiscoveryDirectoryServiceDirectories = "directoryservice-directories"
-	DiscoveryDocumentDBInstances         = "documentdb-instances"
-	DiscoverySnsTopics                   = "sns-topics"
-	DiscoverySqsQueues                   = "sqs-queues"
-	DiscoveryBedrockAgents               = "bedrock-agents"
-	DiscoveryBedrockAgentCoreGateways    = "bedrock-agentcore-gateways"
-	DiscoveryBedrockAgentCoreRuntimes    = "bedrock-agentcore-runtimes"
-	DiscoveryBedrockGuardrails           = "bedrock-guardrails"
-	DiscoveryBedrockKnowledgeBases       = "bedrock-knowledgebases"
-	DiscoveryBedrockCustomModels         = "bedrock-custommodels"
-	DiscoveryBedrockImportedModels       = "bedrock-importedmodels"
-	DiscoverySagemakerEndpoints          = "sagemaker-endpoints"
+	DiscoveryAccounts                     = "accounts"
+	DiscoveryOrg                          = "organization"
+	DiscoveryResources                    = "resources"          // all the resources
+	DiscoveryECSContainersAPI             = "ecs-containers-api" // need dedup story
+	DiscoveryECRImageAPI                  = "ecr-image-api"      // need policy + dedup story
+	DiscoveryEC2InstanceAPI               = "ec2-instances-api"  // need policy + dedup story
+	DiscoverySSMInstanceAPI               = "ssm-instances-api"  // need policy + dedup story
+	DiscoveryS3Buckets                    = "s3-buckets"
+	DiscoveryEKSClusters                  = "eks-clusters"
+	DiscoveryCloudtrailTrails             = "cloudtrail-trails"
+	DiscoveryRdsDbInstances               = "rds-dbinstances"
+	DiscoveryRdsDbClusters                = "rds-dbclusters"
+	DiscoveryRdsSnapshots                 = "rds-snapshots"
+	DiscoveryVPCs                         = "vpcs"
+	DiscoverySecurityGroups               = "security-groups"
+	DiscoveryIAMUsers                     = "iam-users"
+	DiscoveryIAMGroups                    = "iam-groups"
+	DiscoveryCloudwatchLoggroups          = "cloudwatch-loggroups"
+	DiscoveryLambdaFunctions              = "lambda-functions"
+	DiscoveryDynamoDBTables               = "dynamodb-tables"
+	DiscoveryDynamoDBGlobalTables         = "dynamodb-global-tables"
+	DiscoveryRedshiftClusters             = "redshift-clusters"
+	DiscoveryVolumes                      = "ec2-volumes"
+	DiscoverySnapshots                    = "ec2-snapshots"
+	DiscoveryEFSFilesystems               = "efs-filesystems"
+	DiscoveryAPIGatewayRestAPIs           = "gateway-restapis"
+	DiscoveryELBLoadBalancers             = "elb-loadbalancers"
+	DiscoveryESDomains                    = "es-domains"
+	DiscoveryOpenSearchDomains            = "opensearch-domains"
+	DiscoveryKMSKeys                      = "kms-keys"
+	DiscoverySagemakerNotebookInstances   = "sagemaker-notebookinstances"
+	DiscoverySagemakerProcessingJobs      = "sagemaker-processingjobs"
+	DiscoverySagemakerTrainingJobs        = "sagemaker-trainingjobs"
+	DiscoverySagemakerDomains             = "sagemaker-domains"
+	DiscoverySagemakerModels              = "sagemaker-models"
+	DiscoverySecretsManagerSecrets        = "secretsmanager-secrets"
+	DiscoveryElasticacheClusters          = "elasticache-clusters"
+	DiscoveryCloudfrontDistributions      = "cloudfront-distributions"
+	DiscoveryNeptuneClusters              = "neptune-clusters"
+	DiscoveryEMRClusters                  = "emr-clusters"
+	DiscoveryDocumentDBClusters           = "documentdb-clusters"
+	DiscoveryMskClusters                  = "msk-clusters"
+	DiscoveryMqBrokers                    = "mq-brokers"
+	DiscoveryEcsTaskDefinitions           = "ecs-taskdefinitions"
+	DiscoveryEcsClusters                  = "ecs-clusters"
+	DiscoveryRoute53HostedZones           = "route53-hostedzones"
+	DiscoveryEcrRepositories              = "ecr-repositories"
+	DiscoveryMemorydbClusters             = "memorydb-clusters"
+	DiscoveryCodebuildProjects            = "codebuild-projects"
+	DiscoveryCognitoUserPools             = "cognito-userpools"
+	DiscoveryTransferServers              = "transfer-servers"
+	DiscoveryAPIGatewayV2APIs             = "apigatewayv2-apis"
+	DiscoveryAthenaWorkgroups             = "athena-workgroups"
+	DiscoveryAppStreamFleets              = "appstream-fleets"
+	DiscoveryBatchJobDefinitions          = "batch-jobdefinitions"
+	DiscoveryDirectoryServiceDirectories  = "directoryservice-directories"
+	DiscoveryDocumentDBInstances          = "documentdb-instances"
+	DiscoverySnsTopics                    = "sns-topics"
+	DiscoverySqsQueues                    = "sqs-queues"
+	DiscoveryBedrockAgents                = "bedrock-agents"
+	DiscoveryBedrockAgentCoreGateways     = "bedrock-agentcore-gateways"
+	DiscoveryBedrockAgentCoreRuntimes     = "bedrock-agentcore-runtimes"
+	DiscoveryBedrockGuardrails            = "bedrock-guardrails"
+	DiscoveryBedrockKnowledgeBases        = "bedrock-knowledgebases"
+	DiscoveryBedrockCustomModels          = "bedrock-custommodels"
+	DiscoveryBedrockImportedModels        = "bedrock-importedmodels"
+	DiscoverySagemakerEndpoints           = "sagemaker-endpoints"
+	DiscoveryElasticbeanstalkEnvironments = "elasticbeanstalk-environments"
+	DiscoveryGlueJobs                     = "glue-jobs"
+	DiscoveryKinesisStreams               = "kinesis-streams"
+	DiscoveryRoute53Domains               = "route53-domains"
 )
 
 var AllAPIResources = []string{
@@ -162,6 +170,10 @@ var AllAPIResources = []string{
 	DiscoveryBedrockCustomModels,
 	DiscoveryBedrockImportedModels,
 	DiscoverySagemakerEndpoints,
+	DiscoveryElasticbeanstalkEnvironments,
+	DiscoveryGlueJobs,
+	DiscoveryKinesisStreams,
+	DiscoveryRoute53Domains,
 }
 
 var Auto = append(
@@ -193,14 +205,17 @@ func Discover(runtime *plugin.Runtime) (*inventory.Inventory, error) {
 	awsAccount := res.(*mqlAwsAccount)
 
 	targets := getDiscoveryTargets(conn.Conf)
-	for _, target := range targets {
-		list, err := discover(runtime, awsAccount, target, conn.Filters)
-		if err != nil {
-			log.Error().Err(err).Msg("error during discovery")
-			continue
+	if len(targets) > 1 {
+		// Nearly every target starts from the region list. Reading it before the
+		// targets run in parallel keeps them from each requesting it.
+		if _, err := conn.Regions(); err != nil {
+			log.Debug().Err(err).Msg("could not list the regions before discovery")
 		}
-		in.Spec.Assets = append(in.Spec.Assets, list...)
 	}
+
+	in.Spec.Assets = runDiscoveryTargets(targets, func(target string) ([]*inventory.Asset, error) {
+		return discover(runtime, awsAccount, target, conn.Filters)
+	})
 
 	if conn.Filters.PropagateAccountTags {
 		accountTags := conn.Filters.AccountTags
@@ -212,6 +227,115 @@ func Discover(runtime *plugin.Runtime) (*inventory.Inventory, error) {
 	}
 
 	return in, nil
+}
+
+// discoveryConcurrency bounds how many groups of discovery targets run at once.
+const discoveryConcurrency = 10
+
+// discoveryGroups names the service of every target that shares one with
+// another target. Targets of one group run one after the other: they read the
+// same service resource, a field of which must not be computed by two goroutines
+// at once, and they count against the same API rate limits. A target that is
+// not listed is the only one of its service and forms its own group.
+var discoveryGroups = map[string]string{
+	DiscoveryAccounts:                   "account",
+	DiscoveryOrg:                        "account",
+	DiscoveryInstances:                  "ec2",
+	DiscoveryEC2InstanceAPI:             "ec2",
+	DiscoverySecurityGroups:             "ec2",
+	DiscoveryVolumes:                    "ec2",
+	DiscoverySnapshots:                  "ec2",
+	DiscoverySSMInstances:               "ssm",
+	DiscoverySSMInstanceAPI:             "ssm",
+	DiscoveryECR:                        "ecr",
+	DiscoveryECRImageAPI:                "ecr",
+	DiscoveryEcrRepositories:            "ecr",
+	DiscoveryECS:                        "ecs",
+	DiscoveryECSContainersAPI:           "ecs",
+	DiscoveryEcsClusters:                "ecs",
+	DiscoveryEcsTaskDefinitions:         "ecs",
+	DiscoveryRdsDbInstances:             "rds",
+	DiscoveryRdsDbClusters:              "rds",
+	DiscoveryRdsSnapshots:               "rds",
+	DiscoveryIAMUsers:                   "iam",
+	DiscoveryIAMGroups:                  "iam",
+	DiscoveryDynamoDBTables:             "dynamodb",
+	DiscoveryDynamoDBGlobalTables:       "dynamodb",
+	DiscoverySagemakerNotebookInstances: "sagemaker",
+	DiscoverySagemakerProcessingJobs:    "sagemaker",
+	DiscoverySagemakerTrainingJobs:      "sagemaker",
+	DiscoverySagemakerDomains:           "sagemaker",
+	DiscoverySagemakerModels:            "sagemaker",
+	DiscoverySagemakerEndpoints:         "sagemaker",
+	DiscoveryRoute53HostedZones:         "route53",
+	DiscoveryRoute53Domains:             "route53",
+	DiscoveryDocumentDBClusters:         "documentdb",
+	DiscoveryDocumentDBInstances:        "documentdb",
+	DiscoveryBedrockAgents:              "bedrock",
+	DiscoveryBedrockGuardrails:          "bedrock",
+	DiscoveryBedrockKnowledgeBases:      "bedrock",
+	DiscoveryBedrockCustomModels:        "bedrock",
+	DiscoveryBedrockImportedModels:      "bedrock",
+	DiscoveryBedrockAgentCoreGateways:   "bedrock-agentcore",
+	DiscoveryBedrockAgentCoreRuntimes:   "bedrock-agentcore",
+}
+
+// runDiscoveryTargets lists the targets, one group per service in parallel, and
+// returns the assets in the order of targets. A target that fails is logged and
+// skipped.
+func runDiscoveryTargets(targets []string, list func(target string) ([]*inventory.Asset, error)) []*inventory.Asset {
+	groups := map[string][]int{}
+	var order []string
+	for i, target := range targets {
+		group, ok := discoveryGroups[target]
+		if !ok {
+			group = target
+		}
+		if _, ok := groups[group]; !ok {
+			order = append(order, group)
+		}
+		groups[group] = append(groups[group], i)
+	}
+
+	results := make([][]*inventory.Asset, len(targets))
+	var grp errgroup.Group
+	grp.SetLimit(discoveryConcurrency)
+	for _, group := range order {
+		grp.Go(func() error {
+			for _, i := range groups[group] {
+				assets, err := listDiscoveryTarget(targets[i], list)
+				if err != nil {
+					log.Error().Err(err).Str("target", targets[i]).Msg("error during discovery")
+					continue
+				}
+				results[i] = assets
+			}
+			return nil
+		})
+	}
+	_ = grp.Wait()
+
+	assets := []*inventory.Asset{}
+	for _, r := range results {
+		assets = append(assets, r...)
+	}
+	return assets
+}
+
+// listDiscoveryTarget turns a panic into the error of its target. The plugin's
+// own recovery covers only the goroutine that serves the request.
+func listDiscoveryTarget(target string, list func(target string) ([]*inventory.Asset, error)) (assets []*inventory.Asset, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			log.Error().
+				Str("target", target).
+				Interface("panic", r).
+				Str("stack", string(debug.Stack())).
+				Msg("recovered panic during discovery")
+			assets, err = nil, fmt.Errorf("panic while discovering %s: %v", target, r)
+		}
+	}()
+	return list(target)
 }
 
 // fetchPrimaryAccountTags returns the primary AWS account's tags as a plain
@@ -346,8 +470,23 @@ func discover(runtime *plugin.Runtime, awsAccount *mqlAwsAccount, target string,
 			return assetList, nil
 		}
 
+		ecrImages := make([]*mqlAwsEcrImage, 0, len(images.Data))
 		for i := range images.Data {
-			a := images.Data[i].(*mqlAwsEcrImage)
+			ecrImages = append(ecrImages, images.Data[i].(*mqlAwsEcrImage))
+		}
+		// The platform and attestation manifests of an image index are listed
+		// as separate untagged images. Scan the index once instead. Only
+		// indexes in ecrImages count, so a child is skipped only when the
+		// index that scans it is discovered too.
+		indexChildren := ecrIndexChildArns(context.Background(), func(region string) ecrBatchGetImager {
+			return conn.Ecr(region)
+		}, ecrImages)
+
+		for _, a := range ecrImages {
+			if ecrSkipAsIndexChild(a, indexChildren) {
+				log.Debug().Str("image", a.Arn.Data).Msg("skipping ecr image that is part of an image index")
+				continue
+			}
 			ecrAsset := addConnectionInfoToEcrAsset(a, conn)
 			if len(ecrAsset.Connections) > 0 {
 				assetList = append(assetList, ecrAsset)
@@ -685,6 +824,13 @@ func discover(runtime *plugin.Runtime, awsAccount *mqlAwsAccount, target string,
 			return assetList, nil
 		}
 
+		// IAM groups cannot be tagged, so an include tag filter excludes every
+		// group. The filter is applied here and not in aws.iam.groups, which
+		// the account asset's IAM checks read in full.
+		if filters.General.IsFilteredOutByTags(nil) {
+			return assetList, nil
+		}
+
 		for i := range groups.Data {
 			group := groups.Data[i].(*mqlAwsIamGroup)
 			labels := map[string]string{}
@@ -819,6 +965,16 @@ func discover(runtime *plugin.Runtime, awsAccount *mqlAwsAccount, target string,
 
 		for i := range users.Data {
 			user := users.Data[i].(*mqlAwsIamUser)
+			// Applied here and not in aws.iam.users, which the account asset's
+			// IAM checks read in full.
+			if filters.General.HasTags() {
+				// Unreadable tags cannot prove a match: the user is dropped by
+				// an include filter and kept by an exclude-only filter.
+				tags := user.GetTags()
+				if filters.General.IsFilteredOutByTags(mapStringInterfaceToStringString(tags.Data)) {
+					continue
+				}
+			}
 			labels := map[string]string{}
 
 			m := mqlObject{
@@ -2203,6 +2359,110 @@ func discover(runtime *plugin.Runtime, awsAccount *mqlAwsAccount, target string,
 				awsObject: awsObject{
 					account: accountId, region: ep.Region.Data, arn: ep.Arn.Data,
 					id: ep.Arn.Data, service: "sagemaker", objectType: "endpoint",
+				},
+			}
+			assetList = append(assetList, MqlObjectToAsset(accountId, obj, conn))
+		}
+	case DiscoveryElasticbeanstalkEnvironments:
+		res, err := NewResource(runtime, ResourceAwsElasticbeanstalk, map[string]*llx.RawData{})
+		if err != nil {
+			return nil, err
+		}
+
+		list := res.(*mqlAwsElasticbeanstalk).GetEnvironments()
+		if list == nil {
+			return assetList, nil
+		}
+		if list.Error != nil {
+			return nil, list.Error
+		}
+
+		for i := range list.Data {
+			env := list.Data[i].(*mqlAwsElasticbeanstalkEnvironment)
+			if !elasticbeanstalkEnvironmentIsDiscoverable(env.Status.Data) {
+				continue
+			}
+			obj := mqlObject{
+				name: env.Name.Data, labels: discoveryLabels(env.GetTags(), env.Arn.Data),
+				awsObject: awsObject{
+					account: accountId, region: env.Region.Data, arn: env.Arn.Data,
+					id: env.Arn.Data, service: "elasticbeanstalk", objectType: "environment",
+				},
+			}
+			assetList = append(assetList, MqlObjectToAsset(accountId, obj, conn))
+		}
+	case DiscoveryGlueJobs:
+		res, err := NewResource(runtime, ResourceAwsGlue, map[string]*llx.RawData{})
+		if err != nil {
+			return nil, err
+		}
+
+		list := res.(*mqlAwsGlue).GetJobs()
+		if list == nil {
+			return assetList, nil
+		}
+		if list.Error != nil {
+			return nil, list.Error
+		}
+
+		for i := range list.Data {
+			job := list.Data[i].(*mqlAwsGlueJob)
+			obj := mqlObject{
+				name: job.Name.Data, labels: discoveryLabels(job.GetTags(), job.Arn.Data),
+				awsObject: awsObject{
+					account: accountId, region: job.Region.Data, arn: job.Arn.Data,
+					id: job.Arn.Data, service: "glue", objectType: "job",
+				},
+			}
+			assetList = append(assetList, MqlObjectToAsset(accountId, obj, conn))
+		}
+	case DiscoveryKinesisStreams:
+		res, err := NewResource(runtime, ResourceAwsKinesis, map[string]*llx.RawData{})
+		if err != nil {
+			return nil, err
+		}
+
+		list := res.(*mqlAwsKinesis).GetStreams()
+		if list == nil {
+			return assetList, nil
+		}
+		if list.Error != nil {
+			return nil, list.Error
+		}
+
+		for i := range list.Data {
+			stream := list.Data[i].(*mqlAwsKinesisStream)
+			obj := mqlObject{
+				name: stream.Name.Data, labels: discoveryLabels(stream.GetTags(), stream.Arn.Data),
+				awsObject: awsObject{
+					account: accountId, region: stream.Region.Data, arn: stream.Arn.Data,
+					id: stream.Arn.Data, service: "kinesis", objectType: "stream",
+				},
+			}
+			assetList = append(assetList, MqlObjectToAsset(accountId, obj, conn))
+		}
+	case DiscoveryRoute53Domains:
+		res, err := NewResource(runtime, ResourceAwsRoute53, map[string]*llx.RawData{})
+		if err != nil {
+			return nil, err
+		}
+
+		list := res.(*mqlAwsRoute53).GetDomains()
+		if list == nil {
+			return assetList, nil
+		}
+		if list.Error != nil {
+			return nil, list.Error
+		}
+
+		for i := range list.Data {
+			domain := list.Data[i].(*mqlAwsRoute53Domain)
+			domainArn := route53DomainArn(accountId, domain.DomainName.Data)
+			obj := mqlObject{
+				name: domain.DomainName.Data, labels: discoveryLabels(domain.GetTags(), domainArn),
+				awsObject: awsObject{
+					account: accountId, region: "global", arn: domainArn,
+					id: domain.DomainName.Data, service: "route53", objectType: "domain",
 				},
 			}
 			assetList = append(assetList, MqlObjectToAsset(accountId, obj, conn))

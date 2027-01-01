@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -50,10 +50,6 @@ func (o *mqlOciIntegration) instances() ([]any, error) {
 			res := make([]any, 0, len(items))
 			for i := range items {
 				inst := items[i]
-
-				if conn.Filters.IsFilteredOutByTags(inst.FreeformTags, inst.DefinedTags) {
-					continue
-				}
 
 				access, err := integrationNetworkAccessOf(inst.NetworkEndpointDetails)
 				if err != nil {

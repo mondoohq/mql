@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package connection
@@ -12,7 +12,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -22,6 +21,7 @@ import (
 	"time"
 
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
 
 // maxResponseBytes bounds one API response. The largest answers are lists of
@@ -155,8 +155,8 @@ func (c *Client) ReadRaw(ctx context.Context, path string, query url.Values, out
 	return nil
 }
 
-// List fetches the keys of a list endpoint. Vault answers 404 when the list
-// has no entries, so a 404 is an empty list here.
+// List fetches the keys of a list endpoint. Vault answers 404 without a
+// message when the list has no entries, which is an empty list here.
 func (c *Client) List(ctx context.Context, path string) ([]string, error) {
 	var res struct {
 		Keys []string `json:"keys"`
@@ -168,12 +168,16 @@ func (c *Client) List(ctx context.Context, path string) ([]string, error) {
 }
 
 // listInto fetches a list endpoint and decodes its data into out, which stays
-// untouched when the list is empty.
+// untouched when the list is empty. A 404 with a message, as for a mount or a
+// path that does not exist, is an error.
 func (c *Client) listInto(ctx context.Context, path string, out any) error {
 	body, err := c.do(ctx, http.MethodGet, path, url.Values{"list": []string{"true"}}, nil)
 	if err != nil {
-		if IsNotFound(err) {
+		if isEmptyNotFound(err) {
 			return nil
+		}
+		if IsNotFound(err) {
+			return llx.NotFound(err)
 		}
 		return err
 	}
@@ -224,6 +228,14 @@ func IsNotFound(err error) bool {
 	return errors.As(err, &apiErr) && apiErr.StatusCode == http.StatusNotFound
 }
 
+// isEmptyNotFound reports whether err is a 404 without a message, which is how
+// Vault says that a path it serves holds nothing. An unknown mount or path has
+// a message, such as `no handler for route "x". route entry not found.`.
+func isEmptyNotFound(err error) bool {
+	var apiErr *APIError
+	return errors.As(err, &apiErr) && apiErr.StatusCode == http.StatusNotFound && len(apiErr.Messages) == 0
+}
+
 // IsForbidden reports whether err is a 403 answer of the Vault API.
 func IsForbidden(err error) bool {
 	var apiErr *APIError
@@ -261,13 +273,13 @@ func (c *Client) do(ctx context.Context, method, path string, query url.Values, 
 
 	resp, err := c.http.Do(req)
 	if err != nil {
-		return nil, transportError(err)
+		return nil, plugin.ClassifyTransport(err)
 	}
 	defer resp.Body.Close()
 
 	body, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes+1))
 	if err != nil {
-		return nil, transportError(err)
+		return nil, plugin.ClassifyTransport(err)
 	}
 	if len(body) > maxResponseBytes {
 		return nil, llx.MalformedData(fmt.Errorf("Vault %s: the answer is larger than %d bytes", path, maxResponseBytes))
@@ -312,8 +324,8 @@ func responseError(resp *http.Response, body []byte, path string) error {
 		}
 		return llx.TooManyRequests(apiErr, opts...)
 	case status >= 500:
-		// 503 is a sealed server, 5xx otherwise a server that cannot answer.
-		return llx.Unavailable(apiErr)
+		// 503 is a sealed server.
+		return plugin.ClassifyHTTPStatus(apiErr, status, resp.Header)
 	default:
 		return apiErr
 	}
@@ -328,26 +340,6 @@ func invalidToken(messages []string) bool {
 		}
 	}
 	return false
-}
-
-// transportError classifies a request that got no answer. A timeout, a
-// refused connection or a failed lookup means the server is not reachable. A
-// failed TLS handshake is not that: the server answered and its certificate
-// was not accepted, which the caller has to see as it is.
-func transportError(err error) error {
-	var netErr net.Error
-	if errors.As(err, &netErr) && netErr.Timeout() {
-		return llx.Unavailable(err)
-	}
-	var opErr *net.OpError
-	if errors.As(err, &opErr) {
-		return llx.Unavailable(err)
-	}
-	var dnsErr *net.DNSError
-	if errors.As(err, &dnsErr) {
-		return llx.Unavailable(err)
-	}
-	return err
 }
 
 // Seconds is a duration of the Vault API in seconds. Depending on the

@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package connection
@@ -18,6 +18,7 @@ import (
 
 	"github.com/buildkite/go-buildkite/v4"
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
 
 // pageSize is the page size requested from list endpoints. 100 is the REST
@@ -266,7 +267,7 @@ func IsNotFound(err error) bool {
 
 // Classify wraps a refused API call in the matching error kind and returns any
 // other error unchanged: 401 is Unauthenticated, 403 Forbidden, 429
-// TooManyRequests and 5xx Unavailable. A GraphQL answer that carries a refusal
+// TooManyRequests and 503 Unavailable. A GraphQL answer that carries a refusal
 // in its errors array is classified by GraphQLErrors.kind. scope names the API
 // access token scope the call needs, when known.
 func Classify(err error, scope string) error {
@@ -288,7 +289,7 @@ func Classify(err error, scope string) error {
 		}
 		return llx.TooManyRequests(err)
 	case code >= 500 && code <= 599:
-		return llx.Unavailable(err)
+		return plugin.ClassifyHTTPStatus(err, code, nil)
 	}
 	var gqlErrs GraphQLErrors
 	if errors.As(err, &gqlErrs) {

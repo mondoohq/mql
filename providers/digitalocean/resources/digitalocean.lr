@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 import core
@@ -31,6 +31,14 @@ digitalocean @root {
   hostedAgentConfigs() []digitalocean.hostedAgentConfig
   // Hosted agent triggers (webhook and cron automations) held by the team
   hostedAgentTriggers() []digitalocean.hostedAgentTrigger
+  // Hosted agent sessions (provisioned agent sandboxes) held by the team
+  //
+  // Simulation and evaluation sessions are not listed.
+  hostedAgentSessions() []digitalocean.hostedAgentSession
+  // Hosted agent custom templates (team-built sandbox images) held by the team
+  hostedAgentTemplates() []digitalocean.hostedAgentTemplate
+  // Hosted agent persistent workspaces (file sets that outlive sessions) held by the team
+  hostedAgentWorkspaces() []digitalocean.hostedAgentWorkspace
   // Hosted agent connections (authorized external-provider accounts) held by the team
   //
   // Covers the providers the platform registers for webhook triggers
@@ -58,6 +66,13 @@ digitalocean @root {
   //
   // Header values and credentials are never exposed.
   insightsLogExportDestinations() []digitalocean.insights.logExportDestination
+  // Resources with recorded Insights telemetry enablement (metrics, logs, and traces)
+  //
+  // Lists only resources for which an enablement was ever recorded. A
+  // resource absent from the list has never had a signal turned on or off.
+  insightsResources() []digitalocean.insights.resource
+  // Insights alert instances (firings of alert rules against resources), newest first
+  insightsAlertInstances() []digitalocean.insights.alertInstance
   // Agent Data Services workspaces in every region the service is offered in
   agentDataWorkspaces() []digitalocean.agentData.workspace
   // Agent Data Services access tokens in every region the service is offered in
@@ -70,6 +85,12 @@ digitalocean @root {
   // Team-wide consent for serverless inference. Null when the team has no
   // inference consent record.
   inferenceSignalsConsentEnabled() bool
+  // Signals export jobs (downloadable archives of agent conversation signals) created by the team
+  //
+  // Metadata only: download links are never read.
+  signalsExports() []digitalocean.signals.export
+  // Signals data deletion jobs requested by the team, newest first
+  signalsDeletions() []digitalocean.signals.deletion
   // Firewalls
   firewalls() []digitalocean.firewall
   // Managed databases
@@ -139,7 +160,7 @@ digitalocean @root {
   // Spaces (S3-compatible object storage) buckets
   //
   // Requires Spaces credentials (DIGITALOCEAN_SPACES_KEY /
-  // DIGITALOCEAN_SPACES_SECRET) to be configured.
+  // DIGITALOCEAN_SPACES_SECRET) to be configured. Null without them.
   spacesBuckets() []digitalocean.spacesBucket
   // Bring-your-own-IP prefixes advertised into the account
   byoipPrefixes() []digitalocean.byoipPrefix
@@ -325,6 +346,8 @@ digitalocean.droplet @defaults("id name status") {
   backups() []digitalocean.image
   // Snapshots taken of this droplet
   snapshots() []digitalocean.snapshot
+  // Time a spot droplet is estimated to be reclaimed; null when no reclaim is scheduled
+  estimatedReclaimAt() time
 }
 
 // DigitalOcean MicroDroplet
@@ -344,6 +367,7 @@ digitalocean.droplet @defaults("id name status") {
 // firewalls, so `networking` is the only ingress control there is.
 // Select one by id with `digitalocean.microDroplet(id: "...")`.
 digitalocean.microDroplet @defaults("id name region state networking") {
+  init(id? string)
   // MicroDroplet ID
   id string
   // MicroDroplet name
@@ -589,6 +613,8 @@ private digitalocean.hostedAgentConfig @defaults("id name createdBy") {
   //
   // Null when the team has no consent record for the config.
   signalsConsentEnabled() bool
+  // Sessions started from this config
+  sessions() []digitalocean.hostedAgentSession
 }
 
 // Hosted agent trigger
@@ -631,9 +657,155 @@ private digitalocean.hostedAgentTrigger @defaults("id name kind status") {
   outputEmailConfigured bool
   // Whether a Slack destination is configured for run output
   outputSlackConfigured bool
+  // Whether the trigger runs while its bound session is awake and leaves the session awake afterwards
+  //
+  // Applies only when sessionMode is reuse.
+  keepSessionAwake bool
+  // Session a reuse trigger runs in; null for fresh triggers or a session no longer listed
+  boundSession() digitalocean.hostedAgentSession
   // Time the trigger was created
   createdAt time
   // Time the trigger was last updated
+  updatedAt time
+}
+
+// Hosted agent session
+//
+// Provisioned sandbox running a hosted agent. `status` reports where the
+// session is in its lifecycle and `pauseReason` why a paused one stopped,
+// `keepWarm` whether it is exempt from idle auto-pause, and `configDrifted`
+// whether its running configuration differs from the manifest it was
+// created from. The mutability fields (`secretsMutable`, `egressMutable`, and
+// the rest) report which manifest sections a live
+// configuration update may still change: a session whose secrets or egress
+// allowlist can be swapped while it runs is
+// `digitalocean.hostedAgentSessions.where(secretsMutable || egressMutable)`.
+// `config` resolves the config the session was started from, `workspace`
+// the persistent workspace it attaches, and `parentSession` the session it
+// was forked from.
+private digitalocean.hostedAgentSession @defaults("id name status agentKind region") {
+  // Session ID
+  id string
+  // Session name
+  name string
+  // Agent runtime the session runs, such as AGENT_KIND_CLAUDE_CODE or AGENT_KIND_CUSTOM
+  agentKind string
+  // Session status
+  //
+  // Values include SESSION_STATUS_PROVISIONING, SESSION_STATUS_READY,
+  // SESSION_STATUS_DETACHED, SESSION_STATUS_PAUSED, SESSION_STATUS_UPDATING,
+  // SESSION_STATUS_DESTROYING, SESSION_STATUS_DESTROYED, and
+  // SESSION_STATUS_FAILED.
+  status string
+  // Why a paused session stopped; null unless status is SESSION_STATUS_PAUSED
+  //
+  // Values include manual, idle, zero_balance, low_balance, and trigger.
+  pauseReason string
+  // Region slug the session runs in, for example ric1
+  //
+  // Null when the API does not report a region, which it omits for teams
+  // without regional placement and for sessions created before it; those
+  // sessions run in ric1.
+  region string
+  // Whether the session is exempt from idle auto-pause
+  keepWarm bool
+  // Whether the session resumes on its own once a prepayment balance is restored
+  resumeOnTopoffEnabled bool
+  // Whether the running configuration differs from the manifest the session was created from
+  configDrifted bool
+  // Whether a live configuration update can change the model; null when the API does not report mutability
+  modelMutable bool
+  // Whether a live configuration update can change environment variables other than the model; null when the API does not report mutability
+  envMutable bool
+  // Whether a live configuration update can change secrets; null when the API does not report mutability
+  secretsMutable bool
+  // Whether a live configuration update can change Action Gateway tools; null when the API does not report mutability
+  toolsMutable bool
+  // Whether a live configuration update can change permission rules; null when the API does not report mutability
+  permissionsMutable bool
+  // Whether a live configuration update can change the egress allowlist; null when the API does not report mutability
+  egressMutable bool
+  // Product workflow that created the session, such as direct; empty when the API does not report an origin
+  originProduct string
+  // Whether the session's origin was verified by the platform; null when the API does not report an origin
+  originVerified bool
+  // Config the session was started from; null when the API does not report one or the config is no longer listed
+  config() digitalocean.hostedAgentConfig
+  // Persistent workspace the session attaches; null when it has none or the workspace is no longer listed
+  workspace() digitalocean.hostedAgentWorkspace
+  // Session this session was forked from; null for a root session or a parent no longer listed
+  parentSession() digitalocean.hostedAgentSession
+  // Time the session was created
+  createdAt time
+  // Time of the session's last event
+  lastEventAt time
+}
+
+// Hosted agent custom template
+//
+// Team-owned sandbox template built from a customer OCI image on top of a
+// platform `baseTemplate`. `imageRegistry`, `imageRepository`, `imageTag`,
+// and `imageDigest` name the source image, so a template built from a
+// mutable tag rather than a pinned digest is
+// `digitalocean.hostedAgentTemplates.where(imageDigest == "")`. `status`
+// reports whether the latest build is ready.
+private digitalocean.hostedAgentTemplate @defaults("id name status baseTemplate") {
+  // Template ID
+  id string
+  // Template name
+  name string
+  // Template status
+  //
+  // One of TEMPLATE_STATUS_PENDING, TEMPLATE_STATUS_BUILDING,
+  // TEMPLATE_STATUS_READY, or TEMPLATE_STATUS_FAILED.
+  status string
+  // Platform base template the image is layered on, such as coding-base, coding-codex, or coding-opencode
+  baseTemplate string
+  // Registry host of the source image; empty when the API reports no image
+  imageRegistry string
+  // Repository of the source image; empty when the API reports no image
+  imageRepository string
+  // Tag of the source image; empty when the image is referenced by digest only
+  imageTag string
+  // Digest of the source image; empty when the image is referenced by tag only
+  imageDigest string
+  // Time the template was created
+  createdAt time
+  // Time the template was last updated
+  updatedAt time
+}
+
+// Hosted agent persistent workspace
+//
+// Set of files that outlives sessions and is attached to one session at a
+// time. `state` reports whether a session holds it, `sizeLimitGib` and
+// `bytesUsed` its capacity and use, `lastSavedAt` when its contents were
+// last saved, and `attachedSession` the session that holds it. Workspace
+// contents are never read.
+private digitalocean.hostedAgentWorkspace @defaults("id name state bytesUsed") {
+  // Workspace ID
+  id string
+  // Workspace name; not unique
+  name string
+  // Workspace state
+  //
+  // One of AVAILABLE, ATTACHING, ATTACHED, RELEASING, FAILED, or DELETING.
+  state string
+  // Size limit of the workspace in GiB
+  sizeLimitGib int
+  // Bytes stored in the workspace
+  bytesUsed int
+  // Time the workspace contents were last saved; null until the first save
+  lastSavedAt time
+  // UUID of the DigitalOcean user that created the workspace
+  createdBy string
+  // UUID of the DigitalOcean user whose request last changed the workspace
+  updatedBy string
+  // Session that holds the workspace; null when none does or the session is no longer listed
+  attachedSession() digitalocean.hostedAgentSession
+  // Time the workspace was created
+  createdAt time
+  // Time a user request last changed the workspace
   updatedAt time
 }
 
@@ -1033,6 +1205,152 @@ private digitalocean.insights.notificationChannel @defaults("name type ruleCount
   updatedAt time
 }
 
+// Telemetry enablement of one resource in Insights
+//
+// Records whether metrics, logs, and traces are collected for the resource
+// named by `resourceUrn`, for example do:droplet:12345. `metricsEnabled`,
+// `logsEnabled`, and `tracesEnabled` are each null when no enablement was ever recorded for that signal, so a
+// droplet whose logs were explicitly turned off is
+// `digitalocean.insightsResources.where(productType == "droplet" && logsEnabled == false)`.
+// `droplet`, `database`, and `kubernetesCluster` resolve the URN.
+private digitalocean.insights.resource @defaults("resourceUrn metricsEnabled logsEnabled tracesEnabled") {
+  // URN of the resource, for example do:droplet:12345
+  resourceUrn string
+  // Product type of the resource, for example droplet or kubernetes
+  productType string
+  // Region slug of the resource; empty when the resource has no region
+  region string
+  // Whether metrics are collected; null when no metrics enablement was recorded
+  metricsEnabled bool
+  // Time the metrics enablement last changed; null when none was recorded
+  metricsChangedAt time
+  // Whether logs are collected; null when no logs enablement was recorded
+  logsEnabled bool
+  // Time the logs enablement last changed; null when none was recorded
+  logsChangedAt time
+  // Whether traces are collected; null when no traces enablement was recorded
+  tracesEnabled bool
+  // Time the traces enablement last changed; null when none was recorded
+  tracesChangedAt time
+  // Droplet the enablement applies to; null for other product types or a droplet no longer listed
+  droplet() digitalocean.droplet
+  // Managed database the enablement applies to; null for other product types or a cluster no longer listed
+  database() digitalocean.database
+  // Kubernetes cluster the enablement applies to; null for other product types or a cluster no longer listed
+  kubernetesCluster() digitalocean.kubernetes.cluster
+}
+
+// Insights alert instance
+//
+// Read-only record of an alert rule firing against a resource. `status`
+// is active while the threshold stays breached and resolved afterwards,
+// `severity` names the breached threshold, and `value` the observed metric
+// value. `rule` resolves the alert rule that fired, and `droplet`,
+// `database`, and `kubernetesCluster` the resource named by `resourceUrn`.
+// Critical alerts still firing are
+// `digitalocean.insightsAlertInstances.where(status == "active" && severity == "critical")`.
+private digitalocean.insights.alertInstance @defaults("id severity status resourceUrn triggeredAt") {
+  // Alert instance ID
+  id string
+  // Severity of the breached threshold, warning or critical
+  severity string
+  // Alert instance status, active or resolved
+  status string
+  // URN of the resource the alert fired for, for example do:droplet:12345
+  //
+  // Empty for alerts fired on signals not bound to a resource, such as
+  // Kubernetes pod or namespace alerts.
+  resourceUrn string
+  // Observed metric value that breached the threshold
+  value float
+  // Time the alert instance first fired
+  triggeredAt time
+  // Time the alert instance most recently fired
+  lastTriggeredAt time
+  // Time the alert instance resolved; null while it is active
+  resolvedAt time
+  // Time a notification for the alert instance was last sent; null when none was sent
+  lastNotifiedAt time
+  // Alert rule that fired; null when the rule is no longer listed
+  rule() digitalocean.insights.alertRule
+  // Droplet the alert fired for; null for other resources or a droplet no longer listed
+  droplet() digitalocean.droplet
+  // Managed database the alert fired for; null for other resources or a cluster no longer listed
+  database() digitalocean.database
+  // Kubernetes cluster the alert fired for; null for other resources or a cluster no longer listed
+  kubernetesCluster() digitalocean.kubernetes.cluster
+}
+
+// Signals export job
+//
+// Job that packages the Signals data of one hosted agent environment, or
+// of the team's serverless inference traffic, into a downloadable archive.
+// `status` is one of pending, processing, complete, or failed, `expiresAt`
+// reports when the download link stops working, and the filter fields
+// record which signals and sessions the export selected. `hostedAgentConfig`
+// resolves the environment that was exported. Download links are never
+// read.
+private digitalocean.signals.export @defaults("id status createdAt expiresAt") {
+  // Export job ID
+  id string
+  // Export job status, one of pending, processing, complete, or failed
+  status string
+  // ID of the hosted agent config (environment) whose data was exported; empty for inference exports
+  //
+  // Kept after the config itself is deleted, when hostedAgentConfig reads null.
+  environmentId string
+  // Hosted agent config whose data was exported; null for inference exports or a config no longer listed
+  hostedAgentConfig() digitalocean.hostedAgentConfig
+  // Signals session IDs the export is narrowed to; empty when it covers every session
+  filterSessionIds []string
+  // Signal types the export is narrowed to; empty when it covers every type
+  filterSignalTypes []string
+  // Signal category the export is narrowed to; empty when it covers every category
+  filterSignalCategory string
+  // Signal layer the export is narrowed to; empty when it covers every layer
+  filterSignalLayer string
+  // Whether the export is narrowed to concerning (true) or unconcerning (false) signals; null when it covers both
+  filterConcerning bool
+  // Start of the time window the export covers; null when the window is open
+  filterStartAt time
+  // End of the time window the export covers; null when the window is open
+  filterEndAt time
+  // Time the export job was created
+  createdAt time
+  // Time the export job completed; null while it is in progress
+  completedAt time
+  // Time the download link expires; null when none was issued
+  expiresAt time
+}
+
+// Signals data deletion job
+//
+// On-demand job that deletes Signals conversations, either of one hosted
+// agent environment (`type` agent) or of the team's serverless inference
+// traffic (`type` inference). `status` is one of queued, running, complete,
+// or failed. `hostedAgentConfig` resolves the environment whose data was
+// deleted, which may no longer be listed.
+private digitalocean.signals.deletion @defaults("id type status completedAt") {
+  // Deletion job ID
+  id string
+  // Scope of the deletion, agent or inference
+  type string
+  // Deletion job status, one of queued, running, complete, or failed
+  status string
+  // ID of the hosted agent config (environment) whose data was deleted; empty for inference deletions
+  //
+  // Kept after the config itself is deleted, when hostedAgentConfig reads null.
+  environmentId string
+  // Hosted agent config whose data was deleted; null for inference deletions or a config no longer listed
+  hostedAgentConfig() digitalocean.hostedAgentConfig
+  // Time the deletion job was created
+  createdAt time
+  // Time the deletion job started; null while it is queued
+  startedAt time
+  // Time the deletion job completed; null while it is queued or running
+  completedAt time
+}
+
 // Agent Data Services workspace
 //
 // Regional workspace that holds an Agent Data Services query engine. The
@@ -1374,12 +1692,18 @@ digitalocean.database @defaults("id name engine") {
   // Events recorded for the cluster, such as maintenance runs, resizes, and configuration changes
   events() []digitalocean.database.event
   // Database users
+  //
+  // Empty for Caching (Redis) clusters, which have no user management.
   users() []digitalocean.database.user
   // Database replicas
+  //
+  // Empty for Caching (Redis) and Valkey clusters, which have no read-only replicas.
   replicas() []digitalocean.database.replica
   // Connection pools (PostgreSQL and PostgreSQL Advanced Edition only; empty for other engines)
   pools() []digitalocean.database.pool
   // Automated backups currently retained for the cluster
+  //
+  // Empty for Caching (Redis), Valkey, and Kafka clusters, which keep no backups.
   backups() []digitalocean.database.backup
   // Timestamp of the most recent automated backup; zero when no backups are retained
   latestBackupAt() time
@@ -1485,6 +1809,10 @@ digitalocean.database @defaults("id name engine") {
   //
   // Empty for other engines.
   topics() []digitalocean.database.topic
+  // Indexes on the cluster (OpenSearch only)
+  //
+  // Empty for other engines.
+  indexes() []digitalocean.database.index
 }
 
 // Trusted source of a DigitalOcean managed database cluster
@@ -1546,6 +1874,27 @@ private digitalocean.database.event @defaults("eventType createdAt") {
   eventType string
   // Time the event was recorded; null when the API reports no parseable time
   createdAt time
+}
+
+// OpenSearch index on a managed database cluster
+private digitalocean.database.index @defaults("name health status") {
+  // Index name
+  name string
+  // Index health
+  //
+  // One of green, yellow, red, red*, or unknown. red means a primary shard
+  // is unassigned and some data is unavailable.
+  health string
+  // Index status, one of open, close, none, or unknown
+  status string
+  // Number of primary shards
+  shardCount int
+  // Number of replicas of each primary shard
+  //
+  // 0 means the index keeps a single copy of its data.
+  replicaCount int
+  // Size of the index, in bytes
+  sizeBytes int
 }
 
 // Topic on a DigitalOcean managed Kafka cluster
@@ -3746,7 +4095,7 @@ private digitalocean.spacesKey.grant @defaults("bucketName permission") {
 digitalocean.spacesBucket @defaults("name region encryptionEnabled versioningStatus") {
   // Bucket name (globally unique within DigitalOcean Spaces)
   name string
-  // Spaces region the bucket lives in (e.g., "nyc3", "sfo3", "ams3", "sgp1", "fra1", "syd1", "tor1", "blr1")
+  // Spaces region the bucket lives in (for example nyc3, sfo3, ams3, fra1 or lon1)
   region string
   // Time the bucket was created
   createdAt time
@@ -3846,6 +4195,28 @@ digitalocean.spacesBucket @defaults("name region encryptionEnabled versioningSta
   // Null when the lifecycle configuration could not be read, as distinct
   // from an empty list.
   lifecycleRules []dict
+  // Whether access logging is switched on for the bucket
+  //
+  // Access logs record who read or wrote the bucket's objects, and are
+  // what an investigation of a leaked key or a public object relies on.
+  // False when the service answered that the bucket has no logging
+  // configuration, which is a real answer. Null when the service does not
+  // implement the bucket logging call, so a setting that could not be read
+  // is not reported as switched off. A read the credentials are not
+  // allowed to make is an error.
+  loggingEnabled() bool
+  // Bucket the access logs are delivered to
+  //
+  // Resolved by name from the Spaces buckets of the account. Null when
+  // logging is off or could not be read, and also when the target bucket
+  // is not among the buckets the credentials and the region scope list.
+  // A bucket that logs into itself returns itself.
+  loggingTargetBucket() digitalocean.spacesBucket
+  // Key prefix the access log objects are written under
+  //
+  // Empty when logs are written to the root of the target bucket. Null
+  // when logging is off or could not be read.
+  loggingTargetPrefix() string
   // Whether the bucket's contents are reachable by anyone on the internet
   //
   // True when an ACL grant targets the all-users or authenticated-users
@@ -4092,6 +4463,21 @@ private digitalocean.function.action @defaults("name runtime updatedAt") {
   updatedAt time
   // Web endpoint the action is published on; empty when the action is not web-exported
   webUrl string
+  // Names of the default parameters bound to the action
+  //
+  // The parameters passed to every invocation, sorted by name. Only the
+  // names are exposed, never the values, because parameters routinely
+  // hold API keys and database passwords. Use the names to find
+  // credentials stored on a function, for example
+  // `parameterNames.none(/(?i)secret|token|password/)`. Parameters
+  // inherited from the package are not included.
+  parameterNames() []string
+  // Names of the environment variables set on the action
+  //
+  // The variables the runtime exports to the function when it starts,
+  // sorted by name. Only the names are exposed, never the values, because
+  // environment variables routinely hold API keys and database passwords.
+  environmentVariableNames() []string
   // Whether anyone on the internet can invoke the action
   //
   // True when the action is web-exported and does not require an API key,
@@ -4229,6 +4615,10 @@ digitalocean.nfs @defaults("id name region status") {
   mountPath string
   // UUIDs of the VPCs the share is reachable from
   vpcIds []string
+  // URN of the resource that manages the share, for example do:kubernetes:<uuid>; empty when nothing manages it
+  managerUrn string
+  // Kubernetes cluster that manages the share; null when the share is not managed by a cluster or the cluster is no longer listed
+  kubernetesCluster() digitalocean.kubernetes.cluster
   // VPCs the share is reachable from
   vpcs() []digitalocean.vpc
   // Access points that export the share to clients
@@ -4401,7 +4791,8 @@ digitalocean.dropletAutoscalePool @defaults("id name status") {
   //
   // Deprecated in favor of template. Keys: `size`, `region`, `image`,
   // `tags`, `sshKeys`, `vpcUuid`, `projectId`, `ipv6`, `withDropletAgent`,
-  // `publicNetworking`, and `userData`.
+  // `publicNetworking`, and `userDataConfigured`. The user data script
+  // is not included, since it often holds credentials.
   dropletTemplate @maturity("deprecated") @replaced_by("digitalocean.dropletAutoscalePool.template") dict
   // Droplet template new members are created from; null when the API reports none
   template() digitalocean.dropletAutoscalePool.template
@@ -4425,7 +4816,8 @@ digitalocean.dropletAutoscalePool @defaults("id name status") {
 // its size, region, and image, the SSH keys that grant root access, the
 // VPC and project it joins, its tags, and whether it gets a public
 // address, IPv6, and the droplet agent. The user data script is not
-// exposed because bootstrap scripts routinely carry credentials.
+// exposed because bootstrap scripts routinely carry credentials;
+// `userDataConfigured` reports only whether the template has one.
 private digitalocean.dropletAutoscalePool.template @defaults("size region image") {
   // Size slug of new members
   size string
@@ -4451,6 +4843,14 @@ private digitalocean.dropletAutoscalePool.template @defaults("size region image"
   publicNetworking bool
   // Whether the droplet agent is installed on new members
   withDropletAgent bool
+  // Whether the template carries a user data script
+  //
+  // The script runs on every new member at first boot. Its content is
+  // withheld because bootstrap scripts routinely embed tokens and
+  // passwords, the same reason a droplet does not expose its user data.
+  // True means there is a script to review at the source for credentials
+  // in plaintext.
+  userDataConfigured bool
 }
 
 // Scaling event of a DigitalOcean droplet autoscale pool

@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -186,7 +186,7 @@ func vcsRepoDict(v *tfe.VCSRepo) map[string]any {
 		"ingressSubmodules": v.IngressSubmodules,
 		"tagsRegex":         v.TagsRegex,
 		"serviceProvider":   v.ServiceProvider,
-		"repositoryHttpUrl": v.RepositoryHTTPURL,
+		"repositoryHttpUrl": urlWithoutUserinfo(v.RepositoryHTTPURL),
 	}
 }
 
@@ -254,6 +254,9 @@ func newMqlTfeWorkspace(runtime *plugin.Runtime, org string, w *tfe.Workspace) (
 	if w.SSHKey != nil {
 		mqlW.cacheSSHKeyID = w.SSHKey.ID
 	}
+	if w.AgentPool != nil {
+		mqlW.cacheAgentPoolID = w.AgentPool.ID
+	}
 	if w.VCSRepo != nil {
 		mqlW.cacheOAuthTokenID = w.VCSRepo.OAuthTokenID
 	}
@@ -265,6 +268,7 @@ type mqlTfeWorkspaceInternal struct {
 	cacheRun          *tfe.Run
 	cacheProjectID    string
 	cacheSSHKeyID     string
+	cacheAgentPoolID  string
 	cacheOAuthTokenID string
 }
 

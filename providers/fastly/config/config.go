@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package config
@@ -15,7 +15,7 @@ var Config = plugin.Provider{
 	// Every kind this provider hands out as its own asset is a root (ADR 031).
 	Root:    "fastly",
 	ID:      "go.mondoo.com/mql/providers/fastly",
-	Version: "14.1.2",
+	Version: "14.3.0",
 	// Every root carries `asset`, which core owns (ADR 042). Backend TLS
 	// certificates are network.certificate resources.
 	Requires: []plugin.ProviderDep{
@@ -40,8 +40,9 @@ Examples:
   cnspec scan fastly --api-token <token>
 
 Notes:
-  If you set the FASTLY_API_KEY environment variable, you can omit the
-  --api-token flag. Set FASTLY_API_URL to reach a private API instance.
+  If you set the FASTLY_API_KEY or FASTLY_API_TOKEN (Fastly CLI) environment
+  variable, you can omit the --api-token flag. Set FASTLY_API_URL or
+  FASTLY_API_ENDPOINT (Fastly CLI) to reach a private API instance.
 `,
 			Discovery: []string{},
 			Flags: []plugin.Flag{

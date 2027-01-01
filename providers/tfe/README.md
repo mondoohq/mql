@@ -4,8 +4,9 @@ The `tfe` provider queries the configuration and security posture of HCP
 Terraform and Terraform Enterprise: organization settings (two-factor
 enforcement, session lifetime, cost estimation, health assessments), members,
 teams and their workspace and project access, projects, workspaces and how they
-run, variables and variable sets, policy sets, VCS connections, SSH keys, and
-the metadata of organization, team and user API tokens.
+run, variables and variable sets, policy sets and policies, agent pools, VCS
+connections, SSH keys, and the metadata of organization, team and user API
+tokens.
 
 It never reads a secret value: variables expose their `sensitive` flag but not
 their value, and tokens, SSH keys and VCS connections expose only metadata.
@@ -24,7 +25,11 @@ their value, and tokens, SSH keys and VCS connections expose only metadata.
 Arguments:
 
 - `--token` - an HCP Terraform or Terraform Enterprise API token (user, team
-  or organization token). Defaults to the `TFE_TOKEN` environment variable.
+  or organization token). Defaults to the `TFE_TOKEN` environment variable,
+  then to the Terraform CLI's `TF_TOKEN_<hostname>` variable for the instance
+  (`TF_TOKEN_app_terraform_io` for HCP Terraform). As in Terraform, dots in the
+  hostname are written `_` and hyphens `__`, so `tfe-1.example.com` is
+  `TF_TOKEN_tfe__1_example_com`.
 - `--hostname` - the instance hostname for Terraform Enterprise. Defaults to
   `TFE_HOSTNAME`, then `app.terraform.io`.
 - `--organization` - scope the connection to one organization. Defaults to
@@ -56,7 +61,7 @@ cnspec scan tfe --token TOKEN
 Organizations that do not require two-factor authentication:
 
 ```shell
-mql> tfe.organizations.where(collaboratorAuthPolicy != "two_factor_mandatory") { name twoFactorConformant }
+mql> tfe.organizations.where(twoFactorRequired != true) { name collaboratorAuthPolicy twoFactorConformant }
 ```
 
 Members of the owners team and their two-factor state:
@@ -75,6 +80,18 @@ Non-sensitive environment variables whose name suggests a secret:
 
 ```shell
 mql> tfe.organization.workspaces { variables.where(sensitive == false && key == /(?i)(secret|token|password|key)/) { key category } }
+```
+
+Teams that can apply plans in a workspace:
+
+```shell
+mql> tfe.organization.workspaces { name teamAccess.where(canApply == true) { team.name access } }
+```
+
+Policies whose failure does not stop a run:
+
+```shell
+mql> tfe.organization.policies.where(blocking == false) { name kind enforcementLevel }
 ```
 
 Workspaces with no policy set enforcing on them:
@@ -112,7 +129,8 @@ mql> tfe.organization.teamTokens.where(lastUsedAt == null || lastUsedAt < time.n
 `tfe`, `tfe.organization`, `tfe.organizationMembership`, `tfe.user`,
 `tfe.team`, `tfe.teamAccess`, `tfe.teamProjectAccess`, `tfe.project`,
 `tfe.workspace`, `tfe.variable`, `tfe.variableSet`, `tfe.run`,
-`tfe.policySet`, `tfe.oauthClient`, `tfe.sshKey`, `tfe.organizationToken`,
+`tfe.policySet`, `tfe.policy`, `tfe.agentPool`, `tfe.oauthClient`,
+`tfe.sshKey`, `tfe.organizationToken`,
 `tfe.teamToken` and `tfe.userToken`. Names follow the resources of the
 hashicorp/tfe Terraform provider (`tfe_organization`, `tfe_workspace`,
 `tfe_team_access`, ...). The field reference is generated from the `.lr`

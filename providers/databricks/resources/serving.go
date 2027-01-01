@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -75,6 +75,14 @@ func (r *mqlDatabricks) servingEndpoints() ([]any, error) {
 		out = append(out, res)
 	}
 	return out, nil
+}
+
+func (r *mqlDatabricksServingEndpoint) createdByUser() (*mqlDatabricksUser, error) {
+	return userField(r.MqlRuntime, r.Creator.Data, &r.CreatedByUser)
+}
+
+func (r *mqlDatabricksServingEndpoint) createdByServicePrincipal() (*mqlDatabricksServicePrincipal, error) {
+	return servicePrincipalField(r.MqlRuntime, r.Creator.Data, &r.CreatedByServicePrincipal)
 }
 
 // servedEntities maps each entity in the endpoint's active config to a resource,

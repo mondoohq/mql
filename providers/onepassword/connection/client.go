@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package connection
@@ -231,7 +231,7 @@ func Classify(err error, permission string) error {
 			return llx.TooManyRequests(err, llx.WithRetryAfter(apiErr.RetryAfter))
 		}
 		return llx.TooManyRequests(err)
-	case http.StatusServiceUnavailable, http.StatusBadGateway, http.StatusGatewayTimeout:
+	case http.StatusServiceUnavailable:
 		return llx.Unavailable(err)
 	}
 	return err

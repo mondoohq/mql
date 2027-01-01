@@ -1,9 +1,10 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package connection
 
 import (
+	"context"
 	"database/sql"
 	"database/sql/driver"
 	"fmt"
@@ -60,6 +61,10 @@ type MssqlConnection struct {
 	client     *sql.DB
 	clientErr  error
 
+	versionOnce sync.Once
+	version     string
+	versionErr  error
+
 	// what the scanning login may see in the catalog views, read once
 	accessOnce sync.Once
 	access     *ServerAccess
@@ -67,10 +72,19 @@ type MssqlConnection struct {
 	dbAccessMu sync.Mutex
 	dbAccess   map[string]DatabaseAccess
 
+	// SQL that converts a server-local datetime to UTC, chosen once
+	utcOnce sync.Once
+	utcExpr string
+
 	// TLS session of the most recent handshake, recorded by the
 	// VerifyConnection hook the driver's handshake runs
 	tlsMu      sync.Mutex
 	tlsSession *TLSSession
+
+	// last backups of every database, read once by BackupTimes().
+	backupsOnce sync.Once
+	backups     map[string]BackupTimes
+	backupsErr  error
 }
 
 func NewMssqlConnection(id uint32, asset *inventory.Asset, conf *inventory.Config) (*MssqlConnection, error) {
@@ -185,6 +199,21 @@ func (c *MssqlConnection) Client() (*sql.DB, error) {
 		c.client, c.clientErr = c.dial()
 	})
 	return c.client, c.clientErr
+}
+
+// Version returns the product version of the instance, read once per
+// connection.
+func (c *MssqlConnection) Version() (string, error) {
+	c.versionOnce.Do(func() {
+		client, err := c.Client()
+		if err != nil {
+			c.versionErr = err
+			return
+		}
+		c.versionErr = client.QueryRowContext(context.Background(),
+			"SELECT CAST(SERVERPROPERTY('ProductVersion') AS NVARCHAR(128))").Scan(&c.version)
+	})
+	return c.version, c.versionErr
 }
 
 func (c *MssqlConnection) dial() (*sql.DB, error) {

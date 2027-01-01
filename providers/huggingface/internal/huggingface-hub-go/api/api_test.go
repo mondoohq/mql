@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package api
@@ -294,6 +294,33 @@ func TestListOrgMemberTokensPagination(t *testing.T) {
 	require.Len(t, tokens, 2)
 	assert.Equal(t, "t1", tokens[0].ID)
 	assert.Equal(t, "t2", tokens[1].ID)
+}
+
+// Synthetic: the service account list and one account with its tokens, as the
+// Hub OpenAPI document describes them; no live account was checked.
+func TestServiceAccounts(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/organizations/acme/service-accounts":
+			_, _ = w.Write([]byte(`[{"_id":"s1","user":"acme-ci"},{"_id":"s2","user":"acme-eval"}]`))
+		case "/api/organizations/acme/service-accounts/s2":
+			_, _ = w.Write([]byte(`{"_id":"s2","user":"acme-eval","accessTokens":[{"_id":"t1"}]}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+
+	a := NewAPI(srv.URL, srv.Client(), "")
+	accounts, err := a.ListServiceAccounts(context.Background(), "acme")
+	require.NoError(t, err)
+	require.Len(t, accounts, 2)
+	assert.Equal(t, "acme-ci", accounts[0].User)
+
+	account, err := a.GetServiceAccount(context.Background(), "acme", accounts[1].ID)
+	require.NoError(t, err)
+	require.Len(t, account.AccessTokens, 1)
+	assert.Equal(t, "t1", account.AccessTokens[0].ID)
 }
 
 // Synthetic: a server that refuses a plan-gated organization endpoint; no live

@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -521,6 +521,22 @@ func exchangeReportSections() []exchangeSection {
 			assign: func(rows []json.RawMessage, r *ExchangeOnlineReport) error {
 				out, err := decodeRows[any](rows)
 				r.ATPProtectionPolicyRule = out
+				return err
+			},
+		},
+		{
+			name: "SafeLinksRule", cmdlet: "Get-SafeLinksRule",
+			assign: func(rows []json.RawMessage, r *ExchangeOnlineReport) error {
+				out, err := decodeRows[any](rows)
+				r.SafeLinksRule = out
+				return err
+			},
+		},
+		{
+			name: "SafeAttachmentRule", cmdlet: "Get-SafeAttachmentRule",
+			assign: func(rows []json.RawMessage, r *ExchangeOnlineReport) error {
+				out, err := decodeRows[any](rows)
+				r.SafeAttachmentRule = out
 				return err
 			},
 		},

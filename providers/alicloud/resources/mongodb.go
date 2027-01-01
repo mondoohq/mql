@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -69,6 +69,7 @@ func (r *mqlAlicloudMongodb) instances() ([]any, error) {
 	}
 
 	res := []any{}
+	sweep := newRegionSweep("MongoDB", "dds:DescribeDBInstances")
 	for _, region := range regions {
 		client, err := conn.MongoDBClient(region)
 		if err != nil {
@@ -84,9 +85,12 @@ func (r *mqlAlicloudMongodb) instances() ([]any, error) {
 				PageSize:   new(pageSize),
 			})
 			if err != nil {
-				// a region may be un-activated or access-denied; skip it rather than failing the whole scan
+				if err := sweep.failed(region, err); err != nil {
+					return nil, err
+				}
 				break
 			}
+			sweep.answered(region)
 			if resp == nil || resp.Body == nil || resp.Body.DBInstances == nil {
 				break
 			}
@@ -118,7 +122,7 @@ func (r *mqlAlicloudMongodb) instances() ([]any, error) {
 		}
 	}
 
-	return res, nil
+	return sweep.result(res, &r.Instances)
 }
 
 // mqlAlicloudMongodbInstanceInternal caches the per-instance detail responses so

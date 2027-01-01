@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package connection
@@ -30,6 +30,11 @@ const (
 	// AdvSecAPIVersion is the api-version of the Advanced Security endpoints,
 	// which Azure DevOps publishes only as a preview.
 	AdvSecAPIVersion = "7.2-preview.1"
+
+	// AdvSecProductsAPIVersion is the first api-version of the enablement
+	// endpoint that reports Secret Protection and Code Security apart. It no
+	// longer sends the single switch AdvSecAPIVersion has.
+	AdvSecProductsAPIVersion = "7.2-preview.3"
 
 	// PreviewAPIVersion is the api-version of the environment and check
 	// endpoints, which Azure DevOps publishes only as a preview.
@@ -249,6 +254,11 @@ type Client struct {
 	groups memo[*Identity]
 	// enablements caches the Advanced Security state of each repository.
 	enablements memo[*AdvSecEnablement]
+	// securityProducts caches the Secret Protection and Code Security state of
+	// each repository.
+	securityProducts memo[*SecurityProducts]
+	// pipelineSettings caches the pipeline settings of each project.
+	pipelineSettings memo[*PipelineSettings]
 	// subscriptions caches the service hook subscriptions of the organization.
 	subscriptions memo[[]Subscription]
 	// viewSubscriptions caches whether each project's subscriptions are visible.

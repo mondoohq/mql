@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package provider
@@ -65,6 +65,16 @@ func (s *Service) ParseCLI(req *plugin.ParseCLIReq) (*plugin.ParseCLIRes, error)
 			}
 			conf.Options[opt] = strings.Join(vals, ",")
 		}
+	}
+
+	profile := ""
+	if v, ok := flags[connection.OPTION_PROFILE]; ok && len(v.Value) != 0 {
+		profile = string(v.Value)
+	}
+	// Read the Scaleway CLI config here, on the machine that runs the CLI,
+	// so the API key and its endpoints travel with the inventory.
+	if err := connection.ApplyCLIProfile(conf, profile); err != nil {
+		return nil, err
 	}
 
 	asset := &inventory.Asset{

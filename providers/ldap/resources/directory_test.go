@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -9,10 +9,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/go-ldap/ldap/v3"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers/ldap/connection"
+	"go.mondoo.com/mql/utils/syncx"
 )
 
 func testUser(dn, uid, policyDN string) *mqlLdapUser {
@@ -83,6 +86,57 @@ func TestBuildIndexEdgeCases(t *testing.T) {
 	assert.Len(t, idx.groupsOfUser[alice.normDN], 1)
 }
 
+// Measured: OpenLDAP 2.6.13, 2026-12-22: a group that names one entry with both
+// member and uniqueMember, and a posixGroup that names a user by the second of
+// two uid values.
+func TestBuildIndexRepeatedMembers(t *testing.T) {
+	alice := testUser("uid=alice,dc=x", "alice", "")
+	alice.uids = []string{"asmith", "bob"}
+	bob := testUser("uid=bob,dc=x", "bob", "")
+	ops := testGroup("cn=ops,dc=x", nil, []string{"asmith", "bob"})
+	both := testGroup("cn=both,dc=x", []string{"cn=ops,dc=x", "uid=gone,dc=x", "cn=ops,dc=x", "uid=gone,dc=x"}, nil)
+
+	idx := buildIndex([]*mqlLdapUser{alice, bob}, []*mqlLdapGroup{ops, both})
+	assert.Equal(t, []*mqlLdapGroup{ops}, idx.members[both.normDN].groups)
+	assert.Equal(t, []string{"uid=gone,dc=x"}, idx.members[both.normDN].unresolved)
+	// Synthetic: another user's first uid wins over alice's third.
+	assert.Equal(t, []*mqlLdapUser{alice, bob}, idx.members[ops.normDN].users)
+	assert.Empty(t, idx.members[ops.normDN].unresolved)
+}
+
+// Measured: OpenLDAP 2.6.13 with a ppolicy overlay on one of two databases,
+// 2026-12-22. Synthetic: the frontend overlay.
+func TestPolicyIndexPerDatabase(t *testing.T) {
+	overlay := func(db, def string) *ldap.Entry {
+		return ldap.NewEntry("olcOverlay={0}ppolicy,"+db, map[string][]string{
+			"objectClass": {"olcOverlayConfig", "olcPPolicyConfig"}, "olcPPolicyDefault": {def},
+		})
+	}
+	const db1, frontend = "olcDatabase={2}mdb,cn=config", "olcDatabase={-1}frontend,cn=config"
+	config := []*ldap.Entry{
+		ldap.NewEntry(frontend, map[string][]string{"objectClass": {"olcDatabaseConfig", "olcFrontendConfig"}}),
+		ldap.NewEntry(db1, map[string][]string{"objectClass": {"olcDatabaseConfig"}, "olcSuffix": {"dc=example,dc=org"}}),
+		ldap.NewEntry("olcDatabase={3}mdb,cn=config", map[string][]string{"objectClass": {"olcDatabaseConfig"}, "olcSuffix": {"dc=second,dc=net"}}),
+		overlay(db1, "cn=default,dc=example,dc=org"),
+	}
+	def := testPolicy("cn=default,dc=example,dc=org", true)
+	site := testPolicy("cn=site,dc=example,dc=org", true)
+	pi := newPolicyIndex([]*mqlLdapPasswordPolicy{def, site}, nil, nil)
+
+	pi.defaults = applyOpenLDAPConfig(nil, config)
+	p, err := pi.effective("", "uid=alice,ou=people,dc=example,dc=org")
+	require.NoError(t, err)
+	assert.Same(t, def, p)
+	p, err = pi.effective("", "uid=zed,dc=second,dc=net")
+	require.NoError(t, err)
+	assert.Nil(t, p, "the second database has no ppolicy overlay")
+
+	pi.defaults = applyOpenLDAPConfig(nil, append(config, overlay(frontend, "cn=site,dc=example,dc=org")))
+	p, err = pi.effective("", "uid=zed,dc=second,dc=net")
+	require.NoError(t, err)
+	assert.Same(t, site, p)
+}
+
 // Synthetic: POSIX groups matched by gidNumber and Active Directory groups by
 // SID, in another letter case than the user's; no target showed these.
 func TestPrimaryGroup(t *testing.T) {
@@ -120,30 +174,30 @@ func TestPrimaryGroup(t *testing.T) {
 func TestPolicyIndex(t *testing.T) {
 	def := testPolicy("cn=default,ou=policies,dc=example,dc=org", true)
 	service := testPolicy("cn=service-accounts,ou=policies,dc=example,dc=org", false)
-	pi := newPolicyIndex([]*mqlLdapPasswordPolicy{def, service}, nil)
+	pi := newPolicyIndex([]*mqlLdapPasswordPolicy{def, service}, nil, nil)
 
-	p, err := pi.effective("")
+	p, err := pi.effective("", "")
 	require.NoError(t, err)
 	assert.Same(t, def, p)
-	p, err = pi.effective(normalizeDN("CN=service-accounts,OU=policies,DC=example,DC=org"))
+	p, err = pi.effective(normalizeDN("CN=service-accounts,OU=policies,DC=example,DC=org"), "")
 	require.NoError(t, err)
 	assert.Same(t, service, p)
 
-	_, err = pi.effective(normalizeDN("cn=unreadable,dc=x"))
+	_, err = pi.effective(normalizeDN("cn=unreadable,dc=x"), "")
 	assert.ErrorIs(t, err, llx.ErrNotFound, "a named policy the credentials cannot read is an error, not null")
 
 	// No default policy exists: null.
-	p, err = newPolicyIndex([]*mqlLdapPasswordPolicy{service}, nil).effective("")
+	p, err = newPolicyIndex([]*mqlLdapPasswordPolicy{service}, nil, nil).effective("", "")
 	require.NoError(t, err)
 	assert.Nil(t, p)
 
 	// The configuration backend refused: the reason, not null.
 	refused := llx.Forbidden(errors.New("insufficient access"))
-	_, err = newPolicyIndex([]*mqlLdapPasswordPolicy{service}, refused).effective("")
+	_, err = newPolicyIndex([]*mqlLdapPasswordPolicy{service}, refused, nil).effective("", "")
 	assert.ErrorIs(t, err, llx.ErrForbidden)
 
 	// A default found elsewhere wins over a refused configuration backend.
-	p, err = newPolicyIndex([]*mqlLdapPasswordPolicy{def}, refused).effective("")
+	p, err = newPolicyIndex([]*mqlLdapPasswordPolicy{def}, refused, nil).effective("", "")
 	require.NoError(t, err)
 	assert.Same(t, def, p)
 }
@@ -222,4 +276,163 @@ func TestTransitiveMembership(t *testing.T) {
 	assert.Equal(t, []*mqlLdapGroup{admins, staff, everyone}, idx.allGroupsOfUser(alice.normDN))
 	assert.Equal(t, []*mqlLdapGroup{everyone}, idx.allGroupsOfUser(carol.normDN))
 	assert.Empty(t, idx.allGroupsOfUser(normalizeDN("uid=nobody,dc=x")))
+}
+
+// Synthetic: a server with two naming contexts, of which one or both refuse
+// the search; no target showed this.
+func TestSearchNamingContextsRefused(t *testing.T) {
+	refusal := connection.ClassifyError(ldap.NewError(ldap.LDAPResultInsufficientAccessRights, errors.New("no")))
+	policy := ldap.NewEntry("cn=default,dc=a", nil)
+
+	found, refused, err := searchNamingContexts([]string{"dc=a", "dc=b"}, func(base string) ([]*ldap.Entry, error) {
+		if base == "dc=b" {
+			return nil, refusal
+		}
+		return []*ldap.Entry{policy, policy}, nil
+	})
+	require.NoError(t, err)
+	assert.Equal(t, []*ldap.Entry{policy}, found, "the readable context is kept, each entry once")
+	assert.ErrorIs(t, refused, llx.ErrForbidden)
+
+	found, refused, err = searchNamingContexts([]string{"dc=a"}, func(string) ([]*ldap.Entry, error) { return nil, nil })
+	require.NoError(t, err)
+	assert.Empty(t, found)
+	assert.NoError(t, refused, "a server without policies refused nothing")
+
+	_, _, err = searchNamingContexts([]string{"dc=a"}, func(string) ([]*ldap.Entry, error) { return nil, errors.New("reset") })
+	assert.Error(t, err)
+}
+
+// Synthetic: a server that refuses the search for policies in all naming
+// contexts; no target showed this.
+func TestPolicyListRefused(t *testing.T) {
+	refusal := llx.Forbidden(errors.New("insufficient access"))
+	runtime := &plugin.Runtime{Resources: &syncx.Map[plugin.Resource]{}}
+	root, err := directory(runtime)
+	require.NoError(t, err)
+
+	list, err := root.policyList(nil, nil, refusal)
+	assert.ErrorIs(t, err, llx.ErrForbidden, "unknown policies are neither null nor an empty list")
+	assert.Nil(t, list)
+
+	list, err = root.policyList(nil, nil, nil)
+	require.NoError(t, err)
+	assert.Empty(t, list, "a server without policies refused nothing")
+}
+
+// Synthetic: a server that refuses the search for policies in some naming
+// contexts, and the others hold no default; no target showed this.
+func TestUserPasswordPolicyRefused(t *testing.T) {
+	refusal := llx.Forbidden(errors.New("insufficient access"))
+	runtime := &plugin.Runtime{Resources: &syncx.Map[plugin.Resource]{}}
+	root, err := directory(runtime)
+	require.NoError(t, err)
+	list, err := root.policyList([]policyRecord{{DN: "cn=service-accounts,dc=a", Kind: PolicyKindPPolicy}}, nil, refusal)
+	require.NoError(t, err)
+	require.Len(t, list, 1, "the readable policy is kept")
+	root.PasswordPolicies.Data = list
+	root.PasswordPolicies.State |= plugin.StateIsSet
+
+	user := testUser("uid=alice,dc=a", "alice", "")
+	user.MqlRuntime = runtime
+	_, err = user.passwordPolicy()
+	assert.ErrorIs(t, err, llx.ErrForbidden, "the policy is unknown, not none")
+}
+
+// Measured: OpenLDAP 2.6.13 answers a bind DN without access to cn=config with
+// noSuchObject, so any ppolicy entry can be the default, 2026-12-22.
+func TestPolicyListConfigHidden(t *testing.T) {
+	runtime := &plugin.Runtime{Resources: &syncx.Map[plugin.Resource]{}}
+	root, err := directory(runtime)
+	require.NoError(t, err)
+	list, err := root.policyList([]policyRecord{{DN: "cn=default,dc=a", Kind: PolicyKindPPolicy}}, errConfigHidden, nil)
+	require.NoError(t, err)
+	assert.True(t, list[0].(*mqlLdapPasswordPolicy).IsDefault.IsNull(), "unknown, not false")
+	root.PasswordPolicies.Data = list
+	root.PasswordPolicies.State |= plugin.StateIsSet
+
+	user := testUser("uid=alice,dc=a", "alice", "")
+	user.MqlRuntime = runtime
+	_, err = user.passwordPolicy()
+	assert.ErrorIs(t, err, llx.ErrForbidden)
+}
+
+// policyRuntime returns a runtime whose directory holds the given users and
+// policies.
+func policyRuntime(t *testing.T, records []policyRecord, defaultErr, refused error, users ...*mqlLdapUser) (*plugin.Runtime, []any) {
+	t.Helper()
+	runtime := &plugin.Runtime{Resources: &syncx.Map[plugin.Resource]{}}
+	root, err := directory(runtime)
+	require.NoError(t, err)
+	policies, err := root.policyList(records, defaultErr, refused)
+	require.NoError(t, err)
+	root.PasswordPolicies.Data = policies
+	root.PasswordPolicies.State |= plugin.StateIsSet
+	for _, u := range users {
+		u.MqlRuntime = runtime
+		root.Users.Data = append(root.Users.Data, u)
+	}
+	root.Users.State |= plugin.StateIsSet
+	return runtime, policies
+}
+
+// Synthetic: an account with a timed lock whose policy is readable, hidden,
+// refused and absent; no target showed these.
+func TestUserLockedNeedsPolicy(t *testing.T) {
+	longAgo := time.Now().Add(-24 * time.Hour)
+	halfHour := int64(1800)
+	def := policyRecord{DN: "cn=default,dc=a", Kind: PolicyKindPPolicy, IsDefault: true, LockoutDuration: &halfHour}
+	other := policyRecord{DN: "cn=service,dc=a", Kind: PolicyKindPPolicy}
+	lockedUser := func(policyDN string) *mqlLdapUser {
+		u := testUser("uid=alice,dc=a", "alice", "")
+		u.ppolicyLockedAt = &longAgo
+		u.policyDN = policyDN
+		return u
+	}
+
+	u := lockedUser("")
+	policyRuntime(t, []policyRecord{def}, nil, nil, u)
+	locked, err := u.locked()
+	require.NoError(t, err)
+	assert.False(t, locked, "the lockout duration has passed")
+
+	u = lockedUser("")
+	policyRuntime(t, []policyRecord{other}, errConfigHidden, nil, u)
+	_, err = u.locked()
+	assert.ErrorIs(t, err, llx.ErrForbidden, "whether the lock has ended is unknown, not true")
+
+	u = lockedUser(normalizeDN("cn=hidden,dc=a"))
+	policyRuntime(t, []policyRecord{def}, nil, nil, u)
+	_, err = u.locked()
+	assert.ErrorIs(t, err, llx.ErrNotFound, "the named policy is not readable")
+
+	u = lockedUser("")
+	policyRuntime(t, []policyRecord{other}, nil, nil, u)
+	locked, err = u.locked()
+	require.NoError(t, err)
+	assert.True(t, locked, "without a policy the lock has no end")
+}
+
+// Synthetic: one user without a policy of their own and one naming a policy,
+// on a server that hides or refuses the default; no target showed these.
+func TestPasswordPolicyUsersUnknownDefault(t *testing.T) {
+	service := policyRecord{DN: "cn=service,dc=a", Kind: PolicyKindPPolicy}
+	users := func() []*mqlLdapUser {
+		bot := testUser("uid=bot,dc=a", "bot", "")
+		bot.policyDN = normalizeDN(service.DN)
+		return []*mqlLdapUser{testUser("uid=alice,dc=a", "alice", ""), bot}
+	}
+
+	_, policies := policyRuntime(t, []policyRecord{service}, errConfigHidden, nil, users()...)
+	_, err := policies[0].(*mqlLdapPasswordPolicy).users()
+	assert.ErrorIs(t, err, llx.ErrForbidden, "alice belongs to this policy if it is the default")
+
+	// The configuration is readable and names a default in a naming context
+	// that refused the search, so this policy is not the default.
+	refusal := llx.Forbidden(errors.New("insufficient access"))
+	_, policies = policyRuntime(t, []policyRecord{service}, nil, refusal, users()...)
+	got, err := policies[0].(*mqlLdapPasswordPolicy).users()
+	require.NoError(t, err)
+	require.Len(t, got, 1)
+	assert.Equal(t, "uid=bot,dc=a", got[0].(*mqlLdapUser).Dn.Data)
 }
