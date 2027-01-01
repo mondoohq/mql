@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -6,9 +6,9 @@ package resources
 import (
 	"context"
 	"errors"
-	"fmt"
 
 	abstractions "github.com/microsoft/kiota-abstractions-go"
+	msgraphsdkgo "github.com/microsoftgraph/msgraph-sdk-go"
 	"github.com/microsoftgraph/msgraph-sdk-go/devices"
 	"github.com/microsoftgraph/msgraph-sdk-go/models"
 	"github.com/rs/zerolog/log"
@@ -122,6 +122,17 @@ func (a *mqlMicrosoftDevices) list() ([]any, error) {
 	return res, nil
 }
 
+// fetchDevicesByDisplayName requests the devices with the given display name.
+func fetchDevicesByDisplayName(ctx context.Context, graphClient *msgraphsdkgo.GraphServiceClient, displayName string) (models.DeviceCollectionResponseable, error) {
+	filter := odataEqFilter("displayName", displayName)
+	return graphClient.Devices().Get(ctx, &devices.DevicesRequestBuilderGetRequestConfiguration{
+		QueryParameters: &devices.DevicesRequestBuilderGetQueryParameters{
+			Filter: &filter,
+			Select: deviceSelectFields,
+		},
+	})
+}
+
 func initMicrosoftDevice(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
 	// we only look up the user if we have been supplied by id, displayName or userPrincipalName
 	if len(args) > 1 {
@@ -163,13 +174,7 @@ func initMicrosoftDevice(runtime *plugin.Runtime, args map[string]*llx.RawData) 
 		return nil, mqlMsApp, nil
 	}
 
-	displayNameFilter := fmt.Sprintf("displayName eq '%s'", rawDisplayName.Value.(string))
-	resp, err := graphClient.Devices().Get(ctx, &devices.DevicesRequestBuilderGetRequestConfiguration{
-		QueryParameters: &devices.DevicesRequestBuilderGetQueryParameters{
-			Filter: &displayNameFilter,
-			Select: deviceSelectFields,
-		},
-	})
+	resp, err := fetchDevicesByDisplayName(ctx, graphClient, rawDisplayName.Value.(string))
 	if err != nil {
 		return nil, nil, transformError(err)
 	}

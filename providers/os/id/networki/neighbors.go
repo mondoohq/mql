@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package networki
@@ -6,7 +6,9 @@ package networki
 import (
 	"bufio"
 	"encoding/json"
+	"net"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/cockroachdb/errors"
@@ -70,14 +72,22 @@ func normalizeMAC(s string) string {
 
 func (n *neti) detectLinuxNeighbors() ([]Neighbor, error) {
 	// Primary: `ip -j neigh show` returns a clean JSON array.
-	out, err := n.RunCommand("ip -j neigh show")
-	if err == nil && strings.HasPrefix(strings.TrimSpace(out), "[") {
+	out, err := n.runLinuxIP("-j neigh show")
+	if err == nil && strings.HasPrefix(out, "[") {
 		if neighbors, perr := parseIPNeighJSON(out); perr == nil {
 			return neighbors, nil
 		}
 	}
 
-	// Fallback: parse /proc/net/arp (IPv4 only, always present on Linux).
+	// iproute2 before 4.13 (RHEL 7, Debian 9, Ubuntu 16.04 and older) has no
+	// JSON output and fails on -j. Its text has the IPv6 neighbors and the state of each,
+	// and /proc/net/arp has neither.
+	if text, err := n.runLinuxIP("neigh show"); err == nil {
+		if neighbors := parseIPNeighText(text); len(neighbors) > 0 {
+			return neighbors, nil
+		}
+	}
+
 	content, err := afero.ReadFile(n.connection.FileSystem(), "/proc/net/arp")
 	if err != nil {
 		return nil, err
@@ -114,6 +124,38 @@ func parseIPNeighJSON(out string) ([]Neighbor, error) {
 		})
 	}
 	return neighbors, nil
+}
+
+// ipNeighStates are the states ip prints at the end of a neighbor.
+var ipNeighStates = []string{
+	"PERMANENT", "NOARP", "REACHABLE", "STALE", "NONE", "INCOMPLETE", "DELAY", "PROBE", "FAILED",
+}
+
+// parseIPNeighText parses the text of `ip neigh show`:
+//
+//	fe80::2 dev eth0 lladdr 52:56:00:00:00:02 router DELAY
+//	192.0.2.20 dev bond0  FAILED
+func parseIPNeighText(out string) []Neighbor {
+	var neighbors []Neighbor
+	for line := range strings.Lines(out) {
+		fields := strings.Fields(line)
+		if len(fields) < 3 || net.ParseIP(fields[0]) == nil {
+			continue
+		}
+		neighbor := Neighbor{IP: fields[0]}
+		for i, field := range fields {
+			switch {
+			case field == "dev" && i+1 < len(fields):
+				neighbor.Interface = fields[i+1]
+			case field == "lladdr" && i+1 < len(fields):
+				neighbor.MAC = normalizeMAC(fields[i+1])
+			case slices.Contains(ipNeighStates, field):
+				neighbor.State = strings.ToLower(field)
+			}
+		}
+		neighbors = append(neighbors, neighbor)
+	}
+	return neighbors
 }
 
 func parseProcNetArp(content string) []Neighbor {

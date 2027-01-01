@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -78,6 +78,12 @@ func initAzureSubscriptionContainerRegistryService(runtime *plugin.Runtime, args
 
 func (a *mqlAzureSubscriptionContainerRegistryServiceRegistry) id() (string, error) {
 	return a.Id.Data, nil
+}
+
+// roleAssignments lists the role assignments ARM reports for the registry scope.
+// See roleAssignmentsForScope for what that covers.
+func (a *mqlAzureSubscriptionContainerRegistryServiceRegistry) roleAssignments() ([]any, error) {
+	return roleAssignmentsForScope(a.MqlRuntime, a.Id.Data, &a.RoleAssignments)
 }
 
 func initAzureSubscriptionContainerRegistryServiceRegistry(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {

@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -247,4 +247,147 @@ func TestSnsConfirmedSubscriptionReportsAttributes(t *testing.T) {
 	dict, ok := attrs.(map[string]any)
 	require.True(t, ok, "attributes must serialize to a map")
 	assert.Equal(t, "MessageBody", dict["FilterPolicyScope"])
+}
+
+func TestParseSnsDeliveryStatusLogging(t *testing.T) {
+	rate := func(v int64) *int64 { return &v }
+	const role = "arn:aws:iam::123456789012:role/SNSSuccessFeedback"
+	const failureRole = "arn:aws:iam::123456789012:role/SNSFailureFeedback"
+
+	// Synthetic: topic attribute maps built from the attribute names the SNS
+	// API reference lists; no target showed these.
+	tests := []struct {
+		name string
+		atts map[string]string
+		want []snsDeliveryStatusLogging
+	}{
+		{
+			name: "no feedback attributes",
+			atts: map[string]string{"TopicArn": "arn:aws:sns:us-east-1:123456789012:MyTopic", "Owner": "123456789012"},
+			want: []snsDeliveryStatusLogging{},
+		},
+		{
+			name: "one protocol with all three",
+			atts: map[string]string{
+				"HTTPSuccessFeedbackRoleArn":    role,
+				"HTTPSuccessFeedbackSampleRate": "25",
+				"HTTPFailureFeedbackRoleArn":    failureRole,
+			},
+			want: []snsDeliveryStatusLogging{
+				{protocol: "http", successRoleArn: role, failureRoleArn: failureRole, successSampleRate: rate(25)},
+			},
+		},
+		{
+			name: "every documented protocol, sorted",
+			atts: map[string]string{
+				"SQSFailureFeedbackRoleArn":         failureRole,
+				"LambdaSuccessFeedbackRoleArn":      role,
+				"FirehoseFailureFeedbackRoleArn":    failureRole,
+				"ApplicationSuccessFeedbackRoleArn": role,
+				"HTTPFailureFeedbackRoleArn":        failureRole,
+			},
+			want: []snsDeliveryStatusLogging{
+				{protocol: "application", successRoleArn: role},
+				{protocol: "firehose", failureRoleArn: failureRole},
+				{protocol: "http", failureRoleArn: failureRole},
+				{protocol: "lambda", successRoleArn: role},
+				{protocol: "sqs", failureRoleArn: failureRole},
+			},
+		},
+		{
+			name: "failures only, no sample rate",
+			atts: map[string]string{"LambdaFailureFeedbackRoleArn": failureRole},
+			want: []snsDeliveryStatusLogging{{protocol: "lambda", failureRoleArn: failureRole}},
+		},
+		{
+			name: "a sample rate of 0 is a rate, not absent",
+			atts: map[string]string{"SQSSuccessFeedbackRoleArn": role, "SQSSuccessFeedbackSampleRate": "0"},
+			want: []snsDeliveryStatusLogging{{protocol: "sqs", successRoleArn: role, successSampleRate: rate(0)}},
+		},
+		{
+			// Measured: a standard topic with no delivery status logging,
+			// us-west-2, 2026-12-30. `aws sns get-topic-attributes` returns
+			// exactly these five feedback attributes.
+			name: "the default sample rates of a topic that logs nothing",
+			atts: map[string]string{
+				"ApplicationSuccessFeedbackSampleRate": "0",
+				"FirehoseSuccessFeedbackSampleRate":    "0",
+				"HTTPSuccessFeedbackSampleRate":        "0",
+				"LambdaSuccessFeedbackSampleRate":      "0",
+				"SQSSuccessFeedbackSampleRate":         "0",
+			},
+			want: []snsDeliveryStatusLogging{},
+		},
+		{
+			// Measured: a topic that logs HTTP deliveries (both roles, rate
+			// 50), successful Lambda deliveries (rate 100) and failed SQS
+			// deliveries, same region and date. The protocols without a
+			// success role keep their default rate of 0.
+			name: "configured protocols beside default sample rates",
+			atts: map[string]string{
+				"HTTPSuccessFeedbackRoleArn":           role,
+				"HTTPFailureFeedbackRoleArn":           failureRole,
+				"HTTPSuccessFeedbackSampleRate":        "50",
+				"LambdaSuccessFeedbackRoleArn":         role,
+				"LambdaSuccessFeedbackSampleRate":      "100",
+				"SQSFailureFeedbackRoleArn":            failureRole,
+				"SQSSuccessFeedbackSampleRate":         "0",
+				"ApplicationSuccessFeedbackSampleRate": "0",
+				"FirehoseSuccessFeedbackSampleRate":    "0",
+			},
+			want: []snsDeliveryStatusLogging{
+				{protocol: "http", successRoleArn: role, failureRoleArn: failureRole, successSampleRate: rate(50)},
+				{protocol: "lambda", successRoleArn: role, successSampleRate: rate(100)},
+				{protocol: "sqs", failureRoleArn: failureRole, successSampleRate: rate(0)},
+			},
+		},
+		{
+			name: "empty values are not configuration",
+			atts: map[string]string{"HTTPSuccessFeedbackRoleArn": "", "HTTPSuccessFeedbackSampleRate": ""},
+			want: []snsDeliveryStatusLogging{},
+		},
+		{
+			name: "a protocol added later is kept",
+			atts: map[string]string{"SMSFailureFeedbackRoleArn": failureRole},
+			want: []snsDeliveryStatusLogging{{protocol: "sms", failureRoleArn: failureRole}},
+		},
+		{
+			name: "a suffix without a protocol is ignored",
+			atts: map[string]string{"SuccessFeedbackRoleArn": role},
+			want: []snsDeliveryStatusLogging{},
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			got, err := parseSnsDeliveryStatusLogging(test.atts)
+			require.NoError(t, err)
+			assert.Equal(t, test.want, got)
+		})
+	}
+
+	// Synthetic: a sample rate that is not a number.
+	_, err := parseSnsDeliveryStatusLogging(map[string]string{"HTTPSuccessFeedbackSampleRate": "all"})
+	assert.Error(t, err)
+}
+
+func TestSnsTopicDeliveryStatusLoggingConfigs(t *testing.T) {
+	// Synthetic: a topic that logs failed HTTP deliveries only.
+	topic := snsTopicWithAttributes(map[string]string{
+		"HTTPFailureFeedbackRoleArn": "arn:aws:iam::123456789012:role/SNSFailureFeedback",
+	})
+	topic.MqlRuntime = testRuntime()
+
+	configs, err := topic.deliveryStatusLoggingConfigs()
+	require.NoError(t, err)
+	require.Len(t, configs, 1)
+	config := configs[0].(*mqlAwsSnsTopicDeliveryStatusLoggingConfig)
+	assert.Equal(t, "http", config.Protocol.Data)
+	assert.Equal(t, "arn:aws:iam::123456789012:role/SNSFailureFeedback", config.cacheFailureRoleArn)
+	assert.True(t, config.SuccessFeedbackSampleRate.IsNull(), "an absent sample rate reads null, not 0")
+
+	// Successful deliveries are not logged: null, and no role lookup.
+	role, err := config.successFeedbackRole()
+	require.NoError(t, err)
+	assert.Nil(t, role)
+	assert.True(t, config.SuccessFeedbackRole.IsNull())
 }

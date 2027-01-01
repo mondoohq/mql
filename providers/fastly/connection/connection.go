@@ -1,16 +1,18 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package connection
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"strconv"
 	"strings"
 	"sync"
 
 	"github.com/fastly/go-fastly/v10/fastly"
+	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers-sdk/v1/vault"
@@ -91,7 +93,7 @@ func NewFastlyConnection(id uint32, asset *inventory.Asset, conf *inventory.Conf
 		}
 	}
 	if token == "" {
-		return nil, errors.New("a Fastly API token is required (set " + EnvAPIKeyVar + " or use --api-token)")
+		return nil, llx.Unauthenticated(errors.New("a Fastly API token is required (set " + EnvAPIKeyVar + " or use --api-token)"))
 	}
 
 	baseURL := conf.Options[OptionBaseURL]
@@ -107,7 +109,7 @@ func NewFastlyConnection(id uint32, asset *inventory.Asset, conf *inventory.Conf
 		client, err = fastly.NewClient(token)
 	}
 	if err != nil {
-		return nil, errors.New("failed to create Fastly client: " + err.Error())
+		return nil, fmt.Errorf("failed to create Fastly client: %w", err)
 	}
 
 	conn := &FastlyConnection{
@@ -123,7 +125,7 @@ func NewFastlyConnection(id uint32, asset *inventory.Asset, conf *inventory.Conf
 	// stable key for the asset, so a failure here means the token is unusable.
 	user, err := client.GetCurrentUser()
 	if err != nil {
-		return nil, errors.New("failed to authenticate with Fastly: " + err.Error())
+		return nil, fmt.Errorf("failed to authenticate with Fastly: %w", Classify(err))
 	}
 	if user.CustomerID != nil {
 		conn.customerID = *user.CustomerID

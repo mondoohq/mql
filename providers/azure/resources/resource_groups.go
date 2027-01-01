@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -72,6 +72,12 @@ func (a *mqlAzureSubscription) resourceGroups() ([]any, error) {
 
 func (a *mqlAzureSubscriptionResourcegroup) id() (string, error) {
 	return a.Id.Data, nil
+}
+
+// roleAssignments lists the role assignments ARM reports for the resource group scope.
+// See roleAssignmentsForScope for what that covers.
+func (a *mqlAzureSubscriptionResourcegroup) roleAssignments() ([]any, error) {
+	return roleAssignmentsForScope(a.MqlRuntime, a.Id.Data, &a.RoleAssignments)
 }
 
 // resourceGroupFanOutLimit bounds how many resource groups one lister asks at a

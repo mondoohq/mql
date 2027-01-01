@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -37,6 +37,12 @@ func (r *mqlAlicloudEcsInstance) resourceGroup() (*mqlAlicloudResourceManagerRes
 
 func (r *mqlAlicloudEcsKeypair) resourceGroup() (*mqlAlicloudResourceManagerResourceGroup, error) {
 	return resolveResourceGroup(r.MqlRuntime, r.ResourceGroupId.Data, &r.ResourceGroup)
+}
+
+// A network interface has no resourceGroupId field, so the ID comes from the
+// value its lister kept.
+func (r *mqlAlicloudEcsNetworkInterface) resourceGroup() (*mqlAlicloudResourceManagerResourceGroup, error) {
+	return resolveResourceGroup(r.MqlRuntime, r.cacheResourceGroupID, &r.ResourceGroup)
 }
 
 func (r *mqlAlicloudEcsSecuritygroup) resourceGroup() (*mqlAlicloudResourceManagerResourceGroup, error) {

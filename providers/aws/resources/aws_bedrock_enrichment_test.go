@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -13,6 +13,7 @@ import (
 	awshttp "github.com/aws/aws-sdk-go-v2/aws/transport/http"
 	"github.com/aws/aws-sdk-go-v2/service/bedrock"
 	bedrocktypes "github.com/aws/aws-sdk-go-v2/service/bedrock/types"
+	"github.com/aws/aws-sdk-go-v2/service/bedrockagent"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/aws/smithy-go"
 	smithyhttp "github.com/aws/smithy-go/transport/http"
@@ -168,4 +169,28 @@ func TestIsBedrockModelImportNotOfferedError(t *testing.T) {
 	assert.False(t, isBedrockModelImportNotOfferedError(refusal("ThrottlingException", "Your account is not authorized to invoke this API operation.")))
 	assert.False(t, isBedrockModelImportNotOfferedError(errors.New("dial tcp: i/o timeout")))
 	assert.False(t, isBedrockModelImportNotOfferedError(nil))
+}
+
+func TestBedrockPromptCustomerEncryptionKey(t *testing.T) {
+	read := func(t *testing.T, answer any) *plugin.TValue[*mqlAwsKmsKey] {
+		rt := testRuntime()
+		rt.Connection = stubAwsConn(t, func(params any) (any, error) {
+			if _, ok := params.(*bedrockagent.GetPromptInput); !ok {
+				return nil, fmt.Errorf("unexpected call %T", params)
+			}
+			if err, ok := answer.(error); ok {
+				return nil, err
+			}
+			return answer, nil
+		})
+		return (&mqlAwsBedrockPrompt{MqlRuntime: rt, Region: setString("us-east-1"), Id: setString("PROMPT1")}).GetCustomerEncryptionKey()
+	}
+	// Measured: a prompt without a customer key, eu-west-3, 2026-12-29.
+	got := read(t, &bedrockagent.GetPromptOutput{})
+	require.NoError(t, got.Error)
+	assert.True(t, got.IsNull())
+
+	// Synthetic: the refusal of a role without bedrock:GetPrompt.
+	enableStructuredErrors(t)
+	requireForbidden(t, read(t, awsAPIErr(403, "AccessDeniedException", "User is not authorized to perform: bedrock:GetPrompt")).Error, "bedrock:GetPrompt")
 }

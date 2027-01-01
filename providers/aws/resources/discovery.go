@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -32,73 +32,77 @@ const (
 	DiscoveryAuto = "auto" // account + resources
 
 	// API scan
-	DiscoveryAccounts                    = "accounts"
-	DiscoveryOrg                         = "organization"
-	DiscoveryResources                   = "resources"          // all the resources
-	DiscoveryECSContainersAPI            = "ecs-containers-api" // need dedup story
-	DiscoveryECRImageAPI                 = "ecr-image-api"      // need policy + dedup story
-	DiscoveryEC2InstanceAPI              = "ec2-instances-api"  // need policy + dedup story
-	DiscoverySSMInstanceAPI              = "ssm-instances-api"  // need policy + dedup story
-	DiscoveryS3Buckets                   = "s3-buckets"
-	DiscoveryEKSClusters                 = "eks-clusters"
-	DiscoveryCloudtrailTrails            = "cloudtrail-trails"
-	DiscoveryRdsDbInstances              = "rds-dbinstances"
-	DiscoveryRdsDbClusters               = "rds-dbclusters"
-	DiscoveryRdsSnapshots                = "rds-snapshots"
-	DiscoveryVPCs                        = "vpcs"
-	DiscoverySecurityGroups              = "security-groups"
-	DiscoveryIAMUsers                    = "iam-users"
-	DiscoveryIAMGroups                   = "iam-groups"
-	DiscoveryCloudwatchLoggroups         = "cloudwatch-loggroups"
-	DiscoveryLambdaFunctions             = "lambda-functions"
-	DiscoveryDynamoDBTables              = "dynamodb-tables"
-	DiscoveryDynamoDBGlobalTables        = "dynamodb-global-tables"
-	DiscoveryRedshiftClusters            = "redshift-clusters"
-	DiscoveryVolumes                     = "ec2-volumes"
-	DiscoverySnapshots                   = "ec2-snapshots"
-	DiscoveryEFSFilesystems              = "efs-filesystems"
-	DiscoveryAPIGatewayRestAPIs          = "gateway-restapis"
-	DiscoveryELBLoadBalancers            = "elb-loadbalancers"
-	DiscoveryESDomains                   = "es-domains"
-	DiscoveryOpenSearchDomains           = "opensearch-domains"
-	DiscoveryKMSKeys                     = "kms-keys"
-	DiscoverySagemakerNotebookInstances  = "sagemaker-notebookinstances"
-	DiscoverySagemakerProcessingJobs     = "sagemaker-processingjobs"
-	DiscoverySagemakerTrainingJobs       = "sagemaker-trainingjobs"
-	DiscoverySagemakerDomains            = "sagemaker-domains"
-	DiscoverySagemakerModels             = "sagemaker-models"
-	DiscoverySecretsManagerSecrets       = "secretsmanager-secrets"
-	DiscoveryElasticacheClusters         = "elasticache-clusters"
-	DiscoveryCloudfrontDistributions     = "cloudfront-distributions"
-	DiscoveryNeptuneClusters             = "neptune-clusters"
-	DiscoveryEMRClusters                 = "emr-clusters"
-	DiscoveryDocumentDBClusters          = "documentdb-clusters"
-	DiscoveryMskClusters                 = "msk-clusters"
-	DiscoveryMqBrokers                   = "mq-brokers"
-	DiscoveryEcsTaskDefinitions          = "ecs-taskdefinitions"
-	DiscoveryEcsClusters                 = "ecs-clusters"
-	DiscoveryRoute53HostedZones          = "route53-hostedzones"
-	DiscoveryEcrRepositories             = "ecr-repositories"
-	DiscoveryMemorydbClusters            = "memorydb-clusters"
-	DiscoveryCodebuildProjects           = "codebuild-projects"
-	DiscoveryCognitoUserPools            = "cognito-userpools"
-	DiscoveryTransferServers             = "transfer-servers"
-	DiscoveryAPIGatewayV2APIs            = "apigatewayv2-apis"
-	DiscoveryAthenaWorkgroups            = "athena-workgroups"
-	DiscoveryAppStreamFleets             = "appstream-fleets"
-	DiscoveryBatchJobDefinitions         = "batch-jobdefinitions"
-	DiscoveryDirectoryServiceDirectories = "directoryservice-directories"
-	DiscoveryDocumentDBInstances         = "documentdb-instances"
-	DiscoverySnsTopics                   = "sns-topics"
-	DiscoverySqsQueues                   = "sqs-queues"
-	DiscoveryBedrockAgents               = "bedrock-agents"
-	DiscoveryBedrockAgentCoreGateways    = "bedrock-agentcore-gateways"
-	DiscoveryBedrockAgentCoreRuntimes    = "bedrock-agentcore-runtimes"
-	DiscoveryBedrockGuardrails           = "bedrock-guardrails"
-	DiscoveryBedrockKnowledgeBases       = "bedrock-knowledgebases"
-	DiscoveryBedrockCustomModels         = "bedrock-custommodels"
-	DiscoveryBedrockImportedModels       = "bedrock-importedmodels"
-	DiscoverySagemakerEndpoints          = "sagemaker-endpoints"
+	DiscoveryAccounts                     = "accounts"
+	DiscoveryOrg                          = "organization"
+	DiscoveryResources                    = "resources"          // all the resources
+	DiscoveryECSContainersAPI             = "ecs-containers-api" // need dedup story
+	DiscoveryECRImageAPI                  = "ecr-image-api"      // need policy + dedup story
+	DiscoveryEC2InstanceAPI               = "ec2-instances-api"  // need policy + dedup story
+	DiscoverySSMInstanceAPI               = "ssm-instances-api"  // need policy + dedup story
+	DiscoveryS3Buckets                    = "s3-buckets"
+	DiscoveryEKSClusters                  = "eks-clusters"
+	DiscoveryCloudtrailTrails             = "cloudtrail-trails"
+	DiscoveryRdsDbInstances               = "rds-dbinstances"
+	DiscoveryRdsDbClusters                = "rds-dbclusters"
+	DiscoveryRdsSnapshots                 = "rds-snapshots"
+	DiscoveryVPCs                         = "vpcs"
+	DiscoverySecurityGroups               = "security-groups"
+	DiscoveryIAMUsers                     = "iam-users"
+	DiscoveryIAMGroups                    = "iam-groups"
+	DiscoveryCloudwatchLoggroups          = "cloudwatch-loggroups"
+	DiscoveryLambdaFunctions              = "lambda-functions"
+	DiscoveryDynamoDBTables               = "dynamodb-tables"
+	DiscoveryDynamoDBGlobalTables         = "dynamodb-global-tables"
+	DiscoveryRedshiftClusters             = "redshift-clusters"
+	DiscoveryVolumes                      = "ec2-volumes"
+	DiscoverySnapshots                    = "ec2-snapshots"
+	DiscoveryEFSFilesystems               = "efs-filesystems"
+	DiscoveryAPIGatewayRestAPIs           = "gateway-restapis"
+	DiscoveryELBLoadBalancers             = "elb-loadbalancers"
+	DiscoveryESDomains                    = "es-domains"
+	DiscoveryOpenSearchDomains            = "opensearch-domains"
+	DiscoveryKMSKeys                      = "kms-keys"
+	DiscoverySagemakerNotebookInstances   = "sagemaker-notebookinstances"
+	DiscoverySagemakerProcessingJobs      = "sagemaker-processingjobs"
+	DiscoverySagemakerTrainingJobs        = "sagemaker-trainingjobs"
+	DiscoverySagemakerDomains             = "sagemaker-domains"
+	DiscoverySagemakerModels              = "sagemaker-models"
+	DiscoverySecretsManagerSecrets        = "secretsmanager-secrets"
+	DiscoveryElasticacheClusters          = "elasticache-clusters"
+	DiscoveryCloudfrontDistributions      = "cloudfront-distributions"
+	DiscoveryNeptuneClusters              = "neptune-clusters"
+	DiscoveryEMRClusters                  = "emr-clusters"
+	DiscoveryDocumentDBClusters           = "documentdb-clusters"
+	DiscoveryMskClusters                  = "msk-clusters"
+	DiscoveryMqBrokers                    = "mq-brokers"
+	DiscoveryEcsTaskDefinitions           = "ecs-taskdefinitions"
+	DiscoveryEcsClusters                  = "ecs-clusters"
+	DiscoveryRoute53HostedZones           = "route53-hostedzones"
+	DiscoveryEcrRepositories              = "ecr-repositories"
+	DiscoveryMemorydbClusters             = "memorydb-clusters"
+	DiscoveryCodebuildProjects            = "codebuild-projects"
+	DiscoveryCognitoUserPools             = "cognito-userpools"
+	DiscoveryTransferServers              = "transfer-servers"
+	DiscoveryAPIGatewayV2APIs             = "apigatewayv2-apis"
+	DiscoveryAthenaWorkgroups             = "athena-workgroups"
+	DiscoveryAppStreamFleets              = "appstream-fleets"
+	DiscoveryBatchJobDefinitions          = "batch-jobdefinitions"
+	DiscoveryDirectoryServiceDirectories  = "directoryservice-directories"
+	DiscoveryDocumentDBInstances          = "documentdb-instances"
+	DiscoverySnsTopics                    = "sns-topics"
+	DiscoverySqsQueues                    = "sqs-queues"
+	DiscoveryBedrockAgents                = "bedrock-agents"
+	DiscoveryBedrockAgentCoreGateways     = "bedrock-agentcore-gateways"
+	DiscoveryBedrockAgentCoreRuntimes     = "bedrock-agentcore-runtimes"
+	DiscoveryBedrockGuardrails            = "bedrock-guardrails"
+	DiscoveryBedrockKnowledgeBases        = "bedrock-knowledgebases"
+	DiscoveryBedrockCustomModels          = "bedrock-custommodels"
+	DiscoveryBedrockImportedModels        = "bedrock-importedmodels"
+	DiscoverySagemakerEndpoints           = "sagemaker-endpoints"
+	DiscoveryElasticbeanstalkEnvironments = "elasticbeanstalk-environments"
+	DiscoveryGlueJobs                     = "glue-jobs"
+	DiscoveryKinesisStreams               = "kinesis-streams"
+	DiscoveryRoute53Domains               = "route53-domains"
 )
 
 var AllAPIResources = []string{
@@ -166,6 +170,10 @@ var AllAPIResources = []string{
 	DiscoveryBedrockCustomModels,
 	DiscoveryBedrockImportedModels,
 	DiscoverySagemakerEndpoints,
+	DiscoveryElasticbeanstalkEnvironments,
+	DiscoveryGlueJobs,
+	DiscoveryKinesisStreams,
+	DiscoveryRoute53Domains,
 }
 
 var Auto = append(
@@ -259,6 +267,8 @@ var discoveryGroups = map[string]string{
 	DiscoverySagemakerDomains:           "sagemaker",
 	DiscoverySagemakerModels:            "sagemaker",
 	DiscoverySagemakerEndpoints:         "sagemaker",
+	DiscoveryRoute53HostedZones:         "route53",
+	DiscoveryRoute53Domains:             "route53",
 	DiscoveryDocumentDBClusters:         "documentdb",
 	DiscoveryDocumentDBInstances:        "documentdb",
 	DiscoveryBedrockAgents:              "bedrock",
@@ -2349,6 +2359,110 @@ func discover(runtime *plugin.Runtime, awsAccount *mqlAwsAccount, target string,
 				awsObject: awsObject{
 					account: accountId, region: ep.Region.Data, arn: ep.Arn.Data,
 					id: ep.Arn.Data, service: "sagemaker", objectType: "endpoint",
+				},
+			}
+			assetList = append(assetList, MqlObjectToAsset(accountId, obj, conn))
+		}
+	case DiscoveryElasticbeanstalkEnvironments:
+		res, err := NewResource(runtime, ResourceAwsElasticbeanstalk, map[string]*llx.RawData{})
+		if err != nil {
+			return nil, err
+		}
+
+		list := res.(*mqlAwsElasticbeanstalk).GetEnvironments()
+		if list == nil {
+			return assetList, nil
+		}
+		if list.Error != nil {
+			return nil, list.Error
+		}
+
+		for i := range list.Data {
+			env := list.Data[i].(*mqlAwsElasticbeanstalkEnvironment)
+			if !elasticbeanstalkEnvironmentIsDiscoverable(env.Status.Data) {
+				continue
+			}
+			obj := mqlObject{
+				name: env.Name.Data, labels: discoveryLabels(env.GetTags(), env.Arn.Data),
+				awsObject: awsObject{
+					account: accountId, region: env.Region.Data, arn: env.Arn.Data,
+					id: env.Arn.Data, service: "elasticbeanstalk", objectType: "environment",
+				},
+			}
+			assetList = append(assetList, MqlObjectToAsset(accountId, obj, conn))
+		}
+	case DiscoveryGlueJobs:
+		res, err := NewResource(runtime, ResourceAwsGlue, map[string]*llx.RawData{})
+		if err != nil {
+			return nil, err
+		}
+
+		list := res.(*mqlAwsGlue).GetJobs()
+		if list == nil {
+			return assetList, nil
+		}
+		if list.Error != nil {
+			return nil, list.Error
+		}
+
+		for i := range list.Data {
+			job := list.Data[i].(*mqlAwsGlueJob)
+			obj := mqlObject{
+				name: job.Name.Data, labels: discoveryLabels(job.GetTags(), job.Arn.Data),
+				awsObject: awsObject{
+					account: accountId, region: job.Region.Data, arn: job.Arn.Data,
+					id: job.Arn.Data, service: "glue", objectType: "job",
+				},
+			}
+			assetList = append(assetList, MqlObjectToAsset(accountId, obj, conn))
+		}
+	case DiscoveryKinesisStreams:
+		res, err := NewResource(runtime, ResourceAwsKinesis, map[string]*llx.RawData{})
+		if err != nil {
+			return nil, err
+		}
+
+		list := res.(*mqlAwsKinesis).GetStreams()
+		if list == nil {
+			return assetList, nil
+		}
+		if list.Error != nil {
+			return nil, list.Error
+		}
+
+		for i := range list.Data {
+			stream := list.Data[i].(*mqlAwsKinesisStream)
+			obj := mqlObject{
+				name: stream.Name.Data, labels: discoveryLabels(stream.GetTags(), stream.Arn.Data),
+				awsObject: awsObject{
+					account: accountId, region: stream.Region.Data, arn: stream.Arn.Data,
+					id: stream.Arn.Data, service: "kinesis", objectType: "stream",
+				},
+			}
+			assetList = append(assetList, MqlObjectToAsset(accountId, obj, conn))
+		}
+	case DiscoveryRoute53Domains:
+		res, err := NewResource(runtime, ResourceAwsRoute53, map[string]*llx.RawData{})
+		if err != nil {
+			return nil, err
+		}
+
+		list := res.(*mqlAwsRoute53).GetDomains()
+		if list == nil {
+			return assetList, nil
+		}
+		if list.Error != nil {
+			return nil, list.Error
+		}
+
+		for i := range list.Data {
+			domain := list.Data[i].(*mqlAwsRoute53Domain)
+			domainArn := route53DomainArn(accountId, domain.DomainName.Data)
+			obj := mqlObject{
+				name: domain.DomainName.Data, labels: discoveryLabels(domain.GetTags(), domainArn),
+				awsObject: awsObject{
+					account: accountId, region: "global", arn: domainArn,
+					id: domain.DomainName.Data, service: "route53", objectType: "domain",
 				},
 			}
 			assetList = append(assetList, MqlObjectToAsset(accountId, obj, conn))

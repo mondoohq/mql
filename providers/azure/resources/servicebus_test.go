@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -93,4 +93,32 @@ func TestServiceBusNamespaceEncryptionKeyURIs(t *testing.T) {
 		assert.Empty(t, serviceBusNamespaceEncryptionKeyURIs(&armservicebus.SBNamespaceProperties{}))
 		assert.Empty(t, serviceBusNamespaceEncryptionKeyURIs(nil))
 	})
+}
+
+func TestCreateServiceBusNamespaceRawDataGeoReplication(t *testing.T) {
+	// Synthetic: a Premium namespace replicated to a second region; no target showed this.
+	var ns armservicebus.SBNamespace
+	require.NoError(t, json.Unmarshal([]byte(`{"id": "/subscriptions/s/resourceGroups/rg/providers/Microsoft.ServiceBus/namespaces/geo", "properties": {
+		"premiumMessagingPartitions": 2,
+		"platformCapabilities": {"confidentialCompute": {"mode": "Disabled"}},
+		"geoDataReplication": {"maxReplicationLagDurationInSeconds": 0, "locations": [
+			{"locationName": "westeurope", "roleType": "Primary"}, null, {"locationName": "northeurope", "roleType": "Secondary"}]}
+	}}`), &ns))
+	raw, err := createServiceBusNamespaceRawData(azureTestRuntime(), &ns)
+	require.NoError(t, err)
+	assert.Equal(t, int64(2), raw["messagingPartitionCount"].Value)
+	assert.Equal(t, false, raw["confidentialComputeEnabled"].Value)
+	assert.Equal(t, int64(0), raw["geoReplicationMaxLagSeconds"].Value)
+	replicas := raw["geoReplicaLocations"].Value.([]any)
+	require.Len(t, replicas, 2)
+	second := replicas[1].(*mqlAzureSubscriptionServiceBusServiceNamespaceReplicaLocation)
+	assert.Equal(t, "northeurope", second.Location.Data)
+	assert.Equal(t, "Secondary", second.Role.Data)
+
+	// Synthetic: a namespace without any of the settings; no target showed this.
+	raw, err = createServiceBusNamespaceRawData(azureTestRuntime(), &armservicebus.SBNamespace{})
+	require.NoError(t, err)
+	assert.Nil(t, raw["confidentialComputeEnabled"].Value)
+	assert.Nil(t, raw["geoReplicationMaxLagSeconds"].Value)
+	assert.Empty(t, raw["geoReplicaLocations"].Value)
 }
