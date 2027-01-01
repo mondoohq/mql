@@ -484,11 +484,8 @@ func (s *mqlFile) exists(path string) (bool, error) {
 }
 
 // id is the mode string, as ls prints it, plus the type of the file when the
-// mode string does not tell it: two files whose permissions share an ID share
-// one resource. A symlink's mode string is "l" and its target's permission
-// bits, so a symlink to a directory and a symlink to a file can have the same
-// one; without the target's type, whichever was read first answered
-// isDirectory and isFile for both.
+// mode string does not tell it. It only names permissions that a query builds
+// by hand: those of a file carry the file's path as their ID (cacheStatFields).
 func (l *mqlFilePermissions) id() (string, error) {
 	res := l.modeString()
 	switch {
