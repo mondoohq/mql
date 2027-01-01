@@ -60,3 +60,24 @@ func getSortedPathFiles(runtime *plugin.Runtime, path string) ([]any, error) {
 
 	return res.Data, res.Error
 }
+
+// discoveredResource returns the instance of a resource that finds its
+// installation on the host itself, such as mysql.conf without a path, and
+// builds it on first use.
+//
+// The __id of such a resource is what it found, so CreateResource has to
+// repeat the whole search to learn that the instance is already cached. Every
+// query on the resource then pays for the search again: a policy asks for
+// dozens of mysql.conf fields, each in a query of its own.
+func discoveredResource(runtime *plugin.Runtime, name string) (plugin.Resource, error) {
+	key := name + "\x00(discovered)"
+	if res, ok := runtime.Resources.Get(key); ok {
+		return res, nil
+	}
+	res, err := CreateResource(runtime, name, map[string]*llx.RawData{})
+	if err != nil {
+		return nil, err
+	}
+	runtime.Resources.Set(key, res)
+	return res, nil
+}

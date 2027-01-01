@@ -126,6 +126,10 @@ type mqlMysqlConfInternal struct {
 }
 
 func initMysqlConf(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
+	if len(args) == 0 {
+		res, err := discoveredResource(runtime, "mysql.conf")
+		return nil, res, err
+	}
 	if x, ok := args["path"]; ok {
 		path, ok := x.Value.(string)
 		if !ok {
