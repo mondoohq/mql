@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -270,6 +270,13 @@ func (a *mqlAwsComprehendDocumentClassifier) hasWildcardPolicy() (bool, error) {
 	return resourceIsPublicOrUnknown(a.GetPolicyStatements(), &a.HasWildcardPolicy)
 }
 
+// externalAccountPrincipals lists the accounts other than the classifier's own
+// that the policy names as principals. A refused read of the policy is an
+// error on policyStatements and arrives here as one.
+func (a *mqlAwsComprehendDocumentClassifier) externalAccountPrincipals() ([]any, error) {
+	return resourceExternalAccountPrincipals(a.GetPolicyStatements(), &a.ExternalAccountPrincipals, a.Arn.Data)
+}
+
 func (a *mqlAwsComprehendDocumentClassifier) tags() (map[string]any, error) {
 	return comprehendTags(a.MqlRuntime, a.Region.Data, a.Arn.Data)
 }
@@ -378,6 +385,13 @@ func (a *mqlAwsComprehendEntityRecognizer) policyStatements() ([]any, error) {
 
 func (a *mqlAwsComprehendEntityRecognizer) hasWildcardPolicy() (bool, error) {
 	return resourceIsPublicOrUnknown(a.GetPolicyStatements(), &a.HasWildcardPolicy)
+}
+
+// externalAccountPrincipals lists the accounts other than the recognizer's own
+// that the policy names as principals. A refused read of the policy is an
+// error on policyStatements and arrives here as one.
+func (a *mqlAwsComprehendEntityRecognizer) externalAccountPrincipals() ([]any, error) {
+	return resourceExternalAccountPrincipals(a.GetPolicyStatements(), &a.ExternalAccountPrincipals, a.Arn.Data)
 }
 
 func (a *mqlAwsComprehendEntityRecognizer) tags() (map[string]any, error) {

@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package connection
@@ -90,6 +90,20 @@ func TestFilterRegions(t *testing.T) {
 		"the order of the available list is kept")
 	assert.Equal(t, []string{}, FilterRegions(available, []string{"eu-nowhere-1"}),
 		"a filter naming no available region queries nothing")
+}
+
+func TestRegionsInScope(t *testing.T) {
+	// Synthetic: filters against an invented list of available regions; no target showed this.
+	available := []string{"ap-guangzhou", "ap-singapore"}
+	got, err := regionsInScope(available, []string{"ap-singapore", "eu-nowhere-1"})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"ap-singapore"}, got)
+
+	_, err = regionsInScope(available, []string{"eu-nowhere-1"})
+	require.ErrorContains(t, err, "eu-nowhere-1", "a mistyped region is not an account without resources")
+
+	_, err = regionsInScope(nil, nil)
+	assert.Error(t, err)
 }
 
 func TestClientProfile(t *testing.T) {

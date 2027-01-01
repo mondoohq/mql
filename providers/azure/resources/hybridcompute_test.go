@@ -1,9 +1,10 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
 
 import (
+	"github.com/stretchr/testify/require"
 	"testing"
 
 	hybridcompute "github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/hybridcompute/armhybridcompute/v3"
@@ -77,4 +78,25 @@ func TestHybridMachineManagementFields(t *testing.T) {
 		assert.Nil(t, got.agentAutoUpgradeEnabled)
 		assert.False(t, *got.mssqlDiscovered)
 	})
+}
+
+func TestHybridMachineApplicationToMql(t *testing.T) {
+	// Synthetic: a configuration URI with a SAS token; no target showed this.
+	res, err := hybridMachineApplicationToMql(azureTestRuntime(), &hybridcompute.VMApplication{
+		ID: new("/subscriptions/s/resourceGroups/rg/providers/Microsoft.HybridCompute/machines/m/applications/a"),
+		Properties: &hybridcompute.VMApplicationProperties{
+			ConfigurationReference: new("https://acct.blob.core.windows.net/cfg/app.json?sig=topsecret"),
+			InstanceView:           &hybridcompute.VMApplicationInstanceView{Version: new("1.2.3"), Result: new("Success")},
+		},
+	})
+	require.NoError(t, err)
+	got := res.(*mqlAzureSubscriptionComputeServiceHybridMachineVmApplication)
+	assert.Equal(t, "acct.blob.core.windows.net", got.ConfigurationHost.Data)
+	assert.Equal(t, "1.2.3", got.Version.Data)
+	assert.Equal(t, "Success", got.Result.Data)
+
+	// Synthetic: an application with the default configuration; no target showed this.
+	res, err = hybridMachineApplicationToMql(azureTestRuntime(), &hybridcompute.VMApplication{ID: new("b")})
+	require.NoError(t, err)
+	assert.True(t, res.(*mqlAzureSubscriptionComputeServiceHybridMachineVmApplication).ConfigurationHost.IsNull())
 }

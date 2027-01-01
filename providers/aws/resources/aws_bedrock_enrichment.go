@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -224,6 +224,13 @@ func initAwsBedrockImportedModel(runtime *plugin.Runtime, args map[string]*llx.R
 	region, _, err := regionAndIdFromArn(arnVal, "bedrock", "imported-model")
 	if err != nil {
 		return nil, nil, err
+	}
+
+	// Checked before the API call: discovery and earlier references have
+	// usually built the resource already, and NewResource would discard this one
+	// in favour of it.
+	if cached := cachedByArn(runtime, ResourceAwsBedrockImportedModel, arnVal); cached != nil {
+		return args, cached, nil
 	}
 
 	conn := runtime.Connection.(*connection.AwsConnection)
@@ -533,6 +540,17 @@ type mqlAwsBedrockInferenceProfileInternal struct {
 
 type mqlAwsBedrockPromptInternal struct {
 	lazyTags
+}
+
+func (a *mqlAwsBedrockPrompt) customerEncryptionKey() (*mqlAwsKmsKey, error) {
+	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
+	resp, err := conn.BedrockAgent(a.Region.Data).GetPrompt(context.Background(), &bedrockagent.GetPromptInput{
+		PromptIdentifier: &a.Id.Data,
+	})
+	if err != nil {
+		return readError(err, "bedrock:GetPrompt", &a.CustomerEncryptionKey)
+	}
+	return kmsKeyFromRef(a.MqlRuntime, a.Region.Data, convert.ToValue(resp.CustomerEncryptionKeyArn), &a.CustomerEncryptionKey.State)
 }
 
 type mqlAwsBedrockAgentAliasInternal struct {

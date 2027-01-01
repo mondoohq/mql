@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package networkinterface
@@ -42,6 +42,9 @@ type Route struct {
 	Source string
 	// Type is the route type (e.g. unicast, blackhole, unreachable).
 	Type string
+
+	// multipath is set on each path of a multipath (ECMP) route.
+	multipath bool
 }
 
 // operatingSystemRouteDetector is an interface for platform-specific route detection

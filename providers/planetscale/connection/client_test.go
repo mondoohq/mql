@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package connection
@@ -93,7 +93,7 @@ func TestClassify(t *testing.T) {
 	}{
 		{http.StatusUnauthorized, llx.ErrUnauthenticated},
 		{http.StatusForbidden, llx.ErrForbidden},
-		{http.StatusInternalServerError, llx.ErrTargetUnavailable},
+		{http.StatusServiceUnavailable, llx.ErrTargetUnavailable},
 	} {
 		t.Run(http.StatusText(tc.status), func(t *testing.T) {
 			c := testConn(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -342,4 +342,11 @@ func TestParseRetryAfter(t *testing.T) {
 	assert.Equal(t, 5*time.Second, parseRetryAfter("5"))
 	assert.Equal(t, time.Duration(0), parseRetryAfter(""))
 	assert.Equal(t, time.Duration(0), parseRetryAfter("soon"))
+}
+
+// Synthetic: a 500 or a 502 gives the user nothing to act on.
+func TestClassifyServerErrors(t *testing.T) {
+	for _, code := range []int{500, 502} {
+		assert.Equal(t, llx.ErrorKind_ERROR_KIND_UNSPECIFIED, llx.KindOf(Classify(&APIError{StatusCode: code})), code)
+	}
 }

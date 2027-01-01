@@ -1,11 +1,13 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
 
 import (
 	"encoding/json"
+	"errors"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -20,6 +22,7 @@ const (
 	testOAuthClient = "EU.scanner"
 	testOAuthFlow   = "CLIENT_CREDENTIALS"
 	scannerIdentity = "urn:v1:eu:identity:user:xx1111-ovh/scanner"
+	patValue        = "PAT-VALUE-SHOULD-NOT-LEAK"
 )
 
 func jsonStr(s string) string {
@@ -56,6 +59,22 @@ func meRoutes() map[string]apiRoute {
 			"group":"UNPRIVILEGED","groups":["UNPRIVILEGED"],"status":"PASSWORD_CHANGE_REQUIRED","type":"SERVICE",
 			"urn":"urn:v1:eu:identity:user:xx1111-ovh/ci-bot","creation":"2023-05-01T10:00:00+02:00",
 			"lastUpdate":"2023-05-01T10:00:00+02:00","passwordLastUpdate":null}`),
+		// Synthetic: auth.PersonalAccessToken (me.json), with a value key the
+		// model does not have, to show a token value could not reach a field.
+		"/me/identity/user/alice/token": ok(`["ci deploy","legacy"]`),
+		"/me/identity/user/alice/token/ci deploy": ok(`{"name":"ci deploy","description":"pipeline","creation":"2024-03-01T09:00:00+01:00",
+			"expiresAt":"2025-03-01T09:00:00+01:00","lastUsed":"2024-06-10T12:00:00+02:00","token":` + jsonStr(patValue) + `}`),
+		"/me/identity/user/alice/token/legacy": ok(`{"name":"legacy","description":"","creation":"2022-01-01T00:00:00+01:00",
+			"expiresAt":null,"lastUsed":null}`),
+		"/me/identity/user/ci-bot/token": ok(`[]`),
+		// Synthetic: auth.Provider and auth.Certificate (me.json).
+		"/me/identity/provider": ok(`{"ssoServiceUrl":"https://idp.example.com/saml/sso","groupAttributeName":"groups",
+			"userAttributeName":"email","disableUsers":true,"signRequests":false,
+			"idpSigningCertificates":[
+				{"subject":"CN=idp-new","expiration":"2027-01-01T00:00:00+01:00"},
+				{"subject":"CN=idp-old","expiration":"2025-02-01T00:00:00+01:00"}],
+			"extensions":{"requestedAttributes":[{"name":"groups","isRequired":true,"nameFormat":null,"values":["ops"]}]},
+			"creation":"2024-01-10T08:00:00+01:00","lastUpdate":"2024-02-10T08:00:00+01:00"}`),
 		"/me/identity/group": ok(`["ADMIN","UNPRIVILEGED","auditors"]`),
 		"/me/identity/group/ADMIN": ok(`{"name":"ADMIN","description":"Administrators","role":"ADMIN","defaultGroup":true,
 			"urn":"urn:v1:eu:identity:group:xx1111-ovh/ADMIN","creation":"2020-01-01T00:00:00+01:00","lastUpdate":"2020-01-01T00:00:00+01:00"}`),
@@ -326,4 +345,168 @@ func TestAPIApplicationCredentials(t *testing.T) {
 	require.NoError(t, creds.Error)
 	require.Len(t, creds.Data, 1)
 	assert.Equal(t, int64(100), creds.Data[0].(*mqlOvhcloudMeApiCredential).Id.Data)
+}
+
+func TestIdentityUserTokens(t *testing.T) {
+	// Synthetic: auth.PersonalAccessToken (me.json); no target showed this.
+	runtime, api := newTestRuntime(t, meRoutes())
+	users := newMe(t, runtime).GetIdentityUsers()
+	require.NoError(t, users.Error)
+	require.Len(t, users.Data, 2)
+
+	tokens := users.Data[0].(*mqlOvhcloudMeIdentityUser).GetTokens()
+	require.NoError(t, tokens.Error)
+	require.Len(t, tokens.Data, 2)
+
+	// The name holds a space and is read back as is.
+	deploy := tokens.Data[0].(*mqlOvhcloudMeIdentityUserToken)
+	assert.Equal(t, "ci deploy", deploy.Name.Data)
+	assert.Equal(t, "pipeline", deploy.Description.Data)
+	assert.Equal(t, 1, api.hitCount("/me/identity/user/alice/token/ci deploy"))
+	require.NotNil(t, deploy.CreatedAt.Data)
+	assert.True(t, deploy.CreatedAt.Data.Equal(time.Date(2024, 3, 1, 8, 0, 0, 0, time.UTC)))
+	require.NotNil(t, deploy.ExpiresAt.Data)
+	assert.True(t, deploy.ExpiresAt.Data.Equal(time.Date(2025, 3, 1, 8, 0, 0, 0, time.UTC)))
+	require.NotNil(t, deploy.LastUsedAt.Data)
+	assert.True(t, deploy.LastUsedAt.Data.Equal(time.Date(2024, 6, 10, 10, 0, 0, 0, time.UTC)))
+
+	// A token that never expires and was never used: null, not year 1.
+	legacy := tokens.Data[1].(*mqlOvhcloudMeIdentityUserToken)
+	assert.Equal(t, "legacy", legacy.Name.Data)
+	assert.Nil(t, legacy.ExpiresAt.Data)
+	assert.True(t, legacy.ExpiresAt.IsNull())
+	assert.Nil(t, legacy.LastUsedAt.Data)
+
+	// No field carries a token value, even if the API sent one.
+	b, err := json.Marshal([]any{deploy.Name.Data, deploy.Description.Data, deploy.MqlID(), legacy.MqlID()})
+	require.NoError(t, err)
+	assert.NotContains(t, string(b), patValue)
+
+	// A user without tokens has an empty list.
+	none := users.Data[1].(*mqlOvhcloudMeIdentityUser).GetTokens()
+	require.NoError(t, none.Error)
+	assert.Empty(t, none.Data)
+}
+
+func TestIdentityUserTokensSameNameOnTwoUsers(t *testing.T) {
+	// Synthetic: token names are unique per user only (me.json route
+	// /me/identity/user/{user}/token/{name}); no target showed this.
+	routes := meRoutes()
+	routes["/me/identity/user/ci-bot/token"] = ok(`["legacy"]`)
+	routes["/me/identity/user/ci-bot/token/legacy"] = ok(`{"name":"legacy","description":"bot","creation":"2023-01-01T00:00:00+01:00"}`)
+	runtime, _ := newTestRuntime(t, routes)
+	users := newMe(t, runtime).GetIdentityUsers()
+	require.NoError(t, users.Error)
+
+	alice := users.Data[0].(*mqlOvhcloudMeIdentityUser).GetTokens()
+	require.NoError(t, alice.Error)
+	bot := users.Data[1].(*mqlOvhcloudMeIdentityUser).GetTokens()
+	require.NoError(t, bot.Error)
+	require.Len(t, bot.Data, 1)
+	assert.Equal(t, "", alice.Data[1].(*mqlOvhcloudMeIdentityUserToken).Description.Data)
+	assert.Equal(t, "bot", bot.Data[0].(*mqlOvhcloudMeIdentityUserToken).Description.Data)
+}
+
+func TestIdentityUserTokensRefused(t *testing.T) {
+	// Synthetic: a credential without the token route answers 403 (me.json
+	// error model and x-iam-actions); no target showed this.
+	routes := meRoutes()
+	routes["/me/identity/user/alice/token"] = status(403, `{"class":"Client::Forbidden","message":"This call has not been granted"}`)
+	runtime, _ := newTestRuntime(t, routes)
+	users := newMe(t, runtime).GetIdentityUsers()
+	require.NoError(t, users.Error)
+	err := users.Data[0].(*mqlOvhcloudMeIdentityUser).GetTokens().Error
+	var lerr *llx.Error
+	require.ErrorAs(t, err, &lerr)
+	assert.True(t, errors.Is(err, llx.ErrForbidden))
+	assert.Equal(t, []string{"account:apiovh:me/identity/user/token/get"}, lerr.Permissions)
+}
+
+func TestMeIdentityProvider(t *testing.T) {
+	// Synthetic: auth.Provider (me.json); no target showed this.
+	runtime, _ := newTestRuntime(t, meRoutes())
+	p := newMe(t, runtime).GetIdentityProvider()
+	require.NoError(t, p.Error)
+	require.NotNil(t, p.Data)
+	idp := p.Data
+	assert.Equal(t, "https://idp.example.com/saml/sso", idp.SsoServiceUrl.Data)
+	assert.Equal(t, "groups", idp.GroupAttributeName.Data)
+	assert.Equal(t, "email", idp.UserAttributeName.Data)
+	assert.True(t, idp.LocalUsersDisabled.Data)
+	assert.False(t, idp.RequestSigningEnabled.Data)
+	assert.False(t, idp.RequestSigningEnabled.IsNull())
+	assert.Equal(t, []any{
+		map[string]any{"subject": "CN=idp-new", "expiration": "2026-12-31T23:00:00Z"},
+		map[string]any{"subject": "CN=idp-old", "expiration": "2025-01-31T23:00:00Z"},
+	}, idp.SigningCertificates.Data)
+	// The earliest expiry, not the first in the list.
+	require.NotNil(t, idp.SigningCertificateExpiresAt.Data)
+	assert.True(t, idp.SigningCertificateExpiresAt.Data.Equal(time.Date(2025, 1, 31, 23, 0, 0, 0, time.UTC)))
+	assert.Equal(t, []any{
+		map[string]any{"name": "groups", "isRequired": true, "values": []any{"ops"}},
+	}, idp.RequestedAttributes.Data)
+	require.NotNil(t, idp.CreatedAt.Data)
+	assert.True(t, idp.CreatedAt.Data.Equal(time.Date(2024, 1, 10, 7, 0, 0, 0, time.UTC)))
+	require.NotNil(t, idp.UpdatedAt.Data)
+	assert.True(t, idp.UpdatedAt.Data.Equal(time.Date(2024, 2, 10, 7, 0, 0, 0, time.UTC)))
+}
+
+func TestMeIdentityProviderAbsentAndRefused(t *testing.T) {
+	// Synthetic: an account without federation answers 404 on
+	// /me/identity/provider; no target showed this.
+	routes := meRoutes()
+	delete(routes, "/me/identity/provider")
+	runtime, _ := newTestRuntime(t, routes)
+	me := newMe(t, runtime)
+	p := me.GetIdentityProvider()
+	require.NoError(t, p.Error)
+	assert.Nil(t, p.Data)
+	assert.True(t, me.IdentityProvider.IsNull())
+
+	// Synthetic: a refused read is an error naming the IAM action
+	// (x-iam-actions in me.json), never a null that reads as "no federation".
+	routes["/me/identity/provider"] = status(403, `{"class":"Client::Forbidden","message":"This call has not been granted"}`)
+	runtime, _ = newTestRuntime(t, routes)
+	err := newMe(t, runtime).GetIdentityProvider().Error
+	var lerr *llx.Error
+	require.ErrorAs(t, err, &lerr)
+	assert.True(t, errors.Is(err, llx.ErrForbidden))
+	assert.Equal(t, []string{"account:apiovh:me/identity/provider/get"}, lerr.Permissions)
+}
+
+func TestMeIdentityProviderUnreportedSettingsAreNull(t *testing.T) {
+	// Synthetic: disableUsers and signRequests are nullable in auth.Provider,
+	// and a provider may report no certificate and no extensions; no target
+	// showed this.
+	routes := meRoutes()
+	routes["/me/identity/provider"] = ok(`{"ssoServiceUrl":"https://idp.example.com/sso","disableUsers":null,
+		"idpSigningCertificates":[{"subject":"CN=undated","expiration":null}],"extensions":null}`)
+	runtime, _ := newTestRuntime(t, routes)
+	p := newMe(t, runtime).GetIdentityProvider()
+	require.NoError(t, p.Error)
+	require.NotNil(t, p.Data)
+	assert.True(t, p.Data.LocalUsersDisabled.IsNull())
+	assert.True(t, p.Data.RequestSigningEnabled.IsNull())
+	assert.Nil(t, p.Data.SigningCertificateExpiresAt.Data)
+	assert.Equal(t, []any{map[string]any{"subject": "CN=undated", "expiration": nil}}, p.Data.SigningCertificates.Data)
+	assert.Empty(t, p.Data.RequestedAttributes.Data)
+	assert.Nil(t, p.Data.CreatedAt.Data)
+}
+
+func TestEarliestExpiration(t *testing.T) {
+	// Synthetic: auth.Certificate expirations (me.json); no target showed this.
+	at := func(s string) ovhTime {
+		var o ovhTime
+		require.NoError(t, json.Unmarshal([]byte(jsonStr(s)), &o))
+		return o
+	}
+	assert.Nil(t, earliestExpiration(nil))
+	assert.Nil(t, earliestExpiration([]providerCertificateRecord{{Subject: "CN=a"}}))
+	got := earliestExpiration([]providerCertificateRecord{
+		{Subject: "CN=a", Expiration: at("2030-01-01T00:00:00Z")},
+		{Subject: "CN=b"},
+		{Subject: "CN=c", Expiration: at("2026-06-01T00:00:00Z")},
+	})
+	require.NotNil(t, got)
+	assert.True(t, got.Equal(time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC)))
 }

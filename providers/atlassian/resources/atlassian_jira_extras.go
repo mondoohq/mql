@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -470,26 +470,23 @@ func (a *mqlAtlassianJira) filters() ([]any, error) {
 	jiraClient := conn.Client()
 
 	res := []any{}
-	startAt := 0
-	for {
-		page, _, err := jiraClient.Filter.Search(context.Background(),
-			&models.FilterSearchOptionScheme{
-				Expand: []string{"description", "owner", "jql", "viewUrl", "searchUrl", "sharePermissions", "favouritedCount", "subscriptions"},
-			},
-			startAt, JIRA_SEARCH_MAX_RESULTS)
-		if err != nil {
-			return nil, err
-		}
-		if page == nil || len(page.Values) == 0 {
-			break
-		}
-		for _, f := range page.Values {
-			if f == nil {
-				continue
+	err := walkListPages("the list of Jira filters",
+		func(f *models.FilterDetailScheme) string { return f.ID },
+		func(startAt int) (listPage[models.FilterDetailScheme], error) {
+			page, _, err := jiraClient.Filter.Search(context.Background(),
+				&models.FilterSearchOptionScheme{
+					Expand: []string{"description", "owner", "jql", "viewUrl", "searchUrl", "sharePermissions", "favouritedCount", "subscriptions"},
+				},
+				startAt, JIRA_SEARCH_MAX_RESULTS)
+			if err != nil || page == nil {
+				return listPage[models.FilterDetailScheme]{}, err
 			}
+			return jiraListPage(page.Values, startAt, page.IsLast, page.Total), nil
+		},
+		func(f *models.FilterDetailScheme) error {
 			owner, err := mqlJiraUser(a.MqlRuntime, f.Owner)
 			if err != nil {
-				return nil, err
+				return err
 			}
 			mqlFilter, err := CreateResource(a.MqlRuntime, "atlassian.jira.filter",
 				map[string]*llx.RawData{
@@ -503,14 +500,13 @@ func (a *mqlAtlassianJira) filters() ([]any, error) {
 					"subscriptions":    llx.ArrayData(jiraFilterSubscriptions(f.Subscriptions), types.Dict),
 				})
 			if err != nil {
-				return nil, err
+				return err
 			}
 			res = append(res, mqlFilter)
-		}
-		if page.IsLast || len(page.Values) < JIRA_SEARCH_MAX_RESULTS {
-			break
-		}
-		startAt += len(page.Values)
+			return nil
+		})
+	if err != nil {
+		return nil, err
 	}
 	return res, nil
 }

@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package ansibleinventory
@@ -17,7 +17,8 @@ import (
 )
 
 type Group struct {
-	Hosts []string
+	Hosts    []string
+	Children []string
 }
 
 type Groups map[string]Group
@@ -120,17 +121,40 @@ type Host struct {
 	Labels     []string
 }
 
+// withChildren returns the given groups and all groups nested below them, each
+// group once. Groups that contain each other do not loop.
+func (inventory *Inventory) withChildren(groups []string) []string {
+	res := []string{}
+	seen := map[string]struct{}{}
+	pending := slices.Clone(groups)
+	for len(pending) > 0 {
+		name := pending[0]
+		pending = pending[1:]
+		if _, ok := seen[name]; ok {
+			continue
+		}
+		seen[name] = struct{}{}
+		res = append(res, name)
+		pending = append(pending, inventory.Groups[name].Children...)
+	}
+	return res
+}
+
+// List returns the hosts of the given groups and of all groups nested below
+// them, or every host when no group is given. A host in several groups is
+// returned once.
+//
 // https://docs.ansible.com/projects/ansible/latest/user_guide/intro_inventory.html
 func (inventory *Inventory) List(groups ...string) []*Host {
 	if inventory == nil {
 		return nil
 	}
 
-	list := inventory.All.Children
+	list := inventory.withChildren(inventory.All.Children)
 	if len(groups) > 0 {
-		list = Filter(list, func(x string) bool {
+		list = inventory.withChildren(Filter(list, func(x string) bool {
 			return slices.Contains(groups, x)
-		})
+		}))
 	}
 
 	hostMap := map[string]*Host{}

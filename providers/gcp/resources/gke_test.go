@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -182,4 +182,142 @@ func TestGkeClusterCaPem(t *testing.T) {
 
 	_, err = gkeClusterCaPem("-----BEGIN CERTIFICATE-----")
 	assert.Error(t, err)
+}
+
+func TestGkeAuthorizedNetworksConfig(t *testing.T) {
+	legacy := &containerpb.MasterAuthorizedNetworksConfig{
+		Enabled:                     true,
+		GcpPublicCidrsAccessEnabled: new(true),
+	}
+	modern := &containerpb.MasterAuthorizedNetworksConfig{
+		Enabled:                           true,
+		GcpPublicCidrsAccessEnabled:       new(false),
+		PrivateEndpointEnforcementEnabled: new(true),
+	}
+
+	// Synthetic: a cluster that reports no authorized-networks config at all; no target showed this.
+	t.Run("neither config reported", func(t *testing.T) {
+		assert.Nil(t, gkeAuthorizedNetworksConfig(&containerpb.Cluster{}))
+	})
+
+	// Synthetic: a response carrying only the legacy cluster-level block; no target showed this.
+	t.Run("legacy config only", func(t *testing.T) {
+		got := gkeAuthorizedNetworksConfig(&containerpb.Cluster{
+			MasterAuthorizedNetworksConfig: legacy, //nolint:staticcheck
+		})
+		require.NotNil(t, got)
+		require.NotNil(t, got.GcpPublicCidrsAccessEnabled)
+		assert.True(t, *got.GcpPublicCidrsAccessEnabled)
+		// Absent in the response: stays nil so the field reads null, not false.
+		assert.Nil(t, got.PrivateEndpointEnforcementEnabled)
+	})
+
+	// Synthetic: both blocks present and disagreeing, the modern one wins; no target showed this.
+	t.Run("modern config wins over legacy", func(t *testing.T) {
+		got := gkeAuthorizedNetworksConfig(&containerpb.Cluster{
+			MasterAuthorizedNetworksConfig: legacy, //nolint:staticcheck
+			ControlPlaneEndpointsConfig: &containerpb.ControlPlaneEndpointsConfig{
+				IpEndpointsConfig: &containerpb.ControlPlaneEndpointsConfig_IPEndpointsConfig{
+					AuthorizedNetworksConfig: modern,
+				},
+			},
+		})
+		require.NotNil(t, got)
+		require.NotNil(t, got.GcpPublicCidrsAccessEnabled)
+		assert.False(t, *got.GcpPublicCidrsAccessEnabled)
+		require.NotNil(t, got.PrivateEndpointEnforcementEnabled)
+		assert.True(t, *got.PrivateEndpointEnforcementEnabled)
+	})
+
+	// Synthetic: IP endpoints config without an authorized-networks block falls back to legacy; no target showed this.
+	t.Run("modern endpoints config without authorized networks", func(t *testing.T) {
+		got := gkeAuthorizedNetworksConfig(&containerpb.Cluster{
+			MasterAuthorizedNetworksConfig: legacy, //nolint:staticcheck
+			ControlPlaneEndpointsConfig: &containerpb.ControlPlaneEndpointsConfig{
+				IpEndpointsConfig: &containerpb.ControlPlaneEndpointsConfig_IPEndpointsConfig{},
+			},
+		})
+		require.NotNil(t, got)
+		require.NotNil(t, got.GcpPublicCidrsAccessEnabled)
+		assert.True(t, *got.GcpPublicCidrsAccessEnabled)
+	})
+}
+
+func TestGkeClusterPrivateNodesEnabled(t *testing.T) {
+	// Synthetic: neither the network config default nor a private cluster config; no target showed this.
+	t.Run("not reported", func(t *testing.T) {
+		assert.Nil(t, gkeClusterPrivateNodesEnabled(&containerpb.Cluster{}))
+		assert.Nil(t, gkeClusterPrivateNodesEnabled(&containerpb.Cluster{
+			NetworkConfig: &containerpb.NetworkConfig{},
+		}))
+	})
+
+	// Synthetic: the network config default is explicitly false, which is not the same as absent; no target showed this.
+	t.Run("network config default false", func(t *testing.T) {
+		got := gkeClusterPrivateNodesEnabled(&containerpb.Cluster{
+			NetworkConfig: &containerpb.NetworkConfig{DefaultEnablePrivateNodes: new(false)},
+		})
+		require.NotNil(t, got)
+		assert.False(t, *got)
+	})
+
+	// Synthetic: the network config default wins over a disagreeing legacy block; no target showed this.
+	t.Run("network config default wins over private cluster config", func(t *testing.T) {
+		got := gkeClusterPrivateNodesEnabled(&containerpb.Cluster{
+			NetworkConfig:        &containerpb.NetworkConfig{DefaultEnablePrivateNodes: new(true)},
+			PrivateClusterConfig: &containerpb.PrivateClusterConfig{EnablePrivateNodes: false}, //nolint:staticcheck
+		})
+		require.NotNil(t, got)
+		assert.True(t, *got)
+	})
+
+	// Synthetic: only the legacy private cluster config is reported; no target showed this.
+	t.Run("legacy private cluster config", func(t *testing.T) {
+		got := gkeClusterPrivateNodesEnabled(&containerpb.Cluster{
+			PrivateClusterConfig: &containerpb.PrivateClusterConfig{EnablePrivateNodes: true}, //nolint:staticcheck
+		})
+		require.NotNil(t, got)
+		assert.True(t, *got)
+
+		got = gkeClusterPrivateNodesEnabled(&containerpb.Cluster{
+			PrivateClusterConfig: &containerpb.PrivateClusterConfig{},
+		})
+		require.NotNil(t, got)
+		assert.False(t, *got)
+	})
+}
+
+func TestGkeClusterDefaultKubeletReadonlyPortEnabled(t *testing.T) {
+	withKubelet := func(kc *containerpb.NodeKubeletConfig) *containerpb.Cluster {
+		return &containerpb.Cluster{
+			NodePoolDefaults: &containerpb.NodePoolDefaults{
+				NodeConfigDefaults: &containerpb.NodeConfigDefaults{NodeKubeletConfig: kc},
+			},
+		}
+	}
+
+	// Synthetic: no node pool defaults, and defaults without a kubelet setting; no target showed this.
+	t.Run("no default set", func(t *testing.T) {
+		assert.Nil(t, gkeClusterDefaultKubeletReadonlyPortEnabled(&containerpb.Cluster{}))
+		assert.Nil(t, gkeClusterDefaultKubeletReadonlyPortEnabled(withKubelet(nil)))
+		assert.Nil(t, gkeClusterDefaultKubeletReadonlyPortEnabled(withKubelet(&containerpb.NodeKubeletConfig{})))
+	})
+
+	// Synthetic: the port is explicitly closed, which reads false rather than null; no target showed this.
+	t.Run("explicitly disabled", func(t *testing.T) {
+		got := gkeClusterDefaultKubeletReadonlyPortEnabled(withKubelet(&containerpb.NodeKubeletConfig{
+			InsecureKubeletReadonlyPortEnabled: new(false),
+		}))
+		require.NotNil(t, got)
+		assert.False(t, *got)
+	})
+
+	// Synthetic: the port is explicitly open; no target showed this.
+	t.Run("explicitly enabled", func(t *testing.T) {
+		got := gkeClusterDefaultKubeletReadonlyPortEnabled(withKubelet(&containerpb.NodeKubeletConfig{
+			InsecureKubeletReadonlyPortEnabled: new(true),
+		}))
+		require.NotNil(t, got)
+		assert.True(t, *got)
+	})
 }

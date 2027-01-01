@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -41,6 +41,44 @@ func apiError(t *testing.T, status int, body string) error {
 	_, err = instance.NewAPI(client).ListServers(&instance.ListServersRequest{Zone: scw.ZoneFrPar1})
 	require.Error(t, err)
 	return err
+}
+
+// deletionStateClient is a client against an API that, like Secret Manager and
+// Key Manager, answers scheduled when scheduled_for_deletion is true and active
+// otherwise.
+func deletionStateClient(t *testing.T, active, scheduled string) *scw.Client {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		body := active
+		if r.URL.Query().Get("scheduled_for_deletion") == "true" {
+			body = scheduled
+		}
+		_, _ = w.Write([]byte(body))
+	}))
+	t.Cleanup(srv.Close)
+	client, err := scw.NewClient(
+		scw.WithAuth("SCWXXXXXXXXXXXXXXXXX", "11111111-1111-1111-1111-111111111111"),
+		scw.WithAPIURL(srv.URL),
+		scw.WithHTTPClient(srv.Client()),
+	)
+	require.NoError(t, err)
+	return client
+}
+
+func TestListBothDeletionStatesFailsOnEitherCall(t *testing.T) {
+	// Synthetic: one of the two calls fails. A list with only the other half
+	// would read as complete; no target showed this.
+	idOf := func(s *string) string { return *s }
+	for _, failing := range []bool{false, true} {
+		_, err := listBothDeletionStates(idOf, func(scheduled bool) ([]*string, error) {
+			if scheduled == failing {
+				return nil, errors.New("503")
+			}
+			return []*string{new(string)}, nil
+		})
+		assert.ErrorContains(t, err, "503")
+	}
 }
 
 func TestClassifyError(t *testing.T) {

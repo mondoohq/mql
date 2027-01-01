@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -335,6 +335,13 @@ func (a *mqlAwsS3vectorsVectorBucket) isPublic() (bool, error) {
 // access without a source-scoping condition. isPublic is its deprecated name.
 func (a *mqlAwsS3vectorsVectorBucket) hasWildcardPolicy() (bool, error) {
 	return resourceIsPublicOrUnknown(a.GetPolicyStatements(), &a.HasWildcardPolicy)
+}
+
+// externalAccountPrincipals lists the accounts other than the vector bucket's own
+// that the policy names as principals. It is null when policyStatements is,
+// which is the policy nobody was allowed to read.
+func (a *mqlAwsS3vectorsVectorBucket) externalAccountPrincipals() ([]any, error) {
+	return resourceExternalAccountPrincipals(a.GetPolicyStatements(), &a.ExternalAccountPrincipals, a.Arn.Data)
 }
 
 func (a *mqlAwsS3vectorsVectorBucket) tags() (map[string]any, error) {

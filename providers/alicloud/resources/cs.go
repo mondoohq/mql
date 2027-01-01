@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -17,6 +17,7 @@ import (
 
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers-sdk/v1/util/convert"
 	"go.mondoo.com/mql/providers/alicloud/connection"
 	"go.mondoo.com/mql/types"
 )
@@ -55,6 +56,7 @@ func (r *mqlAlicloudCs) clusters() ([]any, error) {
 	}
 
 	res := []any{}
+	sweep := newRegionSweep("ACK", "cs:GetClusters")
 	for _, region := range regions {
 		client, err := conn.CsClient(region)
 		if err != nil {
@@ -70,13 +72,12 @@ func (r *mqlAlicloudCs) clusters() ([]any, error) {
 				PageSize:   new(pageSize),
 			})
 			if err != nil {
-				// A region may not have ACK enabled or the credential may lack
-				// access there; skip it rather than failing the whole scan. Log
-				// so a transient failure leaves a trace instead of silently
-				// omitting a region's clusters.
-				log.Warn().Err(err).Str("region", region).Msg("alicloud: failed to list ACK clusters")
+				if err := sweep.failed(region, err); err != nil {
+					return nil, err
+				}
 				break
 			}
+			sweep.answered(region)
 			if resp == nil || resp.Body == nil {
 				break
 			}
@@ -102,7 +103,7 @@ func (r *mqlAlicloudCs) clusters() ([]any, error) {
 			pageNumber++
 		}
 	}
-	return res, nil
+	return sweep.result(res, &r.Clusters)
 }
 
 // mqlAlicloudCsClusterInternal caches the identifiers for the typed
@@ -580,6 +581,35 @@ type mqlAlicloudCsNodePoolInternal struct {
 	cacheSecurityGroupIds   []string
 	cacheVswitchIds         []string
 	cacheRamRoleName        string
+	cacheRdsInstanceIds     []string
+}
+
+// csKubeletConfigurationDict converts the node pool's custom kubelet
+// configuration into a dict keyed by the KubeletConfiguration parameter names.
+// It returns nil when the node pool reports no kubelet configuration, and
+// leaves out every parameter the API did not return, so an unset parameter
+// reads as null instead of as a zero value. A reported zero (readOnlyPort 0,
+// which disables the port) is kept.
+func csKubeletConfigurationDict(cfg *csclient.KubeletConfig) (map[string]any, error) {
+	if cfg == nil {
+		return nil, nil
+	}
+	return convert.JsonToDict(cfg)
+}
+
+// csNodePoolPublicIpEnabled reports whether the node pool gives its nodes a
+// public IP address: outbound internet bandwidth on the scaling group, or an
+// elastic IP bound to scaled-out nodes. It returns nil when no public IP is
+// evident and the API did not report the bandwidth, so an unread node pool
+// never reads as having no public IP.
+func csNodePoolPublicIpEnabled(internetMaxBandwidthOut *int64, bondEip *bool) *bool {
+	if tea.Int64Value(internetMaxBandwidthOut) > 0 || tea.BoolValue(bondEip) {
+		return new(true)
+	}
+	if internetMaxBandwidthOut == nil {
+		return nil
+	}
+	return new(false)
 }
 
 // newCsNodePool builds a fully populated alicloud.cs.nodePool from a
@@ -598,6 +628,9 @@ func newCsNodePool(runtime *plugin.Runtime, region, clusterID string, np *csclie
 	securityGroupIds := []string{}
 	vswitchIds := []string{}
 	ramRoleName, systemDiskKmsKeyId := "", ""
+	rdsInstanceIds := []string{}
+	var nonRootLoginEnabled, bondEip *bool
+	var internetMaxBandwidthOutPtr *int64
 	dataDisks := []any{}
 	npTags := map[string]any{}
 	if sg != nil {
@@ -619,6 +652,9 @@ func newCsNodePool(runtime *plugin.Runtime, region, clusterID string, np *csclie
 		socEnabled = tea.BoolValue(sg.SocEnabled)
 		cisEnabled = tea.BoolValue(sg.CisEnabled)
 		internetMaxBandwidthOut = tea.Int64Value(sg.InternetMaxBandwidthOut)
+		internetMaxBandwidthOutPtr = sg.InternetMaxBandwidthOut
+		nonRootLoginEnabled = sg.LoginAsNonRoot
+		rdsInstanceIds = strPtrsToStrings(sg.RdsInstances)
 		securityGroupIds = strPtrsToStrings(sg.SecurityGroupIds)
 		if len(securityGroupIds) == 0 && tea.StringValue(sg.SecurityGroupId) != "" {
 			securityGroupIds = append(securityGroupIds, *sg.SecurityGroupId)
@@ -685,6 +721,20 @@ func newCsNodePool(runtime *plugin.Runtime, region, clusterID string, np *csclie
 		autoScalingType = tea.StringValue(as.Type)
 		minInstances = tea.Int64Value(as.MinInstances)
 		maxInstances = tea.Int64Value(as.MaxInstances)
+		bondEip = as.IsBondEip
+	}
+
+	var kubeletConfig *csclient.KubeletConfig
+	if np.NodeConfig != nil {
+		kubeletConfig = np.NodeConfig.KubeletConfiguration
+	}
+	kubeletConfiguration, err := csKubeletConfigurationDict(kubeletConfig)
+	if err != nil {
+		return nil, err
+	}
+	kubeletConfigurationData := llx.NilData
+	if kubeletConfiguration != nil {
+		kubeletConfigurationData = llx.DictData(kubeletConfiguration)
 	}
 
 	// management
@@ -731,6 +781,9 @@ func newCsNodePool(runtime *plugin.Runtime, region, clusterID string, np *csclie
 		"systemDiskEncrypted":        llx.BoolData(systemDiskEncrypted),
 		"systemDiskEncryptAlgorithm": llx.StringData(systemDiskEncryptAlgorithm),
 		"keyPair":                    llx.StringData(keyPair),
+		"nonRootLoginEnabled":        llx.BoolDataPtr(nonRootLoginEnabled),
+		"publicIpEnabled":            llx.BoolDataPtr(csNodePoolPublicIpEnabled(internetMaxBandwidthOutPtr, bondEip)),
+		"kubeletConfiguration":       kubeletConfigurationData,
 		"imageType":                  llx.StringData(imageType),
 		"imageId":                    llx.StringData(imageID),
 		"instanceChargeType":         llx.StringData(instanceChargeType),
@@ -773,6 +826,7 @@ func newCsNodePool(runtime *plugin.Runtime, region, clusterID string, np *csclie
 	mqlNp.cacheSecurityGroupIds = securityGroupIds
 	mqlNp.cacheVswitchIds = vswitchIds
 	mqlNp.cacheRamRoleName = ramRoleName
+	mqlNp.cacheRdsInstanceIds = rdsInstanceIds
 	return mqlNp, nil
 }
 
@@ -818,6 +872,40 @@ func (r *mqlAlicloudCsNodePool) image() (*mqlAlicloudEcsImage, error) {
 		return nil, nil
 	}
 	return image, nil
+}
+
+// sshKeyPair resolves the key pair the nodes are launched with. As on an ECS
+// instance, a key pair that no longer resolves yields null rather than failing
+// the node pool.
+func (r *mqlAlicloudCsNodePool) sshKeyPair() (*mqlAlicloudEcsKeypair, error) {
+	name := r.KeyPair.Data
+	if name == "" {
+		r.SshKeyPair.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	keyPair, err := resolveEcsKeypair(r.MqlRuntime, r.region, name)
+	if err != nil || keyPair == nil {
+		log.Debug().Err(err).Str("keyPair", name).Str("region", r.region).
+			Msg("alicloud> could not resolve node pool key pair")
+		r.SshKeyPair.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return keyPair, nil
+}
+
+// rdsInstances resolves the RDS instances whose allowlists admit the nodes.
+func (r *mqlAlicloudCsNodePool) rdsInstances() ([]any, error) {
+	res := []any{}
+	for _, id := range r.cacheRdsInstanceIds {
+		inst, err := resolveRdsInstance(r.MqlRuntime, r.region, id)
+		if err != nil {
+			return nil, err
+		}
+		if inst != nil {
+			res = append(res, inst)
+		}
+	}
+	return res, nil
 }
 
 func (r *mqlAlicloudCsNodePool) systemDiskKmsKey() (*mqlAlicloudKmsKey, error) {

@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package inventory
@@ -44,6 +44,13 @@ exceptions:
 		_, err := FilterContextConfig([]byte("- a\n- b\n"))
 		require.Error(t, err)
 	})
+}
+
+func TestFilterContextConfigCamelCaseSecrets(t *testing.T) {
+	res, err := FilterContextConfig([]byte("privateKey: x\napiEndpoint: https://example.com\n"))
+	require.NoError(t, err)
+	assert.Nil(t, res.Content)
+	assert.Equal(t, []string{"apiEndpoint", "privateKey"}, res.SensitiveKeys)
 }
 
 func TestReadContextConfigFile(t *testing.T) {
