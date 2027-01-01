@@ -719,7 +719,7 @@ func setConnector(provider *plugin.Provider, connector *plugin.Connector, run fu
 				log.Error().Err(err).Msg("failed to parse cli arguments")
 			}
 			_ = cmd.Help()
-			return
+			os.Exit(1)
 		}
 
 		if cliRes == nil {

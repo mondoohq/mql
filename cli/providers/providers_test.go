@@ -4,12 +4,15 @@
 package providers
 
 import (
+	"os"
+	"os/exec"
 	"testing"
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/providers"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
 
@@ -96,4 +99,33 @@ func TestMarkFlagsRequiredRecordsPromptTargets(t *testing.T) {
 	cmd = &cobra.Command{Use: "x"}
 	markFlagsRequired(cmd, []plugin.Flag{{Long: "ask-thing", Option: plugin.FlagOption_AskInput}})
 	assert.Empty(t, cmd.Annotations["ask-flags"])
+}
+
+// Arguments that the provider rejects must end the command with exit code 1,
+// after the error and the help. The command exits the process, so it runs in a
+// child process. The sbom provider is always builtin and rejects an unknown
+// format while it parses the arguments.
+func TestInvalidConnectorArgsExitCode(t *testing.T) {
+	if os.Getenv("TEST_INVALID_CONNECTOR_ARGS") == "1" {
+		existing, err := providers.ListActive()
+		require.NoError(t, err)
+		root := &cobra.Command{Use: "run"}
+		attachProvidersToCmd(existing, &Command{
+			Command: root,
+			Run:     func(*cobra.Command, *providers.Runtime, *plugin.ParseCLIRes) { os.Exit(3) },
+		})
+		root.SetArgs([]string{"sbom", "file.json", "--format", "bogus"})
+		require.NoError(t, root.Execute())
+		return
+	}
+
+	cmd := exec.Command(os.Args[0], "-test.run=^TestInvalidConnectorArgsExitCode$")
+	cmd.Env = append(os.Environ(), "TEST_INVALID_CONNECTOR_ARGS=1", "MONDOO_AUTO_UPDATE=false", "PROVIDERS_PATH="+t.TempDir())
+	out, err := cmd.CombinedOutput()
+
+	var exitErr *exec.ExitError
+	require.ErrorAs(t, err, &exitErr, string(out))
+	assert.Equal(t, 1, exitErr.ExitCode())
+	assert.Contains(t, string(out), "bogus")
+	assert.Contains(t, string(out), "Usage:")
 }
