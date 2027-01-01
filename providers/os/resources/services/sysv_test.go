@@ -60,3 +60,21 @@ func TestParseSysvServicesRunning(t *testing.T) {
 	assert.Equal(t, false, running["acpid"])
 	assert.Equal(t, true, running["sshd"])
 }
+
+func TestSysvServicesRunningOutput(t *testing.T) {
+	conn, err := mock.New(0, &inventory.Asset{Platform: &inventory.Platform{Name: "centos", Family: []string{"redhat", "linux"}}},
+		mock.WithData(&mock.TomlData{Commands: map[string]*mock.Command{
+			// Measured: CentOS 6.10, 2026-12-31. sandbox exits 0 when it is stopped.
+			"service sandbox status": {Stdout: "sandbox is stopped\n"},
+			"service sshd status":    {Stdout: "openssh-daemon (pid  1372) is running...\n"},
+			"service netfs status":   {},
+			// Synthetic: a running service that lists a stopped part; no target
+			// showed this.
+			"service multi status": {Stdout: "multi is running\nhelper is stopped\n"},
+		}}))
+	require.NoError(t, err)
+
+	running, err := (&SysVServiceManager{conn: conn}).running([]string{"sandbox", "sshd", "netfs", "multi"})
+	require.NoError(t, err)
+	assert.Equal(t, map[string]bool{"sandbox": false, "sshd": true, "netfs": true, "multi": true}, running)
+}
