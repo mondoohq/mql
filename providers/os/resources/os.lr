@@ -17854,23 +17854,27 @@ apt.config {
   // Acquire::AllowInsecureRepositories, default false. True when the base
   // option or the `Binary::apt-get::` or `Binary::apt::` override of it is
   // true, since that front-end then loads unsigned repositories. apt 1.4
-  // (Debian 9) sets the `apt-get` override by default.
+  // (Debian 9) sets the `apt-get` override by default. Always true for apt
+  // 1.0 (Debian 8, Ubuntu 14.04), which accepts them whatever is configured.
   allowInsecureRepositories(params) bool
   // Whether repositories signed only with weak algorithms can be used
   //
   // Acquire::AllowWeakRepositories, default false. True when the base option
-  // or its `Binary::apt-get::` or `Binary::apt::` override is true.
+  // or its `Binary::apt-get::` or `Binary::apt::` override is true. Always true
+  // for apt 1.0, which accepts them whatever is configured.
   allowWeakRepositories(params) bool
   // Whether a signed repository may become unsigned
   //
   // Acquire::AllowDowngradeToInsecureRepositories, default false. True when
   // the base option or its `Binary::apt-get::` or `Binary::apt::` override
-  // is true.
+  // is true. Always true for apt 1.0, which accepts the change whatever is
+  // configured.
   allowDowngradeToInsecureRepositories(params) bool
   // Whether the Date of repository metadata is checked against the system clock
   //
   // Acquire::Check-Date, default true. False when the base option or its
-  // `Binary::apt-get::` or `Binary::apt::` override is false.
+  // `Binary::apt-get::` or `Binary::apt::` override is false. Always false for
+  // apt before 1.6 (Debian 9, Ubuntu 16.04), which has no such check.
   checkDate(params) bool
   // Whether recommended packages are installed with a package (APT::Install-Recommends, default true)
   installRecommends(params) bool
