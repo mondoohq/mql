@@ -764,3 +764,20 @@ func TestCollectPythonPackages_TopLevelFallbackScope(t *testing.T) {
 	write(distro, "six-1.16.0", "debian", false)
 	assert.Equal(t, map[string]bool{"six": false}, leaves(distro))
 }
+
+// Synthetic: a file that is not package metadata is an error, not a package
+// without a name.
+func TestInitPythonPackageNeedsAPackage(t *testing.T) {
+	mockFS := afero.NewMemMapFs()
+	require.NoError(t, afero.WriteFile(mockFS, "/etc/hosts", []byte("127.0.0.1 localhost\n\n"), 0o644))
+	require.NoError(t, afero.WriteFile(mockFS, "/p/METADATA", []byte("Metadata-Version: 2.1\nName: six\nVersion: 1.11.0\n\n"), 0o644))
+	rt := memFSRuntime(t, mockFS)
+
+	_, res, err := initPythonPackage(rt, map[string]*llx.RawData{"path": llx.StringData("/etc/hosts")})
+	assert.Error(t, err)
+	assert.Nil(t, res)
+
+	_, res, err = initPythonPackage(rt, map[string]*llx.RawData{"path": llx.StringData("/p/METADATA")})
+	require.NoError(t, err)
+	assert.Equal(t, "six", res.(*mqlPythonPackage).Name.Data)
+}

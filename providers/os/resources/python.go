@@ -658,6 +658,9 @@ func initPythonPackage(runtime *plugin.Runtime, args map[string]*llx.RawData) (m
 		if err != nil {
 			return nil, nil, fmt.Errorf("error parsing python package data: %s", err)
 		}
+		if pkg.Name == "" {
+			return nil, nil, fmt.Errorf("%q is not the metadata of a python package", path)
+		}
 
 		// Use newMqlPythonPackage so that deps is populated on the resource
 		res, err := newMqlPythonPackage(runtime, *pkg)
