@@ -249,7 +249,8 @@ func (l *mqlFilesFind) fsFilesFind(conn shared.Connection, from string, maxDepth
 
 	// The native search knows no broken links: it finds every link, and a
 	// link whose target cannot be read is kept below.
-	if typ == filesfind.TypeBrokenLink {
+	brokenLink := typ == filesfind.TypeBrokenLink
+	if brokenLink {
 		typ = "l"
 	}
 
@@ -257,7 +258,7 @@ func (l *mqlFilesFind) fsFilesFind(conn shared.Connection, from string, maxDepth
 	if err != nil {
 		return found, err
 	}
-	keep, err := l.nativeFileTests(conn)
+	keep, err := l.nativeFileTests(conn, brokenLink)
 	if err != nil {
 		return nil, err
 	}
@@ -286,8 +287,7 @@ func (l *mqlFilesFind) fsFilesFind(conn shared.Connection, from string, maxDepth
 // nativeFileTests returns the test of a native search for brokenLink, noUser
 // and noGroup, nil when none is set. The native search runs on a disk, image
 // or snapshot, so the accounts come from its own /etc/passwd and /etc/group.
-func (l *mqlFilesFind) nativeFileTests(conn shared.Connection) (func(string) (bool, error), error) {
-	brokenLink := strings.TrimSpace(l.Type.Data) == filesfind.TypeBrokenLink
+func (l *mqlFilesFind) nativeFileTests(conn shared.Connection, brokenLink bool) (func(string) (bool, error), error) {
 	if !brokenLink && !l.NoUser.Data && !l.NoGroup.Data {
 		return nil, nil
 	}

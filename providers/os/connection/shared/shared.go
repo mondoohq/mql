@@ -182,9 +182,11 @@ var FindTypes = map[string]string{
 // exist. find has no letter for it, so each search tests for it itself.
 const FindTypeBrokenLink = "brokenLink"
 
-// ParseFindType returns find's one-letter type for a files.find type, ""
-// for an empty one and FindTypeBrokenLink for that type. An unknown type is an error: the search used to ignore
-// it, so a typo matched every file on one connection and none on another.
+// ParseFindType returns find's one-letter type for a files.find type, "" for an
+// empty one and FindTypeBrokenLink for that type.
+//
+// An unknown type is an error. The search used to ignore it, so a typo matched
+// every file on one connection and none on another.
 func ParseFindType(typ string) (string, error) {
 	typ = strings.TrimSpace(typ)
 	if typ == "" {
