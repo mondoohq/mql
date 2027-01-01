@@ -1427,7 +1427,7 @@ files.find {
   xdev bool
   // Restrict results to a single file type
   //
-  // One of file, directory, link, brokenLink, character, block, or socket.
+  // One of file, directory, link, brokenLink, character, block, socket, or fifo.
   // Empty matches every type. brokenLink matches symlinks whose target does
   // not exist, for example `files.find(from: "/", localOnly: true, type: "brokenLink")`.
   type string

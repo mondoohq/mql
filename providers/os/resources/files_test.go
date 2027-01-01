@@ -130,7 +130,7 @@ func TestFilesFindForwardsMountScope(t *testing.T) {
 		rt := memFSRuntime(t, f)
 		res, err := CreateResource(rt, "files.find", map[string]*llx.RawData{"from": llx.StringData("/etc"), "xdev": llx.BoolData(cross)})
 		require.NoError(t, err)
-		found, err := res.(*mqlFilesFind).fsFilesFind(rt.Connection.(shared.Connection), "/etc", nil, nil)
+		found, err := res.(*mqlFilesFind).fsFilesFind(rt.Connection.(shared.Connection), "/etc", nil, nil, "")
 		require.NoError(t, err)
 		require.Equal(t, []string{"/etc/example.conf"}, found)
 		require.Equal(t, []bool{cross}, f.cross)
@@ -449,7 +449,7 @@ func newFilesFind(t *testing.T, platform *inventory.Platform, mounts string, gnu
 
 // findCommand is the command of a search of the whole tree below from.
 func findCommand(l *mqlFilesFind) string {
-	cmd, _ := l.unixFindCommand(l.From.Data, nil, filesfind.FindFlavor{GNU: l.hasGNUFind()}, nil, filesfind.FileTests{})
+	cmd, _ := l.unixFindCommand(l.From.Data, l.Type.Data, nil, filesfind.FindFlavor{GNU: l.hasGNUFind()}, nil, filesfind.FileTests{})
 	return cmd
 }
 
@@ -489,7 +489,7 @@ func TestFilesFindPrunesMountsOnBtrfs(t *testing.T) {
 	// Synthetic: the command gets the clean path, so the output has to be
 	// split on that one and not on the path as it was given.
 	l = newFilesFind(t, sles, mounts, true)
-	cmd, from := l.unixFindCommand("/srv//g05files/", nil, filesfind.FindFlavor{GNU: true}, nil, filesfind.FileTests{})
+	cmd, from := l.unixFindCommand("/srv//g05files/", "", nil, filesfind.FindFlavor{GNU: true}, nil, filesfind.FileTests{})
 	assert.Contains(t, cmd, `find -L '/srv/g05files' \( `)
 	assert.Equal(t, "/srv/g05files", from)
 

@@ -22,7 +22,7 @@ import (
 )
 
 func TestFindFilesMatcher(t *testing.T) {
-	possibleTypes := []byte{'b', 'c', 'd', 'p', 'f', 'l'}
+	possibleTypes := []byte{'b', 'c', 'd', 'p', 'f', 'l', 's'}
 	possibleModes := []fs.FileMode{
 		fs.ModeDevice,
 		fs.ModeDevice | fs.ModeCharDevice,
@@ -30,6 +30,7 @@ func TestFindFilesMatcher(t *testing.T) {
 		fs.ModeNamedPipe,
 		fs.ModePerm,
 		fs.ModeSymlink,
+		fs.ModeSocket,
 	}
 	t.Run("type matching", func(t *testing.T) {
 		testCases := []struct {
@@ -59,6 +60,10 @@ func TestFindFilesMatcher(t *testing.T) {
 			{
 				typ:     fs.ModeNamedPipe,
 				matches: 'p',
+			},
+			{
+				typ:     fs.ModeSocket,
+				matches: 's',
 			},
 		}
 

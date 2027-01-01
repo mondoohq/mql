@@ -29,7 +29,7 @@ func TestWindowsPowershellCmdGeneration(t *testing.T) {
 		{
 			TestTitle: "basic file search",
 			From:      "C:\\Users\\john\\.aws",
-			FileType:  "file",
+			FileType:  "f",
 			ExpectedCmd: `$Path = 'C:\Users\john\.aws'
 
 $items = @(Get-Item -LiteralPath $Path -Force -ErrorAction SilentlyContinue)
@@ -43,7 +43,7 @@ $items | Select-Object -ExpandProperty FullName
 		{
 			TestTitle: "directory search with depth",
 			From:      "C:\\Program Files",
-			FileType:  "directory",
+			FileType:  "d",
 			Depth:     &depth1,
 			ExpectedCmd: `$Path = 'C:\Program Files'
 
@@ -116,7 +116,7 @@ $items | Select-Object -ExpandProperty FullName
 		{
 			TestTitle: "symlink search",
 			From:      "C:\\Links",
-			FileType:  "symlink",
+			FileType:  "l",
 			ExpectedCmd: `$Path = 'C:\Links'
 
 $items = @(Get-Item -LiteralPath $Path -Force -ErrorAction SilentlyContinue)
@@ -124,6 +124,20 @@ if ($items.Count -eq 1 -and $items[0].PSIsContainer) {
   $items += @(Get-ChildItem -LiteralPath $Path -Force -ErrorAction SilentlyContinue -Recurse)
 }
 $items = $items | Where-Object { $_.LinkType -ne $null }
+$items | Select-Object -ExpandProperty FullName
+`,
+		},
+		{
+			TestTitle: "a type Windows does not have matches nothing",
+			From:      "C:\\Links",
+			FileType:  "s",
+			ExpectedCmd: `$Path = 'C:\Links'
+
+$items = @(Get-Item -LiteralPath $Path -Force -ErrorAction SilentlyContinue)
+if ($items.Count -eq 1 -and $items[0].PSIsContainer) {
+  $items += @(Get-ChildItem -LiteralPath $Path -Force -ErrorAction SilentlyContinue -Recurse)
+}
+$items = $items | Where-Object { $false }
 $items | Select-Object -ExpandProperty FullName
 `,
 		},
@@ -153,7 +167,7 @@ $items | Select-Object -ExpandProperty FullName
 		{
 			TestTitle: "combined filters - file type, search, and depth",
 			From:      "C:\\Projects",
-			FileType:  "file",
+			FileType:  "f",
 			Search:    "*.go",
 			Depth:     &depth5,
 			ExpectedCmd: `$Path = 'C:\Projects'
@@ -170,7 +184,7 @@ $items | Select-Object -ExpandProperty FullName
 		{
 			TestTitle:  "all filters combined",
 			From:       "C:\\Source",
-			FileType:   "file",
+			FileType:   "f",
 			Search:     "*.txt",
 			Regex:      ".*test.*",
 			Permission: 0o644,
