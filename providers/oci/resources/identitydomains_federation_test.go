@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -104,5 +104,65 @@ func TestOciSettingBoolAndInt(t *testing.T) {
 		var i plugin.TValue[int64]
 		assert.Equal(t, int64(90), ociSettingInt(setting, &i, retention))
 		assert.False(t, i.IsNull())
+	})
+}
+
+func TestOciIdpGroupMappings(t *testing.T) {
+	// Synthetic: an identity provider listing shaped after the SCIM schema of
+	// IdentityProvider, decoded by the SDK. It maps two asserted groups to
+	// domain groups, repeats one pair, and holds one entry naming neither
+	// side. No target showed this.
+	var provider identitydomains.IdentityProvider
+	require.NoError(t, json.Unmarshal([]byte(`{
+		"id": "idp-1",
+		"jitUserProvGroupMappings": [
+			{"idpGroup": "entra-cloud-admins", "value": "grp-admins", "$ref": "https://idcs.example/admin/v1/Groups/grp-admins"},
+			{"idpGroup": "entra-auditors", "value": "grp-auditors", "$ref": "https://idcs.example/admin/v1/Groups/grp-auditors"},
+			{"idpGroup": "entra-cloud-admins", "value": "grp-admins", "$ref": "https://idcs.example/admin/v1/Groups/grp-admins"},
+			{}
+		]
+	}`), &provider))
+	require.Len(t, provider.JitUserProvGroupMappings, 4)
+
+	mappings := ociIdpGroupMappings("domain-1", "idp-1", provider.JitUserProvGroupMappings)
+
+	assert.Equal(t, []ociIdpGroupMapping{
+		{
+			key:      "domain-1/identityProvider/idp-1/groupMapping/grp-admins/entra-cloud-admins",
+			idpGroup: "entra-cloud-admins",
+			groupID:  "grp-admins",
+		},
+		{
+			key:      "domain-1/identityProvider/idp-1/groupMapping/grp-auditors/entra-auditors",
+			idpGroup: "entra-auditors",
+			groupID:  "grp-auditors",
+		},
+	}, mappings)
+
+	t.Run("one asserted group mapped to two domain groups keeps both", func(t *testing.T) {
+		// Synthetic: the same asserted group granting two memberships; no
+		// target showed this.
+		fanOut := ociIdpGroupMappings("domain-1", "idp-1", []identitydomains.IdentityProviderJitUserProvGroupMappings{
+			{IdpGroup: new("entra-ops"), Value: new("grp-a")},
+			{IdpGroup: new("entra-ops"), Value: new("grp-b")},
+		})
+		require.Len(t, fanOut, 2)
+		assert.NotEqual(t, fanOut[0].key, fanOut[1].key)
+	})
+
+	t.Run("the same pair on two providers has two keys", func(t *testing.T) {
+		// Synthetic: two providers of one domain mapping the same pair; no
+		// target showed this.
+		pair := []identitydomains.IdentityProviderJitUserProvGroupMappings{
+			{IdpGroup: new("entra-ops"), Value: new("grp-a")},
+		}
+		first := ociIdpGroupMappings("domain-1", "idp-1", pair)
+		second := ociIdpGroupMappings("domain-1", "idp-2", pair)
+		assert.NotEqual(t, first[0].key, second[0].key)
+	})
+
+	t.Run("a provider without mappings has an empty list", func(t *testing.T) {
+		// Synthetic: jitUserProvGroupMappings absent; no target showed this.
+		assert.Empty(t, ociIdpGroupMappings("domain-1", "idp-1", nil))
 	})
 }

@@ -1,10 +1,11 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package provider
 
 import (
 	"maps"
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -145,4 +146,21 @@ func TestSiteKeyKeepsThePath(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, want, siteKey(u), raw)
 	}
+}
+
+// Synthetic: --path . is the directory mql runs in, stored as an absolute path.
+func TestParseCLIMakesThePathAbsolute(t *testing.T) {
+	dir := t.TempDir()
+	t.Chdir(dir)
+	res, err := Init().ParseCLI(&plugin.ParseCLIReq{
+		Connector: "wordpress",
+		Args:      []string{"www.example.com"},
+		Flags:     map[string]*llx.Primitive{"path": llx.StringPrimitive(".")},
+	})
+	require.NoError(t, err)
+	want, err := filepath.EvalSymlinks(dir)
+	require.NoError(t, err)
+	got, err := filepath.EvalSymlinks(filepath.FromSlash(res.Asset.Connections[0].Options["path"]))
+	require.NoError(t, err)
+	assert.Equal(t, want, got)
 }

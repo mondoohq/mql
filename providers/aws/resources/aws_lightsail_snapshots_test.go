@@ -1,14 +1,19 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/service/ec2"
+	ec2types "github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	"github.com/aws/aws-sdk-go-v2/service/lightsail"
 	lightsail_types "github.com/aws/aws-sdk-go-v2/service/lightsail/types"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestLightsailSnapshotArgs(t *testing.T) {
@@ -31,4 +36,33 @@ func TestLightsailSnapshotArgs(t *testing.T) {
 	assert.Nil(t, instance["fullSizeBytes"].Value, "the size is unknown until the snapshot is done, not zero")
 	assert.Equal(t, "web", instance["sourceInstanceName"].Value)
 	assert.Equal(t, "debian_12", instance["blueprintId"].Value)
+}
+
+func TestLightsailStaticIps(t *testing.T) {
+	// Measured: one address that was free, then attached to an instance, eu-west-3, 2026-12-29.
+	// Synthetic: two pages, and the names.
+	rt := testRuntime()
+	rt.Connection = stubAwsConn(t, func(params any) (any, error) {
+		switch in := params.(type) {
+		case *ec2.DescribeRegionsInput:
+			return &ec2.DescribeRegionsOutput{Regions: []ec2types.Region{{RegionName: aws.String("us-east-1")}}}, nil
+		case *lightsail.GetStaticIpsInput:
+			if in.PageToken == nil {
+				return &lightsail.GetStaticIpsOutput{NextPageToken: aws.String("next"), StaticIps: []lightsail_types.StaticIp{
+					{Arn: aws.String("arn:1"), IpAddress: aws.String("192.0.2.1"), IsAttached: aws.Bool(true), AttachedTo: aws.String("web")},
+				}}, nil
+			}
+			return &lightsail.GetStaticIpsOutput{StaticIps: []lightsail_types.StaticIp{{Arn: aws.String("arn:2"), IsAttached: aws.Bool(false)}}}, nil
+		}
+		return nil, fmt.Errorf("unexpected call %T", params)
+	})
+	got := (&mqlAwsLightsail{MqlRuntime: rt}).GetStaticIps()
+	require.NoError(t, got.Error)
+	require.Len(t, got.Data, 2)
+	attached, free := got.Data[0].(*mqlAwsLightsailStaticIp), got.Data[1].(*mqlAwsLightsailStaticIp)
+	assert.Equal(t, "192.0.2.1", attached.IpAddress.Data)
+	assert.True(t, attached.IsAttached.Data)
+	assert.Equal(t, "web", attached.cacheInstanceName)
+	assert.False(t, free.IsAttached.Data)
+	assert.True(t, free.GetAttachedTo().IsNull())
 }

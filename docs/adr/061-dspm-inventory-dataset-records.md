@@ -29,7 +29,7 @@ the same records. No schema exists for this inventory.
 
 A store reference is an edge from the repository to a store the scanner
 usually never scanned. Scans already report edges as `AssetRelationship`
-(ADR 030), and ADR 060 gives that message the kinds, evidence and attributes
+(ADR 030), and ADR 060 gives that message the kinds and attributes
 a store reference needs, so the platform reads a dataset edge as it reads a
 scan edge.
 
@@ -89,7 +89,6 @@ connects to is an `inventory.AssetRelationship` (ADR 060):
   region); otherwise a claim names it: `cloud-resource` (`type`, `name`)
   for `declares`, `database-endpoint` (`scheme`, `host`, `port`,
   `database`) for `connects-to`.
-- `evidence`: `RELATIONSHIP_EVIDENCE_DECLARED`.
 - `attributes`: the kind's keys in `inventory.RelationshipKinds`.
   `declares`: `resource_address`, `root_module_dir`, `resolution`, `line`.
   `connects-to`: `resolution`, `line`. `line` is a positive integer;
@@ -102,8 +101,14 @@ and the declaring resource's details are attributes, and `resolved` and
 
 `ValidateStoreRelationship` checks a record: `AssetRelationship.Validate`
 (the kind's rules, a stub carrying identity only), one of the two kinds, a
-`file` from anchor and declared evidence. `Write` and `Read` call it and
-refuse a record that fails with `ErrInvalidRecord`.
+`file` from anchor. `Write` and `Read` call it and refuse a record that
+fails with `ErrInvalidRecord`.
+
+A store relationship has no `evidence`: ADR 060 removed field 7 from
+`AssetRelationship`. A dataset written while that field existed set it to
+`RELATIONSHIP_EVIDENCE_DECLARED` on every store relationship; `Read`
+still accepts such a dataset and keeps the value as an unknown field
+(`TestReadOldEvidence`).
 
 ### 4. An unreadable reference is not an edge
 

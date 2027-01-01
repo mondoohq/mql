@@ -1,7 +1,7 @@
 {
   "provider": "aws",
-  "version": "14.34.0",
-  "generated_at": "2026-12-29T00:00:32-05:00",
+  "version": "14.36.0",
+  "generated_at": "2026-12-29T17:43:38-05:00",
   "permissions": [
     "access-analyzer:GetFinding",
     "access-analyzer:ListAnalyzers",
@@ -121,6 +121,7 @@
     "backup:ListLegalHolds",
     "backup:ListProtectedResources",
     "backup:ListRecoveryPointsByBackupVault",
+    "backup:ListReportPlans",
     "backup:ListScanJobs",
     "backup:ListTags",
     "batch:DescribeComputeEnvironments",
@@ -193,6 +194,7 @@
     "bedrock:GetModelImportJob",
     "bedrock:GetModelInvocationJob",
     "bedrock:GetModelInvocationLoggingConfiguration",
+    "bedrock:GetPrompt",
     "bedrock:GetResourcePolicy",
     "bedrock:ListAgentActionGroups",
     "bedrock:ListAgentAliases",
@@ -286,8 +288,10 @@
     "codeartifact:ListPackages",
     "codeartifact:ListRepositories",
     "codeartifact:ListTagsForResource",
+    "codebuild:BatchGetBuilds",
     "codebuild:BatchGetProjects",
     "codebuild:BatchGetReportGroups",
+    "codebuild:ListBuildsForProject",
     "codebuild:ListProjects",
     "codebuild:ListReportGroups",
     "codedeploy:BatchGetApplications",
@@ -403,6 +407,8 @@
     "directconnect:DescribeConnections",
     "directconnect:DescribeDirectConnectGateways",
     "directconnect:DescribeVirtualInterfaces",
+    "dlm:GetLifecyclePolicies",
+    "dlm:GetLifecyclePolicy",
     "dms:DescribeEndpoints",
     "dms:DescribeReplicationInstances",
     "dms:DescribeReplicationSubnetGroups",
@@ -418,10 +424,12 @@
     "drs:GetReplicationConfiguration",
     "ds:DescribeClientAuthenticationSettings",
     "ds:DescribeDirectories",
+    "ds:DescribeEventTopics",
     "ds:DescribeLDAPSSettings",
     "ds:DescribeSettings",
     "ds:DescribeSharedDirectories",
     "ds:DescribeTrusts",
+    "ds:GetSnapshotLimits",
     "ds:ListCertificates",
     "ds:ListLogSubscriptions",
     "ds:ListTagsForResource",
@@ -672,6 +680,7 @@
     "glue:GetDatabases",
     "glue:GetJob",
     "glue:GetJobs",
+    "glue:GetMLTransforms",
     "glue:GetResourcePolicies",
     "glue:GetSchema",
     "glue:GetSecurityConfiguration",
@@ -683,6 +692,7 @@
     "glue:ListSchemas",
     "glue:ListWorkflows",
     "guardduty:DescribePublishingDestination",
+    "guardduty:GetAdministratorAccount",
     "guardduty:GetCoverageStatistics",
     "guardduty:GetCustomDetectionRule",
     "guardduty:GetCustomDetectionRuleAssociation",
@@ -788,6 +798,7 @@
     "kafka:ListClusterOperationsV2",
     "kafka:ListClustersV2",
     "kafka:ListConfigurations",
+    "kafka:ListKafkaVersions",
     "kafka:ListNodes",
     "kafka:ListReplicators",
     "kafka:ListScramSecrets",
@@ -879,6 +890,7 @@
     "lightsail:GetInstances",
     "lightsail:GetLoadBalancers",
     "lightsail:GetRelationalDatabases",
+    "lightsail:GetStaticIps",
     "logs:DescribeAccountPolicies",
     "logs:DescribeDeliveries",
     "logs:DescribeDeliveryDestinations",
@@ -1098,6 +1110,9 @@
     "rekognition:ListProjectPolicies",
     "rekognition:ListStreamProcessors",
     "rekognition:ListTagsForResource",
+    "rolesanywhere:ListProfiles",
+    "rolesanywhere:ListTagsForResource",
+    "rolesanywhere:ListTrustAnchors",
     "route53:GetDNSSEC",
     "route53:GetHealthCheck",
     "route53:GetHealthCheckStatus",
@@ -1445,6 +1460,8 @@
     "wafv2:ListRuleGroups",
     "wafv2:ListTagsForResource",
     "wafv2:ListWebACLs",
+    "wellarchitected:ListTagsForResource",
+    "wellarchitected:ListWorkloads",
     "wisdom:GetAIGuardrail",
     "wisdom:GetAIPrompt",
     "wisdom:GetAssistant",
@@ -2239,6 +2256,12 @@
       "source_file": "aws_backups.go"
     },
     {
+      "permission": "backup:ListReportPlans",
+      "service": "backup",
+      "action": "ListReportPlans",
+      "source_file": "aws_backup_settings.go"
+    },
+    {
       "permission": "backup:ListScanJobs",
       "service": "backup",
       "action": "ListScanJobs",
@@ -2681,6 +2704,12 @@
       "service": "bedrock",
       "action": "GetModelInvocationLoggingConfiguration",
       "source_file": "aws_bedrock.go"
+    },
+    {
+      "permission": "bedrock:GetPrompt",
+      "service": "bedrock",
+      "action": "GetPrompt",
+      "source_file": "aws_bedrock_enrichment.go"
     },
     {
       "permission": "bedrock:GetResourcePolicy",
@@ -3265,6 +3294,12 @@
       "source_file": "aws_codeartifact.go"
     },
     {
+      "permission": "codebuild:BatchGetBuilds",
+      "service": "codebuild",
+      "action": "BatchGetBuilds",
+      "source_file": "aws_codebuild.go"
+    },
+    {
       "permission": "codebuild:BatchGetProjects",
       "service": "codebuild",
       "action": "BatchGetProjects",
@@ -3274,6 +3309,12 @@
       "permission": "codebuild:BatchGetReportGroups",
       "service": "codebuild",
       "action": "BatchGetReportGroups",
+      "source_file": "aws_codebuild.go"
+    },
+    {
+      "permission": "codebuild:ListBuildsForProject",
+      "service": "codebuild",
+      "action": "ListBuildsForProject",
       "source_file": "aws_codebuild.go"
     },
     {
@@ -3967,6 +4008,18 @@
       "source_file": "aws_directconnect.go"
     },
     {
+      "permission": "dlm:GetLifecyclePolicies",
+      "service": "dlm",
+      "action": "GetLifecyclePolicies",
+      "source_file": "aws_dlm.go"
+    },
+    {
+      "permission": "dlm:GetLifecyclePolicy",
+      "service": "dlm",
+      "action": "GetLifecyclePolicy",
+      "source_file": "aws_dlm.go"
+    },
+    {
       "permission": "dms:DescribeEndpoints",
       "service": "dms",
       "action": "DescribeEndpoints",
@@ -4063,6 +4116,12 @@
       "source_file": "aws_workdocs.go"
     },
     {
+      "permission": "ds:DescribeEventTopics",
+      "service": "ds",
+      "action": "DescribeEventTopics",
+      "source_file": "aws_directoryservice.go"
+    },
+    {
       "permission": "ds:DescribeLDAPSSettings",
       "service": "ds",
       "action": "DescribeLDAPSSettings",
@@ -4084,6 +4143,12 @@
       "permission": "ds:DescribeTrusts",
       "service": "ds",
       "action": "DescribeTrusts",
+      "source_file": "aws_directoryservice.go"
+    },
+    {
+      "permission": "ds:GetSnapshotLimits",
+      "service": "ds",
+      "action": "GetSnapshotLimits",
       "source_file": "aws_directoryservice.go"
     },
     {
@@ -5677,6 +5742,12 @@
       "source_file": "aws_glue.go"
     },
     {
+      "permission": "glue:GetMLTransforms",
+      "service": "glue",
+      "action": "GetMLTransforms",
+      "source_file": "aws_glue_mltransforms.go"
+    },
+    {
       "permission": "glue:GetResourcePolicies",
       "service": "glue",
       "action": "GetResourcePolicies",
@@ -5713,6 +5784,12 @@
       "source_file": "aws_glue.go"
     },
     {
+      "permission": "glue:GetTags",
+      "service": "glue",
+      "action": "GetTags",
+      "source_file": "aws_glue_mltransforms.go"
+    },
+    {
       "permission": "glue:GetTriggers",
       "service": "glue",
       "action": "GetTriggers",
@@ -5740,6 +5817,12 @@
       "permission": "guardduty:DescribePublishingDestination",
       "service": "guardduty",
       "action": "DescribePublishingDestination",
+      "source_file": "aws_guardduty.go"
+    },
+    {
+      "permission": "guardduty:GetAdministratorAccount",
+      "service": "guardduty",
+      "action": "GetAdministratorAccount",
       "source_file": "aws_guardduty.go"
     },
     {
@@ -6379,6 +6462,12 @@
       "source_file": "aws_msk.go"
     },
     {
+      "permission": "kafka:ListKafkaVersions",
+      "service": "kafka",
+      "action": "ListKafkaVersions",
+      "source_file": "aws_msk.go"
+    },
+    {
       "permission": "kafka:ListNodes",
       "service": "kafka",
       "action": "ListNodes",
@@ -6935,6 +7024,12 @@
       "service": "lightsail",
       "action": "GetRelationalDatabases",
       "source_file": "aws_lightsail.go"
+    },
+    {
+      "permission": "lightsail:GetStaticIps",
+      "service": "lightsail",
+      "action": "GetStaticIps",
+      "source_file": "aws_lightsail_snapshots.go"
     },
     {
       "permission": "logs:DescribeAccountPolicies",
@@ -8203,6 +8298,12 @@
       "source_file": "aws_documentdb.go"
     },
     {
+      "permission": "rds:DescribeDBSubnetGroups",
+      "service": "rds",
+      "action": "DescribeDBSubnetGroups",
+      "source_file": "aws_neptune.go"
+    },
+    {
       "permission": "rds:DescribeEventSubscriptions",
       "service": "rds",
       "action": "DescribeEventSubscriptions",
@@ -8381,6 +8482,24 @@
       "service": "rekognition",
       "action": "ListTagsForResource",
       "source_file": "aws_rekognition.go"
+    },
+    {
+      "permission": "rolesanywhere:ListProfiles",
+      "service": "rolesanywhere",
+      "action": "ListProfiles",
+      "source_file": "aws_rolesanywhere.go"
+    },
+    {
+      "permission": "rolesanywhere:ListTagsForResource",
+      "service": "rolesanywhere",
+      "action": "ListTagsForResource",
+      "source_file": "aws_rolesanywhere.go"
+    },
+    {
+      "permission": "rolesanywhere:ListTrustAnchors",
+      "service": "rolesanywhere",
+      "action": "ListTrustAnchors",
+      "source_file": "aws_rolesanywhere.go"
     },
     {
       "permission": "route53:GetDNSSEC",
@@ -10517,6 +10636,18 @@
       "service": "wafv2",
       "action": "ListWebACLs",
       "source_file": "aws_waf.go"
+    },
+    {
+      "permission": "wellarchitected:ListTagsForResource",
+      "service": "wellarchitected",
+      "action": "ListTagsForResource",
+      "source_file": "aws_wellarchitected.go"
+    },
+    {
+      "permission": "wellarchitected:ListWorkloads",
+      "service": "wellarchitected",
+      "action": "ListWorkloads",
+      "source_file": "aws_wellarchitected.go"
     },
     {
       "permission": "wisdom:GetAIGuardrail",

@@ -1,10 +1,9 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package printer
 
 import (
-	"errors"
 	"sort"
 	"strconv"
 	"strings"
@@ -50,13 +49,10 @@ func (print *Printer) kindColor(kind llx.ErrorKind, text string) string {
 	return print.Error(text)
 }
 
-// classified returns err's classification, or nil when it has none.
+// classified returns err's classification, or nil when it has none. For
+// errors collected from a list, the first classified one names the kind.
 func classified(err error) *llx.Error {
-	var e *llx.Error
-	if !errors.As(err, &e) || e.Kind == llx.ErrorKind_ERROR_KIND_UNSPECIFIED {
-		return nil
-	}
-	return e
+	return llx.Classified(err)
 }
 
 // describeError names the kind, the partition, and the permissions, e.g.

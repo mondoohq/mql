@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package plugin
@@ -276,7 +276,10 @@ func (s *Service) GetData(req *DataReq) (*DataRes, error) {
 		//    recording. We attempt to create the resource from the recording.
 		// 2. The resource was created via a different connection's runtime (e.g.,
 		//    cross-provider shared resources in K8s). We search sibling runtimes.
-		// 3. The caller is wrong (possibly a mixup with IDs).
+		// 3. The resource is named by a relationship another asset stores,
+		//    and a query followed it here before anything on this asset
+		//    created the resource. The provider finds it by its id.
+		// 4. The caller is wrong (possibly a mixup with IDs).
 		if runtime.HasRecording {
 			args, err := runtime.ResourceFromRecording(req.Resource, req.ResourceId)
 			if err != nil {
@@ -287,16 +290,43 @@ func (s *Service) GetData(req *DataReq) (*DataRes, error) {
 			if err != nil {
 				return nil, errors.New("attempted to create resource '" + req.Resource + "' (id: " + req.ResourceId + ") from recording failed: " + err.Error())
 			}
-		} else if resource, ok = s.findResourceInRuntimes(req.Connection, resourceKey); ok {
-			// Safe: shared resources that hit this path are fully resolved at creation
-			// time and don't lazy-load fields through MqlRuntime.
-			runtime.Resources.Set(resourceKey, resource)
 		} else {
-			return nil, errors.New("resource '" + req.Resource + "' (id: " + req.ResourceId + ") doesn't exist")
+			// The runtime itself is asked before the other runtimes are
+			// searched: a resource of another connection with the same id can
+			// belong to another asset.
+			resource, err = findResource(runtime, req.Resource, req.ResourceId)
+			if err != nil {
+				return nil, err
+			}
+			if resource == nil {
+				if resource, ok = s.findResourceInRuntimes(req.Connection, resourceKey); !ok {
+					return nil, errors.New("resource '" + req.Resource + "' (id: " + req.ResourceId + ") doesn't exist")
+				}
+				// Safe: shared resources that hit this path are fully resolved at creation
+				// time and don't lazy-load fields through MqlRuntime.
+				runtime.Resources.Set(resourceKey, resource)
+			}
 		}
 	}
 
 	return runtime.GetData(resource, req.Field, args), nil
+}
+
+// findResource asks the runtime's FindResource for a resource that has not
+// been created yet. It returns nil and no error when the runtime has none.
+func findResource(runtime *Runtime, name string, id string) (Resource, error) {
+	if runtime.FindResource == nil {
+		return nil, nil
+	}
+	resource, err := runtime.FindResource(runtime, name, id)
+	if err != nil {
+		return nil, errors.New("failed to find resource '" + name + "' (id: " + id + "): " + err.Error())
+	}
+	if resource == nil {
+		return nil, nil
+	}
+	runtime.Resources.Set(name+"\x00"+id, resource)
+	return resource, nil
 }
 
 // findResourceInRuntimes searches all runtimes for a resource by key. This

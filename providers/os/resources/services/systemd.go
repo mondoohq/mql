@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package services
@@ -168,14 +168,15 @@ func applySystemdUnitFileState(service *Service, unitFileState string) {
 	// systemd 237 (Ubuntu 18.04) reports an enabled instance of a template
 	// as "indirect", the template's own state, while is-enabled answers for
 	// the instance
-	service.needsIsEnabled = unitFileState == "bad" || unitFileState == "generated" ||
+	service.needsIsEnabled = unitFileState == "bad" || unitFileState == "generated" || unitFileState == "" ||
 		(unitFileState == "indirect" && isSystemdInstanceName(service.Name))
 }
 
 // resolveWithIsEnabled asks `systemctl is-enabled` about each service whose
-// unit-file state systemctl reported as "bad" or "generated". Neither says
-// whether the service starts at boot. systemd 219 (RHEL 7) reports every SysV
-// init script as "bad", and Debian's systemd (232 to 257) reports one as
+// unit-file state systemctl reported as "bad" or "generated", or left empty.
+// None of these says whether the service starts at boot. systemd 219 (RHEL 7)
+// reports every SysV init script as "bad", systemd 215 (Debian 8) reports no
+// state for one, and Debian's systemd (232 to 257) reports one as
 // "generated" (systemd-sysv-generator wrote its unit), so a service enabled
 // with chkconfig or update-rc.d read enabled=false. is-enabled hands a SysV
 // service to chkconfig or systemd-sysv-install, which answer from the runlevel
