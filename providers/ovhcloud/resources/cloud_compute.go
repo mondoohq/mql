@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -21,8 +21,27 @@ type mqlOvhcloudCloudProjectInternal struct {
 	instanceIndex lazyIndex[any]
 	volumesByInst lazyIndex[[]string]
 
+	volumeIndex       lazyIndex[any]
+	snapshotsByVolume lazyIndex[[]any]
+	backupsByVolume   lazyIndex[[]any]
+	// backupRefusals holds, per region, the refusal that left the region out
+	// of volumeBackups. It is written before the list is returned.
+	backupRefusalsMu sync.Mutex
+	backupRefusals   map[string]error
+
+	securityGroupIndex lazyIndex[any]
+	instanceBindings   lazyIndex[instanceBinding]
+	instancesByGroup   lazyIndex[[]any]
+
+	floatingIPInstances lazyIndex[string]
+	floatingIPsByInst   lazyIndex[[]any]
+
 	listenersMu       sync.Mutex
 	listenersByRegion map[string][]listenerRecord
+
+	poolsByRegion          regionLists[poolRecord]
+	healthMonitorsByRegion regionLists[healthMonitorRecord]
+	l7PoliciesByRegion     regionLists[l7PolicyRecord]
 }
 
 // volumeRecord is one element of GET /cloud/project/{serviceName}/volume.

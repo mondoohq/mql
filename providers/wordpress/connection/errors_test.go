@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package connection
@@ -67,6 +67,29 @@ func TestKindOfMissingAndRefusedCredentials(t *testing.T) {
 	assert.Equal(t, unauthenticated, detail.Kind)
 	assert.Equal(t, llx.ErrorScope_ERROR_SCOPE_ASSET, detail.Scope)
 	assert.ErrorContains(t, err, "HTTP 401")
+}
+
+// Synthetic: what the XML-RPC sign-in fails with. A wrong password is fault
+// 403; a status a web server sends without a fault is classified by the
+// status, and a 405 from the web server makes no claim.
+func TestKindOfAnXMLRPCSignIn(t *testing.T) {
+	refused := connect(t, &fakeSite{prettyPermalinks: true, user: "alice", password: "right"}, "alice", "wrong")
+	err := fieldErr(t, refused, "xmlrpcEnabled")
+	assert.Equal(t, unauthenticated, llx.KindOf(err))
+	assert.ErrorContains(t, err, "fault 403")
+
+	for status, kind := range map[int]llx.ErrorKind{
+		http.StatusForbidden:           forbidden,
+		http.StatusNotFound:            notFound,
+		http.StatusServiceUnavailable:  unavailable,
+		http.StatusInternalServerError: unspecified,
+	} {
+		f := &fakeSite{prettyPermalinks: true, xmlrpcStatus: status, user: "alice", password: "pw"}
+		assert.Equal(t, kind, llx.KindOf(fieldErr(t, connect(t, f, f.user, f.password), "xmlrpcEnabled")), status)
+	}
+
+	f := &fakeSite{prettyPermalinks: true, xmlrpcBlocked: true, user: "alice", password: "pw"}
+	assert.Equal(t, unspecified, llx.KindOf(fieldErr(t, connect(t, f, f.user, f.password), "xmlrpcEnabled")))
 }
 
 // Synthetic: a network's own settings are not applicable to a site scan.

@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package connection
@@ -92,7 +92,7 @@ func ClassifyError(err error) error {
 			return plugin.ClassifyHTTPStatus(err, httpErr.Status, nil)
 		}
 	}
-	return err
+	return plugin.ClassifyTransport(err)
 }
 
 // IsObjectNotFound reports whether err is the DomRobot "object does not

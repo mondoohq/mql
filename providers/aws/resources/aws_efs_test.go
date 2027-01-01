@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -445,5 +445,18 @@ func TestEfsIsPublicSeparatesNullStatementsFromEmptyOnes(t *testing.T) {
 
 		_, err := fs.isPublic()
 		require.Error(t, err)
+	})
+}
+
+func TestEfsFilesystemExternalAccountPrincipals(t *testing.T) {
+	// Synthetic: no target showed these policies; the cases are in
+	// checkExternalAccountPrincipals.
+	checkExternalAccountPrincipals(t, func(doc, account string) externalAccountsSubject {
+		r := &mqlAwsEfsFilesystem{
+			MqlRuntime: testRuntime(),
+			Arn:        setString("arn:aws:elasticfilesystem:us-east-1:" + account + ":file-system/fs-0example"),
+		}
+		r.FileSystemPolicy = setString(doc)
+		return externalAccountsSubject{r.externalAccountPrincipals, &r.ExternalAccountPrincipals, &r.PolicyStatements}
 	})
 }

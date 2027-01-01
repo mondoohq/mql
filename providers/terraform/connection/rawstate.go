@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package connection
@@ -54,6 +54,12 @@ type rawInstance struct {
 	SchemaVersion uint64          `json:"schema_version"`
 	Attributes    map[string]any  `json:"attributes"`
 	Dependencies  []string        `json:"dependencies"`
+	// Identity is the resource identity the provider recorded, absent when it
+	// recorded none.
+	Identity map[string]any `json:"identity"`
+	// IdentitySchemaVersion is written next to every object, 0 also when it
+	// has no identity.
+	IdentitySchemaVersion uint64 `json:"identity_schema_version"`
 }
 
 // parseRawState reads a raw state file into the same State the
@@ -148,6 +154,12 @@ func buildModuleTree(resources []*rawResource) (*Module, error) {
 			if inst == nil {
 				continue
 			}
+			// The show form gives the identity schema version only along with
+			// an identity; the raw form writes it, as 0, for every object.
+			var identitySchemaVersion *uint64
+			if inst.Identity != nil {
+				identitySchemaVersion = &inst.IdentitySchemaVersion
+			}
 			key, err := parseInstanceKey(inst.IndexKey)
 			if err != nil {
 				return nil, fmt.Errorf("resource %s.%s in module %q: %w", r.Type, r.Name, r.Module, err)
@@ -160,16 +172,18 @@ func buildModuleTree(resources []*rawResource) (*Module, error) {
 				key:     key,
 				deposed: inst.Deposed,
 				resource: &Resource{
-					Address:         resourceInstanceAddress(r.Module, r.Mode, r.Type, r.Name, key),
-					Mode:            r.Mode,
-					Type:            r.Type,
-					Name:            r.Name,
-					ProviderName:    providerName,
-					SchemaVersion:   inst.SchemaVersion,
-					AttributeValues: inst.Attributes,
-					DependsOn:       inst.Dependencies,
-					Tainted:         inst.Status == "tainted",
-					DeposedKey:      inst.Deposed,
+					Address:               resourceInstanceAddress(r.Module, r.Mode, r.Type, r.Name, key),
+					Mode:                  r.Mode,
+					Type:                  r.Type,
+					Name:                  r.Name,
+					ProviderName:          providerName,
+					SchemaVersion:         inst.SchemaVersion,
+					AttributeValues:       inst.Attributes,
+					DependsOn:             inst.Dependencies,
+					Tainted:               inst.Status == "tainted",
+					DeposedKey:            inst.Deposed,
+					IdentityValues:        inst.Identity,
+					IdentitySchemaVersion: identitySchemaVersion,
 				},
 			})
 		}

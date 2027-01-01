@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package main
@@ -104,8 +104,19 @@ func TestGenerator(t *testing.T) {
 	if !strings.Contains(string(configContent), `"go.mondoo.com/mql/providers/test-provider"`) {
 		t.Error("config.go should use provider ID scheme go.mondoo.com/mql/providers/test-provider")
 	}
-	if !strings.Contains(string(configContent), `Version:         "15.0.0",`) {
+	if !strings.Contains(string(configContent), `Version: "15.0.0",`) {
 		t.Error("config.go should carry the Version passed to the generator")
+	}
+
+	// A connectable provider declares its asset root and that it uses core,
+	// which owns `asset`. The providers tests fail a provider without them.
+	for _, want := range []string{
+		`Root:    "test-provider",`,
+		`{ID: "go.mondoo.com/mql/providers/core", Name: "core", MinVersion: "13.0.0"},`,
+	} {
+		if !strings.Contains(string(configContent), want) {
+			t.Errorf("config.go should contain %s", want)
+		}
 	}
 
 	// Verify CamelCase in connection struct.
@@ -127,6 +138,15 @@ func TestGenerator(t *testing.T) {
 	}
 	if !strings.Contains(string(lrContent), `option go_package = "go.mondoo.com/mql/providers/test-provider/resources"`) {
 		t.Error(".lr should use the versionless go_package")
+	}
+	for _, want := range []string{
+		"import core\n",
+		`option root = "test-provider"`,
+		"test-provider @root {",
+	} {
+		if !strings.Contains(string(lrContent), want) {
+			t.Errorf(".lr should contain %q", want)
+		}
 	}
 
 	// Verify platform ID is not hardcoded to OCI.

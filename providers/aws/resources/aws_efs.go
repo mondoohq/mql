@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -679,6 +679,13 @@ func (a *mqlAwsEfsFilesystem) fileSystemPolicy() (string, error) {
 	}
 
 	return "", nil
+}
+
+// externalAccountPrincipals lists the accounts other than the file system's own
+// that the policy names as principals. A refused read of the policy is an
+// error on policyStatements and arrives here as one.
+func (a *mqlAwsEfsFilesystem) externalAccountPrincipals() ([]any, error) {
+	return resourceExternalAccountPrincipals(a.GetPolicyStatements(), &a.ExternalAccountPrincipals, a.Arn.Data)
 }
 
 // Mount Target implementation

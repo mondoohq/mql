@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package runningbinaries
@@ -356,6 +356,18 @@ var knownRuntimes = []knownRuntime{
 			// "@(#) $OpenLDAP: slapd 2.6.10+dfsg-1 (May 29 2025 23:41:48) $";
 			// the packager's suffix after the version is left out
 			`\$OpenLDAP: slapd (\d+\.\d+\.\d+)[^ \x00]* \(`),
+	},
+	{
+		name: "sap-hana",
+		// the server processes of the database. hdbsql, hdbrsutil and
+		// sapstartsrv are left out: they also run without a database.
+		fileName: regexp.MustCompile(`^hdb(daemon|nameserver|indexserver|compileserver|preprocessor|webdispatcher|xsengine|scriptserver|docstore|diserver|dpserver)$`),
+		metadata: hanaRevisionDir,
+	},
+	{
+		name:     "sap-kernel",
+		fileName: regexp.MustCompile(`^(disp\+work|jstart|msg_server|enq_server|enserver|gwrd|icman|sapwebdisp)$`),
+		metadata: sapKernelManifest,
 	},
 }
 
@@ -915,6 +927,77 @@ func parseJavaRelease(r io.Reader) (string, string, bool) {
 		}
 	}
 	return version, vendor, version != ""
+}
+
+var hanaRevisionDirName = regexp.MustCompile(`^HDB_(\d+\.\d{2}\.\d{3}\.\d{2})\.\d+_[0-9a-f]{40}$`)
+
+// hanaRevisionDir reads the version from the name of the directory the binary
+// is in. HANA installs each revision into its own,
+// HDB_<version>.<build id>_<git hash>.
+func hanaRevisionDir(_ afero.Fs, path string) (string, string, bool) {
+	dir, _ := dirOf(path)
+	m := hanaRevisionDirName.FindStringSubmatch(dir[strings.LastIndexAny(dir, `/\`)+1:])
+	if m == nil {
+		return "", "", false
+	}
+	return m[1], "", true
+}
+
+const maxSapManifest = 64 << 10
+
+// sapKernelManifest reads the version, "<release>.<patch>", from the
+// sapmanifest.mf beside an SAP kernel executable.
+//
+// TODO: the key spelling follows the manifest of SAP's installer archives and
+// has to be confirmed against the file of an installed kernel. Until then, a
+// file without these keys gives no version rather than a guess.
+func sapKernelManifest(fs afero.Fs, path string) (string, string, bool) {
+	dir, sep := dirOf(path)
+	f, err := fs.Open(dir + sep + "sapmanifest.mf")
+	if err != nil {
+		return "", "", false
+	}
+	defer f.Close()
+	// a file over the limit is not read in part: a patch number cut short
+	// would still look like one
+	data, err := io.ReadAll(io.LimitReader(f, maxSapManifest+1))
+	if err != nil || len(data) > maxSapManifest {
+		return "", "", false
+	}
+	v, ok := parseSapManifest(string(data))
+	return v, "", ok
+}
+
+var (
+	sapKernelRelease = regexp.MustCompile(`^\d{3}$`)
+	sapKernelPatch   = regexp.MustCompile(`^\d{1,5}$`)
+)
+
+// parseSapManifest reads the kernel release and patch number from
+// "key: value" or "key=value" lines. A key given twice with different values
+// gives no version.
+func parseSapManifest(manifest string) (string, bool) {
+	values := map[string]string{}
+	for line := range strings.Lines(manifest) {
+		i := strings.IndexAny(line, ":=")
+		if i < 0 {
+			continue
+		}
+		key := strings.ReplaceAll(strings.ToLower(strings.TrimSpace(line[:i])), "_", " ")
+		if key != "kernel release" && key != "kernel patch number" {
+			continue
+		}
+		value := strings.TrimSpace(line[i+1:])
+		if old, ok := values[key]; ok && old != value {
+			return "", false
+		}
+		values[key] = value
+	}
+	release, patch := values["kernel release"], values["kernel patch number"]
+	if !sapKernelRelease.MatchString(release) || !sapKernelPatch.MatchString(patch) {
+		return "", false
+	}
+	return release + "." + patch, true
 }
 
 // peName is the name a version resource gives its file: the product's name,

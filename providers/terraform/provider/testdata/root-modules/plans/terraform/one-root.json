@@ -1,0 +1,483 @@
+{
+  "format_version": "1.2",
+  "terraform_version": "1.17.3",
+  "planned_values": {
+    "root_module": {
+      "resources": [
+        {
+          "address": "data.null_data_source.scoped",
+          "mode": "data",
+          "type": "null_data_source",
+          "name": "scoped",
+          "provider_name": "registry.terraform.io/hashicorp/null",
+          "schema_version": 0,
+          "values": {
+            "has_computed_default": "default",
+            "id": "static",
+            "inputs": {
+              "name": "scoped"
+            },
+            "outputs": {
+              "name": "scoped"
+            },
+            "random": "257139839058927154"
+          },
+          "sensitive_values": {
+            "inputs": {},
+            "outputs": {}
+          }
+        },
+        {
+          "address": "null_resource.first",
+          "mode": "managed",
+          "type": "null_resource",
+          "name": "first",
+          "provider_name": "registry.terraform.io/hashicorp/null",
+          "schema_version": 0,
+          "values": {
+            "triggers": null
+          },
+          "sensitive_values": {}
+        },
+        {
+          "address": "null_resource.from_json",
+          "mode": "managed",
+          "type": "null_resource",
+          "name": "from_json",
+          "provider_name": "registry.terraform.io/hashicorp/null",
+          "schema_version": 0,
+          "values": {
+            "triggers": null
+          },
+          "sensitive_values": {}
+        },
+        {
+          "address": "random_id.suffix",
+          "mode": "managed",
+          "type": "random_id",
+          "name": "suffix",
+          "provider_name": "registry.terraform.io/hashicorp/random",
+          "schema_version": 0,
+          "values": {
+            "byte_length": 4,
+            "keepers": null,
+            "prefix": null
+          },
+          "sensitive_values": {}
+        },
+        {
+          "address": "random_pet.name",
+          "mode": "managed",
+          "type": "random_pet",
+          "name": "name",
+          "provider_name": "registry.terraform.io/hashicorp/random",
+          "schema_version": 0,
+          "values": {
+            "keepers": null,
+            "length": 3,
+            "prefix": null,
+            "separator": "-"
+          },
+          "sensitive_values": {}
+        },
+        {
+          "address": "terraform_data.marker",
+          "mode": "managed",
+          "type": "terraform_data",
+          "name": "marker",
+          "provider_name": "terraform.io/builtin/terraform",
+          "schema_version": 0,
+          "values": {
+            "store": null,
+            "triggers_replace": null
+          },
+          "sensitive_values": {}
+        }
+      ]
+    }
+  },
+  "resource_changes": [
+    {
+      "address": "data.null_data_source.scoped",
+      "mode": "data",
+      "type": "null_data_source",
+      "name": "scoped",
+      "provider_name": "registry.terraform.io/hashicorp/null",
+      "change": {
+        "actions": [
+          "read"
+        ],
+        "before": null,
+        "after": {
+          "has_computed_default": "default",
+          "id": "static",
+          "inputs": {
+            "name": "scoped"
+          },
+          "outputs": {
+            "name": "scoped"
+          },
+          "random": "257139839058927154"
+        },
+        "after_unknown": {},
+        "before_sensitive": false,
+        "after_sensitive": {
+          "inputs": {},
+          "outputs": {}
+        }
+      },
+      "action_reason": "read_because_check_nested"
+    },
+    {
+      "address": "null_resource.first",
+      "mode": "managed",
+      "type": "null_resource",
+      "name": "first",
+      "provider_name": "registry.terraform.io/hashicorp/null",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "triggers": null
+        },
+        "after_unknown": {
+          "id": true
+        },
+        "before_sensitive": false,
+        "after_sensitive": {}
+      }
+    },
+    {
+      "address": "null_resource.from_json",
+      "mode": "managed",
+      "type": "null_resource",
+      "name": "from_json",
+      "provider_name": "registry.terraform.io/hashicorp/null",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "triggers": null
+        },
+        "after_unknown": {
+          "id": true
+        },
+        "before_sensitive": false,
+        "after_sensitive": {}
+      }
+    },
+    {
+      "address": "random_id.suffix",
+      "mode": "managed",
+      "type": "random_id",
+      "name": "suffix",
+      "provider_name": "registry.terraform.io/hashicorp/random",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "byte_length": 4,
+          "keepers": null,
+          "prefix": null
+        },
+        "after_unknown": {
+          "b64_std": true,
+          "b64_url": true,
+          "dec": true,
+          "hex": true,
+          "id": true
+        },
+        "before_sensitive": false,
+        "after_sensitive": {}
+      }
+    },
+    {
+      "address": "random_pet.name",
+      "mode": "managed",
+      "type": "random_pet",
+      "name": "name",
+      "provider_name": "registry.terraform.io/hashicorp/random",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "keepers": null,
+          "length": 3,
+          "prefix": null,
+          "separator": "-"
+        },
+        "after_unknown": {
+          "id": true
+        },
+        "before_sensitive": false,
+        "after_sensitive": {}
+      }
+    },
+    {
+      "address": "terraform_data.marker",
+      "mode": "managed",
+      "type": "terraform_data",
+      "name": "marker",
+      "provider_name": "terraform.io/builtin/terraform",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "store": null,
+          "triggers_replace": null
+        },
+        "after_unknown": {
+          "id": true,
+          "input": true,
+          "output": true
+        },
+        "before_sensitive": false,
+        "after_sensitive": {}
+      }
+    }
+  ],
+  "prior_state": {
+    "format_version": "1.0",
+    "terraform_version": "1.17.3",
+    "values": {
+      "root_module": {
+        "resources": [
+          {
+            "address": "data.null_data_source.json_values",
+            "mode": "data",
+            "type": "null_data_source",
+            "name": "json_values",
+            "provider_name": "registry.terraform.io/hashicorp/null",
+            "schema_version": 0,
+            "values": {
+              "has_computed_default": "default",
+              "id": "static",
+              "inputs": {
+                "name": "json"
+              },
+              "outputs": {
+                "name": "json"
+              },
+              "random": "2090104422822196260"
+            },
+            "sensitive_values": {
+              "inputs": {},
+              "outputs": {}
+            }
+          },
+          {
+            "address": "data.null_data_source.scoped",
+            "mode": "data",
+            "type": "null_data_source",
+            "name": "scoped",
+            "provider_name": "registry.terraform.io/hashicorp/null",
+            "schema_version": 0,
+            "values": {
+              "has_computed_default": "default",
+              "id": "static",
+              "inputs": {
+                "name": "scoped"
+              },
+              "outputs": {
+                "name": "scoped"
+              },
+              "random": "257139839058927154"
+            },
+            "sensitive_values": {
+              "inputs": {},
+              "outputs": {}
+            }
+          },
+          {
+            "address": "data.null_data_source.values",
+            "mode": "data",
+            "type": "null_data_source",
+            "name": "values",
+            "provider_name": "registry.terraform.io/hashicorp/null",
+            "schema_version": 0,
+            "values": {
+              "has_computed_default": "default",
+              "id": "static",
+              "inputs": {
+                "name": "one"
+              },
+              "outputs": {
+                "name": "one"
+              },
+              "random": "2896124547366564789"
+            },
+            "sensitive_values": {
+              "inputs": {},
+              "outputs": {}
+            }
+          }
+        ]
+      }
+    }
+  },
+  "configuration": {
+    "provider_config": {
+      "null": {
+        "name": "null",
+        "full_name": "registry.terraform.io/hashicorp/null",
+        "version_constraint": "3.2.4"
+      },
+      "random": {
+        "name": "random",
+        "full_name": "registry.terraform.io/hashicorp/random",
+        "version_constraint": "3.7.2"
+      },
+      "terraform": {
+        "name": "terraform",
+        "full_name": "terraform.io/builtin/terraform"
+      }
+    },
+    "root_module": {
+      "resources": [
+        {
+          "address": "null_resource.first",
+          "mode": "managed",
+          "type": "null_resource",
+          "name": "first",
+          "provider_config_key": "null",
+          "schema_version": 0
+        },
+        {
+          "address": "null_resource.from_json",
+          "mode": "managed",
+          "type": "null_resource",
+          "name": "from_json",
+          "provider_config_key": "null",
+          "schema_version": 0
+        },
+        {
+          "address": "random_id.suffix",
+          "mode": "managed",
+          "type": "random_id",
+          "name": "suffix",
+          "provider_config_key": "random",
+          "expressions": {
+            "byte_length": {
+              "constant_value": 4
+            }
+          },
+          "schema_version": 0
+        },
+        {
+          "address": "random_pet.name",
+          "mode": "managed",
+          "type": "random_pet",
+          "name": "name",
+          "provider_config_key": "random",
+          "expressions": {
+            "length": {
+              "constant_value": 3
+            }
+          },
+          "schema_version": 0
+        },
+        {
+          "address": "terraform_data.marker",
+          "mode": "managed",
+          "type": "terraform_data",
+          "name": "marker",
+          "provider_config_key": "terraform",
+          "expressions": {
+            "input": {
+              "references": [
+                "random_pet.name.id",
+                "random_pet.name"
+              ]
+            }
+          },
+          "schema_version": 0
+        },
+        {
+          "address": "data.null_data_source.json_values",
+          "mode": "data",
+          "type": "null_data_source",
+          "name": "json_values",
+          "provider_config_key": "null",
+          "expressions": {
+            "inputs": {
+              "constant_value": {
+                "name": "json"
+              }
+            }
+          },
+          "schema_version": 0
+        },
+        {
+          "address": "data.null_data_source.scoped",
+          "mode": "data",
+          "type": "null_data_source",
+          "name": "scoped",
+          "provider_config_key": "null",
+          "expressions": {
+            "inputs": {
+              "constant_value": {
+                "name": "scoped"
+              }
+            }
+          },
+          "schema_version": 0
+        },
+        {
+          "address": "data.null_data_source.values",
+          "mode": "data",
+          "type": "null_data_source",
+          "name": "values",
+          "provider_config_key": "null",
+          "expressions": {
+            "inputs": {
+              "constant_value": {
+                "name": "one"
+              }
+            }
+          },
+          "schema_version": 0
+        }
+      ]
+    }
+  },
+  "relevant_attributes": [
+    {
+      "resource": "random_pet.name",
+      "attribute": [
+        "id"
+      ]
+    }
+  ],
+  "checks": [
+    {
+      "address": {
+        "kind": "check",
+        "name": "name_is_set",
+        "to_display": "check.name_is_set"
+      },
+      "status": "pass",
+      "instances": [
+        {
+          "address": {
+            "to_display": "check.name_is_set"
+          },
+          "status": "pass"
+        }
+      ]
+    }
+  ],
+  "timestamp": "2026-12-29T09:53:04Z",
+  "applyable": true,
+  "complete": true,
+  "errored": false
+}

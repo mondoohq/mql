@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 import core
@@ -520,7 +520,8 @@ machine.cpu @defaults("manufacturer model processorCount coreCount") {
   // Number of physical CPU packages (sockets)
   //
   // Null on AIX, where a logical partition does not report the sockets of the
-  // server it runs on.
+  // server it runs on, and on FreeBSD when the kernel does not report them, as
+  // on arm64 with several CPUs.
   processorCount int
   // Total number of physical CPU cores
   coreCount int
@@ -3137,7 +3138,9 @@ auditd.config {
 // watches, and syscall rules. By default the rules are read the way
 // augenrules assembles them: the top-level *.rules files in
 // /etc/audit/rules.d in natural sort order, falling back to
-// /etc/audit/audit.rules when that directory has none. Pass a path to
+// /etc/audit/audit.rules when that directory has none. On a host whose
+// audit service does not run augenrules (the default on RHEL 6, Debian 8
+// and Ubuntu 16.04) only the file it loads is read. Pass a path to
 // point at a different file or directory. When no rules are found the
 // rule lists are empty and `exists` is false, so a check can tell a
 // missing ruleset apart from one that lacks a rule. Use this to confirm
@@ -10281,11 +10284,17 @@ private kernel.taint @defaults("tainted reasons") {
 // the patch. `version`, `state`, and `cves` come from the Canonical Livepatch
 // client on Ubuntu, so an audit can ask whether the running kernel carries a
 // fix, for example `kernel.livepatch.cves.contains("CVE-2026-31431")`.
-// Patches applied by KernelCare or Oracle Ksplice are not reported.
+// Oracle Ksplice keeps its updates in /sys/kernel/ksplice, or under their
+// module in /sys/module, instead; they are reported as patches too.
+// `effectiveVersion` is the kernel release the Ksplice client says the running
+// kernel is patched up to. Patches applied by KernelCare are not reported.
 private kernel.livepatch @defaults("active provider version") {
   // Whether a live patch is applied to the running kernel
   //
-  // True when a patch in /sys/kernel/livepatch is enabled. Unlike the
+  // True when a patch in /sys/kernel/livepatch is enabled or a Ksplice update
+  // is applied. Only root may read the state of a Ksplice update: for another
+  // user this is a permission error, unless some other patch is known to be
+  // enabled. Unlike the
   // "kernel was live-patched" reason in `kernel.taint`, which stays set once
   // any patch was ever loaded, this reflects the patches applied now. Null
   // when the running kernel's state cannot be read, such as in an image scan.
@@ -10293,14 +10302,24 @@ private kernel.livepatch @defaults("active provider version") {
   // Tool that applied the live patches
   //
   // `canonical-livepatch` when the Canonical Livepatch client is installed or
-  // one of its patches is loaded, `klp` for patches from another source, and
-  // empty when neither a client nor a patch is present. Null when the running
-  // kernel's state cannot be read.
+  // one of its patches is loaded, `ksplice` when an Oracle Ksplice client is
+  // installed or one of its updates is loaded, `klp` for patches from another
+  // source, and empty when neither a client nor a patch is present. Null when
+  // the running kernel's state cannot be read.
   provider string
   // Live patches loaded into the running kernel
   //
   // Null when the running kernel's state cannot be read.
   patches []kernel.livepatch.patch
+  // Kernel release the running kernel is patched up to
+  //
+  // For example `5.15.0-209.161.7.2.el8uek.x86_64`: the release whose fixes
+  // the live patches bring into the running kernel, as the Oracle Ksplice
+  // client reports it with `uptrack-uname -r`.
+  // `kernel.info` keeps the release the host booted. Equal to the booted
+  // release when no update is applied. Null when no Ksplice client is
+  // installed, or when commands cannot be run on the asset.
+  effectiveVersion() string
   // Patch version reported by the live patch client, such as `121.4`
   //
   // Null when no client reports on the running kernel, including a Canonical
@@ -10321,15 +10340,26 @@ private kernel.livepatch @defaults("active provider version") {
 // Kernel live patch
 //
 // A single live patch loaded into the running kernel, from
-// /sys/kernel/livepatch/<name>.
+// /sys/kernel/livepatch/<name>, or a Ksplice update from
+// /sys/kernel/ksplice/<id> or /sys/module/ksplice_<id>/ksplice.
 private kernel.livepatch.patch @defaults("name enabled") {
   // Patch name, which is also the name of the kernel module that carries it
+  //
+  // A Ksplice update is named `ksplice_<id>`.
   name string
   // Whether the patch is enabled
+  //
+  // For a Ksplice update, whether it is applied, which only root may read: a
+  // permission error for another user.
   enabled bool
   // Whether tasks are still moving to or from the patched code
+  //
+  // For a Ksplice update, whether it is loaded but not yet applied, which only
+  // root may read: a permission error for another user.
   transition bool
   // Kernel objects the patch changes: `vmlinux` for the core kernel, or a module name
+  //
+  // Empty for a Ksplice update, which does not list them.
   objects []string
 }
 
@@ -14885,7 +14915,9 @@ private binary @defaults("path name version") {
   // Name of the software the binary belongs to
   //
   // The main module path for a Go binary; node, php, python, or openjdk for
-  // those runtimes; on Windows the product name from the version resource;
+  // those runtimes; sap-hana for the server processes of SAP HANA and
+  // sap-kernel for those of the SAP kernel; on Windows the product name
+  // from the version resource;
   // on macOS the name of the application bundle; for a Java application
   // server or Java-hosted product tomcat, tomee, wildfly, jetty, payara,
   // glassfish, open-liberty, opensearch, elasticsearch, graylog, kafka,
@@ -14904,8 +14936,10 @@ private binary @defaults("path name version") {
   // version string inside the binary), `symbolTable` (the ELF symbol table,
   // which leads to the version string of a MongoDB server),
   // `installMetadata` (a file shipped beside the binary, such as a JDK's
-  // `release` file, or a version file or archive manifest of a Java
-  // application server), or empty when no version was found.
+  // `release` file, a version file or archive manifest of a Java
+  // application server, or the SAP kernel's `sapmanifest.mf`; for SAP HANA
+  // the name of the revision directory the binary is installed in), or empty
+  // when no version was found.
   versionSource() string
   // Vendor of the software, empty when unknown
   vendor() string
@@ -17822,23 +17856,27 @@ apt.config {
   // Acquire::AllowInsecureRepositories, default false. True when the base
   // option or the `Binary::apt-get::` or `Binary::apt::` override of it is
   // true, since that front-end then loads unsigned repositories. apt 1.4
-  // (Debian 9) sets the `apt-get` override by default.
+  // (Debian 9) sets the `apt-get` override by default. Always true for apt
+  // 1.0 (Debian 8, Ubuntu 14.04), which accepts them whatever is configured.
   allowInsecureRepositories(params) bool
   // Whether repositories signed only with weak algorithms can be used
   //
   // Acquire::AllowWeakRepositories, default false. True when the base option
-  // or its `Binary::apt-get::` or `Binary::apt::` override is true.
+  // or its `Binary::apt-get::` or `Binary::apt::` override is true. Always true
+  // for apt 1.0, which accepts them whatever is configured.
   allowWeakRepositories(params) bool
   // Whether a signed repository may become unsigned
   //
   // Acquire::AllowDowngradeToInsecureRepositories, default false. True when
   // the base option or its `Binary::apt-get::` or `Binary::apt::` override
-  // is true.
+  // is true. Always true for apt 1.0, which accepts the change whatever is
+  // configured.
   allowDowngradeToInsecureRepositories(params) bool
   // Whether the Date of repository metadata is checked against the system clock
   //
   // Acquire::Check-Date, default true. False when the base option or its
-  // `Binary::apt-get::` or `Binary::apt::` override is false.
+  // `Binary::apt-get::` or `Binary::apt::` override is false. Always false for
+  // apt before 1.6 (Debian 9, Ubuntu 16.04), which has no such check.
   checkDate(params) bool
   // Whether recommended packages are installed with a package (APT::Install-Recommends, default true)
   installRecommends(params) bool
@@ -26107,6 +26145,10 @@ private networkNeighbor @defaults("ip mac interface state") {
 // the operating system shows for it, the hardware `mac` address and its
 // `vendor`, the assigned IPv4 and IPv6 addresses, the `mtu`, the interface
 // `flags`, whether it is `active`, and whether it is a `virtual` interface.
+// On Linux, macOS and FreeBSD, `type` and `vlanId` tell what a virtual
+// interface is, and `parent`, `controller` and `ports` how interfaces build on
+// each other. For example, `network.interfaces.where(type == "bond") { name
+// ports { name active } }` lists the network cards of every bond.
 private networkInterface @defaults("name mac active") {
   // Name of the network interface
   name string
@@ -26129,6 +26171,28 @@ private networkInterface @defaults("name mac active") {
   active bool
   // Whether a network interface is virtual of not
   virtual bool
+  // Kind of virtual interface
+  //
+  // The name the operating system has for it, such as bond, bridge, vlan,
+  // veth, macvlan, vxlan, tun or wireguard on Linux, and lagg, bridge, vlan,
+  // epair, tun or wg on FreeBSD. Null for a physical interface, and where the
+  // system does not name one.
+  type() string
+  // VLAN id of a VLAN interface
+  //
+  // Null for an interface that is not a VLAN.
+  vlanId() int
+  // Interface that carries the traffic of this one
+  //
+  // Set for a VLAN and, on Linux, for a macvlan or ipvlan. Null for any other
+  // interface, and in a container when the interface is outside of it.
+  parent() networkInterface
+  // Bond, bridge or VRF this interface is a port of
+  //
+  // Null for an interface that is not a port.
+  controller() networkInterface
+  // Interfaces that are ports of this bond, bridge or VRF
+  ports() []networkInterface
 }
 
 // Collection of routing table entries on the system
@@ -26245,6 +26309,14 @@ private chrome.extension @defaults("name version identifier browser") {
   uid int
   // Content scripts declared by this extension
   contentScripts []chrome.extensionContentScript
+  // Package URL of the extension in the store it was installed from
+  //
+  // pkg:chrome-extension/<id>@<version> for the Chrome Web Store and
+  // pkg:edge-extension/<id>@<version> for the Microsoft Edge Add-ons store.
+  // The type names the store, not the browser: an extension that Edge
+  // installed from the Chrome Web Store is a chrome-extension. Empty for
+  // extensions from any other source, including unpacked ones.
+  purl string
 }
 
 // Chrome extension content script
@@ -26354,6 +26426,12 @@ private firefox.addon @defaults("name version active browser") {
   permissions []string
   // UID of the user who owns this addon
   uid int
+  // Package URL of the extension on addons.mozilla.org
+  //
+  // Form pkg:firefox-extension/<id>@<version>, with the id percent-encoded,
+  // for example pkg:firefox-extension/uBlock0%40raymondhill.net@1.78.2.
+  // Empty for themes and for extensions from any other source.
+  purl string
 }
 
 // Firefox enterprise policy configuration

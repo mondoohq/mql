@@ -58,5 +58,3 @@ resource "aws_iam_role_policy_attachment" "app" {
 resource "aws_sqs_queue" "jobs" {
   name = "fixture-jobs"
 }
-
-data "aws_caller_identity" "current" {}

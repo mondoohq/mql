@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -164,6 +164,10 @@ func (a *mqlAwsCloudfront) distributions() ([]any, error) {
 					origins = append(origins, mqlAwsCloudfrontOrigin)
 				}
 			}
+			originGroups, err := cloudfrontOriginGroups(a.MqlRuntime, convert.ToValue(distribution.ARN), distribution.OriginGroups, origins)
+			if err != nil {
+				return nil, err
+			}
 			cacheBehaviors := []any{}
 			if cb := distribution.CacheBehaviors; cb != nil {
 				cacheBehaviors, err = convert.JsonToDictSlice(distribution.CacheBehaviors.Items)
@@ -224,6 +228,7 @@ func (a *mqlAwsCloudfront) distributions() ([]any, error) {
 				"httpVersion":             llx.StringData(string(distribution.HttpVersion)),
 				"isIPV6Enabled":           llx.BoolDataPtr(distribution.IsIPV6Enabled),
 				"origins":                 llx.ArrayData(origins, types.Resource("aws.cloudfront.distribution.origin")),
+				"originGroups":            llx.ArrayData(originGroups, types.Resource(ResourceAwsCloudfrontDistributionOriginGroup)),
 				"priceClass":              llx.StringData(string(distribution.PriceClass)),
 				"status":                  llx.StringDataPtr(distribution.Status),
 				"viewerProtocolPolicy":    llx.StringData(viewerProtocolPolicy),
@@ -943,4 +948,47 @@ func s3BucketFromOriginDomain(domain string) string {
 		}
 	}
 	return ""
+}
+
+// cloudfrontOriginGroups builds the origin groups of a distribution. A member
+// names an origin by its ID, so origins holds the origin resources of the same
+// distribution.
+func cloudfrontOriginGroups(runtime *plugin.Runtime, distributionArn string, groups *cftypes.OriginGroups, origins []any) ([]any, error) {
+	res := []any{}
+	if groups == nil {
+		return res, nil
+	}
+	byId := make(map[string]any, len(origins))
+	for _, raw := range origins {
+		byId[raw.(*mqlAwsCloudfrontDistributionOrigin).Id.Data] = raw
+	}
+	for _, group := range groups.Items {
+		members := []any{}
+		if group.Members != nil {
+			for _, member := range group.Members.Items {
+				if origin, ok := byId[convert.ToValue(member.OriginId)]; ok {
+					members = append(members, origin)
+				}
+			}
+		}
+		statusCodes := []any{}
+		if group.FailoverCriteria != nil && group.FailoverCriteria.StatusCodes != nil {
+			for _, code := range group.FailoverCriteria.StatusCodes.Items {
+				statusCodes = append(statusCodes, int64(code))
+			}
+		}
+		mqlGroup, err := CreateResource(runtime, ResourceAwsCloudfrontDistributionOriginGroup, map[string]*llx.RawData{
+			// The ID of a group is unique only within its distribution.
+			"__id":                llx.StringData(distributionArn + "/originGroup/" + convert.ToValue(group.Id)),
+			"id":                  llx.StringDataPtr(group.Id),
+			"origins":             llx.ArrayData(members, types.Resource(ResourceAwsCloudfrontDistributionOrigin)),
+			"failoverStatusCodes": llx.ArrayData(statusCodes, types.Int),
+			"selectionCriteria":   llx.StringDataPtr(nonEmptyEnum(group.SelectionCriteria)),
+		})
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, mqlGroup)
+	}
+	return res, nil
 }

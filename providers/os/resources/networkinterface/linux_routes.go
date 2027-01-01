@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package networkinterface
@@ -31,35 +31,55 @@ type ipRouteJSON struct {
 	Metric   int      `json:"metric,omitempty"`
 	Pref     string   `json:"pref,omitempty"`
 	Flags    []string `json:"flags,omitempty"`
+	// Via is the gateway when it is of the other address family, an IPv4
+	// route through an IPv6 router.
+	Via *ipRouteVia `json:"via,omitempty"`
+	// Nexthops are the paths of a multipath (ECMP) route, which has no
+	// gateway and no device of its own.
+	Nexthops []ipRouteNexthop `json:"nexthops,omitempty"`
+
+	// ipv6 is set by the text parser, which reads one family at a time.
+	ipv6 bool
 }
 
-// ipRouteCommands read every routing table with details. -d makes ip print
-// the type, scope, protocol and table of every route; without it ip leaves
-// out the common values (unicast, global, boot, main). ip lives in /usr/sbin
-// or /sbin on most distributions, which a non-root user on RHEL 7 does not
-// have on the PATH, so the absolute paths follow the bare name.
-var ipRouteCommands = []string{
-	"ip -d -json route show table all",
-	"/usr/sbin/ip -d -json route show table all",
-	"/sbin/ip -d -json route show table all",
+type ipRouteVia struct {
+	Host string `json:"host"`
 }
+
+type ipRouteNexthop struct {
+	Gateway string      `json:"gateway,omitempty"`
+	Via     *ipRouteVia `json:"via,omitempty"`
+	Dev     string      `json:"dev"`
+	Flags   []string    `json:"flags,omitempty"`
+}
+
+// ipBinaries are the names ip is tried under. It lives in /usr/sbin or /sbin
+// on most distributions, which a non-root user on RHEL 7 does not have on the
+// PATH, so the absolute paths follow the bare name.
+var ipBinaries = []string{"ip", "/usr/sbin/ip", "/sbin/ip"}
+
+// The arguments that read every routing table with details. -d makes ip print
+// the type, scope, protocol and table of every route; without it ip leaves
+// out the common values (unicast, global, boot, main).
+const (
+	ipRouteJSONArgs   = "-d -json route show table all"
+	ipRouteTextArgsV4 = "-4 -d route show table all"
+	ipRouteTextArgsV6 = "-6 -d route show table all"
+)
 
 // List detects network routes on Linux.
 //
 // The routes come from /proc/net/route and /proc/net/ipv6_route, which name
 // neither the protocol, scope, preferred source and type of a route, nor the
 // table of an IPv6 one. `ip -json route` reports those, so they are filled in
-// from it when ip is there and speaks JSON. iproute2 4.11 (CentOS 7) and
-// busybox ip do not, and those fields then stay empty. When the proc fs
-// cannot be read, ip is the whole source.
+// from it when ip is there. iproute2 before 4.13 (RHEL 7, Debian 9, Ubuntu
+// 16.04 and older) has no JSON output, and its text is read instead. busybox
+// ip has neither the option nor the details, and those fields then stay
+// empty. When the proc fs cannot be read, ip is the whole source.
 func (l *linuxRouteDetector) List() ([]Route, error) {
 	routes, procErr := l.getRoutesFromProcFs()
 
-	var ipRoutes []Route
-	output, err := l.ipRouteJSONOutput()
-	if err == nil {
-		ipRoutes, err = l.parseIpRouteJSON(output)
-	}
+	ipRoutes, err := l.getRoutesFromIP()
 	if err != nil {
 		log.Debug().Err(err).Msg("Failed to get routes from ip route")
 	}
@@ -67,6 +87,7 @@ func (l *linuxRouteDetector) List() ([]Route, error) {
 	if procErr == nil {
 		if err == nil {
 			addIPRouteDetails(routes, ipRoutes)
+			routes = addMultipathRoutes(routes, ipRoutes)
 		}
 		return routes, nil
 	}
@@ -78,28 +99,134 @@ func (l *linuxRouteDetector) List() ([]Route, error) {
 	return nil, errors.New("failed to get network routes")
 }
 
-// ipRouteJSONOutput runs the first of ipRouteCommands whose ip is installed
-// and returns its output.
-func (l *linuxRouteDetector) ipRouteJSONOutput() (string, error) {
-	for _, c := range ipRouteCommands {
-		cmd, err := l.conn.RunCommand(c)
-		if err != nil {
-			return "", err
-		}
-		stderr, _ := io.ReadAll(cmd.Stderr)
-		if isCommandNotFound(cmd.ExitStatus, string(stderr)) {
+// getRoutesFromIP reads the routes from ip, as JSON where it has that output
+// and as text where it does not.
+func (l *linuxRouteDetector) getRoutesFromIP() ([]Route, error) {
+	for _, bin := range ipBinaries {
+		output, found, err := l.runIP(bin, ipRouteJSONArgs)
+		if !found {
 			continue
 		}
-		if cmd.ExitStatus != 0 {
-			return "", fmt.Errorf("%s exited with %d: %s", c, cmd.ExitStatus, strings.TrimSpace(string(stderr)))
+		if err == nil {
+			return l.parseIpRouteJSON(output)
 		}
-		stdout, err := io.ReadAll(cmd.Stdout)
+		log.Debug().Err(err).Msg("ip has no JSON output for routes, reading its text")
+
+		v4, _, err := l.runIP(bin, ipRouteTextArgsV4)
 		if err != nil {
-			return "", err
+			return nil, err
 		}
-		return string(stdout), nil
+		entries := parseIPRouteText(v4, false)
+		// A kernel without IPv6 answers with an error or nothing
+		if v6, _, err := l.runIP(bin, ipRouteTextArgsV6); err == nil {
+			entries = append(entries, parseIPRouteText(v6, true)...)
+		}
+		return l.convertIPRoutes(entries), nil
 	}
-	return "", errors.New("ip is not installed")
+	return nil, errors.New("ip is not installed")
+}
+
+// runIP runs one ip binary and reports whether it is installed.
+func (l *linuxRouteDetector) runIP(bin string, args string) (output string, found bool, err error) {
+	c := bin + " " + args
+	cmd, err := l.conn.RunCommand(c)
+	if err != nil {
+		return "", true, err
+	}
+	stderr, _ := io.ReadAll(cmd.Stderr)
+	if isCommandNotFound(cmd.ExitStatus, string(stderr)) {
+		return "", false, nil
+	}
+	if cmd.ExitStatus != 0 {
+		return "", true, fmt.Errorf("%s exited with %d: %s", c, cmd.ExitStatus, strings.TrimSpace(string(stderr)))
+	}
+	stdout, err := io.ReadAll(cmd.Stdout)
+	return string(stdout), true, err
+}
+
+// ipRouteTypes are the route types ip prints in front of the destination.
+var ipRouteTypes = map[string]bool{
+	"unicast": true, "local": true, "broadcast": true, "multicast": true,
+	"anycast": true, "throw": true, "unreachable": true, "prohibit": true,
+	"blackhole": true, "nat": true,
+}
+
+// parseIPRouteText parses the text of `ip -d route show table all` for one
+// address family into what the JSON output has for it:
+//
+//	unicast default via 10.0.2.2 dev eth0 table main proto boot scope global
+//	unicast 203.0.114.0/24 table main proto boot scope global
+//		nexthop via 192.0.2.1 dev bond0 weight 1
+//		nexthop via 10.0.2.2 dev eth0 weight 1
+//
+// iproute2 on RHEL 6 leaves out the values that are the usual ones in spite
+// of -d, so these are what a route starts with.
+func parseIPRouteText(output string, ipv6 bool) []ipRouteJSON {
+	var routes []ipRouteJSON
+	for line := range strings.Lines(output) {
+		fields := strings.Fields(line)
+		if len(fields) == 0 {
+			continue
+		}
+
+		if fields[0] == "nexthop" {
+			if len(routes) > 0 {
+				var hop ipRouteJSON
+				hop.setTextFields(fields[1:])
+				if hop.Dev == "" {
+					continue
+				}
+				last := &routes[len(routes)-1]
+				last.Nexthops = append(last.Nexthops, ipRouteNexthop{Gateway: hop.Gateway, Via: hop.Via, Dev: hop.Dev})
+			}
+			continue
+		}
+
+		route := ipRouteJSON{Type: "unicast", Table: "main", Protocol: "boot", Scope: "global", ipv6: ipv6}
+		if ipRouteTypes[fields[0]] {
+			route.Type = fields[0]
+			fields = fields[1:]
+		}
+		if len(fields) == 0 {
+			continue
+		}
+		route.Dst = fields[0]
+		route.setTextFields(fields[1:])
+		routes = append(routes, route)
+	}
+	return routes
+}
+
+// setTextFields reads the "name value" pairs of a route line.
+func (r *ipRouteJSON) setTextFields(fields []string) {
+	for i := 0; i+1 < len(fields); i++ {
+		value := fields[i+1]
+		switch fields[i] {
+		case "via":
+			// "via inet6 fd05::1" for a gateway of the other family
+			if (value == "inet" || value == "inet6") && i+2 < len(fields) {
+				r.Via = &ipRouteVia{Host: fields[i+2]}
+				i++
+			} else {
+				r.Gateway = value
+			}
+		case "dev":
+			r.Dev = value
+		case "table":
+			r.Table = value
+		case "proto":
+			r.Protocol = value
+		case "scope":
+			r.Scope = value
+		case "src":
+			r.Prefsrc = value
+		case "metric":
+			r.Metric, _ = strconv.Atoi(value)
+		default:
+			continue
+		}
+		i++
+	}
 }
 
 // isCommandNotFound reports whether the shell, sudo or doas could not find
@@ -141,6 +268,10 @@ func addIPRouteDetails(routes []Route, ipRoutes []Route) {
 			}
 			return v
 		}
+		if r.Gateway == "" {
+			// /proc/net/route has no room for an IPv6 gateway
+			r.Gateway = field(func(x *Route) string { return x.Gateway })
+		}
 		if r.Table == "" {
 			r.Table = field(func(x *Route) string { return x.Table })
 		}
@@ -149,6 +280,34 @@ func addIPRouteDetails(routes []Route, ipRoutes []Route) {
 		r.Source = field(func(x *Route) string { return x.Source })
 		r.Type = field(func(x *Route) string { return x.Type })
 	}
+}
+
+// addMultipathRoutes adds the paths of IPv4 multipath routes that
+// /proc/net/route leaves out: it prints the first one only.
+func addMultipathRoutes(routes []Route, ipRoutes []Route) []Route {
+	have := map[string]bool{}
+	for i := range routes {
+		have[routeMatchKey(&routes[i])] = true
+	}
+	for i := range ipRoutes {
+		r := ipRoutes[i]
+		if !r.multipath || r.Table != "main" || strings.Contains(r.Destination, ":") {
+			continue
+		}
+		key := routeMatchKey(&r)
+		if have[key] {
+			continue
+		}
+		have[key] = true
+		// Written the way the proc fs source writes it
+		r.Destination, _, _ = strings.Cut(key, "|")
+		r.Flags = []string{"UP"}
+		if r.Gateway != "" {
+			r.Flags = []string{"GATEWAY", "UP"}
+		}
+		routes = append(routes, r)
+	}
+	return routes
 }
 
 // routeMatchKey writes a route the same way for both sources. ip names the
@@ -176,6 +335,11 @@ func routeMatchKey(r *Route) string {
 	gw := r.Gateway
 	if gw == "" && strings.Contains(dest, ":") {
 		gw = "::"
+	}
+	if !strings.Contains(dest, ":") && strings.Contains(gw, ":") {
+		// An IPv4 route through an IPv6 router: the proc fs source has no
+		// gateway for it.
+		gw = ""
 	}
 	return dest + "|" + gw + "|" + r.Interface + "|" + strconv.FormatInt(r.Metric, 10)
 }
@@ -210,16 +374,30 @@ func (l *linuxRouteDetector) parseIpRouteJSON(output string) ([]Route, error) {
 	if err := json.Unmarshal([]byte(output), &jsonRoutes); err != nil {
 		return nil, errors.Wrap(err, "failed to parse ip route JSON output")
 	}
+	return l.convertIPRoutes(jsonRoutes), nil
+}
 
+// convertIPRoutes converts the entries of ip, one route per path.
+func (l *linuxRouteDetector) convertIPRoutes(jsonRoutes []ipRouteJSON) []Route {
 	var routes []Route
 	for _, jsonRoute := range jsonRoutes {
-		route := l.convertJSONRouteToRoute(jsonRoute)
-		if route != nil {
-			routes = append(routes, *route)
+		if len(jsonRoute.Nexthops) == 0 {
+			if route := l.convertJSONRouteToRoute(jsonRoute); route != nil {
+				routes = append(routes, *route)
+			}
+			continue
+		}
+		for _, hop := range jsonRoute.Nexthops {
+			hopRoute := jsonRoute
+			hopRoute.Gateway, hopRoute.Via, hopRoute.Dev, hopRoute.Flags = hop.Gateway, hop.Via, hop.Dev, hop.Flags
+			if route := l.convertJSONRouteToRoute(hopRoute); route != nil {
+				route.multipath = true
+				routes = append(routes, *route)
+			}
 		}
 	}
 
-	return routes, nil
+	return routes
 }
 
 // convertJSONRouteToRoute converts an ipRouteJSON to a Route
@@ -244,10 +422,19 @@ func (l *linuxRouteDetector) convertJSONRouteToRoute(jsonRoute ipRouteJSON) *Rou
 		Type:      jsonRoute.Type,
 	}
 
+	if route.Gateway == "" && jsonRoute.Via != nil {
+		route.Gateway = jsonRoute.Via.Host
+	}
+
 	dest := jsonRoute.Dst
 	if dest == "default" {
 		var family string
-		if ip := net.ParseIP(jsonRoute.Gateway); ip != nil {
+		if jsonRoute.Pref != "" || jsonRoute.ipv6 {
+			// Router preference exists for IPv6 routes only, and ip prints it
+			// for all of them. A default route through a tunnel has neither a
+			// gateway nor a source to tell the family by.
+			family = "v6"
+		} else if ip := net.ParseIP(jsonRoute.Gateway); ip != nil {
 			if ip.To4() != nil {
 				family = "v4"
 			} else {
@@ -277,7 +464,9 @@ func (l *linuxRouteDetector) convertJSONRouteToRoute(jsonRoute ipRouteJSON) *Rou
 // Format: Iface Destination Gateway Flags RefCnt Use Metric Mask MTU Window IRTT
 func (l *linuxRouteDetector) parseLinuxRoutesFromProc(output string) ([]Route, error) {
 	lines := strings.Split(strings.TrimSpace(output), "\n")
-	if len(lines) < 2 {
+	// The header on its own is a host without IPv4 routes, one that is
+	// IPv6-only or has no network.
+	if !strings.HasPrefix(lines[0], "Iface") {
 		return nil, errors.New("invalid /proc/net/route format")
 	}
 
@@ -316,11 +505,6 @@ func (l *linuxRouteDetector) parseLinuxRoutesFromProc(output string) ([]Route, e
 			destStr = fmt.Sprintf("%s/%d", dest.String(), ones)
 		}
 
-		// Handle default route
-		if dest.Equal(net.IPv4zero) {
-			destStr = "0.0.0.0/0"
-		}
-
 		// Parse flags (hex to int)
 		flagsInt, err := strconv.ParseUint(flagsHex, 16, 32)
 		if err != nil {
@@ -335,9 +519,9 @@ func (l *linuxRouteDetector) parseLinuxRoutesFromProc(output string) ([]Route, e
 
 		// Same discard entries the IPv6 table and `ip route` paths drop. The
 		// kernel's fib_flag_trans sets RTF_REJECT for unreachable and prohibit
-		// routes; blackhole carries no flag of its own here, so only the JSON
-		// path can tell that one apart.
-		if routeFlagsRejected(flags) {
+		// routes; blackhole carries no flag of its own here, but like the
+		// others it has no device, which the kernel prints as "*".
+		if routeFlagsRejected(flags) || iface == "*" {
 			continue
 		}
 
@@ -396,11 +580,6 @@ func (l *linuxRouteDetector) parseLinuxIPv6RoutesFromProc(output string) ([]Rout
 
 		// Format destination with CIDR
 		destStr := fmt.Sprintf("%s/%d", dest.String(), int(prefixLen))
-
-		// Handle default route
-		if dest.Equal(net.IPv6zero) {
-			destStr = "::/0"
-		}
 
 		// Parse next hop
 		nextHop, err := hexToIPv6(nextHopHex)

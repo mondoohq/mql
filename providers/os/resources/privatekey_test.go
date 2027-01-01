@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -1317,7 +1317,7 @@ func TestPrivatekeySpkiSha256_DSA(t *testing.T) {
 	sshBlob := ssh.Marshal(struct {
 		Type       string
 		P, Q, G, Y *big.Int
-	}{ssh.InsecureKeyAlgoDSA, pub.P, pub.Q, pub.G, pub.Y})
+	}{"ssh-dss", pub.P, pub.Q, pub.G, pub.Y})
 	for format, content := range map[string][]byte{
 		"legacy PEM": pem.EncodeToMemory(&pem.Block{Type: "DSA PRIVATE KEY", Bytes: legacy}),
 		"OpenSSH":    opensshKeyFile(t, "none", sshBlob),

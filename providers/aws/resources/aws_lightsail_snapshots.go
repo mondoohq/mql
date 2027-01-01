@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -162,4 +162,46 @@ func (a *mqlAwsLightsailDiskSnapshot) sourceInstance() (*mqlAwsLightsailInstance
 
 func (a *mqlAwsLightsailInstanceSnapshot) sourceInstance() (*mqlAwsLightsailInstance, error) {
 	return lightsailInstanceByName(a.MqlRuntime, a.Region.Data, a.SourceInstanceName.Data, &a.SourceInstance)
+}
+
+type mqlAwsLightsailStaticIpInternal struct {
+	cacheInstanceName string
+}
+
+func (a *mqlAwsLightsail) staticIps() ([]any, error) {
+	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
+	return perRegionOrRefused(conn, "lightsail", "lightsail:GetStaticIps", &a.StaticIps, func(ctx context.Context, region string) ([]any, error) {
+		res := []any{}
+		var token *string
+		for {
+			page, err := conn.Lightsail(region).GetStaticIps(ctx, &lightsail.GetStaticIpsInput{PageToken: token})
+			if err != nil {
+				return nil, err
+			}
+			for _, ip := range page.StaticIps {
+				mqlIp, err := CreateResource(a.MqlRuntime, ResourceAwsLightsailStaticIp, map[string]*llx.RawData{
+					"__id":       llx.StringDataPtr(ip.Arn),
+					"name":       llx.StringDataPtr(ip.Name),
+					"arn":        llx.StringDataPtr(ip.Arn),
+					"region":     llx.StringData(region),
+					"ipAddress":  llx.StringDataPtr(ip.IpAddress),
+					"isAttached": llx.BoolDataPtr(ip.IsAttached),
+					"createdAt":  llx.TimeDataPtr(ip.CreatedAt),
+				})
+				if err != nil {
+					return nil, err
+				}
+				mqlIp.(*mqlAwsLightsailStaticIp).cacheInstanceName = convert.ToValue(ip.AttachedTo)
+				res = append(res, mqlIp)
+			}
+			if convert.ToValue(page.NextPageToken) == "" {
+				return res, nil
+			}
+			token = page.NextPageToken
+		}
+	})
+}
+
+func (a *mqlAwsLightsailStaticIp) attachedTo() (*mqlAwsLightsailInstance, error) {
+	return lightsailInstanceByName(a.MqlRuntime, a.Region.Data, a.cacheInstanceName, &a.AttachedTo)
 }

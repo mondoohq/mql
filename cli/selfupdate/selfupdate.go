@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package selfupdate
@@ -91,6 +91,10 @@ type Config struct {
 	// missing checksum is then logged as a warning and the release is installed.
 	// EnvAutoUpdateStrict turns it on too. Stage always installs this way.
 	StrictInstall bool
+	// Signer, when set, is who has to have signed a release before it is
+	// downloaded. Nil does not check signatures. An update that is already in the
+	// bin path was checked when it was downloaded and is not checked again.
+	Signer *ReleaseSigner
 }
 
 func (c Config) strictInstall() bool {
@@ -381,6 +385,11 @@ func CheckAndUpdate(cfg Config) (bool, error) {
 		return false, nil
 	}
 
+	if err := cfg.checkSignature(ctx, release); err != nil {
+		updateMarkerFile(binPath, cfg.BinaryName)
+		return false, err
+	}
+
 	// Download and install the update
 	strict := cfg.strictInstall()
 	downloadCtx := ctx
@@ -656,21 +665,20 @@ func getLatestReleaseFrom(ctx context.Context, releaseURLs []string) (*Release, 
 	return nil, firstErr
 }
 
-// getPlatformFile finds the appropriate release file for the current platform
-func getPlatformFile(release *Release, binaryName string) *ReleaseFile {
-	goos := runtime.GOOS
-	goarch := runtime.GOARCH
-
-	// Determine file extension
+// archiveName is the name of the release archive for the current platform:
+// <binary>_<version>_<os>_<arch>.<ext>
+func archiveName(binaryName, version string) string {
 	ext := "tar.gz"
-	if goos == "windows" {
+	if runtime.GOOS == "windows" {
 		ext = "zip"
 	}
+	return fmt.Sprintf("%s_%s_%s_%s.%s", binaryName, version, runtime.GOOS, runtime.GOARCH, ext)
+}
 
-	// Build the expected filename suffix
-	// Format: <binary>_<version>_<os>_<arch>.<ext>
+// getPlatformFile finds the appropriate release file for the current platform
+func getPlatformFile(release *Release, binaryName string) *ReleaseFile {
 	// Note: The Filename field in latest.json contains full URLs
-	suffix := fmt.Sprintf("%s_%s_%s_%s.%s", binaryName, release.Version, goos, goarch, ext)
+	suffix := archiveName(binaryName, release.Version)
 
 	for i := range release.Files {
 		// Match on Filename, which names the artifact in both document shapes:

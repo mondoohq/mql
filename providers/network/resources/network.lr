@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 import core
@@ -978,6 +978,11 @@ dns @defaults("fqdn") @global {
   // publishes no ECH configuration.
   echConfigs(params) []dns.echConfig
   // Parsed DMARC record published at the domain's _dmarc subdomain
+  //
+  // Null when no DMARC policy is in effect: the domain publishes no DMARC
+  // record, or it publishes more than one, which receivers treat as none
+  // (RFC 7489 section 6.6.3). To see the published records, query the TXT
+  // records of the `_dmarc` subdomain with `records`.
   dmarc() dns.dmarcRecord
   // Reverse DNS (PTR) records for the domain's resolved addresses
   //

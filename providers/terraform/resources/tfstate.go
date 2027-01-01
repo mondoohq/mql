@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -19,7 +19,7 @@ import (
 )
 
 func (t *mqlTerraformState) id() (string, error) {
-	return "terraform.state", nil
+	return connection.StateResourceID, nil
 }
 
 func initTerraformState(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
@@ -37,6 +37,7 @@ func initTerraformState(runtime *plugin.Runtime, args map[string]*llx.RawData) (
 	args["terraformVersion"] = llx.StringData(state.TerraformVersion)
 	args["serial"] = llx.IntDataPtr(state.Serial)
 	args["lineage"] = llx.StringDataPtr(state.Lineage)
+	args["workspace"] = llx.StringData(conn.Workspace())
 
 	return args, nil, nil
 }
@@ -390,23 +391,41 @@ func newMqlModule(runtime *plugin.Runtime, module *connection.Module) (*mqlTerra
 
 func newMqlResource(runtime *plugin.Runtime, resource *connection.Resource) (plugin.Resource, error) {
 	r, err := CreateResource(runtime, "terraform.state.resource", map[string]*llx.RawData{
-		"address":       llx.StringData(resource.Address),
-		"name":          llx.StringData(resource.Name),
-		"mode":          llx.StringData(resource.Mode),
-		"type":          llx.StringData(resource.Type),
-		"providerName":  llx.StringData(resource.ProviderName),
-		"schemaVersion": llx.IntData(int64(resource.SchemaVersion)),
-		"values":        llx.MapData(resource.AttributeValues, types.Any),
-		"dependsOn":     llx.ArrayData(convert.SliceAnyToInterface[string](resource.DependsOn), types.String),
-		"tainted":       llx.BoolData(resource.Tainted),
-		"deposedKey":    llx.StringData(resource.DeposedKey),
-		"objectId":      llx.StringDataPtr(resource.ObjectID()),
-		"arn":           llx.StringDataPtr(resource.ARN()),
+		"address":               llx.StringData(resource.Address),
+		"name":                  llx.StringData(resource.Name),
+		"mode":                  llx.StringData(resource.Mode),
+		"type":                  llx.StringData(resource.Type),
+		"providerName":          llx.StringData(resource.ProviderName),
+		"schemaVersion":         llx.IntData(int64(resource.SchemaVersion)),
+		"values":                llx.MapData(resource.AttributeValues, types.Any),
+		"dependsOn":             llx.ArrayData(convert.SliceAnyToInterface[string](resource.DependsOn), types.String),
+		"tainted":               llx.BoolData(resource.Tainted),
+		"deposedKey":            llx.StringData(resource.DeposedKey),
+		"identity":              identityData(resource),
+		"identitySchemaVersion": identitySchemaVersionData(resource),
 	})
 	if err != nil {
 		return nil, err
 	}
 	return r, nil
+}
+
+// identityData is the resource identity recorded in the state, null when there
+// is none.
+func identityData(resource *connection.Resource) *llx.RawData {
+	if resource.IdentityValues == nil {
+		return llx.NilData
+	}
+	return llx.DictData(resource.IdentityValues)
+}
+
+// identitySchemaVersionData is the version of the identity schema, null when
+// the state holds no identity: a version of no identity means nothing.
+func identitySchemaVersionData(resource *connection.Resource) *llx.RawData {
+	if resource.IdentityValues == nil || resource.IdentitySchemaVersion == nil {
+		return llx.NilData
+	}
+	return llx.IntData(int64(*resource.IdentitySchemaVersion))
 }
 
 func (t *mqlTerraformStateModule) childModules() ([]any, error) {

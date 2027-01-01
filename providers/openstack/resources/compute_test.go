@@ -1,10 +1,11 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
 
 import (
 	"context"
+	"github.com/gophercloud/gophercloud/v2/openstack/compute/v2/hypervisors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -109,16 +110,19 @@ func TestDerefStrings(t *testing.T) {
 	})
 }
 
-func TestToDict(t *testing.T) {
-	t.Run("nil returns non-nil empty map", func(t *testing.T) {
-		got := toDict(nil)
-		assert.NotNil(t, got)
-		assert.Empty(t, got)
-	})
-	t.Run("non-nil passes through", func(t *testing.T) {
-		in := map[string]any{"k": "v"}
-		assert.Equal(t, in, toDict(in))
-	})
+func TestCPUInfoDictIsADict(t *testing.T) {
+	// Measured: the QEMU hypervisor of a single-node cloud, 2026-12-30.
+	// `openstack hypervisor show` reports vendor AMD, model kvm64 and topology
+	// sockets 1, cores 4, threads 2. The SDK carries the topology as int,
+	// which a dict cannot hold, so reading cpuInfo failed.
+	info := hypervisors.CPUInfo{
+		Vendor: "AMD", Arch: "x86_64", Model: "kvm64", Features: []string{"xsaveerptr", "umip", "pge"},
+		Topology: hypervisors.Topology{Sockets: 1, Cores: 4, Threads: 2},
+	}
+	require.Empty(t, dictData(cpuInfoDict(info)).Result().Error)
+	got := dictMap(cpuInfoDict(info))
+	assert.Equal(t, map[string]any{"sockets": int64(1), "cores": int64(4), "threads": int64(2)}, got["topology"])
+	assert.Equal(t, []any{"xsaveerptr", "umip", "pge"}, got["features"])
 }
 
 func TestServerGroupMetadata(t *testing.T) {

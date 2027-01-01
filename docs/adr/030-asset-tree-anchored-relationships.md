@@ -218,7 +218,106 @@ record carried by the discovered asset (the old side, until v15)
 `resource_type` and `resource_id` keep their old meaning: the anchor on the
 other asset, which there is the source.
 
-How such an edge is written and read in MQL is not settled here.
+### Reading the edge: a field typed as the resource on the target
+
+A field typed `asset<root>` ([ADR 031](031-in-query-cross-asset-traversal.md))
+returns the whole target asset, and a query continues at its root. That covers
+asset and resource → asset. When the edge also names a resource on the
+target, the query has to find that resource again:
+
+```
+terraform.state.hclSource.rootModules.where(dir == "live/prod")
+```
+
+although the record stored on the state asset already says
+`terraform.rootModule` with id `terraform.rootModule/live/prod`. The case
+that was missing is asset and resource → asset and resource:
+
+```
+terraform.state.hclRootModule.dir   // "live/prod"
+```
+
+**A field of the resource on the source, typed as the resource on the target,
+returns that resource, and its fields are answered on the target asset.** The
+field is declared with the target resource's type, like any other field:
+
+```
+hclRootModule() @maturity("experimental") terraform.rootModule
+```
+
+No new type syntax, no annotation. Once it is read, the value *is* an ordinary
+`terraform.rootModule`: blocks, `where`, `@defaults` and recording all see a
+resource of that type. What differs is which runtime answers its fields, and
+the engine decides that per value (ADR 031, point 5c). The type system does
+not need to know, because execution reads a field's type from the schema, not
+from where the value lives.
+
+**The provider names the resource; the stored record says where it is.** The
+provider answers the field with a reference to the target resource: its type
+and id, exactly as the edge stores them in `resource_type` and `resource_id`.
+It builds both from the same function (`HclSource.Relationship`), so the field
+and the record name one resource by construction, the same parity rule as for
+the anchor above. The reference is not created in the provider's runtime:
+nothing on this asset can answer for it.
+
+When the connected asset stores a traversable edge that starts from the
+resource the field was read on and points at the type and id of a resource in
+the value, that resource is answered on the asset the edge points at. Anything
+else in the value stays on this asset. **So the edge is stored once, on the
+source asset, and is the only place that says the resource lives elsewhere.**
+A value naming a resource that no edge of this asset points at is an ordinary
+value of this asset. An `asset<root>` value anchored on the resource on the
+source follows the same edge.
+
+**One edge per pair of resource types.** Each pair of resource types, the one
+on the source and the one on the target, carries at most one edge, so the pair
+of types identifies the relationship and nothing needs a relationship name.
+
+**The inverse is the same record read from the other end.** The inverse of a
+forward field is a field of the target resource, declared by hand where it is
+needed and typed as a list of the source resource:
+
+```
+states() @maturity("experimental") []terraform.state
+```
+
+It lists the resources of the source type, on other assets, whose stored edge
+points at this resource. Nothing is stored for it, and nothing in the schema
+marks it or ties the two fields together: the field stays a plain list.
+
+**The provider says which field is an inverse, in its implementation.** A type
+alone does not say it: one type can appear in several fields, on several
+call chains, that mean different things, so a rule such as "a field of type
+`[]R` on `T` is the edge from `R` to `T` read backwards" is not stable. The
+field's implementation asks for the inverse by naming the source type, and
+the pair of types (the one it names, the one the field is read on) identifies
+the edge:
+
+```go
+func (r *mqlTerraformRootModule) states() ([]any, error) {
+	return plugin.RelatedSources(&r.States, "terraform.state")
+}
+```
+
+The records are on the source assets, which the provider of the target asset
+cannot see, so the engine answers it (ADR 031, point 5c), from the records it
+can reach, with three values that mean different things:
+
+- **null** where no other asset's records are reachable at all, for example
+  on a scan of the configuration alone: whether anything points here is not
+  known.
+- **an empty list** where records are reachable and none points at this
+  resource.
+- **the list** of the source resources otherwise, each answered on its own
+  asset.
+
+For a recording that holds a configuration asset with the root modules
+`live/prod` and `live/dev` and two state assets tied to `live/prod`,
+`live/prod`'s `states` lists two states and `live/dev`'s is `[]`.
+
+The value is a type and an id. How to reach the other asset is asked for at
+connect time and never stored, as ADR 031 decided for `asset<root>`. No
+credentials are on the value or the record.
 
 ### Scope of the first implementation slice
 
@@ -275,6 +374,39 @@ home for the deferred connection handle. We adopt the parent-qualified platform 
 the child's **identity**, but carry the anchor as **structured fields** on the edge
 rather than relying on parsing.
 
+### D. Keep `asset<root>` and `where` for a resource on the target
+
+Works today, but every query restates what the record already says.
+
+### E. A type form such as `asset<terraform>.terraform.rootModule`
+
+Rejected: the value is an ordinary resource once it is bound, and routing is
+per value, so a marker in the type adds tooling work (docs, schema diff,
+`.lr.versions`, language server) and says nothing execution needs.
+
+### F. The runtime answers any field whose type matches an edge, without the provider
+
+Rejected for the forward field: the provider already knows the target, and
+the field would change meaning when an edge appears.
+
+Rejected for the inverse as well, in the form "a field of type `[]R` on `T` is
+answered from the edges that start from `R` and point at `T`". A type is used
+across call chains that mean different things, so the rule is not stable: a
+second field of the same type on the same resource would be taken for the
+inverse. The provider names the source type in the field's implementation
+instead.
+
+### H. An annotation in the schema that marks the inverse or pairs it with the forward field
+
+Rejected: the pair of types already identifies the edge, and the field's
+implementation already says what the field is. A mark adds tooling work and
+says nothing execution needs.
+
+### G. The provider answers with an `asset` value in a resource-typed field
+
+Rejected: the generated field types are resources, and the wire type would
+disagree with the schema.
+
 ## Consequences
 
 - One new relationship concept to maintain alongside `RelatedAssets` during a
@@ -291,6 +423,17 @@ rather than relying on parsing.
   platform ID**, not a host-scoped anchor. The edge representation is uniform; the
   key differs by mode (parent-qualified for parented children, target-intrinsic for
   independent assets). The reference-builder must know which mode it is minting.
+- A provider exposes a resource on another asset by storing the edge on the
+  source asset and answering the field with the resource the edge names. For a
+  live target that has not created the resource yet it also needs
+  `plugin.Runtime.FindResource` (ADR 031, point 5c).
+- An engine that predates reading the edge treats the reference as a resource
+  of the carrying asset, and reading a field of it fails with "resource ...
+  doesn't exist". The fields that use it are experimental. Such an engine
+  reads an inverse field as null.
+- An inverse field answers only from records the engine can reach. On a scan
+  of the target asset alone it is null, however many source assets point at
+  it elsewhere.
 
 ## Follow-Ups
 
@@ -301,8 +444,9 @@ rather than relying on parsing.
   and no rule covers the from fields. A source-side edge sets the from fields
   and may leave the target's resource empty, so it fails today. Change the
   rules with the producers, and keep accepting a record on the discovered
-  asset until v15. The readers to change with it: `recordedTargetForAnchor`
-  in `providers/asset_resolver.go` (take the source's edge first).
+  asset until v15. Resolving an `asset<root>` value already takes the source's
+  edge first (`runtimeForAnchor` in `providers/asset_resolver.go`, ADR 031
+  point 5c).
 - **Discovery gating** for `mcp-servers`: off by default and under `auto`, on only
   when explicitly targeted or under `all`. In the `os` provider the default set lives
   in `providers/os/config/config.go` and each resolver block gates on

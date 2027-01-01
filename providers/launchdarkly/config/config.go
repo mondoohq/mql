@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package config
@@ -14,7 +14,7 @@ import (
 var Config = plugin.Provider{
 	Name:    "launchdarkly",
 	ID:      "go.mondoo.com/mql/providers/launchdarkly",
-	Version: "14.0.3",
+	Version: "14.1.0",
 	// Every kind this provider hands out as its own asset is a root (ADR 031).
 	Root: "launchdarkly",
 	// Every root carries `asset`, which core owns (ADR 042).

@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -18,6 +18,7 @@ import (
 
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers-sdk/v1/util/convert"
 	"go.mondoo.com/mql/providers/tencentcloud/connection"
 )
 
@@ -255,6 +256,272 @@ func fetchCosLogging(c *cos.Client) (*cos.BucketLoggingEnabled, error) {
 	return l.LoggingEnabled, nil
 }
 
+// COS error codes for a configuration that the bucket does not have. Each is
+// the code the COS SDKs of Tencent Cloud test for on the matching read. A
+// missing bucket (NoSuchBucket) and every other 404 stay errors.
+const (
+	cosNoCORS        = "NoSuchCORSConfiguration"
+	cosNoWebsite     = "NoSuchWebsiteConfiguration"
+	cosNoReferer     = "NoSuchRefererConfiguration"
+	cosNoLifecycle   = "NoSuchLifecycleConfiguration"
+	cosNoReplication = "ReplicationConfigurationNotFoundError"
+)
+
+// cosHasCode reports whether err is a COS 404 with exactly this error code.
+// The comparison ignores case: the COS SDKs spell the replication code
+// "ReplicationConfigurationnotFoundError".
+func cosHasCode(err error, code string) bool {
+	e, ok := cos.IsCOSError(err)
+	if !ok || e.Response == nil || e.Response.StatusCode != http.StatusNotFound {
+		return false
+	}
+	return strings.EqualFold(e.Code, code)
+}
+
+// fetchCosCORS returns the CORS rules, empty when the bucket has none.
+func fetchCosCORS(c *cos.Client) ([]cos.BucketCORSRule, error) {
+	res, _, err := c.Bucket.GetCORS(context.Background())
+	if err != nil {
+		if cosHasCode(err, cosNoCORS) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	if res == nil {
+		return nil, nil
+	}
+	return res.Rules, nil
+}
+
+// positiveOrNil returns n for an age that is set and nil for the zero the SDK
+// leaves when the element is absent. These ages are at least 1 when set.
+func positiveOrNil(n int) any {
+	if n > 0 {
+		return int64(n)
+	}
+	return nil
+}
+
+func strOrNil(s string) any {
+	if s == "" {
+		return nil
+	}
+	return s
+}
+
+func cosCORSRuleDicts(rules []cos.BucketCORSRule) []any {
+	out := make([]any, 0, len(rules))
+	for _, r := range rules {
+		out = append(out, map[string]any{
+			"id":             r.ID,
+			"allowedOrigins": convert.SliceAnyToInterface(r.AllowedOrigins),
+			"allowedMethods": convert.SliceAnyToInterface(r.AllowedMethods),
+			"allowedHeaders": convert.SliceAnyToInterface(r.AllowedHeaders),
+			"exposeHeaders":  convert.SliceAnyToInterface(r.ExposeHeaders),
+			"maxAgeSeconds":  positiveOrNil(r.MaxAgeSeconds),
+		})
+	}
+	return out
+}
+
+// corsAllowsAnyOrigin reports whether a rule lists the bare wildcard origin.
+func corsAllowsAnyOrigin(rules []cos.BucketCORSRule) bool {
+	for _, r := range rules {
+		for _, o := range r.AllowedOrigins {
+			if strings.TrimSpace(o) == "*" {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// fetchCosWebsiteEnabled reports whether the bucket has a static website
+// configuration.
+func fetchCosWebsiteEnabled(c *cos.Client) (bool, error) {
+	res, _, err := c.Bucket.GetWebsite(context.Background())
+	if err != nil {
+		if cosHasCode(err, cosNoWebsite) {
+			return false, nil
+		}
+		return false, err
+	}
+	return res != nil && (res.Index != "" || res.RedirectProtocol != nil), nil
+}
+
+// fetchCosReferer returns the hotlink protection configuration, or nil when
+// the bucket has none.
+func fetchCosReferer(c *cos.Client) (*cos.BucketGetRefererResult, error) {
+	res, _, err := c.Bucket.GetReferer(context.Background())
+	if err != nil {
+		if cosHasCode(err, cosNoReferer) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	if res == nil || (res.Status == "" && res.RefererType == "") {
+		// COS can answer a bucket without the configuration with an empty body.
+		return nil, nil
+	}
+	return res, nil
+}
+
+func refererIsEnabled(ref *cos.BucketGetRefererResult) bool {
+	return ref != nil && strings.EqualFold(ref.Status, "Enabled")
+}
+
+// emptyRefererIsAllowed reports whether a request without a Referer header is
+// served: always while hotlink protection is off, and otherwise only when the
+// configuration says Allow (COS denies by default).
+func emptyRefererIsAllowed(ref *cos.BucketGetRefererResult) bool {
+	if !refererIsEnabled(ref) {
+		return true
+	}
+	return strings.EqualFold(ref.EmptyReferConfiguration, "Allow")
+}
+
+// fetchCosReplication returns the replication rules, empty when the bucket
+// has none.
+func fetchCosReplication(c *cos.Client) ([]cos.BucketReplicationRule, error) {
+	res, _, err := c.Bucket.GetBucketReplication(context.Background())
+	if err != nil {
+		if cosHasCode(err, cosNoReplication) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	if res == nil {
+		return nil, nil
+	}
+	return res.Rule, nil
+}
+
+// parseCosBucketQCS splits a bucket resource name of the form
+// qcs::cos:<region>::<bucket> (or qcs::cos:<region>:uid/<appId>:<bucket>) into
+// region and bucket name. A value in another form is returned as the name.
+func parseCosBucketQCS(v string) (region, name string) {
+	parts := strings.Split(v, ":")
+	if len(parts) != 6 || parts[0] != "qcs" || parts[2] != "cos" {
+		return "", v
+	}
+	return parts[3], parts[5]
+}
+
+func cosReplicationRuleDicts(rules []cos.BucketReplicationRule) []any {
+	out := make([]any, 0, len(rules))
+	for _, r := range rules {
+		prefix := r.Prefix
+		if r.Filter != nil {
+			switch {
+			case r.Filter.Prefix != "":
+				prefix = r.Filter.Prefix
+			case r.Filter.And != nil && r.Filter.And.Prefix != "":
+				prefix = r.Filter.And.Prefix
+			}
+		}
+		var region, name, class any
+		if r.Destination != nil {
+			reg, n := parseCosBucketQCS(r.Destination.Bucket)
+			region, name, class = strOrNil(reg), strOrNil(n), strOrNil(r.Destination.StorageClass)
+		}
+		out = append(out, map[string]any{
+			"id":                      r.ID,
+			"status":                  r.Status,
+			"priority":                positiveOrNil(r.Priority),
+			"prefix":                  prefix,
+			"destinationBucketName":   name,
+			"destinationRegion":       region,
+			"destinationStorageClass": class,
+		})
+	}
+	return out
+}
+
+func replicationIsEnabled(rules []cos.BucketReplicationRule) bool {
+	return slices.ContainsFunc(rules, func(r cos.BucketReplicationRule) bool {
+		return strings.EqualFold(r.Status, "Enabled")
+	})
+}
+
+// replicationDestinationNames lists the distinct destination bucket names of
+// the rules, in rule order.
+func replicationDestinationNames(rules []cos.BucketReplicationRule) []string {
+	names := []string{}
+	for _, r := range rules {
+		if r.Destination == nil {
+			continue
+		}
+		if _, n := parseCosBucketQCS(r.Destination.Bucket); n != "" && !slices.Contains(names, n) {
+			names = append(names, n)
+		}
+	}
+	return names
+}
+
+// fetchCosLifecycle returns the lifecycle rules, empty when the bucket has
+// none.
+func fetchCosLifecycle(c *cos.Client) ([]cos.BucketLifecycleRule, error) {
+	res, _, err := c.Bucket.GetLifecycle(context.Background())
+	if err != nil {
+		if cosHasCode(err, cosNoLifecycle) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	if res == nil {
+		return nil, nil
+	}
+	return res.Rules, nil
+}
+
+func cosLifecycleRuleDicts(rules []cos.BucketLifecycleRule) []any {
+	out := make([]any, 0, len(rules))
+	for _, r := range rules {
+		prefix := ""
+		if r.Filter != nil {
+			prefix = r.Filter.Prefix
+			if prefix == "" && r.Filter.And != nil {
+				prefix = r.Filter.And.Prefix
+			}
+		}
+		var expDays, expDate, noncurrentDays, abortDays any
+		if r.Expiration != nil {
+			expDays, expDate = positiveOrNil(r.Expiration.Days), strOrNil(r.Expiration.Date)
+		}
+		if r.NoncurrentVersionExpiration != nil {
+			noncurrentDays = positiveOrNil(r.NoncurrentVersionExpiration.NoncurrentDays)
+		}
+		if r.AbortIncompleteMultipartUpload != nil {
+			abortDays = positiveOrNil(r.AbortIncompleteMultipartUpload.DaysAfterInitiation)
+		}
+		transitions := make([]any, 0, len(r.Transition))
+		for _, t := range r.Transition {
+			// A transition is timed by a date or by days. Zero days is a
+			// valid age (move at once), so days is null only beside a date.
+			var days any
+			if t.Date == "" {
+				days = int64(t.Days)
+			}
+			transitions = append(transitions, map[string]any{
+				"days":         days,
+				"date":         strOrNil(t.Date),
+				"storageClass": t.StorageClass,
+			})
+		}
+		out = append(out, map[string]any{
+			"id":                                 r.ID,
+			"status":                             r.Status,
+			"prefix":                             prefix,
+			"expirationDays":                     expDays,
+			"expirationDate":                     expDate,
+			"transitions":                        transitions,
+			"noncurrentVersionExpirationDays":    noncurrentDays,
+			"abortIncompleteMultipartUploadDays": abortDays,
+		})
+	}
+	return out
+}
+
 // ---- resources ----
 
 func (r *mqlTencentcloudCos) id() (string, error) {
@@ -333,6 +600,39 @@ type mqlTencentcloudCosBucketInternal struct {
 	encDone    bool
 	logging    *cos.BucketLoggingEnabled
 	logDone    bool
+
+	cors        cosConfig[[]cos.BucketCORSRule]
+	website     cosConfig[bool]
+	referer     cosConfig[*cos.BucketGetRefererResult]
+	replication cosConfig[[]cos.BucketReplicationRule]
+	lifecycle   cosConfig[[]cos.BucketLifecycleRule]
+}
+
+// cosConfig caches one bucket configuration read.
+type cosConfig[T any] struct {
+	value T
+	done  bool
+}
+
+// cosConfigOf reads one bucket configuration once and caches the answer. A
+// refused or failed read is returned classified and is not cached.
+func cosConfigOf[T any](r *mqlTencentcloudCosBucket, slot *cosConfig[T], permission string, fetch func(*cos.Client) (T, error)) (T, error) {
+	r.lock.Lock()
+	defer r.lock.Unlock()
+	if slot.done {
+		return slot.value, nil
+	}
+	var zero T
+	c, err := r.client()
+	if err != nil {
+		return zero, err
+	}
+	v, err := fetch(c)
+	if err != nil {
+		return zero, classifyCosError(err, permission)
+	}
+	slot.value, slot.done = v, true
+	return v, nil
 }
 
 func (r *mqlTencentcloudCosBucket) client() (*cos.Client, error) {
@@ -544,6 +844,117 @@ func (r *mqlTencentcloudCosBucket) logTargetBucket() (*mqlTencentcloudCosBucket,
 		r.LogTargetBucket.State = plugin.StateIsSet | plugin.StateIsNull
 	}
 	return b, nil
+}
+
+func (r *mqlTencentcloudCosBucket) fetchCORS() ([]cos.BucketCORSRule, error) {
+	return cosConfigOf(r, &r.cors, "cos:GetBucketCORS", fetchCosCORS)
+}
+
+func (r *mqlTencentcloudCosBucket) corsRules() ([]any, error) {
+	rules, err := r.fetchCORS()
+	if err != nil {
+		return nil, err
+	}
+	return cosCORSRuleDicts(rules), nil
+}
+
+func (r *mqlTencentcloudCosBucket) corsAllowsAnyOrigin() (bool, error) {
+	rules, err := r.fetchCORS()
+	if err != nil {
+		return false, err
+	}
+	return corsAllowsAnyOrigin(rules), nil
+}
+
+func (r *mqlTencentcloudCosBucket) websiteEnabled() (bool, error) {
+	return cosConfigOf(r, &r.website, "cos:GetBucketWebsite", fetchCosWebsiteEnabled)
+}
+
+func (r *mqlTencentcloudCosBucket) fetchReferer() (*cos.BucketGetRefererResult, error) {
+	return cosConfigOf(r, &r.referer, "cos:GetBucketReferer", fetchCosReferer)
+}
+
+func (r *mqlTencentcloudCosBucket) refererEnabled() (bool, error) {
+	ref, err := r.fetchReferer()
+	if err != nil {
+		return false, err
+	}
+	return refererIsEnabled(ref), nil
+}
+
+func (r *mqlTencentcloudCosBucket) refererType() (string, error) {
+	ref, err := r.fetchReferer()
+	if err != nil || ref == nil {
+		return "", err
+	}
+	return ref.RefererType, nil
+}
+
+func (r *mqlTencentcloudCosBucket) refererDomains() ([]any, error) {
+	ref, err := r.fetchReferer()
+	if err != nil {
+		return nil, err
+	}
+	if ref == nil {
+		return []any{}, nil
+	}
+	return convert.SliceAnyToInterface(ref.DomainList), nil
+}
+
+func (r *mqlTencentcloudCosBucket) emptyRefererAllowed() (bool, error) {
+	ref, err := r.fetchReferer()
+	if err != nil {
+		return false, err
+	}
+	return emptyRefererIsAllowed(ref), nil
+}
+
+func (r *mqlTencentcloudCosBucket) fetchReplication() ([]cos.BucketReplicationRule, error) {
+	return cosConfigOf(r, &r.replication, "cos:GetBucketReplication", fetchCosReplication)
+}
+
+func (r *mqlTencentcloudCosBucket) replicationEnabled() (bool, error) {
+	rules, err := r.fetchReplication()
+	if err != nil {
+		return false, err
+	}
+	return replicationIsEnabled(rules), nil
+}
+
+func (r *mqlTencentcloudCosBucket) replicationRules() ([]any, error) {
+	rules, err := r.fetchReplication()
+	if err != nil {
+		return nil, err
+	}
+	return cosReplicationRuleDicts(rules), nil
+}
+
+func (r *mqlTencentcloudCosBucket) replicationDestinationBuckets() ([]any, error) {
+	rules, err := r.fetchReplication()
+	if err != nil {
+		return nil, err
+	}
+	res := []any{}
+	for _, name := range replicationDestinationNames(rules) {
+		b, err := cosBucketByName(r.MqlRuntime, name)
+		if err != nil {
+			return nil, err
+		}
+		if b == nil {
+			log.Debug().Str("bucket", name).Msg("tencentcloud> replication destination bucket not in the bucket list")
+			continue
+		}
+		res = append(res, b)
+	}
+	return res, nil
+}
+
+func (r *mqlTencentcloudCosBucket) lifecycleRules() ([]any, error) {
+	rules, err := cosConfigOf(r, &r.lifecycle, "cos:GetBucketLifecycle", fetchCosLifecycle)
+	if err != nil {
+		return nil, err
+	}
+	return cosLifecycleRuleDicts(rules), nil
 }
 
 // initTencentcloudCosBucket resolves a bucket by name through the cached
