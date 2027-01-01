@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package connection
@@ -267,7 +267,7 @@ func TestGetGivesUpOnPersistentServerError(t *testing.T) {
 	require.Error(t, err)
 	assert.Equal(t, 1+maxServerErrorRetries, calls)
 	assert.Equal(t, []time.Duration{serverErrorBackoff, 2 * serverErrorBackoff}, waited)
-	assert.Equal(t, llx.ErrorKind_ERROR_KIND_UNAVAILABLE, llx.KindOf(err))
+	assert.Equal(t, llx.ErrorKind_ERROR_KIND_UNSPECIFIED, llx.KindOf(err))
 }
 
 func TestGetDoesNotRetryInternalServerError(t *testing.T) {
@@ -319,7 +319,8 @@ func TestGetClassifiesRefusals(t *testing.T) {
 		{"401 bad key", 401, `{"code":"UNABLE_TO_AUTHENTICATE","message":"Unable to authenticate the request"}`, llx.ErrorKind_ERROR_KIND_UNAUTHENTICATED},
 		// Synthetic: from https://forum.cloudron.io/topic/11715/godaddy-access-denied-error (403 body returned to ineligible accounts)
 		{"403 domains API not granted", 403, `{"code":"ACCESS_DENIED","message":"Authenticated user is not allowed access"}`, llx.ErrorKind_ERROR_KIND_FORBIDDEN},
-		{"500", 500, `{"code":"INTERNAL_SERVER_ERROR","message":"Internal server error"}`, llx.ErrorKind_ERROR_KIND_UNAVAILABLE},
+		{"500", 500, `{"code":"INTERNAL_SERVER_ERROR","message":"Internal server error"}`, llx.ErrorKind_ERROR_KIND_UNSPECIFIED},
+		{"503", 503, `{"code":"SERVICE_UNAVAILABLE","message":"Service unavailable"}`, llx.ErrorKind_ERROR_KIND_UNAVAILABLE},
 		{"404 stays unclassified", 404, `{"code":"NOT_FOUND","message":"The domain was not found"}`, llx.ErrorKind_ERROR_KIND_UNSPECIFIED},
 		{"422 stays unclassified", 422, `{"code":"INVALID_BODY","message":"bad"}`, llx.ErrorKind_ERROR_KIND_UNSPECIFIED},
 	}

@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -118,4 +118,10 @@ func TestFirefoxPoliciesMacPreferencesMalformed(t *testing.T) {
 		"/Library/Preferences/org.mozilla.firefox.plist": "<?xml version=\"1.0\"?><plist><dict><key>",
 	})
 	assert.Error(t, ff.GetConfigured().Error)
+}
+
+func TestFirefoxRegistryChildNamesQuery(t *testing.T) {
+	// Synthetic: PowerShell reads a typographic quote as a single quote too.
+	assert.Contains(t, firefoxRegistryChildNamesQuery("HKLM\\Mozilla\\it's l\u2019outil"),
+		"('Registry::' + 'HKLM\\Mozilla\\it''s l\u2019\u2019outil')")
 }

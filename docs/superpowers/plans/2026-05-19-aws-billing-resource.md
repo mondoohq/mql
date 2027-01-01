@@ -298,7 +298,7 @@ This file implements `id()` accessors, lazy-loaders for all the cost methods, an
 Create `providers/aws/resources/aws_billing.go` with this content:
 
 ```go
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources

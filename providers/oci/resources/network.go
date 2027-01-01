@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -164,10 +164,6 @@ func (o *mqlOciNetwork) securityLists() ([]any, error) {
 
 			for i := range securityLists {
 				securityList := securityLists[i]
-
-				if conn.Filters.IsFilteredOutByTags(securityList.FreeformTags, securityList.DefinedTags) {
-					continue
-				}
 
 				var created *time.Time
 				if securityList.TimeCreated != nil {

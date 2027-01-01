@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -132,6 +132,12 @@ func TestOpenWhiskWebUrl(t *testing.T) {
 
 	t.Run("an action that is not web-exported has no endpoint", func(t *testing.T) {
 		assert.Empty(t, openWhiskWebUrl(host, "fn-abc", "mypkg", "hello", false))
+	})
+
+	t.Run("path segments are escaped", func(t *testing.T) {
+		assert.Equal(t,
+			host+"/api/v1/web/fn-abc/my%20pkg/a%2Fb",
+			openWhiskWebUrl(host, "fn-abc", "my pkg", "a/b", true))
 	})
 
 	t.Run("missing host or namespace yields no endpoint", func(t *testing.T) {

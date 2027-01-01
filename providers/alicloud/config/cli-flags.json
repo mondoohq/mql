@@ -16,6 +16,14 @@
           "type": "KeyValue"
         },
         {
+          "long": "identity-token-file",
+          "type": "String"
+        },
+        {
+          "long": "oidc-provider-arn",
+          "type": "String"
+        },
+        {
           "long": "region",
           "type": "String"
         },

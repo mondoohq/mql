@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package generator
@@ -374,6 +374,57 @@ func TestWithLivepatchNeedsRunningKernel(t *testing.T) {
 	assert.Nil(t, got[0].GetLivepatch())
 }
 
+// Synthetic: an Oracle Linux host patched with Ksplice. uname keeps the booted
+// release, which stays the kernel's version; the release the kernel is patched
+// up to travels in the live patch state.
+func TestKspliceEffectiveVersionInSbom(t *testing.T) {
+	var state KernelLivepatchState
+	require.NoError(t, json.Unmarshal([]byte(`{
+  "provider": "ksplice", "version": null, "state": null, "cves": null,
+  "effectiveVersion": "5.15.0-209.161.7.2.el8uek.x86_64",
+  "patches": [{"name": "ksplice_3wzc8k2f", "enabled": true, "transition": false}]
+}`), &state))
+
+	kernels := []*sbom.Kernel{
+		{Name: "5.15.0-200.131.27.el8uek.x86_64", Version: "5.15.0-200.131.27.el8uek", Running: true},
+		{Name: "5.15.0-209.161.7.2.el8uek.x86_64", Version: "5.15.0-209.161.7.2.el8uek"},
+	}
+	got := WithLivepatch(kernels, &state)
+	require.Len(t, got, 2)
+	lp := got[0].GetLivepatch()
+	require.NotNil(t, lp)
+	assert.Equal(t, "ksplice", lp.GetProvider())
+	assert.Equal(t, "5.15.0-209.161.7.2.el8uek.x86_64", lp.GetEffectiveVersion())
+	assert.Equal(t, "5.15.0-200.131.27.el8uek", got[0].GetVersion(), "the kernel keeps the booted version")
+	require.Len(t, lp.GetPatches(), 1)
+	assert.True(t, lp.GetPatches()[0].GetEnabled())
+	assert.Nil(t, got[1].GetLivepatch(), "only the running kernel carries live patches")
+
+	// A client with no update applied still reports a release: that is state
+	// worth keeping, not an unreadable kernel.
+	only := WithLivepatch([]*sbom.Kernel{{Name: "k", Running: true}},
+		&KernelLivepatchState{EffectiveVersion: "5.15.0-200.131.27.el8uek.x86_64"})
+	require.NotNil(t, only[0].GetLivepatch())
+}
+
+// Synthetic: a scan that is not root may not read the state of a Ksplice
+// update, so the block carries error text where the booleans belong.
+func TestKernelLivepatchStateKeepsRestWhenPatchUnreadable(t *testing.T) {
+	const denied = `"Error: open /sys/kernel/ksplice/3wzc8k2f/stage: permission denied"`
+	var s KernelLivepatchState
+	require.NoError(t, json.Unmarshal([]byte(`{
+  "provider": "ksplice", "effectiveVersion": "5.15.0-209.161.7.2.el8uek.x86_64",
+  "patches": [
+    {"name": "ksplice_3wzc8k2f", "enabled": `+denied+`, "transition": `+denied+`},
+    {"name": "livepatch_sample", "enabled": true, "transition": false}
+  ]
+}`), &s))
+	assert.Equal(t, "ksplice", s.Provider)
+	assert.Equal(t, "5.15.0-209.161.7.2.el8uek.x86_64", s.EffectiveVersion)
+	assert.Equal(t, []KernelLivepatchPatch{{Name: "livepatch_sample", Enabled: true}}, s.Patches,
+		"a patch of unknown state is not reported as disabled")
+}
+
 // Synthetic: a failed query reports an error object where the state belongs.
 // It is a failed field, not a kernel with no live patches.
 func TestKernelLivepatchStateRefusesAnError(t *testing.T) {
@@ -391,4 +442,42 @@ func TestWithLivepatchUnreadableState(t *testing.T) {
 	got := WithLivepatch(running, &KernelLivepatchState{})
 	require.Len(t, got, 1)
 	assert.Nil(t, got[0].GetLivepatch())
+}
+
+// opam.packages and vcpkg.packages reach the SBOM like the other language
+// package lists: typed by ecosystem, with the purl and the file the package
+// was read from.
+//
+// Synthetic: a hand-written report. The package rows are the ones the opam
+// and vcpkg extractors produce for their own test fixtures.
+func TestOpamAndVcpkgPackagesInSbom(t *testing.T) {
+	report, err := LoadReport("testdata/opam-vcpkg-packages.json")
+	require.NoError(t, err)
+
+	boms := GenerateBom(report)
+	require.Len(t, boms, 1)
+
+	byPurl := map[string]*sbom.Package{}
+	for _, pkg := range boms[0].Packages {
+		byPurl[pkg.Purl] = pkg
+	}
+
+	dune := byPurl["pkg:opam/dune@3.6.1"]
+	require.NotNil(t, dune)
+	assert.Equal(t, "dune", dune.Name)
+	assert.Equal(t, "3.6.1", dune.Version)
+	assert.Equal(t, "opam", dune.Type)
+	require.Len(t, dune.EvidenceList, 1)
+	assert.Equal(t, "/app/example.opam.locked", dune.EvidenceList[0].Value)
+
+	// a package without a pinned version keeps its versionless purl
+	plain := byPurl["pkg:opam/plain"]
+	require.NotNil(t, plain)
+	assert.Equal(t, "opam", plain.Type)
+	assert.Empty(t, plain.Version)
+
+	fmtPkg := byPurl["pkg:vcpkg/fmt@10.2.1"]
+	require.NotNil(t, fmtPkg)
+	assert.Equal(t, "fmt", fmtPkg.Name)
+	assert.Equal(t, "vcpkg", fmtPkg.Type)
 }

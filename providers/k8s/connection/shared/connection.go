@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package shared
@@ -84,6 +84,15 @@ type AllNamespacesLister interface {
 	// AllNamespacesResources returns the objects of the kind in every
 	// namespace, ignoring the namespace scope.
 	AllNamespacesResources(kind string) (*ResourceResult, error)
+}
+
+// ListRefusalReporter is implemented by connections that talk to a live API
+// server.
+type ListRefusalReporter interface {
+	// ListRefusal returns the classified error of the most recent cluster-wide
+	// list of the kind when the API server refused it, and nil otherwise. While
+	// structured errors are off, Resources returns such a list as an empty one.
+	ListRefusal(kind string) error
 }
 
 // APIServerEndpoint is the TLS endpoint of the API server a connection talks

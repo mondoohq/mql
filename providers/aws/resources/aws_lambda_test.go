@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -607,4 +607,11 @@ func TestLambdaDeadLetterService(t *testing.T) {
 	assert.Equal(t, "", lambdaDeadLetterService("arn:aws:lambda:us-east-1:123456789012:function:other"))
 	assert.Equal(t, "", lambdaDeadLetterService("not-an-arn"))
 	assert.Equal(t, "", lambdaDeadLetterService(""))
+}
+
+// Synthetic: a refused GetFunctionConcurrency.
+func TestLambdaConcurrencyRefused(t *testing.T) {
+	testRefusedRead(t, "lambda:GetFunctionConcurrency", refuseAll, func(rt *plugin.Runtime) *plugin.TValue[int64] {
+		return (&mqlAwsLambdaFunction{MqlRuntime: rt, Name: setString("orders"), Region: setString("us-east-1")}).GetConcurrency()
+	})
 }

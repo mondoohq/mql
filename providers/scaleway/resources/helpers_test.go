@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -6,9 +6,13 @@ package resources
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"sync"
 	"testing"
+	"time"
 
 	instance "github.com/scaleway/scaleway-sdk-go/api/instance/v1"
 	"github.com/scaleway/scaleway-sdk-go/scw"
@@ -37,6 +41,44 @@ func apiError(t *testing.T, status int, body string) error {
 	_, err = instance.NewAPI(client).ListServers(&instance.ListServersRequest{Zone: scw.ZoneFrPar1})
 	require.Error(t, err)
 	return err
+}
+
+// deletionStateClient is a client against an API that, like Secret Manager and
+// Key Manager, answers scheduled when scheduled_for_deletion is true and active
+// otherwise.
+func deletionStateClient(t *testing.T, active, scheduled string) *scw.Client {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		body := active
+		if r.URL.Query().Get("scheduled_for_deletion") == "true" {
+			body = scheduled
+		}
+		_, _ = w.Write([]byte(body))
+	}))
+	t.Cleanup(srv.Close)
+	client, err := scw.NewClient(
+		scw.WithAuth("SCWXXXXXXXXXXXXXXXXX", "11111111-1111-1111-1111-111111111111"),
+		scw.WithAPIURL(srv.URL),
+		scw.WithHTTPClient(srv.Client()),
+	)
+	require.NoError(t, err)
+	return client
+}
+
+func TestListBothDeletionStatesFailsOnEitherCall(t *testing.T) {
+	// Synthetic: one of the two calls fails. A list with only the other half
+	// would read as complete; no target showed this.
+	idOf := func(s *string) string { return *s }
+	for _, failing := range []bool{false, true} {
+		_, err := listBothDeletionStates(idOf, func(scheduled bool) ([]*string, error) {
+			if scheduled == failing {
+				return nil, errors.New("503")
+			}
+			return []*string{new(string)}, nil
+		})
+		assert.ErrorContains(t, err, "503")
+	}
 }
 
 func TestClassifyError(t *testing.T) {
@@ -193,4 +235,82 @@ func TestLookupByID(t *testing.T) {
 	empty, err := pickIndexed(runtime, nil, []string{"p1"}, idOf)
 	require.NoError(t, err)
 	assert.Empty(t, empty)
+}
+
+func TestClassifyDNSNotFound(t *testing.T) {
+	// Synthetic: a region whose endpoint does not resolve; no target showed this.
+	err := classifyError(&net.DNSError{Err: "no such host", Name: "s3.xx-yyy.scw.cloud", IsNotFound: true}, permObjectReadOnly)
+	assert.Equal(t, llx.ErrorKind_ERROR_KIND_NOT_APPLICABLE, llx.KindOf(err))
+	assert.True(t, isRefusal(err), "a region without the product is skipped, not fatal")
+}
+
+type testPartition string
+
+func (p testPartition) String() string { return string(p) }
+
+func TestListPartitionsBoundsConcurrency(t *testing.T) {
+	// Synthetic: many partitions; no target showed this.
+	parts := make([]testPartition, 100)
+	for i := range parts {
+		parts[i] = testPartition(fmt.Sprint(i))
+	}
+	var mu sync.Mutex
+	running, peak := 0, 0
+	out, err := listPartitions(parts, "", func(p testPartition) ([]string, error) {
+		mu.Lock()
+		running++
+		peak = max(peak, running)
+		mu.Unlock()
+		time.Sleep(time.Millisecond)
+		mu.Lock()
+		running--
+		mu.Unlock()
+		return []string{string(p)}, nil
+	})
+	require.NoError(t, err)
+	assert.Len(t, out, 100)
+	assert.Equal(t, "0", out[0], "results keep partition order")
+	assert.Equal(t, "99", out[99])
+	assert.LessOrEqual(t, peak, maxConcurrentPartitions)
+}
+
+func TestPartitionCache(t *testing.T) {
+	var c partitionCache[scw.Region, int]
+	calls := 0
+	fetch := func() (int, error) { calls++; return 42, nil }
+
+	v, err := c.get(scw.RegionFrPar, fetch)
+	require.NoError(t, err)
+	assert.Equal(t, 42, v)
+	_, err = c.get(scw.RegionFrPar, fetch)
+	require.NoError(t, err)
+	assert.Equal(t, 1, calls, "a partition is fetched once")
+
+	// Synthetic: a failed fetch is not kept; the next caller fetches again.
+	_, err = c.get(scw.RegionNlAms, func() (int, error) { calls++; return 0, errors.New("503") })
+	require.Error(t, err)
+	v, err = c.get(scw.RegionNlAms, fetch)
+	require.NoError(t, err)
+	assert.Equal(t, 42, v)
+	assert.Equal(t, 3, calls)
+}
+
+func TestPartitionCacheKeepsRefusals(t *testing.T) {
+	// Synthetic: a refused partition is asked once; an outage is asked again.
+	var c partitionCache[scw.Region, int]
+	calls := 0
+	forbidden := func() (int, error) { calls++; return 0, llx.Forbidden(errors.New("403")) }
+	for i := 0; i < 3; i++ {
+		_, err := c.get(scw.RegionFrPar, forbidden)
+		require.ErrorIs(t, err, llx.ErrForbidden)
+	}
+	assert.Equal(t, 1, calls)
+
+	calls = 0
+	unavailable := func() (int, error) { calls++; return 0, llx.Unavailable(errors.New("503")) }
+	for i := 0; i < 2; i++ {
+		_, err := c.get(scw.RegionNlAms, unavailable)
+		require.Error(t, err)
+	}
+	assert.Equal(t, 2, calls)
 }

@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -102,8 +102,7 @@ func (o *mqlOciDataSafe) configurations() ([]any, error) {
 				CompartmentId: new(conn.TenantID()),
 			})
 			if err != nil {
-				log.Debug().Err(err).Str("region", regionId).Msg("could not get Data Safe configuration")
-				return jobpool.JobResult([]any{}), nil
+				return ociListFailure(err, regionId, "Data Safe configuration")
 			}
 
 			cfg := resp.DataSafeConfiguration
@@ -178,8 +177,7 @@ func (o *mqlOciDataSafe) listTargetDatabases() ([]any, error) {
 				return resp.Items, resp.OpcNextPage, nil
 			})
 			if err != nil {
-				log.Debug().Err(err).Str("region", regionId).Msg("could not list Data Safe target databases")
-				return jobpool.JobResult([]any{}), nil
+				return ociListFailure(err, regionId, "Data Safe target databases")
 			}
 
 			res := make([]any, 0, len(items))
@@ -253,8 +251,7 @@ func (o *mqlOciDataSafe) listSecurityAssessments() ([]any, error) {
 				return resp.Items, resp.OpcNextPage, nil
 			})
 			if err != nil {
-				log.Debug().Err(err).Str("region", regionId).Msg("could not list Data Safe security assessments")
-				return jobpool.JobResult([]any{}), nil
+				return ociListFailure(err, regionId, "Data Safe security assessments")
 			}
 
 			res := make([]any, 0, len(items))
@@ -326,8 +323,7 @@ func (o *mqlOciDataSafe) listUserAssessments() ([]any, error) {
 				return resp.Items, resp.OpcNextPage, nil
 			})
 			if err != nil {
-				log.Debug().Err(err).Str("region", regionId).Msg("could not list Data Safe user assessments")
-				return jobpool.JobResult([]any{}), nil
+				return ociListFailure(err, regionId, "Data Safe user assessments")
 			}
 
 			res := make([]any, 0, len(items))
@@ -399,8 +395,7 @@ func (o *mqlOciDataSafe) listSensitiveDataModels() ([]any, error) {
 				return resp.Items, resp.OpcNextPage, nil
 			})
 			if err != nil {
-				log.Debug().Err(err).Str("region", regionId).Msg("could not list Data Safe sensitive data models")
-				return jobpool.JobResult([]any{}), nil
+				return ociListFailure(err, regionId, "Data Safe sensitive data models")
 			}
 
 			res := make([]any, 0, len(items))
@@ -471,8 +466,7 @@ func (o *mqlOciDataSafe) listSensitiveTypes() ([]any, error) {
 				return resp.Items, resp.OpcNextPage, nil
 			})
 			if err != nil {
-				log.Debug().Err(err).Str("region", regionId).Msg("could not list Data Safe sensitive types")
-				return jobpool.JobResult([]any{}), nil
+				return ociListFailure(err, regionId, "Data Safe sensitive types")
 			}
 
 			res := make([]any, 0, len(items))
@@ -543,8 +537,7 @@ func (o *mqlOciDataSafe) listMaskingPolicies() ([]any, error) {
 				return resp.Items, resp.OpcNextPage, nil
 			})
 			if err != nil {
-				log.Debug().Err(err).Str("region", regionId).Msg("could not list Data Safe masking policies")
-				return jobpool.JobResult([]any{}), nil
+				return ociListFailure(err, regionId, "Data Safe masking policies")
 			}
 
 			res := make([]any, 0, len(items))

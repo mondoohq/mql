@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -6,6 +6,7 @@ package resources
 import (
 	"context"
 	"fmt"
+	"sort"
 	"strings"
 
 	"go.mondoo.com/mql/llx"
@@ -222,26 +223,35 @@ func (g *mqlGcpProjectAppEngineServiceService) versions() ([]any, error) {
 				vpcEgress = nonEmptyStringPtr(v.VpcAccess.VpcEgress)
 			}
 
+			envNames := appEngineEnvVariableNames(v.EnvVariables)
+			buildEnvNames := appEngineEnvVariableNames(v.BuildEnvVariables)
+
 			mqlVersion, err := CreateResource(g.MqlRuntime, "gcp.project.appEngineService.version", map[string]*llx.RawData{
-				"projectId":                llx.StringData(projectId),
-				"serviceId":                llx.StringData(serviceId),
-				"id":                       llx.StringData(v.Id),
-				"name":                     llx.StringData(v.Name),
-				"servingStatus":            llx.StringData(v.ServingStatus),
-				"runtime":                  llx.StringData(v.Runtime),
-				"env":                      llx.StringData(v.Env),
-				"createTime":               llx.TimeDataPtr(parseTime(v.CreateTime)),
-				"runtimeApiVersion":        llx.StringData(v.RuntimeApiVersion),
-				"vpcAccessConnector":       llx.DictData(vpcConnector),
-				"vpcEgress":                llx.StringDataPtr(vpcEgress),
-				"networkInterfaces":        llx.ArrayData(networkInterfaces, types.Resource("gcp.project.appEngineService.version.networkInterface")),
-				"handlers":                 llx.ArrayData(handlers, types.Dict),
-				"inboundServices":          llx.ArrayData(convert.SliceAnyToInterface(v.InboundServices), types.String),
-				"appEngineBundledServices": llx.ArrayData(convert.SliceAnyToInterface(v.AppEngineBundledServices), types.String),
+				"projectId":                     llx.StringData(projectId),
+				"serviceId":                     llx.StringData(serviceId),
+				"id":                            llx.StringData(v.Id),
+				"name":                          llx.StringData(v.Name),
+				"servingStatus":                 llx.StringData(v.ServingStatus),
+				"runtime":                       llx.StringData(v.Runtime),
+				"env":                           llx.StringData(v.Env),
+				"createTime":                    llx.TimeDataPtr(parseTime(v.CreateTime)),
+				"runtimeApiVersion":             llx.StringData(v.RuntimeApiVersion),
+				"runtimeChannel":                llx.StringDataPtr(nonEmptyStringPtr(v.RuntimeChannel)),
+				"serviceAccountEmail":           llx.StringDataPtr(nonEmptyStringPtr(v.ServiceAccount)),
+				"environmentVariableNames":      llx.ArrayData(convert.SliceAnyToInterface(envNames), types.String),
+				"buildEnvironmentVariableNames": llx.ArrayData(convert.SliceAnyToInterface(buildEnvNames), types.String),
+				"httpsOnly":                     llx.BoolDataPtr(appEngineHttpsOnly(v.Handlers)),
+				"vpcAccessConnector":            llx.DictData(vpcConnector),
+				"vpcEgress":                     llx.StringDataPtr(vpcEgress),
+				"networkInterfaces":             llx.ArrayData(networkInterfaces, types.Resource("gcp.project.appEngineService.version.networkInterface")),
+				"handlers":                      llx.ArrayData(handlers, types.Dict),
+				"inboundServices":               llx.ArrayData(convert.SliceAnyToInterface(v.InboundServices), types.String),
+				"appEngineBundledServices":      llx.ArrayData(convert.SliceAnyToInterface(v.AppEngineBundledServices), types.String),
 			})
 			if err != nil {
 				return err
 			}
+			mqlVersion.(*mqlGcpProjectAppEngineServiceVersion).cacheServiceAccount = v.ServiceAccount
 			res = append(res, mqlVersion)
 		}
 		return nil
@@ -271,6 +281,80 @@ func (g *mqlGcpProjectAppEngineServiceVersion) id() (string, error) {
 		return "", g.ProjectId.Error
 	}
 	return fmt.Sprintf("gcp.project/%s/appEngineService.version/%s/%s", g.ProjectId.Data, g.ServiceId.Data, g.Id.Data), nil
+}
+
+type mqlGcpProjectAppEngineServiceVersionInternal struct {
+	cacheServiceAccount string
+}
+
+// appEngineEnvVariableNames returns the sorted names of a version's
+// environment variables. The values are dropped on purpose: they routinely
+// hold credentials.
+func appEngineEnvVariableNames(vars map[string]string) []string {
+	names := make([]string, 0, len(vars))
+	for name := range vars {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	return names
+}
+
+// appEngineHttpsOnly reports whether every URL handler of a version redirects
+// HTTP to HTTPS. A handler does so only with the SECURE_ALWAYS security level;
+// any other level, and a handler without one, serves HTTP, so one such handler
+// makes the answer false. A version without handlers (the flexible environment
+// has none) gives nil: the handlers cannot say whether HTTPS is enforced.
+func appEngineHttpsOnly(handlers []*appengine.UrlMap) *bool {
+	seen := false
+	for _, h := range handlers {
+		if h == nil {
+			continue
+		}
+		seen = true
+		if h.SecurityLevel != "SECURE_ALWAYS" {
+			return new(false)
+		}
+	}
+	if !seen {
+		return nil
+	}
+	return new(true)
+}
+
+// appEngineServiceAccountProject returns the project that owns the service
+// account a version runs as: the App Engine default account
+// "{project}@appspot.gserviceaccount.com" or a user-managed
+// "{name}@{project}.iam.gserviceaccount.com". Any other address yields "".
+func appEngineServiceAccountProject(email string) string {
+	if project, ok := strings.CutSuffix(email, "@appspot.gserviceaccount.com"); ok {
+		// A domain-scoped project ("example.com:app") has a default account
+		// whose local part is not the project ID.
+		if strings.ContainsAny(project, ".@") {
+			return ""
+		}
+		return project
+	}
+	return serviceAccountProjectFromEmail(email)
+}
+
+func (g *mqlGcpProjectAppEngineServiceVersion) serviceAccount() (*mqlGcpProjectIamServiceServiceAccount, error) {
+	if g.ProjectId.Error != nil {
+		return nil, g.ProjectId.Error
+	}
+	projectId := g.ProjectId.Data
+	var sa *mqlGcpProjectIamServiceServiceAccount
+	// Only an account of the scanned project is in the list the reference is
+	// resolved from.
+	if projectId != "" && appEngineServiceAccountProject(g.cacheServiceAccount) == projectId {
+		var err error
+		if sa, err = resolveServiceAccountRef(g.MqlRuntime, g.cacheServiceAccount, projectId); err != nil {
+			return nil, err
+		}
+	}
+	if sa == nil {
+		g.ServiceAccount.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return sa, nil
 }
 
 func appEngineConvertFeatureSettings(fs *appengine.FeatureSettings) (map[string]any, error) {

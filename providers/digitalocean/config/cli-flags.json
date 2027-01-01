@@ -4,6 +4,10 @@
       "name": "digitalocean",
       "flags": [
         {
+          "long": "context",
+          "type": "String"
+        },
+        {
           "long": "filters",
           "type": "KeyValue"
         },

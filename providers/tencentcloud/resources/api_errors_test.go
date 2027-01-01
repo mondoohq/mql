@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -31,9 +31,10 @@ func TestClassifyError(t *testing.T) {
 		{"RequestLimitExceeded.UinLimitExceeded", llx.ErrorKind_ERROR_KIND_TOO_MANY_REQUESTS},
 		{"UnsupportedRegion", llx.ErrorKind_ERROR_KIND_NOT_APPLICABLE},
 		{"ResourceUnavailable.ServiceNotOpen", llx.ErrorKind_ERROR_KIND_NOT_APPLICABLE},
-		{"InternalError", llx.ErrorKind_ERROR_KIND_UNAVAILABLE},
-		{"InternalError.SystemError", llx.ErrorKind_ERROR_KIND_UNAVAILABLE},
-		{"ClientError.NetworkError", llx.ErrorKind_ERROR_KIND_UNAVAILABLE},
+		{"InternalError", llx.ErrorKind_ERROR_KIND_UNSPECIFIED},
+		{"InternalError.SystemError", llx.ErrorKind_ERROR_KIND_UNSPECIFIED},
+		{"ClientError.NetworkError", llx.ErrorKind_ERROR_KIND_UNSPECIFIED},
+		{"ServiceUnavailable", llx.ErrorKind_ERROR_KIND_UNAVAILABLE},
 		{"ClientError.ParseJsonError", llx.ErrorKind_ERROR_KIND_MALFORMED_DATA},
 		// Request errors are the caller's mistake, not a refusal: unclassified.
 		{"InvalidParameter", llx.ErrorKind_ERROR_KIND_UNSPECIFIED},

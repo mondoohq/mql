@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -79,7 +79,9 @@ func DecodeTaskGroup(tg *api.TaskGroup) TaskGroup {
 			"perAlloc":       v.PerAlloc,
 		})
 		if v.Type == "host" {
-			group.HostVolumes = append(group.HostVolumes, name)
+			// The name of a volume is local to the group; the host volume
+			// of the client node it claims is its source.
+			group.HostVolumes = append(group.HostVolumes, v.Source)
 		}
 	}
 

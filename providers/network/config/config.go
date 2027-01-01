@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package config
@@ -15,7 +15,7 @@ var Config = plugin.Provider{
 	// The host this provider connects to (ADR 031).
 	Root:    "network.host",
 	ID:      "go.mondoo.com/mql/providers/network",
-	Version: "14.5.0",
+	Version: "14.10.0",
 	// Every root carries `asset`, which core owns (ADR 042).
 	Requires: []plugin.ProviderDep{
 		{ID: "go.mondoo.com/mql/providers/core", Name: "core", MinVersion: "13.0.0"},

@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package config
@@ -15,7 +15,7 @@ var Config = plugin.Provider{
 	// A connection reports the concrete kind through ConnectRes.Root.
 	Root:    "gitlab.group",
 	ID:      "go.mondoo.com/mql/providers/gitlab",
-	Version: "14.6.0",
+	Version: "14.9.0",
 	// Every root carries `asset`, which core owns (ADR 042). Parsed
 	// certificates are network.certificate resources.
 	Requires: []plugin.ProviderDep{
@@ -55,7 +55,7 @@ Examples:
   cnspec shell gitlab --group <GROUP_NAME> --project <PROJECT_NAME> --token <YOUR_TOKEN>
 
 Notes:
-  Mondoo needs a personal access token to scan a GitLab group or project. The token's level of access determines how much information Mondoo can retrieve. Instead of providing a token with every command, you can supply your personal access token to Mondoo by setting the GITLAB_TOKEN environment variable. To learn how, read https://mondoo.com/docs/cnspec/saas/gitlab.
+  Mondoo needs a personal access token to scan a GitLab group or project. The token's level of access determines how much information Mondoo can retrieve. Instead of providing a token with every command, you can supply your personal access token to Mondoo by setting the GITLAB_TOKEN (or GITLAB_ACCESS_TOKEN) environment variable. Without either, Mondoo uses the token that 'glab auth login' saved for the GitLab host, unless glab keeps it in the OS keyring. GITLAB_HOST sets the GitLab instance when --url is not given. To learn how, read https://mondoo.com/docs/cnspec/saas/gitlab.
 `,
 			Discovery: []string{
 				provider.DiscoveryGroup,
@@ -74,7 +74,7 @@ Notes:
 					Long:    "token",
 					Type:    plugin.FlagType_String,
 					Default: "",
-					Desc:    "GitLab personal access token",
+					Desc:    "GitLab personal access token (default: GITLAB_TOKEN, GITLAB_ACCESS_TOKEN, then the glab login)",
 				},
 				{
 					Long:    "group",
@@ -94,7 +94,7 @@ Notes:
 					Long:    "url",
 					Type:    plugin.FlagType_String,
 					Default: "",
-					Desc:    "Custom GitLab base URL (https://example.com/)",
+					Desc:    "Custom GitLab base URL (https://example.com/) (default: GITLAB_HOST)",
 				},
 			},
 		},

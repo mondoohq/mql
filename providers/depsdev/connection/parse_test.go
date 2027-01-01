@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package connection
@@ -64,5 +64,25 @@ require github.com/stretchr/testify v1.9.0
 func TestParseGoModMissingFile(t *testing.T) {
 	if _, err := parseGoMod(filepath.Join(t.TempDir(), "does-not-exist.mod")); err == nil {
 		t.Fatal("expected error for missing go.mod, got nil")
+	}
+}
+
+// Synthetic: the directory form that the provider's README documents.
+func TestParseGoModDirectory(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "go.mod"), []byte("module a\n\nrequire example.com/b v1.2.3\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	deps, err := parseGoMod(dir)
+	if err != nil || len(deps) != 1 || deps[0].Version != "v1.2.3" {
+		t.Fatalf("parseGoMod(directory) = %+v, %v, want example.com/b v1.2.3", deps, err)
+	}
+
+	conn := &DepsDevConnection{Deps: deps}
+	if got := conn.VersionOf("example.com/b"); got != "v1.2.3" {
+		t.Errorf("VersionOf(listed) = %q, want v1.2.3", got)
+	}
+	if got := conn.VersionOf("example.com/c"); got != "" {
+		t.Errorf("VersionOf(not listed) = %q, want none", got)
 	}
 }

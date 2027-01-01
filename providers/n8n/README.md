@@ -12,7 +12,9 @@ The provider reads what the API key's scopes allow:
 | --- | --- |
 | `n8n.workflows` | `workflow:list` |
 | `n8n.credentials` | `credential:list` |
-| `n8n.users` | `user:list` |
+| `n8n.users`, `n8n.project.users` | `user:list` |
+| `n8n.projects` | `project:list`, and a license that includes projects |
+| `n8n.project.members` | `user:list`, and a license that includes projects |
 | `n8n.tags` | `tag:list` |
 | `n8n.communityPackages` | `communityPackage:list` |
 | `n8n.securityAudit`, `n8n.instanceSettings` | `securityAudit:generate` |
@@ -107,6 +109,31 @@ workflows: [
     name: "mql-verify-http"
   }
 ]
+```
+
+**Scheduled workflows and who owns them**
+
+`runsOnSchedule` looks at the published version, the one that runs, so a schedule removed in an unpublished edit still counts. `project` is the owner: a personal project has one user, a team project has all of its members.
+
+```shell
+mql> n8n.workflows.where(runsOnSchedule == true) { name activeVersionAuthors project.users { email } }
+workflows.where: [
+  0: {
+    name: "nightly"
+    project.users: [
+      0: {
+        email: "owner@example.com"
+      }
+    ]
+    activeVersionAuthors: "Olive Owner"
+  }
+]
+```
+
+**Schedules that run more often than every five minutes**
+
+```shell
+n8n.workflows.where(nodes.any(scheduleRules.any(unit == "seconds" || (unit == "minutes" && interval < 5)))) { name }
 ```
 
 **Instance settings**
@@ -212,4 +239,4 @@ securityAudit.reports: [
 
 ## Secrets
 
-Credentials are listed by name and type only: the Public API never returns their data. Node parameters are free-form per node type and can hold secrets typed in directly, such as header values or code, so the provider does not expose them. It reads only named security settings (authentication, webhook path and IP allowlist, chat visibility and origins, TLS verification) and, for HTTP Request nodes, the host of the URL, never its path or query.
+Credentials are listed by name and type only: the Public API never returns their data. Node parameters are free-form per node type and can hold secrets typed in directly, such as header values or code, so the provider does not expose them. It reads only named security settings (authentication, webhook path and IP allowlist, chat visibility and origins, TLS verification), the timetable of schedule nodes, and, for HTTP Request nodes, the host of the URL, never its path or query.

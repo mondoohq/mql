@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -36,15 +36,6 @@ func talosConnection(runtime *plugin.Runtime) *connection.TalosConnection {
 	return runtime.Connection.(*connection.TalosConnection)
 }
 
-// refused classifies a refusal of the Talos API as Forbidden, naming the
-// os:admin role the read needs (ADR 046). Any other error is returned as is.
-func refused(err error) error {
-	if errors.Is(err, connection.ErrNeedsAdmin) {
-		return llx.Forbidden(err, llx.WithPermissions("os:admin"))
-	}
-	return err
-}
-
 func (r *mqlTalos) id() (string, error) {
 	return "talos", nil
 }
@@ -52,7 +43,7 @@ func (r *mqlTalos) id() (string, error) {
 func (r *mqlTalos) version() (*mqlTalosVersion, error) {
 	v, err := talosConnection(r.MqlRuntime).Version()
 	if err != nil {
-		return nil, refused(err)
+		return nil, err
 	}
 	res, err := CreateResource(r.MqlRuntime, "talos.version", map[string]*llx.RawData{
 		"__id":      llx.StringData("talos.version"),
@@ -72,7 +63,7 @@ func (r *mqlTalos) kernelParameters() ([]any, error) {
 	conn := talosConnection(r.MqlRuntime)
 	items, err := conn.List(kernelParamStatusNamespace, kernelParamStatusType)
 	if err != nil {
-		return nil, refused(err)
+		return nil, err
 	}
 	list := make([]any, 0, len(items))
 	for _, item := range items {
@@ -146,7 +137,7 @@ func initTalosKernelParameter(runtime *plugin.Runtime, args map[string]*llx.RawD
 		return args, nil, nil
 	}
 	if !connection.IsNotFound(err) {
-		return nil, nil, refused(err)
+		return nil, nil, err
 	}
 
 	// Talos doesn't manage the parameter, so its value is the kernel's.
@@ -177,7 +168,7 @@ func (r *mqlTalos) machineConfig() ([]any, error) {
 			// No configuration is applied yet, as in maintenance mode.
 			return nil, nil
 		}
-		return nil, refused(err)
+		return nil, err
 	}
 	cfg, err := machineConfigProvider(item)
 	if err != nil {
@@ -264,7 +255,7 @@ func initTalosResources(runtime *plugin.Runtime, args map[string]*llx.RawData) (
 	}
 	resolved, ns, err := talosConnection(runtime).ResolveType(typ)
 	if err != nil {
-		return nil, nil, refused(err)
+		return nil, nil, err
 	}
 	args["__id"] = llx.StringData("talos.resources/" + ns + "/" + resolved)
 	args["type"] = llx.StringData(typ)
@@ -277,11 +268,11 @@ func (r *mqlTalosResources) list() ([]any, error) {
 	conn := talosConnection(r.MqlRuntime)
 	sensitive, err := conn.Sensitive(r.ResolvedType.Data)
 	if err != nil {
-		return nil, refused(err)
+		return nil, err
 	}
 	items, err := conn.List(r.Namespace.Data, r.ResolvedType.Data)
 	if err != nil {
-		return nil, refused(err)
+		return nil, err
 	}
 	list := make([]any, 0, len(items))
 	for _, item := range items {

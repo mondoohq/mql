@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package client
@@ -38,6 +38,14 @@ const (
 // provider issues over the application network function, and returns a
 // client with an open session against it.
 func newSimClient(t *testing.T) *IpmiClient {
+	t.Helper()
+	client, _ := newSimClientAndServer(t)
+	return client
+}
+
+// newSimClientAndServer is newSimClient for a test that changes how the
+// simulator answers.
+func newSimClientAndServer(t *testing.T) (*IpmiClient, *ipmiTransport.Simulator) {
 	t.Helper()
 
 	sim := ipmiTransport.NewSimulator(net.UDPAddr{})
@@ -143,7 +151,7 @@ func newSimClient(t *testing.T) *IpmiClient {
 	require.NoError(t, client.Open())
 	t.Cleanup(func() { _ = client.Close() })
 
-	return client
+	return client, sim
 }
 
 func TestSimulatorChannels(t *testing.T) {

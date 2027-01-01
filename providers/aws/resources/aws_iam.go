@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -664,9 +664,9 @@ func (a *mqlAwsIamUser) permissionsBoundary() (*mqlAwsIamPolicy, error) {
 
 // fetchMfaDevices pages ListMFADevices once for the user. Both mfaDevices and
 // assignedMfaDevices answer from it, so querying the deprecated dict alongside
-// its typed replacement costs one call per user rather than two. An
-// access-denied response yields whatever pages were read, matching what the
-// individual accessors did before they shared this fetch.
+// its typed replacement costs one call per user rather than two. A refused
+// call sets mfaDevicesDenied: an empty list would report the user as having no
+// MFA device.
 func (a *mqlAwsIamUser) fetchMfaDevices() ([]iamtypes.MFADevice, error) {
 	if a.mfaDevicesFetched.Load() {
 		return a.mfaDevicesCache, nil
@@ -688,7 +688,12 @@ func (a *mqlAwsIamUser) fetchMfaDevices() ([]iamtypes.MFADevice, error) {
 		devices, err := paginator.NextPage(ctx)
 		if err != nil {
 			if Is400AccessDeniedError(err) {
-				break
+				if plugin.StructuredErrors() {
+					return nil, llx.Forbidden(err, llx.WithPermissions("iam:ListMFADevices"))
+				}
+				a.mfaDevicesDenied = true
+				a.mfaDevicesFetched.Store(true)
+				return nil, nil
 			}
 			return nil, err
 		}
@@ -705,6 +710,10 @@ func (a *mqlAwsIamUser) mfaDevices() ([]any, error) {
 	if err != nil {
 		return nil, err
 	}
+	if a.mfaDevicesDenied {
+		a.MfaDevices.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
 	if len(devices) == 0 {
 		return []any{}, nil
 	}
@@ -715,6 +724,10 @@ func (a *mqlAwsIamUser) assignedMfaDevices() ([]any, error) {
 	devices, err := a.fetchMfaDevices()
 	if err != nil {
 		return nil, err
+	}
+	if a.mfaDevicesDenied {
+		a.AssignedMfaDevices.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
 	}
 	res := []any{}
 	for i := range devices {
@@ -739,18 +752,15 @@ func (a *mqlAwsIam) virtualMfaDevices() ([]any, error) {
 	svc := conn.Iam("")
 	ctx := context.Background()
 
-	devicesResp, err := svc.ListVirtualMFADevices(ctx, &iam.ListVirtualMFADevicesInput{})
+	devices, err := listVirtualMfaDevices(ctx, svc)
 	if err != nil {
 		log.Error().Err(err).Msg("cannot gather virtual mfa devices info")
 		a.VirtualMfaDevices = plugin.TValue[[]any]{Error: err, State: plugin.StateIsSet}
 		return nil, nil
 	}
 
-	// note: adding pagination to this call results in Throttling: Rate exceeded error
 	res := []any{}
-	for i := range devicesResp.VirtualMFADevices {
-		device := devicesResp.VirtualMFADevices[i]
-
+	for _, device := range devices {
 		mqlAwsIamMfaDevice, err := CreateResource(a.MqlRuntime, ResourceAwsIamVirtualmfadevice, virtualMfaDeviceArgs(device))
 		if err != nil {
 			return nil, err
@@ -764,6 +774,24 @@ func (a *mqlAwsIam) virtualMfaDevices() ([]any, error) {
 	}
 
 	return res, nil
+}
+
+// listVirtualMfaDevices reads all virtual MFA devices of the account. IAM
+// throttles this call early, so it asks for the largest page IAM offers (the
+// default is 100): most accounts need a single request.
+func listVirtualMfaDevices(ctx context.Context, client iam.ListVirtualMFADevicesAPIClient) ([]iamtypes.VirtualMFADevice, error) {
+	var devices []iamtypes.VirtualMFADevice
+	paginator := iam.NewListVirtualMFADevicesPaginator(client, &iam.ListVirtualMFADevicesInput{
+		MaxItems: new(int32(1000)),
+	})
+	for paginator.HasMorePages() {
+		page, err := paginator.NextPage(ctx)
+		if err != nil {
+			return nil, err
+		}
+		devices = append(devices, page.VirtualMFADevices...)
+	}
+	return devices, nil
 }
 
 // virtualMfaDeviceArgs builds the resource fields for one listed virtual MFA
@@ -1347,6 +1375,7 @@ type mqlAwsIamUserInternal struct {
 
 	mfaDevicesFetched atomic.Bool
 	mfaDevicesCache   []iamtypes.MFADevice
+	mfaDevicesDenied  bool // written before mfaDevicesFetched is set
 	mfaDevicesLock    sync.Mutex
 
 	permissionsBoundaryArn    string
@@ -2813,6 +2842,9 @@ func (a *mqlAwsIamUser) loginProfile() (*mqlAwsIamLoginProfile, error) {
 		}
 	}
 	if err != nil {
+		if plugin.StructuredErrors() && Is400AccessDeniedError(err) {
+			return nil, llx.Forbidden(err, llx.WithPermissions("iam:GetLoginProfile"))
+		}
 		return nil, err
 	}
 

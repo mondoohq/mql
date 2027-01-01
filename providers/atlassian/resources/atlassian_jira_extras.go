@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -11,6 +11,7 @@ import (
 	"github.com/ctreminiom/go-atlassian/v2/pkg/infra/models"
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/atlassian/connection/jira"
 	"go.mondoo.com/mql/types"
 )
@@ -317,6 +318,148 @@ func (r *mqlAtlassianJiraProjectRole) id() (string, error) {
 	return "atlassian.jira.project.role/" + r.Id.Data, nil
 }
 
+const (
+	jiraUserRoleActor  = "atlassian-user-role-actor"
+	jiraGroupRoleActor = "atlassian-group-role-actor"
+)
+
+// jiraRoleUsers returns the display name of each user account assigned to a
+// role, keyed by account ID, and the account IDs in the order they are listed.
+func jiraRoleUsers(actors []any) (ids []string, names map[string]string) {
+	names = map[string]string{}
+	for _, raw := range actors {
+		actor, ok := raw.(map[string]any)
+		if !ok || actor["type"] != jiraUserRoleActor {
+			continue
+		}
+		id, _ := actor["accountId"].(string)
+		if _, seen := names[id]; id == "" || seen {
+			continue
+		}
+		name, _ := actor["displayName"].(string)
+		names[id] = name
+		ids = append(ids, id)
+	}
+	return ids, names
+}
+
+// jiraRoleGroups returns the names of the groups assigned to a role.
+func jiraRoleGroups(actors []any) []string {
+	var out []string
+	for _, raw := range actors {
+		actor, ok := raw.(map[string]any)
+		if !ok || actor["type"] != jiraGroupRoleActor {
+			continue
+		}
+		name, _ := actor["name"].(string)
+		if name == "" {
+			name, _ = actor["displayName"].(string)
+		}
+		out = append(out, name)
+	}
+	return out
+}
+
+func (r *mqlAtlassianJiraProjectRole) users() ([]any, error) {
+	ids, names := jiraRoleUsers(r.Actors.Data)
+	if len(ids) == 0 {
+		return []any{}, nil
+	}
+	root, err := jiraRoot(r.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	known, err := root.userList.get(root.loadUsers)
+	if err != nil {
+		return nil, err
+	}
+	byID := make(map[string]any, len(known))
+	for _, item := range known {
+		byID[item.(*mqlAtlassianJiraUser).Id.Data] = item
+	}
+
+	res := make([]any, 0, len(ids))
+	for _, id := range ids {
+		if user, ok := byID[id]; ok {
+			res = append(res, user)
+			continue
+		}
+		user, err := CreateResource(r.MqlRuntime, "atlassian.jira.user", map[string]*llx.RawData{
+			"id":       llx.StringData(id),
+			"name":     llx.StringDataPtr(nilIfEmpty(names[id])),
+			"type":     llx.NilData,
+			"picture":  llx.NilData,
+			"email":    llx.NilData,
+			"active":   llx.NilData,
+			"timezone": llx.NilData,
+			"locale":   llx.NilData,
+		})
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, user)
+	}
+	return res, nil
+}
+
+func (r *mqlAtlassianJiraProjectRole) groups() ([]any, error) {
+	return jiraGroupsByName(r.MqlRuntime, jiraRoleGroups(r.Actors.Data))
+}
+
+// jiraRoot returns the connection's atlassian.jira resource, which holds the
+// cached user and group lists.
+func jiraRoot(runtime *plugin.Runtime) (*mqlAtlassianJira, error) {
+	res, err := CreateResource(runtime, "atlassian.jira", map[string]*llx.RawData{})
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlAtlassianJira), nil
+}
+
+// jiraGroupsByName resolves group names against the instance's groups, in the
+// order given and without repeats. A name the list does not return becomes a
+// group identified by that name, as on atlassian.jira.user, so an assignment is
+// never hidden.
+func jiraGroupsByName(runtime *plugin.Runtime, names []string) ([]any, error) {
+	if len(names) == 0 {
+		return []any{}, nil
+	}
+	root, err := jiraRoot(runtime)
+	if err != nil {
+		return nil, err
+	}
+	known, err := root.groupList.get(root.loadGroups)
+	if err != nil {
+		return nil, err
+	}
+	byName := make(map[string]any, len(known))
+	for _, item := range known {
+		byName[item.(*mqlAtlassianJiraGroup).Name.Data] = item
+	}
+
+	res := make([]any, 0, len(names))
+	seen := map[string]bool{"": true}
+	for _, name := range names {
+		if seen[name] {
+			continue
+		}
+		seen[name] = true
+		if group, ok := byName[name]; ok {
+			res = append(res, group)
+			continue
+		}
+		group, err := CreateResource(runtime, "atlassian.jira.group", map[string]*llx.RawData{
+			"id":   llx.StringData(name),
+			"name": llx.StringData(name),
+		})
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, group)
+	}
+	return res, nil
+}
+
 // ---------- Filters ----------
 
 func (a *mqlAtlassianJira) filters() ([]any, error) {
@@ -327,26 +470,23 @@ func (a *mqlAtlassianJira) filters() ([]any, error) {
 	jiraClient := conn.Client()
 
 	res := []any{}
-	startAt := 0
-	for {
-		page, _, err := jiraClient.Filter.Search(context.Background(),
-			&models.FilterSearchOptionScheme{
-				Expand: []string{"description", "owner", "jql", "viewUrl", "searchUrl", "sharePermissions", "favouritedCount", "subscriptions"},
-			},
-			startAt, JIRA_SEARCH_MAX_RESULTS)
-		if err != nil {
-			return nil, err
-		}
-		if page == nil || len(page.Values) == 0 {
-			break
-		}
-		for _, f := range page.Values {
-			if f == nil {
-				continue
+	err := walkListPages("the list of Jira filters",
+		func(f *models.FilterDetailScheme) string { return f.ID },
+		func(startAt int) (listPage[models.FilterDetailScheme], error) {
+			page, _, err := jiraClient.Filter.Search(context.Background(),
+				&models.FilterSearchOptionScheme{
+					Expand: []string{"description", "owner", "jql", "viewUrl", "searchUrl", "sharePermissions", "favouritedCount", "subscriptions"},
+				},
+				startAt, JIRA_SEARCH_MAX_RESULTS)
+			if err != nil || page == nil {
+				return listPage[models.FilterDetailScheme]{}, err
 			}
+			return jiraListPage(page.Values, startAt, page.IsLast, page.Total), nil
+		},
+		func(f *models.FilterDetailScheme) error {
 			owner, err := mqlJiraUser(a.MqlRuntime, f.Owner)
 			if err != nil {
-				return nil, err
+				return err
 			}
 			mqlFilter, err := CreateResource(a.MqlRuntime, "atlassian.jira.filter",
 				map[string]*llx.RawData{
@@ -360,14 +500,13 @@ func (a *mqlAtlassianJira) filters() ([]any, error) {
 					"subscriptions":    llx.ArrayData(jiraFilterSubscriptions(f.Subscriptions), types.Dict),
 				})
 			if err != nil {
-				return nil, err
+				return err
 			}
 			res = append(res, mqlFilter)
-		}
-		if page.IsLast || len(page.Values) < JIRA_SEARCH_MAX_RESULTS {
-			break
-		}
-		startAt += len(page.Values)
+			return nil
+		})
+	if err != nil {
+		return nil, err
 	}
 	return res, nil
 }

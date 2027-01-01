@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package generator
@@ -346,6 +346,10 @@ func GenerateBom(r *reporter.Report) []*sbom.Sbom {
 
 			bom.Packages = append(bom.Packages, languagePackages(rb.LuaPackages, "luarocks")...)
 
+			bom.Packages = append(bom.Packages, languagePackages(rb.OpamPackages, "opam")...)
+
+			bom.Packages = append(bom.Packages, languagePackages(rb.VcpkgPackages, "vcpkg")...)
+
 			for _, pkg := range rb.FirmwareDevices {
 				bomPkg := &sbom.Package{
 					Name:    pkg.Name,
@@ -563,15 +567,16 @@ func WithLivepatch(kernels []*sbom.Kernel, state *KernelLivepatchState) []*sbom.
 			continue
 		}
 		if state.Provider == "" && state.Version == "" && state.State == "" &&
-			len(state.CVEs) == 0 && len(state.Patches) == 0 {
+			state.EffectiveVersion == "" && len(state.CVEs) == 0 && len(state.Patches) == 0 {
 			// every field null: the running kernel's state could not be read
 			break
 		}
 		k.Livepatch = &sbom.KernelLivepatch{
-			Provider: state.Provider,
-			Version:  state.Version,
-			State:    state.State,
-			Cves:     state.CVEs,
+			Provider:         state.Provider,
+			Version:          state.Version,
+			State:            state.State,
+			Cves:             state.CVEs,
+			EffectiveVersion: state.EffectiveVersion,
 		}
 		for _, p := range state.Patches {
 			k.Livepatch.Patches = append(k.Livepatch.Patches, &sbom.KernelLivepatchPatch{

@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -335,6 +335,20 @@ func TestRsyslogConfParams(t *testing.T) {
 		"DirCreateMode":  "0755",
 		"FileGroup":      "adm",
 	}, got)
+}
+
+func TestRsyslogConfParamsMultilineIf(t *testing.T) {
+	// Measured: the shape of /etc/rsyslog.d/45-frr.conf from the frr package of
+	// Ubuntu 26.04.1, 2026-12-23. The second and third line are part of the
+	// expression, not `$programname` directives.
+	got, err := (&mqlRsyslogConf{}).params(`$outchannel frr_log,/var/log/frr/frr.log
+if  $programname == 'babeld' or
+    $programname == 'bgpd' or
+    $programname == 'zebra'
+    then :omfile:$frr_log
+`)
+	assert.NoError(t, err)
+	assert.Equal(t, map[string]any{"outchannel": "frr_log,/var/log/frr/frr.log"}, got)
 }
 
 func TestParseRsyslogIncludes(t *testing.T) {

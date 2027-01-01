@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package connection
@@ -13,6 +13,7 @@ import (
 	"sync"
 
 	"github.com/rs/zerolog/log"
+	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers-sdk/v1/vault"
@@ -26,12 +27,40 @@ const (
 	OPTION_INSECURE = "insecure"
 )
 
-// Jenkins environment variables
+// Jenkins environment variables, named as jenkins-cli names them.
 const (
-	JENKINS_URL_VAR   = "JENKINS_URL"
+	JENKINS_URL_VAR       = "JENKINS_URL"
+	JENKINS_USER_ID_VAR   = "JENKINS_USER_ID"
+	JENKINS_API_TOKEN_VAR = "JENKINS_API_TOKEN"
+)
+
+// Deprecated environment variables, read after the jenkins-cli names until
+// Mondoo 16.
+const (
 	JENKINS_USER_VAR  = "JENKINS_USER"
 	JENKINS_TOKEN_VAR = "JENKINS_TOKEN"
 )
+
+var deprecatedEnvWarnings = map[string]*sync.Once{
+	JENKINS_USER_VAR:  {},
+	JENKINS_TOKEN_VAR: {},
+}
+
+// envValue returns the value of the variable named current, or else the
+// value of the deprecated variable, with a warning logged once per process
+// when the deprecated one is what supplies it.
+func envValue(getenv func(string) string, current, deprecated string) string {
+	if v := getenv(current); v != "" {
+		return v
+	}
+	v := getenv(deprecated)
+	if v != "" {
+		deprecatedEnvWarnings[deprecated].Do(func() {
+			log.Warn().Msgf("%s is deprecated and will be removed in Mondoo 16, use %s instead", deprecated, current)
+		})
+	}
+	return v
+}
 
 type JenkinsConnection struct {
 	plugin.Connection
@@ -52,6 +81,10 @@ type JenkinsConnection struct {
 	jobTreeOnce sync.Once
 	jobTree     any
 	jobTreeErr  error
+
+	configOnce sync.Once
+	config     []byte
+	configErr  error
 }
 
 func NewJenkinsConnection(id uint32, asset *inventory.Asset, conf *inventory.Config) (*JenkinsConnection, error) {
@@ -76,8 +109,7 @@ func NewJenkinsConnection(id uint32, asset *inventory.Asset, conf *inventory.Con
 		return nil, err
 	}
 
-	user := os.Getenv(JENKINS_USER_VAR)
-	token := os.Getenv(JENKINS_TOKEN_VAR)
+	var user, token string
 	if conf.Options != nil && conf.Options[OPTION_USER] != "" {
 		user = conf.Options[OPTION_USER]
 	}
@@ -93,6 +125,12 @@ func NewJenkinsConnection(id uint32, asset *inventory.Asset, conf *inventory.Con
 			log.Warn().Str("credential-type", cred.Type.String()).Msg("unsupported credential type for Jenkins provider")
 		}
 	}
+	if user == "" {
+		user = envValue(os.Getenv, JENKINS_USER_ID_VAR, JENKINS_USER_VAR)
+	}
+	if token == "" {
+		token = envValue(os.Getenv, JENKINS_API_TOKEN_VAR, JENKINS_TOKEN_VAR)
+	}
 	// Credentials written into the URL (https://user:token@host) are used only
 	// when nothing else sets them, and never kept in the URL.
 	if user == "" {
@@ -102,7 +140,7 @@ func NewJenkinsConnection(id uint32, asset *inventory.Asset, conf *inventory.Con
 		token = urlToken
 	}
 	if user == "" || token == "" {
-		return nil, errors.New("a Jenkins username and API token are required, pass --user/--token or set JENKINS_USER/JENKINS_TOKEN")
+		return nil, errors.New("a Jenkins username and API token are required, pass --user/--token or set JENKINS_USER_ID/JENKINS_API_TOKEN")
 	}
 
 	conn.baseUrl = baseUrl
@@ -232,4 +270,25 @@ func (c *JenkinsConnection) CachedJobTree(fetch func() (any, error)) (any, error
 func (c *JenkinsConnection) GetJSON(ctx context.Context, endpoint string, out any, query map[string]string) error {
 	_, err := c.client.GetJSON(ctx, endpoint, out, query)
 	return err
+}
+
+// ExportedConfiguration returns the YAML export of the Configuration as Code
+// plugin, read at most once per connection (including an error). A 404 means
+// the plugin is not installed.
+func (c *JenkinsConnection) ExportedConfiguration(ctx context.Context) ([]byte, error) {
+	c.configOnce.Do(func() {
+		c.config, c.configErr = c.client.ExportConfiguration(ctx)
+		if IsNotFound(c.configErr) {
+			c.configErr = llx.NotApplicable(errors.New("the controller has no configuration export: the Configuration as Code plugin is not installed"))
+		} else if c.configErr != nil {
+			c.configErr = WithPermissions(c.configErr, "Overall/SystemRead")
+		}
+	})
+	return c.config, c.configErr
+}
+
+// AnonymousReadAllowed reports whether a request without credentials can read
+// the controller (see Client.AnonymousReadAllowed).
+func (c *JenkinsConnection) AnonymousReadAllowed(ctx context.Context) (bool, error) {
+	return c.client.AnonymousReadAllowed(ctx)
 }

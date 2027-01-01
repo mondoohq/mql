@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -61,7 +61,7 @@ func resolveEffectiveRoles(direct []roleRef, lookup roleLookup) ([]roleRef, erro
 // built-in roles.
 func hasPrivilegedRole(refs []roleRef) bool {
 	for _, ref := range refs {
-		if _, ok := privilegedRoles[ref.role]; ok {
+		if _, ok := privilegedRoles[ref.role]; ok && isBuiltinRole(ref) {
 			return true
 		}
 	}

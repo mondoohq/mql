@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 import core
@@ -122,6 +122,7 @@ alias os.unix.umask = umask
 alias os.unix.useradd = useradd
 alias os.unix.wireguard = wireguard
 alias os.unix.zfs = zfs
+alias os.unix.pkcs11 = pkcs11
 alias os.linux.auditd = auditd
 alias os.linux.authselect = authselect
 alias os.linux.cgroups = cgroups
@@ -517,6 +518,10 @@ machine.cpu @defaults("manufacturer model processorCount coreCount") {
   // CPU model name
   model string
   // Number of physical CPU packages (sockets)
+  //
+  // Null on AIX, where a logical partition does not report the sockets of the
+  // server it runs on, and on FreeBSD when the kernel does not report them, as
+  // on arm64 with several CPUs.
   processorCount int
   // Total number of physical CPU cores
   coreCount int
@@ -1730,6 +1735,22 @@ privatekey {
   // supported, such as an EC key with explicit curve parameters. Null when
   // pem is null.
   fingerprint() string
+  // SHA-256 digest of the subject public key info of the public key
+  //
+  // Lowercase hex SHA-256 over the DER subjectPublicKeyInfo of the public
+  // half, the value `openssl pkey -pubout -outform DER | sha256sum` prints
+  // for the key. It equals certificate.spkiSha256 of every certificate
+  // issued for the key, and is the same for the key in any file format, so
+  // it finds the key file behind a certificate and copies of one key. The
+  // private part is never decrypted, and no private key material is
+  // returned. The public key is taken from where `fingerprint` takes it: the
+  // key file, or the `.pub` file beside an encrypted PEM or PKCS#8 key. Null
+  // when no public key can be read, as for an encrypted PEM or PKCS#8 key
+  // with no `.pub` file or a file that does not decode, when the key has no
+  // subjectPublicKeyInfo form, as for a composite SSH key such as
+  // ssh-mldsa44-ed25519, and when pem is null. Errors: forbidden when the
+  // `.pub` file cannot be read; malformed-data when it holds no public key.
+  spkiSha256() string
 }
 
 // All user accounts configured on the system
@@ -3117,7 +3138,9 @@ auditd.config {
 // watches, and syscall rules. By default the rules are read the way
 // augenrules assembles them: the top-level *.rules files in
 // /etc/audit/rules.d in natural sort order, falling back to
-// /etc/audit/audit.rules when that directory has none. Pass a path to
+// /etc/audit/audit.rules when that directory has none. On a host whose
+// audit service does not run augenrules (the default on RHEL 6, Debian 8
+// and Ubuntu 16.04) only the file it loads is read. Pass a path to
 // point at a different file or directory. When no rules are found the
 // rule lists are empty and `exists` is false, so a check can tell a
 // missing ruleset apart from one that lacks a rule. Use this to confirm
@@ -7266,8 +7289,16 @@ traefik.config {
   //
   // One of drop (the default), keep or redact; empty when access logs are
   // off. With keep, access logs record headers such as Authorization and
-  // Cookie.
+  // Cookie. Traefik treats a value it does not know, such as `Drop`, as keep.
   accessLogHeadersMode() string
+  // How access logs record the headers that have their own mode
+  //
+  // Header name to drop, keep or redact, for example
+  // `accessLogHeaders["Authorization"] == "drop"`. Names have their canonical
+  // form (`Authorization`, `X-Api-Key`) however they are configured. Headers
+  // that are not listed use accessLogHeadersMode. Empty when access logs are
+  // off.
+  accessLogHeaders() map[string]string
   // Metrics exporters that are enabled: prometheus, datadog, statsD, influxDB2 or otlp
   metricsExporters() []string
   // Whether tracing is enabled
@@ -7367,10 +7398,16 @@ private traefik.entryPoint @defaults("name address protocol") {
   // IP addresses and ranges whose PROXY protocol header is trusted
   proxyProtocolTrustedIPs []string
   // Seconds Traefik waits to read a whole request, 0 for no limit (60 unless configured)
+  //
+  // A timeout under one second is 1.
   readTimeout int
   // Seconds Traefik waits to write a response, 0 for no limit (the default)
+  //
+  // A timeout under one second is 1.
   writeTimeout int
   // Seconds an idle keep-alive connection stays open, 0 for no limit (180 unless configured)
+  //
+  // A timeout under one second is 1.
   idleTimeout int
   // Whether HTTP/3 is enabled
   http3Enabled bool
@@ -7394,9 +7431,18 @@ private traefik.provider @defaults("name") {
   watch bool
   // Whether the provider skips verifying the TLS certificate of its endpoint
   tlsInsecureSkipVerify bool
-  // Whether resources may reference resources in other Kubernetes namespaces, which they may not unless configured
+  // Whether resources may reference resources in other Kubernetes namespaces
+  //
+  // Set for kubernetesCRD, where they may not unless configured, and for
+  // kubernetesIngressNGINX when `allowCrossNamespaceResources` is configured.
+  // Null for other providers: kubernetesGateway has no such option, and
+  // Gateway API ReferenceGrant objects govern its references.
   allowCrossNamespace bool
-  // Whether Kubernetes services of type ExternalName may be routed to, which they may not unless configured
+  // Whether Kubernetes services of type ExternalName may be routed to
+  //
+  // For kubernetesCRD and kubernetesIngress they may not unless configured.
+  // For kubernetesIngressNGINX they may unless `disableSvcExternalName` is
+  // set. Null for other providers.
   allowExternalNameServices bool
   // Kubernetes namespaces the provider watches, empty for all
   namespaces []string
@@ -7500,6 +7546,14 @@ private traefik.router @defaults("name protocol rule") {
   middlewares() []traefik.middleware
   // Middlewares applied in order, as configured, including those of other providers
   middlewareNames []string
+  // Middlewares every request to the router passes, in the order Traefik applies them
+  //
+  // The middlewares of the router's entry points, then the router's own, with
+  // each chain replaced by the middlewares it wraps. A router on several
+  // entry points lists an entry point middleware only when all of them have
+  // it, because requests on the others do not pass it. Middlewares of other
+  // providers are left out.
+  effectiveMiddlewares() []traefik.middleware
   // Whether the router serves TLS
   //
   // A router on an entry point that serves TLS for every router serves TLS
@@ -7583,6 +7637,8 @@ private traefik.middleware @defaults("name type") {
   // which keeps the strength of the hash checkable, and passwords, tokens and
   // private keys with `<redacted>`.
   settings dict
+  // Middlewares a chain middleware applies, in order; empty for other types
+  middlewares() []traefik.middleware
 }
 
 // Traefik servers transport
@@ -9350,6 +9406,14 @@ systemd.timer @defaults("name enabled running") {
   running bool
   // The unit that this timer activates (e.g., "apt-daily.service")
   activates() string
+  // Unit that this timer activates
+  //
+  // The execution settings of the unit named by `activates`, including the
+  // account it runs as in `user`. Null when the timer is not installed. For
+  // example
+  // `systemd.timers.where(activatedUnit.user == "" && activatedUnit.dynamicUser == false)`
+  // finds jobs that run as root.
+  activatedUnit() systemd.unit
   // Calendar expression for the timer schedule (empty for monotonic timers)
   onCalendar() string
   // Whether missed runs are triggered on next start
@@ -9624,6 +9688,75 @@ systemd.unit @defaults("name user noNewPrivileges protectSystem") {
 // `systemd.units.where(user == "" && noNewPrivileges == false)`.
 systemd.units {
   []systemd.unit
+}
+
+// Services and timers of users' own systemd instances
+//
+// Units that `systemctl --user` manages, which run in a user's session, or
+// without one when lingering is on, and which `services`, `systemd.units` and
+// `systemd.timers` do not list. Read from the unit files, so the run state is
+// not reported and units created at run time are missing. For example
+// `systemd.userUnits.where(scope == "user" && enabled)` lists what users
+// start on their own.
+systemd.userUnits {
+  []systemd.userUnit
+  // Unit directories that could not be listed
+  //
+  // When the scan does not run as root, this includes directories in other
+  // users' private homes, whether or not they exist. The list is complete only
+  // when this is empty.
+  unreadableDirectories() []string
+}
+
+// systemd service or timer of a user's own instance
+//
+// Single unit as one user has it, or as it is installed for every user. A
+// unit that is installed for every user and that a user enabled is listed
+// twice: once in the `global` scope and once for that user.
+private systemd.userUnit @defaults("name scope enabled path") {
+  // Full unit name including its suffix (e.g., agent.service)
+  name string
+  // Unit type (service or timer)
+  type string
+  // Whether the unit belongs to one user or to every user
+  //
+  // One of `user` (in a user's home, or enabled by that user) or `global`
+  // (installed for every user under /etc/systemd/user or /usr/lib/systemd/user).
+  scope string
+  // User the unit belongs to and runs as
+  //
+  // Null in the `global` scope, where the unit runs as each user that has an
+  // instance.
+  user() user
+  // Path to the unit file
+  path string
+  // Unit description, null when the unit file sets none
+  description() string
+  // Whether the unit starts on its own
+  //
+  // True when the unit is linked from a target or another unit in the
+  // configuration of its scope, as `systemctl --user enable` does. A service
+  // that a timer starts is usually not enabled itself.
+  enabled bool
+  // Whether the unit is masked and cannot start
+  masked bool
+  // Calendar expressions of a timer, one per line
+  //
+  // Null for a service, and for a timer that runs at an interval instead.
+  onCalendar() string
+  // Name of the unit a timer activates, null for a service
+  activates() string
+  // Unit a timer activates
+  //
+  // The unit of the same user, or else the one installed for every user. Null
+  // for a service, and when no such unit file exists.
+  activatedUnit() systemd.userUnit
+  // Files a service executes
+  //
+  // The program of every command in the unit's Exec settings, resolved as in
+  // `systemd.unit`. Empty for a timer. The command's arguments are not
+  // reported.
+  execFiles() []file
 }
 
 // systemd-resolved DNS resolver state
@@ -10151,11 +10284,17 @@ private kernel.taint @defaults("tainted reasons") {
 // the patch. `version`, `state`, and `cves` come from the Canonical Livepatch
 // client on Ubuntu, so an audit can ask whether the running kernel carries a
 // fix, for example `kernel.livepatch.cves.contains("CVE-2026-31431")`.
-// Patches applied by KernelCare or Oracle Ksplice are not reported.
+// Oracle Ksplice keeps its updates in /sys/kernel/ksplice, or under their
+// module in /sys/module, instead; they are reported as patches too.
+// `effectiveVersion` is the kernel release the Ksplice client says the running
+// kernel is patched up to. Patches applied by KernelCare are not reported.
 private kernel.livepatch @defaults("active provider version") {
   // Whether a live patch is applied to the running kernel
   //
-  // True when a patch in /sys/kernel/livepatch is enabled. Unlike the
+  // True when a patch in /sys/kernel/livepatch is enabled or a Ksplice update
+  // is applied. Only root may read the state of a Ksplice update: for another
+  // user this is a permission error, unless some other patch is known to be
+  // enabled. Unlike the
   // "kernel was live-patched" reason in `kernel.taint`, which stays set once
   // any patch was ever loaded, this reflects the patches applied now. Null
   // when the running kernel's state cannot be read, such as in an image scan.
@@ -10163,14 +10302,24 @@ private kernel.livepatch @defaults("active provider version") {
   // Tool that applied the live patches
   //
   // `canonical-livepatch` when the Canonical Livepatch client is installed or
-  // one of its patches is loaded, `klp` for patches from another source, and
-  // empty when neither a client nor a patch is present. Null when the running
-  // kernel's state cannot be read.
+  // one of its patches is loaded, `ksplice` when an Oracle Ksplice client is
+  // installed or one of its updates is loaded, `klp` for patches from another
+  // source, and empty when neither a client nor a patch is present. Null when
+  // the running kernel's state cannot be read.
   provider string
   // Live patches loaded into the running kernel
   //
   // Null when the running kernel's state cannot be read.
   patches []kernel.livepatch.patch
+  // Kernel release the running kernel is patched up to
+  //
+  // For example `5.15.0-209.161.7.2.el8uek.x86_64`: the release whose fixes
+  // the live patches bring into the running kernel, as the Oracle Ksplice
+  // client reports it with `uptrack-uname -r`.
+  // `kernel.info` keeps the release the host booted. Equal to the booted
+  // release when no update is applied. Null when no Ksplice client is
+  // installed, or when commands cannot be run on the asset.
+  effectiveVersion() string
   // Patch version reported by the live patch client, such as `121.4`
   //
   // Null when no client reports on the running kernel, including a Canonical
@@ -10191,15 +10340,26 @@ private kernel.livepatch @defaults("active provider version") {
 // Kernel live patch
 //
 // A single live patch loaded into the running kernel, from
-// /sys/kernel/livepatch/<name>.
+// /sys/kernel/livepatch/<name>, or a Ksplice update from
+// /sys/kernel/ksplice/<id> or /sys/module/ksplice_<id>/ksplice.
 private kernel.livepatch.patch @defaults("name enabled") {
   // Patch name, which is also the name of the kernel module that carries it
+  //
+  // A Ksplice update is named `ksplice_<id>`.
   name string
   // Whether the patch is enabled
+  //
+  // For a Ksplice update, whether it is applied, which only root may read: a
+  // permission error for another user.
   enabled bool
   // Whether tasks are still moving to or from the patched code
+  //
+  // For a Ksplice update, whether it is loaded but not yet applied, which only
+  // root may read: a permission error for another user.
   transition bool
   // Kernel objects the patch changes: `vmlinux` for the core kernel, or a module name
+  //
+  // Empty for a Ksplice update, which does not list them.
   objects []string
 }
 
@@ -10518,8 +10678,14 @@ private docker.file.stage @defaults("from.name") {
   // such as an `ARG` without a default. A stage without `USER` has the user
   // of the stage it is built from (`FROM <stage>`). A stage built from an
   // image and without `USER` counts as root, because the image's user is not
-  // visible from the Dockerfile alone.
+  // visible from the Dockerfile alone. `hasUser` is false for such a stage.
   runsAsRoot bool
+  // Whether the Dockerfile sets the user of this stage
+  //
+  // True when the stage has a `USER` instruction, or the stage it is built
+  // from (`FROM <stage>`) does. When false, the base image decides: the image
+  // can set a user of its own, and runs as root when it sets none.
+  hasUser bool
   // Whether this stage defines a HEALTHCHECK
   //
   // True when the stage's last `HEALTHCHECK` instruction defines a check.
@@ -11245,6 +11411,36 @@ docker.container @defaults("names.first status"){
   mounts() []docker.container.mount
   // Networks the container is connected to
   networks() []docker.network
+  // Processes running in the container
+  //
+  // Each is a `process` of the scanned host, with its host process ID, so
+  // `user`, `command` and `selinuxContext` read what the host sees: a process
+  // in a user namespace shows its host user. Listed from the Docker daemon's
+  // process list for the container (`docker top`), without running a command
+  // in the container. Empty when the container is not running. Read only on a
+  // scan of the host that runs the daemon, over SSH or on a local Linux host:
+  // Docker Desktop runs containers in a virtual machine whose processes are
+  // not the host's. For example
+  // `docker.containers.all(processes.none(user.uid == 0))` fails for a
+  // container with a process that runs as root on the host.
+  processes() []process
+  // Files and directories changed in the container
+  //
+  // The paths added, changed, or deleted in the container's writable layer
+  // compared with its image, as `docker diff` reports them, read without
+  // running a command in the container. A path in a volume, bind mount, or
+  // tmpfs mount is not part of the writable layer and is not listed. For
+  // example `changes.where(kind == "added" && path == /^\/tmp\//)` lists the
+  // files written to `/tmp` since the container started.
+  changes() []docker.container.change
+}
+
+// File or directory changed in a Docker container
+private docker.container.change @defaults("kind path") {
+  // Path of the file or directory in the container
+  path string
+  // How the path changed: `added`, `changed`, or `deleted`
+  kind string
 }
 
 // Resource limit set for a Docker container
@@ -11454,7 +11650,9 @@ docker.daemon @defaults("configFile.path hosts") {
   // setting has in the file (`--host` as `hosts`, `--log-opt` as `log-opts`).
   // dockerd refuses to start when a setting is in both, so a flag only fills
   // in what the file leaves out, except for `runtimes`, which dockerd takes
-  // from both. Holds only what is set, no defaults.
+  // from both. Holds only what is set, no defaults. Credentials read
+  // `<redacted>`: logging options such as `splunk-token`, and the password in
+  // the URL of a proxy or a registry mirror.
   configuration() dict
   // Whether containers on the default bridge network can talk to each other; dockerd's default is true
   icc() bool
@@ -11469,6 +11667,8 @@ docker.daemon @defaults("configFile.path hosts") {
   // Default logging driver for containers; dockerd's default is "json-file"
   logDriver() string
   // Default options of the logging driver (for example "max-size": "10m")
+  //
+  // An option that holds a credential, such as `splunk-token`, reads `<redacted>`.
   logOpts() map[string]string
   // Logging level of the daemon itself; dockerd's default is "info"
   logLevel() string
@@ -14632,6 +14832,12 @@ process @defaults("executable pid state") {
   executable() string
   // Full command used to run this process
   command() string
+  // User the process runs as
+  //
+  // The account with the effective user ID of the process. Null when no
+  // account has that ID, on Windows, and for a container whose processes are
+  // listed through the Docker API.
+  user() user
   // Command-line flags of this process, mapped to their values
   //
   // A flag's value is the text after `=`, or the next word when that word is
@@ -14670,7 +14876,22 @@ processes {
 // macOS and Windows from the process list. Processes inside containers are
 // left out, since the container's own package database owns their files.
 // Without administrative rights only the scanning user's own processes are
-// visible.
+// visible. On a connection that cannot run commands, such as a container
+// image or a disk snapshot, no process runs to be listed: the field is not
+// applicable there instead of an empty list, so a policy can tell "could not
+// look" from "nothing runs" (the empty list stays until structured errors
+// become the default). On Linux, a Java application server or Java-hosted product that a
+// JVM runs (Tomcat, TomEE, WildFly, Jetty, Payara, GlassFish, Open Liberty,
+// OpenSearch, Elasticsearch, Graylog, Kafka, Confluent Kafka, Confluent Server, Keycloak) is listed as an entry
+// of its own, by the archive of the installation that identifies its release
+// (for Tomcat `lib/catalina.jar`), besides the `java` entry of the JVM. An
+// archive of up to 32 MiB is read whole. An archive over that (Graylog's
+// `graylog.jar`, 130 to 290 MB) is read only on the local disk or over SFTP, at
+// offsets, only one per scan and only up to 1 GiB; under sudo, in a container
+// or over scp it is not read, and the product is not listed. A scan of a
+// running container through the Docker API lists these servers too, for the
+// archives that are read whole, but not for an installation on a tmpfs of the
+// container.
 runningBinaries {
   []binary
 }
@@ -14686,12 +14907,24 @@ runningBinaries {
 // whom it is signed, and `processes` lists the processes started from it.
 private binary @defaults("path name version") {
   // Path to the executable
+  //
+  // For a Java application server that a JVM runs, the archive of the
+  // installation that identifies its release, such as `lib/catalina.jar` of
+  // Tomcat.
   path string
   // Name of the software the binary belongs to
   //
   // The main module path for a Go binary; node, php, python, or openjdk for
-  // those runtimes; on Windows the product name from the version resource;
-  // on macOS the name of the application bundle; otherwise the file name.
+  // those runtimes; sap-hana for the server processes of SAP HANA and
+  // sap-kernel for those of the SAP kernel; on Windows the product name
+  // from the version resource;
+  // on macOS the name of the application bundle; for a Java application
+  // server or Java-hosted product tomcat, tomee, wildfly, jetty, payara,
+  // glassfish, open-liberty, opensearch, elasticsearch, graylog, kafka,
+  // confluent-kafka (the Confluent Platform's own build of Kafka, numbered
+  // like 7.9.0-ccs), confluent-server (its enterprise broker, numbered like
+  // 7.9.11-ce; the 8.x enterprise broker, whose archive carries no version, is
+  // not recognised) or keycloak; otherwise the file name.
   name() string
   // Version of the software, empty when none was found
   version() string
@@ -14703,7 +14936,10 @@ private binary @defaults("path name version") {
   // version string inside the binary), `symbolTable` (the ELF symbol table,
   // which leads to the version string of a MongoDB server),
   // `installMetadata` (a file shipped beside the binary, such as a JDK's
-  // `release` file), or empty when no version was found.
+  // `release` file, a version file or archive manifest of a Java
+  // application server, or the SAP kernel's `sapmanifest.mf`; for SAP HANA
+  // the name of the revision directory the binary is installed in), or empty
+  // when no version was found.
   versionSource() string
   // Vendor of the software, empty when unknown
   vendor() string
@@ -17620,23 +17856,27 @@ apt.config {
   // Acquire::AllowInsecureRepositories, default false. True when the base
   // option or the `Binary::apt-get::` or `Binary::apt::` override of it is
   // true, since that front-end then loads unsigned repositories. apt 1.4
-  // (Debian 9) sets the `apt-get` override by default.
+  // (Debian 9) sets the `apt-get` override by default. Always true for apt
+  // 1.0 (Debian 8, Ubuntu 14.04), which accepts them whatever is configured.
   allowInsecureRepositories(params) bool
   // Whether repositories signed only with weak algorithms can be used
   //
   // Acquire::AllowWeakRepositories, default false. True when the base option
-  // or its `Binary::apt-get::` or `Binary::apt::` override is true.
+  // or its `Binary::apt-get::` or `Binary::apt::` override is true. Always true
+  // for apt 1.0, which accepts them whatever is configured.
   allowWeakRepositories(params) bool
   // Whether a signed repository may become unsigned
   //
   // Acquire::AllowDowngradeToInsecureRepositories, default false. True when
   // the base option or its `Binary::apt-get::` or `Binary::apt::` override
-  // is true.
+  // is true. Always true for apt 1.0, which accepts the change whatever is
+  // configured.
   allowDowngradeToInsecureRepositories(params) bool
   // Whether the Date of repository metadata is checked against the system clock
   //
   // Acquire::Check-Date, default true. False when the base option or its
-  // `Binary::apt-get::` or `Binary::apt::` override is false.
+  // `Binary::apt-get::` or `Binary::apt::` override is false. Always false for
+  // apt before 1.6 (Debian 9, Ubuntu 16.04), which has no such check.
   checkDate(params) bool
   // Whether recommended packages are installed with a package (APT::Install-Recommends, default true)
   installRecommends(params) bool
@@ -17837,9 +18077,21 @@ registrykey.property @defaults("path name") {
 // digest portion), the `identifierType` (`tag` or `digest`), and the
 // source `repository`. Records exactly which image a running container
 // or scan target was built from.
+//
+// Without an argument it is the container image being scanned, from a
+// registry, a local engine or a saved image file. Only for that one are the
+// fields of the image configuration known: `user`, `runsAsRoot`, `program`,
+// `exposedPorts`, `hasHealthcheck`, `createdAt` and `baseImage`. For any other
+// reference they are null, so write `runsAsRoot == false` and not
+// `runsAsRoot != true`. A running container is `docker.container`, with its
+// image as `sourceImage`.
 container.image @defaults("name") {
   init(reference? string)
   // Original image reference as provided
+  //
+  // For the scanned image the reference it was found under. Null, like `name`,
+  // `identifier`, `identifierType` and `repository`, for a saved image file,
+  // which names none.
   reference string
   // Fully-qualified reference name
   name string
@@ -17849,6 +18101,46 @@ container.image @defaults("name") {
   identifierType string
   // Repository the container image is pulled from
   repository() container.repository
+  // Account a container started from the image runs as by default
+  //
+  // The image's `USER`, for example `1000:1000` or `nginx`. Empty when the
+  // image sets none, which means root on Linux. A pod's `runAsUser` or
+  // `docker run --user` overrides it.
+  user() string
+  // Whether a container started from the image runs as root by default
+  //
+  // True when `user` is empty, or its user part is `root` or a number equal to
+  // 0 (such as `0` or `00`). A name other than `root` counts as not root, even
+  // when the image's /etc/passwd gives it UID 0. Null for a Windows image.
+  runsAsRoot() bool
+  // Program a container started from the image runs by default
+  //
+  // The first word of the image's entrypoint, or of its command when it has no
+  // entrypoint, for example `/docker-entrypoint.sh`, or `/bin/sh` for a command
+  // in shell form. The arguments are left out, since they can hold secrets.
+  // Null when the image sets neither, or when the program cannot be told from
+  // its arguments, such as an unquoted Windows path with a space in it.
+  program() string
+  // Ports the image declares with `EXPOSE`, as `port/protocol` (e.g., 80/tcp)
+  //
+  // Exposing a port documents it, it does not publish it on the host.
+  exposedPorts() []string
+  // Whether the image defines a health check
+  //
+  // False when it defines none, or when it disables the one of its base image
+  // with `HEALTHCHECK NONE`. Images in the OCI format have no field for one,
+  // so a builder that writes that format may leave it out.
+  hasHealthcheck() bool
+  // Time the image was built, null when the image does not record it
+  //
+  // As the builder wrote it. Reproducible builds write a fixed date, often
+  // 1970-01-01 or 1980-01-01.
+  createdAt() time
+  // Image this one was built on, null when the builder did not record it
+  //
+  // From the `org.opencontainers.image.base.name` label. Few builders set it,
+  // and an image can inherit the label from its own base image.
+  baseImage() container.image
 }
 
 // Container registry repository
@@ -18397,6 +18689,65 @@ php.package @defaults("name version purl") {
   cpes() []core.cpe
   // Composer files that contributed this package to the inventory
   files() []pkgFileInfo
+}
+
+// PHP configurations
+//
+// The PHP configurations on the system, one for each way PHP runs: an
+// installed version and server API (SAPI), such as PHP-FPM, the Apache module
+// or the command line, and for PHP-FPM each pool. Each lists the files it
+// loads and the effective value of the security directives, PHP's built-in
+// default included where no file sets one. Found in the Debian, Ubuntu, Red Hat,
+// Alpine, SUSE and Remi layouts and the official php container images.
+// Per-directory `.user.ini` and `.htaccess` files, `php_admin_value` lines in
+// the Apache configuration and `-d` command-line options are not read.
+php.configs {
+  []php.config
+}
+
+// PHP configuration
+//
+// One way PHP runs on the system. `sapi` names the server API the files serve,
+// and `pool` the PHP-FPM pool, whose `php_value` and `php_admin_value` lines
+// override the ini files, for example
+// `php.configs.where(sapi == "fpm").all(displayErrorsEnabled == false)`.
+private php.config @defaults("version sapi pool") {
+  // PHP version the directory layout names
+  //
+  // Such as `8.3` for `/etc/php/8.3` or `/etc/php83`. Empty when the layout names no version, as on Red Hat and in the official images.
+  version string
+  // Server API (SAPI) the configuration serves
+  //
+  // `fpm`, `apache2`, `cli`, `cgi`, `embed` or `phpdbg`, as the directory layout names it. Empty where one php.ini serves every SAPI, as on Red Hat and Alpine.
+  sapi string
+  // PHP-FPM pool, empty outside PHP-FPM
+  pool string
+  // php.ini that PHP loads
+  //
+  // The file may not exist: the official images ship none, and then only the scan directory and the built-in defaults apply.
+  file file
+  // Directory PHP scans for additional .ini files
+  scanDir string
+  // Files that set the configuration, in the order PHP reads them
+  files []file
+  // Directives as the files set them
+  //
+  // The value each directive gets last, in the form `ini_get` returns: an unquoted `On`, `Yes` or `True` becomes `1`, and `Off`, `No`, `False`, `None` or `Null` becomes empty. Directives in `[PATH=]` and `[HOST=]` sections are left out, because they apply only to some scripts. A directive no file sets is absent; the typed fields fill in PHP's default.
+  params map[string]string
+  // Whether PHP prints errors into its output (display_errors, on by default)
+  displayErrorsEnabled bool
+  // Whether PHP writes errors to its error log (log_errors, off by default)
+  logErrorsEnabled bool
+  // Whether PHP names itself and its version in an X-Powered-By header (expose_php, on by default)
+  exposePhpEnabled bool
+  // Whether include and require can load code from a URL (allow_url_include, off by default)
+  allowUrlIncludeEnabled bool
+  // Whether file functions can open URLs (allow_url_fopen, on by default)
+  allowUrlFopenEnabled bool
+  // Functions PHP refuses to run (disable_functions)
+  disabledFunctions []string
+  // Directories scripts may open files in (open_basedir); empty means no limit
+  openBasedir []string
 }
 
 // GitHub Actions workflow dependencies
@@ -20783,6 +21134,12 @@ private launchd.job @defaults("label type") {
   environmentVariables map[string]string
   // User the job runs as
   userName string
+  // User whose home holds the job
+  //
+  // The owner of an agent in ~/Library/LaunchAgents, which launchd runs as
+  // that user. Null for system and library jobs, where `userName` names the
+  // account a daemon runs as.
+  user() user
   // Group the job runs as
   groupName string
   // macOS launchd process type (e.g., Adaptive, Interactive, Background, Standard)
@@ -25788,6 +26145,10 @@ private networkNeighbor @defaults("ip mac interface state") {
 // the operating system shows for it, the hardware `mac` address and its
 // `vendor`, the assigned IPv4 and IPv6 addresses, the `mtu`, the interface
 // `flags`, whether it is `active`, and whether it is a `virtual` interface.
+// On Linux, macOS and FreeBSD, `type` and `vlanId` tell what a virtual
+// interface is, and `parent`, `controller` and `ports` how interfaces build on
+// each other. For example, `network.interfaces.where(type == "bond") { name
+// ports { name active } }` lists the network cards of every bond.
 private networkInterface @defaults("name mac active") {
   // Name of the network interface
   name string
@@ -25810,6 +26171,28 @@ private networkInterface @defaults("name mac active") {
   active bool
   // Whether a network interface is virtual of not
   virtual bool
+  // Kind of virtual interface
+  //
+  // The name the operating system has for it, such as bond, bridge, vlan,
+  // veth, macvlan, vxlan, tun or wireguard on Linux, and lagg, bridge, vlan,
+  // epair, tun or wg on FreeBSD. Null for a physical interface, and where the
+  // system does not name one.
+  type() string
+  // VLAN id of a VLAN interface
+  //
+  // Null for an interface that is not a VLAN.
+  vlanId() int
+  // Interface that carries the traffic of this one
+  //
+  // Set for a VLAN and, on Linux, for a macvlan or ipvlan. Null for any other
+  // interface, and in a container when the interface is outside of it.
+  parent() networkInterface
+  // Bond, bridge or VRF this interface is a port of
+  //
+  // Null for an interface that is not a port.
+  controller() networkInterface
+  // Interfaces that are ports of this bond, bridge or VRF
+  ports() []networkInterface
 }
 
 // Collection of routing table entries on the system
@@ -25926,6 +26309,14 @@ private chrome.extension @defaults("name version identifier browser") {
   uid int
   // Content scripts declared by this extension
   contentScripts []chrome.extensionContentScript
+  // Package URL of the extension in the store it was installed from
+  //
+  // pkg:chrome-extension/<id>@<version> for the Chrome Web Store and
+  // pkg:edge-extension/<id>@<version> for the Microsoft Edge Add-ons store.
+  // The type names the store, not the browser: an extension that Edge
+  // installed from the Chrome Web Store is a chrome-extension. Empty for
+  // extensions from any other source, including unpacked ones.
+  purl string
 }
 
 // Chrome extension content script
@@ -26035,6 +26426,12 @@ private firefox.addon @defaults("name version active browser") {
   permissions []string
   // UID of the user who owns this addon
   uid int
+  // Package URL of the extension on addons.mozilla.org
+  //
+  // Form pkg:firefox-extension/<id>@<version>, with the id percent-encoded,
+  // for example pkg:firefox-extension/uBlock0%40raymondhill.net@1.78.2.
+  // Empty for themes and for extensions from any other source.
+  purl string
 }
 
 // Firefox enterprise policy configuration
@@ -26611,6 +27008,160 @@ private wireguard.peer @defaults("publicKey endpoint hasPresharedKey") {
   endpoint() string
   // IP ranges the peer may send from and is routed to (e.g., 10.0.0.2/32)
   allowedIps []string
+}
+
+// PKCS#11 modules, tokens and objects of hardware security modules and smart cards
+//
+// PKCS#11 libraries the host registered with p11-kit, as `modules`. Each
+// module leads to its tokens (an HSM partition, a smart card, a software
+// token) and to the keys and certificates on them. The data is read with
+// `p11-kit` and OpenSC's `pkcs11-tool`, which both have to be installed on the
+// host. Without a login it covers the objects a token shows publicly; a
+// token whose PIN the host provides in an environment variable (see
+// `pinProvided` on the token) also shows its private and secret keys.
+// Audit which HSMs a host uses, their firmware, and the type and size of
+// the keys they hold.
+pkcs11 @defaults("modules") {
+  // PKCS#11 libraries registered with p11-kit
+  modules() []pkcs11.module
+}
+
+// PKCS#11 library of a hardware security module, smart card or software token
+//
+// Single PKCS#11 library: its `path`, the Cryptoki version it implements, its
+// manufacturer, description and version, and the `tokens` in its slots. The
+// `path` field selects the library, for example
+// `pkcs11.module("/usr/lib/softhsm/libsofthsm2.so")`, which also reaches a
+// vendor library that is not registered with p11-kit.
+pkcs11.module @defaults("path libraryDescription libraryVersion") {
+  init(path string)
+  // Path of the library file
+  path string
+  // Name the library is registered under in p11-kit
+  //
+  // Empty for a library selected by its path.
+  name string
+  // Version of the PKCS#11 (Cryptoki) standard the library implements
+  cryptokiVersion() string
+  // Manufacturer of the library
+  manufacturer() string
+  // Description of the library
+  libraryDescription() string
+  // Version of the library
+  libraryVersion() string
+  // Tokens in the slots of the library
+  //
+  // A slot without a token is left out. A slot whose token was never
+  // initialized is listed with `initialized` false.
+  tokens() []pkcs11.token
+}
+
+// PKCS#11 token
+//
+// Single token: an HSM partition, a smart card or a software token. Its
+// `label`, manufacturer, `model` and `serial` number, hardware and firmware
+// versions, the `flags` it reports, the allowed PIN length, the `mechanisms`
+// it offers and the `objects` on it.
+pkcs11.token @defaults("label model serial") {
+  // Id of the slot the token is in, in hexadecimal
+  slotId string
+  // Label of the token
+  label string
+  // Manufacturer of the token
+  manufacturer string
+  // Model of the token
+  model string
+  // Serial number of the token
+  serial string
+  // Hardware version of the token
+  hardwareVersion string
+  // Firmware version of the token
+  firmwareVersion string
+  // Whether the token is initialized
+  initialized bool
+  // Whether the token requires a login to show private objects
+  loginRequired bool
+  // Flags of the token
+  //
+  // As pkcs11-tool prints them, for example `login required`, `rng`,
+  // `token initialized`, `PIN initialized`, `write protected`.
+  flags []string
+  // Shortest PIN the token accepts, in characters
+  pinMinLength int
+  // Longest PIN the token accepts, in characters
+  pinMaxLength int
+  // PKCS#11 URI of the token (RFC 7512)
+  uri string
+  // Mechanisms the token offers
+  //
+  // One entry per mechanism with `name` (for example `AES-GCM`, `DES3-CBC`,
+  // `RSA-PKCS`), `minKeySize` and `maxKeySize` in the mechanism's own unit
+  // (bits for RSA and EC, bytes for AES; both absent when the token states
+  // no range) and `flags` (`encrypt`, `sign`, `wrap`, `generate`, ...).
+  mechanisms() []dict
+  // Whether the host provides the user PIN of the token
+  //
+  // True when the host has the environment variable for the user PIN. Its
+  // name is `MONDOO_PKCS11_PIN_` followed by the serial number in upper case.
+  pinProvided() bool
+  // Objects on the token
+  //
+  // Without a login: public keys, certificates and every key that is not
+  // marked private. When `pinProvided` is true, the objects are read after
+  // a login as the user, and private and secret keys appear too. The PIN
+  // stays on the host: it is read from the environment by pkcs11-tool, and a
+  // PIN is only ever tried on the token whose serial number names it. A PIN
+  // the token refuses is an error, and each such attempt counts against the
+  // token's limit of wrong PINs.
+  objects() []pkcs11.object
+}
+
+// PKCS#11 object: a key or a certificate on a token
+//
+// Single object: its `class`, the `keyType` and `keyBits` of a key, the
+// `label` and `objectId` that pair a public key with its private key and
+// certificate, what the key may be used for (`usage`) and how it is
+// protected (`access`).
+pkcs11.object @defaults("class keyType keyBits label") {
+  // Class of the object
+  //
+  // One of `public key`, `private key`, `secret key`, `certificate`, `data`
+  // or `profile`.
+  class string
+  // Algorithm of a key, or the type of a certificate
+  //
+  // As pkcs11-tool names it, for example `RSA`, `EC`, `AES`, `DES3` or
+  // `X.509 cert`.
+  keyType string
+  // Size of a key in bits
+  //
+  // The modulus of an RSA key, the field size of an elliptic curve key, the
+  // length of a secret key. 0 when the token does not state a size.
+  keyBits int
+  // Object identifier of the curve of an elliptic curve key
+  //
+  // For example `1.3.132.0.34` for secp384r1. Empty for other keys.
+  curveOid string
+  // Label of the object (CKA_LABEL)
+  label string
+  // Identifier that pairs the keys and the certificate of one key pair (CKA_ID), in hexadecimal
+  objectId string
+  // Operations the key may be used for
+  //
+  // For example `encrypt`, `decrypt`, `sign`, `verify`, `wrap`, `unwrap`,
+  // `derive`.
+  usage []string
+  // Access attributes of the object
+  //
+  // As pkcs11-tool prints them, for example `sensitive`, `always sensitive`,
+  // `extractable`, `never extractable`, `local`.
+  access []string
+  // Subject of a certificate
+  subject string
+  // Serial number of a certificate, in hexadecimal
+  serialNumber string
+  // PKCS#11 URI of the object (RFC 7512)
+  uri string
 }
 
 // ZFS storage pools and datasets
@@ -27587,10 +28138,136 @@ solaris.userAttribute @defaults("name type roles") {
 // Face Hub, LM Studio, GPT4All, PyTorch Hub, Keras, TensorFlow Hub, and
 // Jan, plus the Gemini Nano model Google Chrome downloads for its built-in
 // AI features. Iterate `models` to audit which AI models are present on the
-// system, their sizes, file formats, publishers, and licenses.
+// system, their sizes, file formats, publishers, and licenses. `accounts`
+// tells which vendor accounts the system's users are signed in to, and
+// `scheduledTasks` which jobs their AI tools run on their own.
 ai @maturity("preview") {
   // All locally cached AI models across all supported sources
   models() []ai.model
+  // Accounts AI tools are signed in to, for every user on the system
+  //
+  // Read from the files of Claude Code (.claude.json), OpenAI Codex
+  // (auth.json), Gemini CLI (google_accounts.json), GitHub Copilot (apps.json)
+  // and the Ollama app (its settings database) in every user's home, at their
+  // default locations. The files are the tools' own records and anyone who can
+  // write to the home can change them. A user with no entry has no account on
+  // record, which is not the same as signed out: Codex can keep its login in
+  // the operating system's keychain, and an API key or a cloud login leaves no
+  // account. For example
+  // `ai.accounts.all(email == /@example\.com$/ || email == null)`.
+  accounts() []ai.account
+  // Account files that could not be read
+  //
+  // Files `accounts` could not open or parse. When the scan does not run as
+  // root, this lists the files looked for in another user's private home,
+  // whether or not they exist. `accounts` is complete only when this is empty.
+  unreadableAccountFiles() []string
+  // Jobs scheduled in AI tools, for every user on the system
+  //
+  // Covers the schedulers of Goose (schedule.json), OpenClaw (its state
+  // database, or jobs.json of older releases), Hermes Agent (cron/jobs.json of
+  // every profile) and Cline (cron.db), at their default locations in every
+  // user's home. Jobs a tool runs in its vendor's cloud are not included.
+  // At most 10000 jobs are read from one database. These are internal files of
+  // the tools, so a value a release does not record is null.
+  scheduledTasks() []ai.scheduledTask
+  // Schedule files that could not be read
+  //
+  // Files `scheduledTasks` could not open or parse. When the scan does not run
+  // as root, this lists the files looked for in another user's private home,
+  // whether or not they exist. `scheduledTasks` is complete only when this is
+  // empty.
+  unreadableScheduleFiles() []string
+}
+
+// AI Tool Account
+//
+// Account an AI tool on this system is signed in to, with the local user
+// whose home records it. Reveals personal accounts on managed systems, and
+// accounts outside the organization.
+private ai.account @defaults("tool email name user.name") @maturity("preview") {
+  // Tool that recorded the account (claude-code, openai-codex, gemini-cli, github-copilot, ollama)
+  tool string
+  // Local user whose home holds the record
+  //
+  // Null when the home belongs to no account on the system.
+  user() user
+  // Account name or login
+  //
+  // Reported for GitHub Copilot (the GitHub username) and Ollama.
+  name string
+  // Email address of the account
+  //
+  // Null for GitHub Copilot, and for a login without one, such as an API key.
+  email string
+  // Identifier of the account at the vendor
+  //
+  // Reported for Claude Code and OpenAI Codex.
+  accountId string
+  // Identifier of the organization or workspace the login belongs to
+  //
+  // Reported for Claude Code, and for OpenAI Codex (the ChatGPT workspace).
+  organizationId string
+  // Name of the organization, reported for Claude Code
+  organizationName string
+  // Role of the account in the organization, reported for Claude Code
+  role string
+  // Subscription plan
+  //
+  // The ChatGPT plan for OpenAI Codex (for example "plus" or "enterprise"),
+  // the plan for Ollama, and the billing type for Claude Code.
+  plan string
+  // How the tool signs in
+  //
+  // The tool's own name for it, such as "chatgpt" or "apikey" for OpenAI Codex
+  // and "oauth-personal" for Gemini CLI, and "oauth" for Claude Code and
+  // GitHub Copilot. Null when the tool records none.
+  authMethod string
+  // Whether the tool currently uses the account
+  //
+  // False for the accounts Gemini CLI lists as used earlier.
+  active bool
+  // File the account was read from
+  configPath string
+}
+
+// AI Tool Scheduled Task
+//
+// Job in the scheduler of an AI tool, which starts the tool without anyone
+// asking it to. What the job is told to do, such as its prompt, script or
+// parameters, is not reported.
+private ai.scheduledTask @defaults("tool id schedule enabled user.name") @maturity("preview") {
+  // Tool that runs the task (goose, openclaw, hermes, cline)
+  tool string
+  // Identifier of the task in the tool
+  id string
+  // Name of the task
+  //
+  // Reported for Cline. OpenClaw and Hermes Agent name a task after the start
+  // of its prompt when the user gives none, so their names are left out, and
+  // Goose has only the identifier.
+  name string
+  // When the task runs
+  //
+  // A cron expression, "every" and an interval such as "every 1h30m0s", or
+  // "at" and a time. Null for a task that waits for an event.
+  schedule string
+  // Whether the scheduler runs the task, false when it is paused
+  enabled bool
+  // Time of the last run, null when it never ran
+  lastRunAt time
+  // Time of the next run the tool has planned, not recorded by Goose
+  nextRunAt time
+  // Directory the task works in, reported for Hermes Agent and Cline
+  workingDirectory string
+  // Local user whose home holds the schedule
+  //
+  // The owner of the schedule. The task runs as the account the tool itself
+  // runs as, which is usually the same one. Null when the home belongs to no
+  // account on the system.
+  user() user
+  // File the task was read from
+  configPath string
 }
 
 // AI Model
@@ -27671,6 +28348,64 @@ private ai.model @defaults("name source") @maturity("preview") {
   // SHA-256 or by its Xet hash depending on how the file was stored, and the
   // two can't be told apart.
   weightDigests []string
+}
+
+// AI model endpoint
+//
+// An endpoint an AI coding agent sends model requests to, with the `models`
+// routed there. `category` says who runs it: "first-party" (the model
+// vendor's own API), "cloud" (Amazon Bedrock, Vertex AI, Azure AI Foundry,
+// Azure OpenAI), "aggregator" (a service that resells other vendors' models,
+// such as OpenRouter), "local" (a runtime on the same host, such as Ollama),
+// "custom" (any other host, such as a corporate gateway), or "unknown".
+// `source` says where the endpoint was found. A URL keeps only its scheme,
+// host and path; credentials are never reported.
+private ai.modelEndpoint @defaults("provider category host region") @maturity("preview") {
+  // Provider slug
+  //
+  // For example "anthropic", "openai", "google", "aws-bedrock", "gcp-vertex",
+  // "azure-foundry", "azure-openai", "github-copilot", "zed", "openrouter",
+  // "ollama", "lmstudio", or "custom" for a host that is not recognized.
+  // "unknown" when nothing identifies the endpoint.
+  provider string
+  // Who runs the endpoint: first-party, cloud, aggregator, local, custom, or unknown
+  category string
+  // Base URL with credentials, query and fragment removed
+  //
+  // Empty when the endpoint was selected without a URL, such as a provider
+  // chosen by name.
+  url string
+  // Host and port
+  //
+  // Empty for a cloud service, which `provider` and `region` identify, and
+  // when the host is not known.
+  host string
+  // Cloud region, such as "eu-central-1", "us-east5" or "global"
+  //
+  // Empty for an endpoint that is not a cloud service, and when no region
+  // is configured.
+  region string
+  // Coarse geography: us, eu, apac, or global
+  //
+  // Taken from a Bedrock cross-region inference-profile prefix (us., eu.,
+  // apac., global.) or from the region. Empty when unknown.
+  geography string
+  // How the agent authenticates: subscription, api-key, api-key-helper, cloud-credentials, none, or unknown
+  authMethod string
+  // Where the endpoint was found
+  //
+  // "managed-settings", "user-settings", "config", "process-env" (the
+  // environment of a running agent process), "observed" (model usage
+  // records that no configured endpoint explains), or "default" (the
+  // agent's built-in endpoint, for example with a claude.ai login). A
+  // process environment is read on Linux, where another user's process
+  // needs root, and in a local macOS scan, where it needs root for any
+  // process but the scanner's own.
+  source string
+  // Model ids routed to this endpoint
+  models []string
+  // Whether the agent's default model uses this endpoint
+  isDefault bool
 }
 
 // Ollama server configuration on the host
@@ -28190,6 +28925,16 @@ claude.code @defaults("configPath") @maturity("preview") {
   // list. Only a managed value enforces the restriction. Null when neither
   // the managed policy nor the user's settings.json sets it.
   forceLoginOrgUuids() []string
+  // Model endpoints the agent sends requests to
+  //
+  // One entry per distinct endpoint, with the models routed there.
+  // Resolved from the `env` block of the managed settings and the user's
+  // settings.json (Bedrock, Vertex AI, Azure AI Foundry, ANTHROPIC_BASE_URL),
+  // the environment of a running claude process, and the claude.ai account.
+  // A model in the usage records that no configured endpoint can serve is
+  // listed under an endpoint with source "observed".
+  // Empty when no endpoint can be determined.
+  modelEndpoints() []ai.modelEndpoint
 }
 
 // Claude Code installed plugin
@@ -28738,6 +29483,16 @@ openai.codex @defaults("configPath") @maturity("preview") {
   authMode() string
   // Account ID
   accountId() string
+  // Email address of the ChatGPT login
+  //
+  // Read from the id token in auth.json without checking its signature, like
+  // `plan` and `userId`. Null for an API key login and when Codex keeps its
+  // login in the operating system's keychain.
+  email() string
+  // ChatGPT plan of the login (for example "plus", "business", or "enterprise")
+  plan() string
+  // ChatGPT user identifier of the login
+  userId() string
   // Last refresh timestamp
   lastRefresh() string
   // Installed plugins that config.toml enables
@@ -28852,6 +29607,15 @@ openai.codex @defaults("configPath") @maturity("preview") {
   // allowed.
   // Host-specific `[[remote_sandbox_config]]` overrides are not applied.
   allowedSandboxModes() []string
+  // Model endpoints the agent sends requests to
+  //
+  // One entry per distinct endpoint, with the models routed there.
+  // Resolved from `model_provider`, the `[model_providers]` and `[profiles]`
+  // tables of config.toml, the login in auth.json, and the environment of a
+  // running codex process (OPENAI_BASE_URL, CODEX_OSS_BASE_URL). Models in
+  // the session records join the endpoint that serves them.
+  // Empty when no endpoint can be determined.
+  modelEndpoints() []ai.modelEndpoint
 }
 
 // OpenAI Codex model usage
@@ -29543,6 +30307,13 @@ goose @defaults("configPath") @maturity("preview") {
   // Read from .agents/skills, skills in the configuration directory,
   // .claude/skills and .config/agents/skills in every user's home.
   skills() []goose.skill
+  // Model endpoints the agent sends requests to
+  //
+  // One entry per distinct endpoint, with the models routed there.
+  // Resolved from the active, lead and planner providers in config.yaml and
+  // their host settings, such as OLLAMA_HOST or OPENAI_HOST.
+  // Empty when no endpoint can be determined.
+  modelEndpoints() []ai.modelEndpoint
 }
 
 // Goose extension
@@ -29706,6 +30477,10 @@ gemini @defaults("configPath") @maturity("preview") {
   // flat `selectedAuthType` key older releases wrote, for example
   // "oauth-personal" or "gemini-api-key".
   authType() string
+  // Email address of the Google account Gemini CLI is signed in with
+  //
+  // Read from google_accounts.json. Null when it names no active account.
+  email() string
   // Full settings dictionary parsed from the Gemini configuration
   //
   // Secret values (API keys, tokens, passwords, header values, and env values
@@ -29743,6 +30518,14 @@ gemini @defaults("configPath") @maturity("preview") {
   // in settings.json (for example "auto-gemini-2.5" or "gemini-2.5-pro").
   // Empty when unset and the built-in default applies.
   model() string
+  // Model endpoints the agent sends requests to
+  //
+  // One entry per distinct endpoint, with the models routed there.
+  // Resolved from the auth type in settings.json, the .env file in the
+  // configuration directory, and the environment of a running gemini process
+  // (GOOGLE_GEMINI_BASE_URL, GOOGLE_GENAI_USE_VERTEXAI, GOOGLE_CLOUD_LOCATION).
+  // Empty when no endpoint can be determined.
+  modelEndpoints() []ai.modelEndpoint
 }
 
 // Gemini MCP server configuration
@@ -30337,6 +31120,14 @@ zed @defaults("configPath") @maturity("preview") {
   // `agent.default_model.provider` in settings.json (for example
   // "anthropic" or "zed.dev"). Empty when unset.
   modelProvider() string
+  // Model endpoints the agent sends requests to
+  //
+  // One entry per distinct endpoint, with the models routed there.
+  // Resolved from the providers of the agent's default, inline-assistant,
+  // commit-message and thread-summary models in settings.json, at the
+  // api_url their language_models entry sets.
+  // Empty when no endpoint can be determined.
+  modelEndpoints() []ai.modelEndpoint
 }
 
 // Zed workspace repository
@@ -30661,6 +31452,13 @@ continuedev @defaults("configPath") @maturity("preview") {
   runtime() extensionRuntime
   // Skills installed for the agent, one resource per discovered SKILL.md file
   skills() []continuedev.skill
+  // Model endpoints the agent sends requests to
+  //
+  // One entry per distinct endpoint, with the models routed there.
+  // Resolved from each model's provider and apiBase in config.yaml, or
+  // config.json for older releases. The first chat model is the default.
+  // Empty when no endpoint can be determined.
+  modelEndpoints() []ai.modelEndpoint
 }
 
 // Continue skill
@@ -31009,6 +31807,13 @@ opencode @defaults("configPath") @maturity("preview") {
   // opencode.jsonc in the configuration directory, for example
   // "opencode-wakatime".
   plugins() []string
+  // Model endpoints the agent sends requests to
+  //
+  // One entry per distinct endpoint, with the models routed there.
+  // Resolved from `model`, `small_model` and the model of each agent and mode
+  // in opencode.json, at the baseURL their provider entry sets.
+  // Empty when no endpoint can be determined.
+  modelEndpoints() []ai.modelEndpoint
 }
 
 // OpenCode MCP server
@@ -31657,6 +32462,14 @@ aider @defaults("configPath") @maturity("preview") {
   // True when `openai-api-key`, `anthropic-api-key`, or any `api-key` entry
   // holds a value. The keys themselves are never returned.
   hasApiKeys() bool
+  // Model endpoints the agent sends requests to
+  //
+  // One entry per distinct endpoint, with the models routed there.
+  // Resolved from the main, weak and editor models of the configuration
+  // file by their provider prefix, with openai-api-base and an
+  // OLLAMA_API_BASE in set-env applied.
+  // Empty when no endpoint can be determined.
+  modelEndpoints() []ai.modelEndpoint
 }
 
 // OpenClaw AI agent instance
@@ -34284,6 +35097,16 @@ private java.keystore.entry @defaults("alias isTrustedCertificate") {
   // One for a trusted certificate entry, and the chain for a private key
   // entry. The key material itself is never exposed.
   certificates() []network.certificate
+  // SHA-256 digest of the subject public key info of the entry's private key
+  //
+  // Lowercase hex SHA-256 over the DER subjectPublicKeyInfo of the public
+  // half of the private key the entry holds, read from the first certificate
+  // of its chain, which is the certificate issued for the key. No store or
+  // key password is used. It equals certificate.spkiSha256 and
+  // privatekey.spkiSha256 for the same key elsewhere. Null for a trusted
+  // certificate entry, which holds no private key, and for a private key
+  // entry whose chain is empty or does not parse.
+  spkiSha256() string
 }
 
 // Trust stores of every JVM installed on the asset

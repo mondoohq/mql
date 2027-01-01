@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -818,18 +818,41 @@ func (o *mqlOciNetworkFirewallPolicySecurityRule) resolveRuleLists(
 	if err != nil {
 		return nil, err
 	}
-	if len(names) == 0 {
-		return []any{}, nil
-	}
-	if o.cachePolicy == nil {
-		return []any{}, nil
-	}
+	return ociFirewallPolicyMembers(o.cachePolicy, names, collection, nameOf)
+}
 
-	items := collection(o.cachePolicy)
+// ociFirewallPolicyMembers picks the members of one policy collection by name.
+// Without names it returns an empty list and doesn't fetch the collection.
+func ociFirewallPolicyMembers(
+	policy *mqlOciNetworkFirewallPolicy,
+	names []string,
+	collection func(*mqlOciNetworkFirewallPolicy) *plugin.TValue[[]any],
+	nameOf func(any) (string, bool),
+) ([]any, error) {
+	if len(names) == 0 || policy == nil {
+		return []any{}, nil
+	}
+	items := collection(policy)
 	if items.Error != nil {
 		return nil, items.Error
 	}
 	return ociFirewallSelectByName(items.Data, names, nameOf), nil
+}
+
+func ociFirewallNameOfServiceList(item any) (string, bool) {
+	l, ok := item.(*mqlOciNetworkFirewallPolicyServiceList)
+	if !ok {
+		return "", false
+	}
+	return l.Name.Data, true
+}
+
+func ociFirewallNameOfUrlFilteringProfile(item any) (string, bool) {
+	p, ok := item.(*mqlOciNetworkFirewallPolicyUrlFilteringProfile)
+	if !ok {
+		return "", false
+	}
+	return p.Name.Data, true
 }
 
 func ociFirewallNameOfAddressList(item any) (string, bool) {
@@ -874,19 +897,315 @@ func (o *mqlOciNetworkFirewallPolicySecurityRule) destinationAddressLists() ([]a
 		(*mqlOciNetworkFirewallPolicy).GetAddressLists, ociFirewallNameOfAddressList)
 }
 
+// applications resolves the applications the rule matches. The condition names
+// application groups, not applications, so the groups are looked up first and
+// their members second.
 func (o *mqlOciNetworkFirewallPolicySecurityRule) applications() ([]any, error) {
-	return o.resolveRuleLists("application",
+	groups, err := o.resolveRuleLists("application",
+		(*mqlOciNetworkFirewallPolicy).GetApplicationGroups, ociFirewallNameOfApplicationGroup)
+	if err != nil {
+		return nil, err
+	}
+	names, err := ociFirewallListMemberNames(groups, func(item any) *plugin.TValue[[]any] {
+		return item.(*mqlOciNetworkFirewallPolicyApplicationGroup).GetApplications()
+	})
+	if err != nil {
+		return nil, err
+	}
+	return ociFirewallPolicyMembers(o.cachePolicy, names,
 		(*mqlOciNetworkFirewallPolicy).GetApplications, ociFirewallNameOfApplication)
 }
 
+// services resolves the services the rule matches. The condition names service
+// lists, not services, so the lists are looked up first and their members
+// second.
 func (o *mqlOciNetworkFirewallPolicySecurityRule) services() ([]any, error) {
-	return o.resolveRuleLists("service",
+	lists, err := o.resolveRuleLists("service",
+		(*mqlOciNetworkFirewallPolicy).GetServiceLists, ociFirewallNameOfServiceList)
+	if err != nil {
+		return nil, err
+	}
+	names, err := ociFirewallListMemberNames(lists, func(item any) *plugin.TValue[[]any] {
+		return item.(*mqlOciNetworkFirewallPolicyServiceList).GetServices()
+	})
+	if err != nil {
+		return nil, err
+	}
+	return ociFirewallPolicyMembers(o.cachePolicy, names,
 		(*mqlOciNetworkFirewallPolicy).GetServices, ociFirewallNameOfService)
+}
+
+// ociFirewallListMemberNames collects the member names of the given lists, each
+// name once, in the order the lists give them.
+func ociFirewallListMemberNames(lists []any, membersOf func(any) *plugin.TValue[[]any]) ([]string, error) {
+	names := []string{}
+	seen := map[string]bool{}
+	for _, list := range lists {
+		members := membersOf(list)
+		if members.Error != nil {
+			return nil, members.Error
+		}
+		for _, m := range members.Data {
+			name, ok := m.(string)
+			if !ok || seen[name] {
+				continue
+			}
+			seen[name] = true
+			names = append(names, name)
+		}
+	}
+	return names, nil
+}
+
+func ociFirewallNameOfApplicationGroup(item any) (string, bool) {
+	g, ok := item.(*mqlOciNetworkFirewallPolicyApplicationGroup)
+	if !ok {
+		return "", false
+	}
+	return g.Name.Data, true
 }
 
 func (o *mqlOciNetworkFirewallPolicySecurityRule) urlLists() ([]any, error) {
 	return o.resolveRuleLists("url",
 		(*mqlOciNetworkFirewallPolicy).GetUrlLists, ociFirewallNameOfUrlList)
+}
+
+// urlFilteringProfile resolves the profile the rule applies. The rule names it
+// in its detail, which the listing leaves out.
+func (o *mqlOciNetworkFirewallPolicySecurityRule) urlFilteringProfile() (*mqlOciNetworkFirewallPolicyUrlFilteringProfile, error) {
+	detail, err := o.fetchDetail()
+	if err != nil {
+		return nil, err
+	}
+	var names []string
+	if detail != nil && detail.InspectionProfiles != nil {
+		if name := stringValue(detail.InspectionProfiles.UrlFilteringProfileName); name != "" {
+			names = []string{name}
+		}
+	}
+	profiles, err := ociFirewallPolicyMembers(o.cachePolicy, names,
+		(*mqlOciNetworkFirewallPolicy).GetUrlFilteringProfiles, ociFirewallNameOfUrlFilteringProfile)
+	if err != nil {
+		return nil, err
+	}
+	if len(profiles) == 0 {
+		o.UrlFilteringProfile.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return profiles[0].(*mqlOciNetworkFirewallPolicyUrlFilteringProfile), nil
+}
+
+// ----- decryption rule conditions -----
+
+type mqlOciNetworkFirewallPolicyDecryptionRuleInternal struct {
+	cachePolicy *mqlOciNetworkFirewallPolicy
+	condition   ociRetryLazy[*networkfirewall.DecryptionRuleMatchCriteria]
+}
+
+// getCondition reads what the rule matches on. It is never nil without an
+// error, so that callers can read its lists directly.
+func (o *mqlOciNetworkFirewallPolicyDecryptionRule) getCondition() (*networkfirewall.DecryptionRuleMatchCriteria, error) {
+	return o.condition.get(func() (*networkfirewall.DecryptionRuleMatchCriteria, error) {
+		if o.cachePolicy == nil {
+			return nil, errors.New("oci.networkFirewall.policy.decryptionRule: the owning policy is not known")
+		}
+		svc, err := ociNetworkFirewallClient(o.MqlRuntime, o.cachePolicy.cacheRegion)
+		if err != nil {
+			return nil, err
+		}
+		resp, err := svc.GetDecryptionRule(context.Background(), networkfirewall.GetDecryptionRuleRequest{
+			NetworkFirewallPolicyId: new(o.cachePolicy.Id.Data),
+			DecryptionRuleName:      new(o.Name.Data),
+		})
+		if err != nil {
+			return nil, err
+		}
+		if resp.Condition == nil {
+			return &networkfirewall.DecryptionRuleMatchCriteria{}, nil
+		}
+		return resp.Condition, nil
+	})
+}
+
+func (o *mqlOciNetworkFirewallPolicyDecryptionRule) urlLists() ([]any, error) {
+	condition, err := o.getCondition()
+	if err != nil {
+		return nil, err
+	}
+	return ociFirewallPolicyMembers(o.cachePolicy, condition.Url,
+		(*mqlOciNetworkFirewallPolicy).GetUrlLists, ociFirewallNameOfUrlList)
+}
+
+func (o *mqlOciNetworkFirewallPolicyDecryptionRule) serviceLists() ([]any, error) {
+	condition, err := o.getCondition()
+	if err != nil {
+		return nil, err
+	}
+	return ociFirewallPolicyMembers(o.cachePolicy, condition.Services,
+		(*mqlOciNetworkFirewallPolicy).GetServiceLists, ociFirewallNameOfServiceList)
+}
+
+func (o *mqlOciNetworkFirewallPolicyDecryptionRule) predefinedUrlCategories() ([]any, error) {
+	condition, err := o.getCondition()
+	if err != nil {
+		return nil, err
+	}
+	return stringsToAny(condition.PredefinedUrlCategory), nil
+}
+
+// ----- URL filtering profiles -----
+
+type mqlOciNetworkFirewallPolicyUrlFilteringProfileInternal struct {
+	cachePolicy *mqlOciNetworkFirewallPolicy
+	detail      ociRetryLazy[*networkfirewall.UrlFilteringProfile]
+}
+
+func (o *mqlOciNetworkFirewallPolicy) urlFilteringProfiles() ([]any, error) {
+	svc, err := ociNetworkFirewallClient(o.MqlRuntime, o.cacheRegion)
+	if err != nil {
+		return nil, err
+	}
+	items, err := ociPaginate(context.Background(), func(ctx context.Context, page *string) ([]networkfirewall.UrlFilteringProfileSummary, *string, error) {
+		resp, err := svc.ListUrlFilteringProfiles(ctx, networkfirewall.ListUrlFilteringProfilesRequest{
+			NetworkFirewallPolicyId: new(o.Id.Data),
+			Page:                    page,
+		})
+		if err != nil {
+			return nil, nil, err
+		}
+		return resp.Items, resp.OpcNextPage, nil
+	})
+	if err != nil {
+		return nil, classifyOciRefusal(err)
+	}
+
+	res := make([]any, 0, len(items))
+	for i := range items {
+		name := stringValue(items[i].Name)
+		r, err := CreateResource(o.MqlRuntime, "oci.networkFirewall.policy.urlFilteringProfile", map[string]*llx.RawData{
+			"__id":        llx.StringData(o.Id.Data + "/urlFilteringProfile/" + name),
+			"name":        llx.StringData(name),
+			"description": llx.StringDataPtr(items[i].Description),
+		})
+		if err != nil {
+			return nil, err
+		}
+		profile := r.(*mqlOciNetworkFirewallPolicyUrlFilteringProfile)
+		profile.cachePolicy = o
+		res = append(res, profile)
+	}
+	return res, nil
+}
+
+// getDetail reads the profile's settings; the listing has only its name and
+// description.
+func (o *mqlOciNetworkFirewallPolicyUrlFilteringProfile) getDetail() (*networkfirewall.UrlFilteringProfile, error) {
+	return o.detail.get(func() (*networkfirewall.UrlFilteringProfile, error) {
+		if o.cachePolicy == nil {
+			return nil, errors.New("oci.networkFirewall.policy.urlFilteringProfile: the owning policy is not known")
+		}
+		svc, err := ociNetworkFirewallClient(o.MqlRuntime, o.cachePolicy.cacheRegion)
+		if err != nil {
+			return nil, err
+		}
+		resp, err := svc.GetUrlFilteringProfile(context.Background(), networkfirewall.GetUrlFilteringProfileRequest{
+			NetworkFirewallPolicyId: new(o.cachePolicy.Id.Data),
+			UrlFilteringProfileName: new(o.Name.Data),
+		})
+		if err != nil {
+			return nil, err
+		}
+		return &resp.UrlFilteringProfile, nil
+	})
+}
+
+func (o *mqlOciNetworkFirewallPolicyUrlFilteringProfile) safeSearchEnabled() (bool, error) {
+	detail, err := o.getDetail()
+	if err != nil {
+		return false, err
+	}
+	return ociBoolOrNull(detail.SafeSearchEnabled, &o.SafeSearchEnabled), nil
+}
+
+func (o *mqlOciNetworkFirewallPolicyUrlFilteringProfile) containerPageOnlyLoggingEnabled() (bool, error) {
+	detail, err := o.getDetail()
+	if err != nil {
+		return false, err
+	}
+	return ociBoolOrNull(detail.IsLogContainerPageOnly, &o.ContainerPageOnlyLoggingEnabled), nil
+}
+
+// ociBoolOrNull marks a computed field null when the API left the value out.
+func ociBoolOrNull(v *bool, field *plugin.TValue[bool]) bool {
+	if v == nil {
+		field.State = plugin.StateIsSet | plugin.StateIsNull
+		return false
+	}
+	return *v
+}
+
+func (o *mqlOciNetworkFirewallPolicyUrlFilteringProfile) loggedHttpHeaders() ([]any, error) {
+	detail, err := o.getDetail()
+	if err != nil {
+		return nil, err
+	}
+	res := make([]any, 0, len(detail.LogHttpHeaders))
+	for _, h := range detail.LogHttpHeaders {
+		res = append(res, string(h))
+	}
+	return res, nil
+}
+
+func (o *mqlOciNetworkFirewallPolicyUrlFilteringProfile) categoryActions() ([]any, error) {
+	detail, err := o.getDetail()
+	if err != nil {
+		return nil, err
+	}
+	res := make([]any, 0, len(detail.Actions))
+	for i := range detail.Actions {
+		r, err := CreateResource(o.MqlRuntime, "oci.networkFirewall.policy.urlFilteringProfile.categoryAction",
+			ociUrlCategoryActionFields(o.__id, detail.Actions[i]))
+		if err != nil {
+			return nil, err
+		}
+		action := r.(*mqlOciNetworkFirewallPolicyUrlFilteringProfileCategoryAction)
+		action.cachePolicy = o.cachePolicy
+		res = append(res, action)
+	}
+	return res, nil
+}
+
+// ociUrlCategoryActionFields keys an action by type and name, a pair OCI
+// accepts only once per profile. A URL list may share its name with a category.
+func ociUrlCategoryActionFields(profileID string, a networkfirewall.UrlCategoryAction) map[string]*llx.RawData {
+	name := stringValue(a.Name)
+	return map[string]*llx.RawData{
+		"__id":   llx.StringData(profileID + "/" + string(a.Type) + "/" + name),
+		"type":   llx.StringData(string(a.Type)),
+		"name":   llx.StringData(name),
+		"action": llx.StringData(string(a.Action)),
+	}
+}
+
+type mqlOciNetworkFirewallPolicyUrlFilteringProfileCategoryActionInternal struct {
+	cachePolicy *mqlOciNetworkFirewallPolicy
+}
+
+func (o *mqlOciNetworkFirewallPolicyUrlFilteringProfileCategoryAction) urlList() (*mqlOciNetworkFirewallPolicyUrlList, error) {
+	var names []string
+	if o.Type.Data == string(networkfirewall.UrlCategoryTypeUrlList) {
+		names = []string{o.Name.Data}
+	}
+	lists, err := ociFirewallPolicyMembers(o.cachePolicy, names,
+		(*mqlOciNetworkFirewallPolicy).GetUrlLists, ociFirewallNameOfUrlList)
+	if err != nil {
+		return nil, err
+	}
+	if len(lists) == 0 {
+		o.UrlList.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return lists[0].(*mqlOciNetworkFirewallPolicyUrlList), nil
 }
 
 // ociNetworkFirewallClient builds a network firewall client for one region.

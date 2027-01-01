@@ -1,10 +1,12 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package connection
 
 import (
+	"maps"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 
@@ -33,6 +35,12 @@ type Connection struct {
 	state           *State
 	plan            *Plan
 	closer          func()
+
+	// hclSource is the root module a state or plan was applied from, nil
+	// when the scan named none. workspace is the workspace of a state or
+	// plan, empty for other connections.
+	hclSource *HclSource
+	workspace string
 
 	// cloneRoot is the directory a git connection cloned into. It is empty for
 	// connections that read a path the user gave.
@@ -63,9 +71,21 @@ type Connection struct {
 	varCtx     map[string]*hcl.EvalContext
 	varCtxLock sync.Mutex
 
+	// moduleCalls holds the `module` blocks that call each module directory.
+	// Built on first use, guarded by varCtxLock.
+	moduleCalls map[string][]moduleCall
+
 	// moduleFiles memoizes ModuleFiles. Guarded by moduleFilesOnce.
 	moduleFiles     map[string]*hcl.File
 	moduleFilesOnce sync.Once
+
+	// namedRootModules are the root module directories the user named with
+	// OptionRootModules, sorted; nil when the rule decides.
+	namedRootModules []string
+
+	// rootModules memoizes RootModules. Guarded by rootModulesOnce.
+	rootModules     []*RootModule
+	rootModulesOnce sync.Once
 
 	// lockFileDir is the root module directory whose .terraform.lock.hcl is
 	// read. Empty for state and plan connections, which have no lock file.
@@ -85,6 +105,47 @@ func (c *Connection) LockFile() (*LockFile, error) {
 		c.lockFile, c.lockFileErr = readLockFile(c.lockFileDir)
 	})
 	return c.lockFile, c.lockFileErr
+}
+
+// FolderLockFile is the lock file of one configuration folder. File is nil
+// when it exists but could not be read, and Err says why.
+type FolderLockFile struct {
+	Path string
+	File *LockFile
+	Err  error
+}
+
+// LockFiles returns the lock files of the root module directory and of every
+// folder below it that holds a parsed configuration file, sorted by path. A
+// folder without a lock file, such as a shared module, has no entry. It is nil
+// for state and plan connections.
+func (c *Connection) LockFiles() []FolderLockFile {
+	if c.parsed == nil {
+		return nil
+	}
+	dirs := map[string]struct{}{}
+	if c.lockFileDir != "" {
+		dirs[c.lockFileDir] = struct{}{}
+	}
+	for path := range c.parsed.Files() {
+		dirs[filepath.Dir(path)] = struct{}{}
+	}
+
+	res := []FolderLockFile{}
+	for _, dir := range slices.Sorted(maps.Keys(dirs)) {
+		var lf *LockFile
+		var err error
+		if dir == c.lockFileDir {
+			lf, err = c.LockFile()
+		} else {
+			lf, err = readLockFile(dir)
+		}
+		if lf == nil && err == nil {
+			continue
+		}
+		res = append(res, FolderLockFile{Path: filepath.Join(dir, LockFileName), File: lf, Err: err})
+	}
+	return res
 }
 
 // SetFeatures stores the active MQL feature-flag bitset on the connection.
@@ -223,4 +284,16 @@ func (c *Connection) State() (*State, error) {
 
 func (c *Connection) Plan() (*Plan, error) {
 	return c.plan, nil
+}
+
+// HclSource is the root module a state or plan was applied from, nil when the
+// scan named none.
+func (c *Connection) HclSource() *HclSource {
+	return c.hclSource
+}
+
+// Workspace is the workspace of a state or plan, empty for an HCL
+// configuration.
+func (c *Connection) Workspace() string {
+	return c.workspace
 }

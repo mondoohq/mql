@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -93,29 +93,6 @@ func TestArmJSONPagerCycle(t *testing.T) {
 	_, err = p.NextPage(context.Background())
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "cycled")
-}
-
-func TestArmGetJSON(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		if r.URL.Path == "/missing" {
-			w.WriteHeader(http.StatusNotFound)
-			_, _ = w.Write([]byte(`{"error":{"code":"NotFound"}}`))
-			return
-		}
-		assert.Equal(t, "2025-09-01", r.URL.Query().Get("api-version"))
-		_, _ = w.Write([]byte(`{"name":"ws"}`))
-	}))
-	defer srv.Close()
-
-	client := testArmClient(t, srv)
-	var out armTrackedResource
-	require.NoError(t, armGetJSON(context.Background(), client, "/subscriptions/s/ws", "2025-09-01", &out))
-	assert.Equal(t, "ws", *out.Name)
-
-	err := armGetJSON(context.Background(), client, "/missing", "2025-09-01", &out)
-	require.Error(t, err)
-	assert.Equal(t, faultAbsent, azureFault(err))
 }
 
 func TestOrDefault(t *testing.T) {

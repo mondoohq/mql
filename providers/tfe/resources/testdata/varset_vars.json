@@ -1,0 +1,20 @@
+{
+  "data": [
+    {
+      "id": "var-134r1k34nj5kjn",
+      "type": "vars",
+      "attributes": {
+        "key": "region",
+        "value": "FIXTURE-VARIABLE-VALUE-MUST-NOT-SURFACE",
+        "sensitive": false,
+        "category": "terraform",
+        "hcl": false,
+        "created-at": "2021-10-29T18:54:29.379Z",
+        "description": ""
+      },
+      "relationships": {
+        "varset": { "data": { "id": "varset-992UMULdeDuebi1x", "type": "varsets" } }
+      }
+    }
+  ]
+}

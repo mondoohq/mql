@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -74,6 +74,19 @@ func TestCertificateSelfSigned(t *testing.T) {
 	assert.Nil(t, certificateSelfSigned("", "router.example.com"))
 	assert.Nil(t, certificateSelfSigned("CN=Example CA", ""))
 	assert.Nil(t, certificateSelfSigned("O=Example", "router.example.com"))
+}
+
+func TestRowSelfSigned(t *testing.T) {
+	// Measured: RouterOS 7.25.3 CHR, 2026-12-23. ca and srv were made on the
+	// device, root, ss and leaf imported, tmpl never signed.
+	want := map[string]any{
+		"ca": true, "srv": false, "root": true, "ss": true, "leaf": false, "tmpl": nil,
+	}
+	got := map[string]any{}
+	for _, row := range liveRows(t, "certificate-7.25.json") {
+		got[row["name"]] = certificateArgs(row, time.Now())["selfSigned"].Value
+	}
+	assert.Equal(t, want, got)
 }
 
 func TestCertificateArgs(t *testing.T) {

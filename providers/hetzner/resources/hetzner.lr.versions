@@ -1,4 +1,4 @@
-# Copyright Mondoo, Inc. 2024, 2026
+# Copyright Mondoo, Inc. 2024, 2027
 # SPDX-License-Identifier: BUSL-1.1
 
 hetzner 13.0.1
@@ -12,6 +12,7 @@ hetzner.action.progress 13.7.8
 hetzner.action.resources 13.7.8
 hetzner.action.started 13.7.8
 hetzner.action.status 13.7.8
+hetzner.actions 14.5.2
 hetzner.certificate 13.0.1
 hetzner.certificate.actions 13.7.8
 hetzner.certificate.certificate 13.1.2
@@ -51,6 +52,7 @@ hetzner.datacenter.supportedServerTypes 13.0.1
 hetzner.datacenters 13.0.1
 hetzner.firewall 13.0.1
 hetzner.firewall.actions 13.7.8
+hetzner.firewall.appliedServerIds 14.6.1
 hetzner.firewall.created 13.0.1
 hetzner.firewall.egressRestricted 13.7.6
 hetzner.firewall.id 13.0.1
@@ -288,6 +290,7 @@ hetzner.primaryIps 13.0.1
 hetzner.server 13.0.1
 hetzner.server.actions 13.7.8
 hetzner.server.backupWindow 13.0.1
+hetzner.server.backups 14.6.3
 hetzner.server.backupsEnabled 13.5.2
 hetzner.server.created 13.0.1
 hetzner.server.dnsRecords 13.7.7
@@ -305,6 +308,7 @@ hetzner.server.includedTraffic 13.0.1
 hetzner.server.ingoingTraffic 13.0.1
 hetzner.server.iso 13.0.1
 hetzner.server.labels 13.0.1
+hetzner.server.lastBackupAt 14.6.3
 hetzner.server.loadBalancers 13.0.1
 hetzner.server.location 13.0.1
 hetzner.server.locked 13.0.1
@@ -329,6 +333,7 @@ hetzner.server.publicIpv6Blocked 13.0.6
 hetzner.server.publicIpv6DnsPtr 13.0.6
 hetzner.server.rescueEnabled 13.0.1
 hetzner.server.serverType 13.0.1
+hetzner.server.snapshots 14.6.3
 hetzner.server.status 13.0.1
 hetzner.server.volumes 13.0.1
 hetzner.serverType 13.0.1

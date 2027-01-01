@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package connection
@@ -11,12 +11,17 @@ import (
 	"log"
 	"net/http"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
+	"github.com/aws/aws-sdk-go-v2/aws"
+	awscredentials "github.com/aws/aws-sdk-go-v2/credentials"
+	"github.com/aws/aws-sdk-go-v2/service/s3"
 	v3 "github.com/exoscale/egoscale/v3"
 	"github.com/exoscale/egoscale/v3/credentials"
 	"github.com/hashicorp/go-retryablehttp"
+	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
@@ -48,6 +53,13 @@ type ExoscaleConnection struct {
 
 	org *v3.Organization
 
+	// Object Storage (SOS) speaks the S3 protocol on its own endpoint per
+	// zone, signed with the same API key and secret.
+	httpClient *http.Client
+	s3Creds    aws.CredentialsProvider
+	s3Mu       sync.Mutex
+	s3Clients  map[string]*s3.Client
+
 	memoMu sync.Mutex
 	memo   map[string]*memoEntry
 }
@@ -62,13 +74,14 @@ func NewExoscaleConnection(id uint32, asset *inventory.Asset, conf *inventory.Co
 	key, secret := GetCredentials(conf)
 	if key == "" || secret == "" {
 		return nil, fmt.Errorf("an Exoscale API key and secret are required. "+
-			"Use the --%s and --%s flags or set the %s and %s environment variables",
+			"Use the --%s and --%s flags, set the %s and %s environment variables, or configure the exo CLI with `exo config`",
 			OPTION_API_KEY, OPTION_API_SECRET, EXOSCALE_API_KEY_VAR, EXOSCALE_API_SECRET_VAR)
 	}
 
+	httpClient := newHTTPClient()
 	client, err := v3.NewClient(
 		credentials.NewStaticCredentials(key, secret),
-		v3.ClientOptWithHTTPClient(newHTTPClient()),
+		v3.ClientOptWithHTTPClient(httpClient),
 		v3.ClientOptWithUserAgent("mql-exoscale"),
 	)
 	if err != nil {
@@ -80,6 +93,8 @@ func NewExoscaleConnection(id uint32, asset *inventory.Asset, conf *inventory.Co
 		Conf:       conf,
 		asset:      asset,
 		client:     client,
+		httpClient: httpClient,
+		s3Creds:    awscredentials.NewStaticCredentialsProvider(key, secret, ""),
 		zoneFilter: GetZones(conf),
 		Filters:    DiscoveryFiltersFromOpts(conf.Options),
 	}, nil
@@ -99,13 +114,39 @@ func newHTTPClient() *http.Client {
 func (c *ExoscaleConnection) Verify() error {
 	org, err := c.client.GetOrganization(context.Background())
 	if err != nil {
-		if errors.Is(err, v3.ErrUnauthorized) || errors.Is(err, v3.ErrForbidden) {
-			return fmt.Errorf("invalid Exoscale API credentials; verify the API key and secret: %w", err)
-		}
-		return fmt.Errorf("failed to verify Exoscale connection: %w", err)
+		return verifyError(err)
 	}
 	c.org = org
 	return nil
+}
+
+// verifyError classifies a failed Verify by what the API answered (ADR 046).
+// A failure without an answer stays unclassified.
+func verifyError(err error) error {
+	var apiErr *v3.APIError
+	if !errors.As(err, &apiErr) {
+		return fmt.Errorf("failed to verify Exoscale connection: %w", err)
+	}
+	switch {
+	case apiErr.StatusCode == http.StatusUnauthorized || IsBadSignature(apiErr):
+		return llx.Unauthenticated(fmt.Errorf("invalid Exoscale API credentials; verify the API key and secret: %w", err),
+			llx.WithScope(llx.ErrorScope_ERROR_SCOPE_ASSET, ""))
+	case apiErr.StatusCode == http.StatusForbidden:
+		return llx.Forbidden(fmt.Errorf("the Exoscale API key may not read the organization; allow the get-organization operation in its IAM role: %w", err),
+			llx.WithPermissions("get-organization"))
+	}
+	var opts []llx.ErrorOption
+	if rl, ok := apiErr.Response.(*v3.RateLimited); ok && rl.RetryAfter > 0 {
+		opts = append(opts, llx.WithRetryAfter(time.Duration(rl.RetryAfter*float64(time.Second))))
+	}
+	return plugin.ClassifyHTTPStatus(fmt.Errorf("failed to verify Exoscale connection: %w", err), apiErr.StatusCode, nil, opts...)
+}
+
+// IsBadSignature reports the answer Exoscale gives a wrong API secret: a 403
+// "Invalid request signature" rather than a 401. It is a credential failure,
+// not a permission one.
+func IsBadSignature(apiErr *v3.APIError) bool {
+	return apiErr.StatusCode == http.StatusForbidden && strings.Contains(strings.ToLower(apiErr.Message), "invalid request signature")
 }
 
 func (c *ExoscaleConnection) Name() string            { return "exoscale" }
@@ -118,6 +159,49 @@ func (c *ExoscaleConnection) Org() *v3.Organization   { return c.org }
 // use Client() directly.
 func (c *ExoscaleConnection) ZoneClient(z v3.Zone) *v3.Client {
 	return c.client.WithEndpoint(z.APIEndpoint)
+}
+
+// SOSEndpoint is the Object Storage (SOS) endpoint of a zone, used when the
+// zone listing does not carry one.
+func SOSEndpoint(zone string) string {
+	return "https://sos-" + zone + ".exo.io"
+}
+
+// S3Client returns an S3 client for the Object Storage (SOS) endpoint of a
+// zone. SOS signs requests with the zone name as the region. Buckets are
+// addressed path-style, so a bucket name never becomes part of the host name.
+// Clients are cached per zone and endpoint.
+func (c *ExoscaleConnection) S3Client(zone, endpoint string) *s3.Client {
+	if endpoint == "" {
+		endpoint = SOSEndpoint(zone)
+	}
+	if !strings.Contains(endpoint, "://") {
+		endpoint = "https://" + endpoint
+	}
+	key := zone + "\x00" + endpoint
+	c.s3Mu.Lock()
+	defer c.s3Mu.Unlock()
+	if cl, ok := c.s3Clients[key]; ok {
+		return cl
+	}
+	if c.s3Clients == nil {
+		c.s3Clients = map[string]*s3.Client{}
+	}
+	opts := s3.Options{
+		Region:       zone,
+		BaseEndpoint: aws.String(endpoint),
+		UsePathStyle: true,
+		Credentials:  c.s3Creds,
+		// The shared HTTP client already retries 429 and 5xx answers; a
+		// second retry layer would multiply the attempts of a failing request.
+		Retryer: aws.NopRetryer{},
+	}
+	if c.httpClient != nil {
+		opts.HTTPClient = c.httpClient
+	}
+	cl := s3.New(opts)
+	c.s3Clients[key] = cl
+	return cl
 }
 
 // Zones lists the zones to query, once per connection, narrowed to the

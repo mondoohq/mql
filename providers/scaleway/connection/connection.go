@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package connection
@@ -11,12 +11,17 @@ import (
 	"net/http"
 	"os"
 	"slices"
+	"sync"
 	"time"
 
+	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/credentials"
+	"github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/hashicorp/go-retryablehttp"
 	account "github.com/scaleway/scaleway-sdk-go/api/account/v3"
 	iam "github.com/scaleway/scaleway-sdk-go/api/iam/v1alpha1"
 	"github.com/scaleway/scaleway-sdk-go/scw"
+	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
@@ -37,8 +42,16 @@ type ScalewayConnection struct {
 
 	client *scw.Client
 	creds  Credentials
-	// zoneFilter restricts the zones queried; empty means every zone.
-	zoneFilter []string
+	// zoneFilter and regionFilter restrict the zones and regions queried;
+	// empty means every one.
+	zoneFilter   []string
+	regionFilter []string
+
+	httpClient *http.Client
+	// s3Endpoint overrides the Object Storage endpoint (SCW_S3_ENDPOINT).
+	s3Endpoint string
+	s3Mu       sync.Mutex
+	s3Clients  map[string]*s3.Client
 }
 
 func NewScalewayConnection(id uint32, asset *inventory.Asset, conf *inventory.Config) (*ScalewayConnection, error) {
@@ -49,22 +62,37 @@ func NewScalewayConnection(id uint32, asset *inventory.Asset, conf *inventory.Co
 			OPTION_ACCESS_KEY, OPTION_SECRET_KEY, SCW_ACCESS_KEY_VAR, SCW_SECRET_KEY_VAR)
 	}
 
-	client, err := newClient(creds, os.Getenv(SCW_API_URL_VAR), newHTTPClient())
+	httpClient := newHTTPClient()
+	client, err := newClient(creds, optionOrEnv(conf, OPTION_API_URL, SCW_API_URL_VAR), httpClient,
+		optionOrEnv(conf, OPTION_DEFAULT_REGION, SCW_DEFAULT_REGION_VAR),
+		optionOrEnv(conf, OPTION_DEFAULT_ZONE, SCW_DEFAULT_ZONE_VAR))
 	if err != nil {
 		return nil, err
 	}
 
 	return &ScalewayConnection{
-		Connection: plugin.NewConnection(id, asset),
-		Conf:       conf,
-		asset:      asset,
-		client:     client,
-		creds:      creds,
-		zoneFilter: GetZones(conf),
+		Connection:   plugin.NewConnection(id, asset),
+		Conf:         conf,
+		asset:        asset,
+		client:       client,
+		creds:        creds,
+		zoneFilter:   GetZones(conf),
+		regionFilter: GetRegions(conf),
+		httpClient:   httpClient,
+		s3Endpoint:   optionOrEnv(conf, OPTION_S3_ENDPOINT, SCW_S3_ENDPOINT_VAR),
 	}, nil
 }
 
-func newClient(creds Credentials, apiURL string, httpClient *http.Client) (*scw.Client, error) {
+// optionOrEnv returns the connection option, else the environment variable.
+// An option set from a Scaleway CLI profile pins the profile's own endpoint.
+func optionOrEnv(conf *inventory.Config, option, env string) string {
+	if v := AssetOption(conf, option); v != "" {
+		return v
+	}
+	return os.Getenv(env)
+}
+
+func newClient(creds Credentials, apiURL string, httpClient *http.Client, region, zone string) (*scw.Client, error) {
 	opts := []scw.ClientOption{
 		scw.WithAuth(creds.AccessKey, creds.SecretKey),
 		scw.WithHTTPClient(httpClient),
@@ -80,6 +108,12 @@ func newClient(creds Credentials, apiURL string, httpClient *http.Client) (*scw.
 	}
 	if apiURL != "" {
 		opts = append(opts, scw.WithAPIURL(apiURL))
+	}
+	if region != "" {
+		opts = append(opts, scw.WithDefaultRegion(scw.Region(region)))
+	}
+	if zone != "" {
+		opts = append(opts, scw.WithDefaultZone(scw.Zone(zone)))
 	}
 	client, err := scw.NewClient(opts...)
 	if err != nil {
@@ -148,18 +182,25 @@ func organizationFromAPIKey(api *iam.API, accessKey string) (string, error) {
 	return "", errors.New("the API key has neither a user nor an application bearer")
 }
 
+// verifyError classifies a failed Verify by what the API answered (ADR 046).
+// A failure without an answer stays unclassified.
 func verifyError(err error) error {
 	var denied *scw.DeniedAuthenticationError
 	var resp *scw.ResponseError
 	if errors.As(err, &denied) || (errors.As(err, &resp) && resp.StatusCode == http.StatusUnauthorized) {
-		return fmt.Errorf("invalid Scaleway credentials; verify the access key and secret key: %w", err)
+		return llx.Unauthenticated(fmt.Errorf("invalid Scaleway credentials; verify the access key and secret key: %w", err),
+			llx.WithScope(llx.ErrorScope_ERROR_SCOPE_ASSET, ""))
 	}
 	var perm *scw.PermissionsDeniedError
 	if errors.As(err, &perm) {
-		return fmt.Errorf("could not determine the Scaleway organization; set --%s or %s: %w",
-			OPTION_ORGANIZATION_ID, SCW_ORGANIZATION_ID_VAR, err)
+		return llx.Forbidden(fmt.Errorf("could not determine the Scaleway organization; set --%s or %s: %w",
+			OPTION_ORGANIZATION_ID, SCW_ORGANIZATION_ID_VAR, err), llx.WithPermissions("IAMReadOnly"))
 	}
-	return fmt.Errorf("failed to verify Scaleway connection: %w", err)
+	wrapped := fmt.Errorf("failed to verify Scaleway connection: %w", err)
+	if resp != nil {
+		return plugin.ClassifyHTTPStatus(wrapped, resp.StatusCode, nil)
+	}
+	return wrapped
 }
 
 func (c *ScalewayConnection) Name() string            { return "scaleway" }
@@ -180,17 +221,72 @@ func (c *ScalewayConnection) Zones(available []scw.Zone) ([]scw.Zone, error) {
 }
 
 func filterZones(all []scw.Zone, filter []string) ([]scw.Zone, error) {
+	return filterLocalities(all, filter, "zone")
+}
+
+// Regions narrows the regions a product is offered in to the --regions
+// filter, the same way Zones does for zones.
+func (c *ScalewayConnection) Regions(available []scw.Region) ([]scw.Region, error) {
+	return filterLocalities(available, c.regionFilter, "region")
+}
+
+func filterLocalities[L ~string](all []L, filter []string, kind string) ([]L, error) {
 	if len(filter) == 0 {
 		return all, nil
 	}
-	out := make([]scw.Zone, 0, len(filter))
+	out := make([]L, 0, len(filter))
 	for _, name := range filter {
-		if !slices.Contains(all, scw.Zone(name)) {
-			return nil, fmt.Errorf("unknown Scaleway zone %q (available: %v)", name, all)
+		if !slices.Contains(all, L(name)) {
+			return nil, fmt.Errorf("unknown Scaleway %s %q (available: %v)", kind, name, all)
 		}
-		out = append(out, scw.Zone(name))
+		out = append(out, L(name))
 	}
 	return out, nil
+}
+
+// S3Client returns an Object Storage client for the region, scoped to the
+// project. Object Storage is S3-compatible; a project is selected by
+// appending "@<project id>" to the access key, as the Scaleway CLI and
+// Terraform provider do. Clients are cached per region and project.
+func (c *ScalewayConnection) S3Client(region, projectID string) *s3.Client {
+	key := region + "/" + projectID
+	c.s3Mu.Lock()
+	defer c.s3Mu.Unlock()
+	if cl, ok := c.s3Clients[key]; ok {
+		return cl
+	}
+	if c.s3Clients == nil {
+		c.s3Clients = map[string]*s3.Client{}
+	}
+	cl := newS3Client(c.creds, region, projectID, c.s3Endpoint, c.httpClient)
+	c.s3Clients[key] = cl
+	return cl
+}
+
+// S3Endpoint is the Object Storage API endpoint of a region.
+func S3Endpoint(region string) string {
+	return "https://s3." + region + ".scw.cloud"
+}
+
+func newS3Client(creds Credentials, region, projectID, endpoint string, httpClient *http.Client) *s3.Client {
+	accessKey := creds.AccessKey
+	if projectID != "" {
+		accessKey += "@" + projectID
+	}
+	pathStyle := endpoint != ""
+	if endpoint == "" {
+		endpoint = S3Endpoint(region)
+	}
+	return s3.New(s3.Options{
+		Region:       region,
+		BaseEndpoint: aws.String(endpoint),
+		UsePathStyle: pathStyle,
+		Credentials:  credentials.NewStaticCredentialsProvider(accessKey, creds.SecretKey, ""),
+		HTTPClient:   httpClient,
+		// httpClient already retries 429 and 5xx answers; a second retry
+		// layer would multiply the attempts of a failing request.
+		Retryer: aws.NopRetryer{},
+	})
 }
 
 func (c *ScalewayConnection) PlatformInfo() *inventory.Platform {

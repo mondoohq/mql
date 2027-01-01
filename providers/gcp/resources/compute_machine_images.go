@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -165,11 +165,7 @@ func (g *mqlGcpProjectComputeServiceMachineImage) iamPolicy() ([]any, error) {
 }
 
 func (g *mqlGcpProjectComputeServiceMachineImage) public() (bool, error) {
-	bindings := g.GetIamPolicy()
-	if bindings.Error != nil {
-		return false, bindings.Error
-	}
-	return iamPolicyHasPublicMember(bindings.Data)
+	return publicFromIamPolicy(&g.Public, g.GetIamPolicy())
 }
 
 func (g *mqlGcpProjectComputeServiceMachineImage) managedBy() (string, error) {

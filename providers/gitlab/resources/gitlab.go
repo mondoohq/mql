@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -82,6 +82,21 @@ func gatedError(err error) error {
 	default:
 		return err
 	}
+}
+
+// tierMissingError classifies the failure of a call to a licensed endpoint that
+// has always reported a refusal as an error. A 404 means the tier does not
+// include the feature, so it returns nil and the caller reports null. A 403 is
+// llx.Forbidden with structured errors and the plain error without them. Any
+// other failure is returned unchanged.
+func tierMissingError(err error) error {
+	switch {
+	case isGitlabStatus(err, 404):
+		return nil
+	case isGitlabStatus(err, 403) && plugin.StructuredErrors():
+		return llx.Forbidden(err)
+	}
+	return err
 }
 
 // tierGatedError is gatedError for the group identity, instance, and runner
@@ -292,6 +307,17 @@ func (r *reported[T]) UnmarshalJSON(b []byte) error {
 	}
 	r.Value = v
 	return nil
+}
+
+// orZero returns the attribute's value, its zero value when GitLab reported an
+// explicit null, and nil when the payload did not include it. It is for
+// settings where null means "not set" and a missing key means the edition or
+// license does not have the setting.
+func (r reported[T]) orZero() *T {
+	if r.Set && r.Value == nil {
+		return new(T)
+	}
+	return r.Value
 }
 
 // stringsOrNull converts a decoded string list to MQL, keeping nil (attribute

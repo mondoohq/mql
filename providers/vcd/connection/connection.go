@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package connection
@@ -33,7 +33,7 @@ func NewVcdConnection(id uint32, asset *inventory.Asset, conf *inventory.Config)
 
 	// initialize connection
 	if len(conf.Credentials) == 0 {
-		return nil, errors.New("missing credentials for VMware Cloud Director")
+		return nil, errors.New("missing credentials for VMware Cloud Director, pass --password or --ask-pass, or set VCD_PASSWORD")
 	}
 
 	cfg := &vcdConfig{

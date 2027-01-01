@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -270,6 +270,76 @@ func (a *mqlAzureSubscriptionComputeServiceHybridMachine) extensions() ([]any, e
 	}
 
 	return res, nil
+}
+
+func (a *mqlAzureSubscriptionComputeServiceHybridMachine) vmApplications() ([]any, error) {
+	conn, err := azureConn(a.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	resourceID, err := ParseResourceID(a.Id.Data)
+	if err != nil {
+		return nil, err
+	}
+	machine, err := resourceID.Component("machines")
+	if err != nil {
+		return nil, err
+	}
+	client, err := hybridcompute.NewVMApplicationsClient(resourceID.SubscriptionID, conn.Token(), &arm.ClientOptions{
+		ClientOptions: conn.ClientOptions(),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return listPagedWithPermission(a.MqlRuntime, &a.VmApplications, "Arc VM applications",
+		"Microsoft.HybridCompute/machines/applications/read",
+		client.NewListPager(resourceID.ResourceGroup, machine, nil),
+		func(page hybridcompute.VMApplicationsClientListResponse) []*hybridcompute.VMApplication {
+			return page.Value
+		},
+		hybridMachineApplicationToMql)
+}
+
+type mqlAzureSubscriptionComputeServiceHybridMachineVmApplicationInternal struct {
+	cacheSystemData any
+}
+
+func (a *mqlAzureSubscriptionComputeServiceHybridMachineVmApplication) id() (string, error) {
+	return a.Id.Data, nil
+}
+
+func (a *mqlAzureSubscriptionComputeServiceHybridMachineVmApplication) systemMetadata() (*mqlAzureSubscriptionSystemData, error) {
+	return systemMetadataFromRaw(a.MqlRuntime, a.Id.Data, a.cacheSystemData, &a.SystemMetadata)
+}
+
+func hybridMachineApplicationToMql(runtime *plugin.Runtime, app *hybridcompute.VMApplication) (plugin.Resource, error) {
+	p := orZero(app.Properties)
+	// The configuration URI can carry a SAS token, so only its host is reported.
+	configurationHost := llx.NilData
+	if host := endpointHostname(convert.ToValue(p.ConfigurationReference)); host != "" {
+		configurationHost = llx.StringData(host)
+	}
+	res, err := CreateResource(runtime, ResourceAzureSubscriptionComputeServiceHybridMachineVmApplication, map[string]*llx.RawData{
+		"id":                              llx.StringDataPtr(app.ID),
+		"name":                            llx.StringDataPtr(app.Name),
+		"location":                        llx.StringDataPtr(app.Location),
+		"tags":                            llx.MapData(convert.PtrMapStrToInterface(app.Tags), types.String),
+		"galleryApplicationVersionId":     llx.StringDataPtr(p.PackageReferenceID),
+		"sharedGalleryApplicationId":      llx.StringDataPtr(p.SharedGalleryApplicationID),
+		"communityGalleryApplicationId":   llx.StringDataPtr(p.CommunityGalleryApplicationID),
+		"configurationHost":               configurationHost,
+		"order":                           llx.IntDataPtr(p.Order),
+		"treatFailureAsDeploymentFailure": llx.BoolDataPtr(p.TreatFailureAsDeploymentFailure),
+		"version":                         llx.StringDataPtr(orZero(p.InstanceView).Version),
+		"result":                          llx.StringDataPtr(orZero(p.InstanceView).Result),
+		"provisioningState":               llx.StringDataPtr(stringEnumPtr(p.ProvisioningState)),
+	})
+	if err != nil {
+		return nil, err
+	}
+	mqlApp := res.(*mqlAzureSubscriptionComputeServiceHybridMachineVmApplication)
+	mqlApp.cacheSystemData, err = convert.JsonToDict(app.SystemData)
+	return mqlApp, err
 }
 
 func hybridMachineExtensionToMql(runtime *plugin.Runtime, ext *hybridcompute.MachineExtension) (*mqlAzureSubscriptionComputeServiceHybridMachineExtension, error) {

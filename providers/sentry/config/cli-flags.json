@@ -1,0 +1,21 @@
+{
+  "connectors": [
+    {
+      "name": "sentry",
+      "flags": [
+        {
+          "long": "organization",
+          "type": "String"
+        },
+        {
+          "long": "token",
+          "type": "String"
+        },
+        {
+          "long": "url",
+          "type": "String"
+        }
+      ]
+    }
+  ]
+}

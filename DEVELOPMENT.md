@@ -278,6 +278,7 @@ use (
    ./mql
    ./mql/providers/activedirectory
    ./mql/providers/aiven
+   ./mql/providers/akeyless
    ./mql/providers/alicloud
    ./mql/providers/ansible
    ./mql/providers/arista
@@ -296,6 +297,7 @@ use (
    ./mql/providers/clickhousedb
    ./mql/providers/cloudflare
    ./mql/providers/cloudformation
+   ./mql/providers/cloudfoundry
    ./mql/providers/cockroachdb
    ./mql/providers/codesphere
    ./mql/providers/consul
@@ -303,7 +305,11 @@ use (
    ./mql/providers/datadog
    ./mql/providers/depsdev
    ./mql/providers/digitalocean
+   ./mql/providers/dockercloud
+   ./mql/providers/doppler
    ./mql/providers/dropbox
+   ./mql/providers/duo
+   ./mql/providers/ejbca
    ./mql/providers/elasticsearch
    ./mql/providers/env0
    ./mql/providers/exoscale
@@ -316,9 +322,11 @@ use (
    ./mql/providers/google-workspace
    ./mql/providers/grafana
    ./mql/providers/hcp
+   ./mql/providers/heroku
    ./mql/providers/hetzner
    ./mql/providers/huggingface
    ./mql/providers/ibm
+   ./mql/providers/inwx
    ./mql/providers/ipinfo
    ./mql/providers/ipmi
    ./mql/providers/iru
@@ -327,6 +335,7 @@ use (
    ./mql/providers/k8s
    ./mql/providers/keycloak
    ./mql/providers/ldap
+   ./mql/providers/launchdarkly
    ./mql/providers/linode
    ./mql/providers/mikrotik
    ./mql/providers/mistral
@@ -336,6 +345,7 @@ use (
    ./mql/providers/mssql
    ./mql/providers/mysqldb
    ./mql/providers/n8n
+   ./mql/providers/namecheap
    ./mql/providers/neon
    ./mql/providers/netlify
    ./mql/providers/newrelic
@@ -352,13 +362,16 @@ use (
    ./mql/providers/openai
    ./mql/providers/opensearch
    ./mql/providers/openstack
+   ./mql/providers/ovhcloud
    ./mql/providers/pagerduty
+   ./mql/providers/planetscale
    ./mql/providers/portainer
    ./mql/providers/postgresdb
    ./mql/providers/proxmox
    ./mql/providers/redfish
    ./mql/providers/redisdb
    ./mql/providers/scaleway
+   ./mql/providers/sentry
    ./mql/providers/shodan
    ./mql/providers/slack
    ./mql/providers/snowflake
@@ -368,6 +381,8 @@ use (
    ./mql/providers/talos
    ./mql/providers/tencentcloud
    ./mql/providers/terraform
+   ./mql/providers/tfe
+   ./mql/providers/twilio
    ./mql/providers/vault
    ./mql/providers/vcd
    ./mql/providers/vercel
@@ -375,6 +390,8 @@ use (
    ./mql/providers/vsphere
    ./mql/providers/weaviate
    ./cnspec
+   ./mql/providers/wordpress
+   ./mql/providers/workos
    ./mql/providers/yugabyte
    ./mql/providers/zendesk
    ./mql/providers/zoom

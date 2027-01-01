@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -204,14 +204,9 @@ func (a *mqlAzure) subscriptionTenantPolicy() (*mqlAzureSubscriptionTenantPolicy
 
 // connectedTenantID returns the tenant of the connected subscription.
 func connectedTenantID(a *mqlAzure) (string, error) {
-	conn, err := azureConn(a.MqlRuntime)
-	if err != nil {
-		return "", err
-	}
-	r, err := CreateResource(a.MqlRuntime, ResourceAzureSubscription, map[string]*llx.RawData{
-		"__id":           llx.StringData("/subscriptions/" + conn.SubId()),
-		"subscriptionId": llx.StringData(conn.SubId()),
-	})
+	// NewResource without args reads the subscription's record. A reference
+	// built from the ID alone carries no tenant.
+	r, err := NewResource(a.MqlRuntime, ResourceAzureSubscription, map[string]*llx.RawData{})
 	if err != nil {
 		return "", err
 	}

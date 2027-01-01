@@ -1,15 +1,18 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package connection
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"strconv"
+	"strings"
 	"sync"
 
 	"github.com/fastly/go-fastly/v10/fastly"
+	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers-sdk/v1/vault"
@@ -19,13 +22,49 @@ const (
 	// OptionBaseURL overrides the Fastly API endpoint, for a private instance.
 	OptionBaseURL = "base-url"
 
-	// EnvAPIKeyVar is the environment variable the Fastly API token is read
-	// from when no credential is passed. It matches the name the Fastly CLI
-	// and go-fastly use.
+	// EnvAPIKeyVar is the API token variable go-fastly and the Fastly
+	// Terraform provider read.
 	EnvAPIKeyVar = "FASTLY_API_KEY"
-	// EnvAPIURLVar overrides the API endpoint from the environment.
+	// EnvAPITokenVar is the API token variable the Fastly CLI reads.
+	EnvAPITokenVar = "FASTLY_API_TOKEN"
+	// EnvAPIURLVar is the API endpoint variable go-fastly and the Fastly
+	// Terraform provider read.
 	EnvAPIURLVar = "FASTLY_API_URL"
+	// EnvAPIEndpointVar is the API endpoint variable the Fastly CLI reads.
+	EnvAPIEndpointVar = "FASTLY_API_ENDPOINT"
 )
+
+// TokenFromEnv returns the API token from FASTLY_API_KEY, then
+// FASTLY_API_TOKEN, or the empty string. FASTLY_API_KEY comes first because
+// it is the name this provider has always read.
+func TokenFromEnv() string {
+	return tokenFromEnv(os.Getenv)
+}
+
+func tokenFromEnv(getenv func(string) string) string {
+	return firstEnv(getenv, EnvAPIKeyVar, EnvAPITokenVar)
+}
+
+// BaseURLFromEnv returns the API endpoint from FASTLY_API_URL, then
+// FASTLY_API_ENDPOINT, or the empty string.
+func BaseURLFromEnv() string {
+	return baseURLFromEnv(os.Getenv)
+}
+
+func baseURLFromEnv(getenv func(string) string) string {
+	return firstEnv(getenv, EnvAPIURLVar, EnvAPIEndpointVar)
+}
+
+// firstEnv returns the value of the first variable in names that is set to a
+// non-blank value.
+func firstEnv(getenv func(string) string, names ...string) string {
+	for _, name := range names {
+		if v := strings.TrimSpace(getenv(name)); v != "" {
+			return v
+		}
+	}
+	return ""
+}
 
 type FastlyConnection struct {
 	plugin.Connection
@@ -47,19 +86,19 @@ type FastlyConnection struct {
 }
 
 func NewFastlyConnection(id uint32, asset *inventory.Asset, conf *inventory.Config) (*FastlyConnection, error) {
-	token := os.Getenv(EnvAPIKeyVar)
+	token := TokenFromEnv()
 	for _, cred := range conf.Credentials {
 		if cred.Type == vault.CredentialType_password && len(cred.Secret) > 0 {
 			token = string(cred.Secret)
 		}
 	}
 	if token == "" {
-		return nil, errors.New("a Fastly API token is required (set " + EnvAPIKeyVar + " or use --api-token)")
+		return nil, llx.Unauthenticated(errors.New("a Fastly API token is required (set " + EnvAPIKeyVar + " or use --api-token)"))
 	}
 
 	baseURL := conf.Options[OptionBaseURL]
 	if baseURL == "" {
-		baseURL = os.Getenv(EnvAPIURLVar)
+		baseURL = BaseURLFromEnv()
 	}
 
 	var client *fastly.Client
@@ -70,7 +109,7 @@ func NewFastlyConnection(id uint32, asset *inventory.Asset, conf *inventory.Conf
 		client, err = fastly.NewClient(token)
 	}
 	if err != nil {
-		return nil, errors.New("failed to create Fastly client: " + err.Error())
+		return nil, fmt.Errorf("failed to create Fastly client: %w", err)
 	}
 
 	conn := &FastlyConnection{
@@ -86,7 +125,7 @@ func NewFastlyConnection(id uint32, asset *inventory.Asset, conf *inventory.Conf
 	// stable key for the asset, so a failure here means the token is unusable.
 	user, err := client.GetCurrentUser()
 	if err != nil {
-		return nil, errors.New("failed to authenticate with Fastly: " + err.Error())
+		return nil, fmt.Errorf("failed to authenticate with Fastly: %w", Classify(err))
 	}
 	if user.CustomerID != nil {
 		conn.customerID = *user.CustomerID

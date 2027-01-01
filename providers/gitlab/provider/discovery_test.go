@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package provider
@@ -160,6 +160,17 @@ func TestWantsInstance(t *testing.T) {
 	assert.False(t, wantsInstance([]string{DiscoveryGroup, DiscoveryProject}, whole))
 }
 
+func TestExpandTargets(t *testing.T) {
+	// Synthetic: target lists as the CLI passes them.
+	everything := []string{
+		"auto", "groups", "projects", "terraform", "k8s-manifests",
+		"cloudformation", "dockerfiles", "bicep", "helm", "kustomize",
+	}
+	assert.Equal(t, everything, expandTargets([]string{"all"}))
+	assert.Equal(t, append(everything, "instance"), expandTargets([]string{"groups", "all", "instance"}))
+	assert.Equal(t, []string{"projects"}, expandTargets([]string{"projects"}))
+}
+
 func TestDiscoverInstance(t *testing.T) {
 	s := Init()
 
@@ -259,4 +270,23 @@ func TestDiscoverTargetsInstance(t *testing.T) {
 		require.NoError(t, err)
 		assert.Zero(t, calls["/api/v4/user"])
 	})
+}
+
+func TestGitCredentials(t *testing.T) {
+	// Synthetic: the two credentials ParseCLI builds, a personal access token
+	// and a glab OAuth token.
+	in := []*vault.Credential{
+		vault.NewPasswordCredential("", "glpat"),
+		{Type: vault.CredentialType_bearer, Secret: []byte("oauth")},
+	}
+	out := gitCredentials(in)
+	require.Len(t, out, 2)
+	for i, want := range []string{"glpat", "oauth"} {
+		assert.Equal(t, vault.CredentialType_password, out[i].Type)
+		assert.Equal(t, "oauth2", out[i].User)
+		assert.Equal(t, want, string(out[i].Secret))
+	}
+	// The parent connection keeps its own credential types.
+	assert.Equal(t, vault.CredentialType_bearer, in[1].Type)
+	assert.Empty(t, in[0].User)
 }

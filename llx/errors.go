@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package llx
@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/rs/zerolog"
+	"go.mondoo.com/mql/utils/multierr"
 )
 
 // Structured provider errors (ADR 046).
@@ -235,14 +236,72 @@ func AssetVanished(err error, opts ...ErrorOption) *Error {
 	return NewError(ErrorKind_ERROR_KIND_ASSET_VANISHED, err, opts...)
 }
 
-// KindOf reports how err was classified, unwrapping as needed.
+// ClassifiedErrors returns every classified error in err, in the order
+// errors.As would visit them. It looks through wrapping, errors.Join, and the
+// errors a block collects when it runs once per element (multierr.Errors), so
+// that `list.map(field)` keeps the kind of the field it could not read.
+//
+// multierr.Errors does not implement Unwrap on purpose: callers match
+// sentinels with errors.Is on the errors it collects, and one element's error
+// must not stand for all of them. A kind is different: it is a statement
+// about one error, and a list of them is what a score reports (ADR 046).
+func ClassifiedErrors(err error) []*Error {
+	var res []*Error
+	collectClassified(err, func(e *Error) bool {
+		res = append(res, e)
+		return true
+	})
+	return res
+}
+
+// Classified returns the first classified error in err, as ClassifiedErrors
+// finds them, or nil when it has none.
+func Classified(err error) *Error {
+	var res *Error
+	collectClassified(err, func(e *Error) bool {
+		res = e
+		return false
+	})
+	return res
+}
+
+// collectClassified calls yield for each classified error in err until yield
+// returns false. It reports whether to go on.
+func collectClassified(err error, yield func(*Error) bool) bool {
+	switch x := err.(type) {
+	case nil:
+		return true
+	case *Error:
+		if x.Kind != ErrorKind_ERROR_KIND_UNSPECIFIED {
+			return yield(x)
+		}
+	case *multierr.Errors:
+		for _, e := range x.Errors {
+			if !collectClassified(e, yield) {
+				return false
+			}
+		}
+		return true
+	}
+	switch x := err.(type) {
+	case interface{ Unwrap() error }:
+		return collectClassified(x.Unwrap(), yield)
+	case interface{ Unwrap() []error }:
+		for _, e := range x.Unwrap() {
+			if !collectClassified(e, yield) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// KindOf reports how err was classified, looking through wrapping and
+// collected errors (ClassifiedErrors); the first classified error decides.
 // ERROR_KIND_UNSPECIFIED for a nil error and for anything unclassified, which
 // is the same answer on purpose: neither carries a claim.
 func KindOf(err error) ErrorKind {
-	if err == nil {
-		return ErrorKind_ERROR_KIND_UNSPECIFIED
-	}
-	if e, ok := errors.AsType[*Error](err); ok {
+	if e := Classified(err); e != nil {
 		return e.Kind
 	}
 	return ErrorKind_ERROR_KIND_UNSPECIFIED
@@ -252,11 +311,10 @@ func KindOf(err error) ErrorKind {
 // classification. Encoding nothing for an unclassified error is what keeps this
 // free for the overwhelming majority of results, which have no error at all.
 func ErrorDetailOf(err error) *ErrorDetail {
-	if err == nil {
-		return nil
-	}
-	var e *Error
-	if !errors.As(err, &e) || e.Kind == ErrorKind_ERROR_KIND_UNSPECIFIED {
+	// A result carries one detail: for errors collected from a list, the
+	// first classified one. A score reads them all with ClassifiedErrors.
+	e := Classified(err)
+	if e == nil {
 		return nil
 	}
 	return &ErrorDetail{

@@ -12,8 +12,16 @@
           "type": "String"
         },
         {
+          "long": "profile",
+          "type": "String"
+        },
+        {
           "long": "project-id",
           "type": "String"
+        },
+        {
+          "long": "regions",
+          "type": "List"
         },
         {
           "long": "secret-key",

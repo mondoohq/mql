@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package groups
@@ -41,8 +41,11 @@ func ParseEtcGroup(input io.Reader) ([]*Group, error) {
 			continue
 		}
 
+		// name:passwd:gid:members. FreeBSD's getent leaves out the members
+		// field, colon included, for a group without members ("daemon:*:1"),
+		// where /etc/group and glibc's getent end in a colon ("daemon:x:1:").
 		m := strings.Split(line, ":")
-		if len(m) >= 4 {
+		if len(m) >= 3 {
 			// parse gid
 			gid, err := strconv.ParseInt(m[2], 10, 0)
 			if err != nil {
@@ -54,7 +57,7 @@ func ParseEtcGroup(input io.Reader) ([]*Group, error) {
 
 			// extract usernames
 			members := []string{}
-			if len(m[3]) > 0 {
+			if len(m) >= 4 && len(m[3]) > 0 {
 				members = strings.Split(m[3], ",")
 			}
 
@@ -93,16 +96,18 @@ func (s *UnixGroupManager) Group(id string) (*Group, error) {
 	return findGroup(groups, id)
 }
 
+// List reads the groups from `getent group`, which sees every NSS source
+// (files, nss-systemd dynamic users, LDAP, SSSD), the same source the users
+// manager reads with `getent passwd`. A user whose group exists only through
+// NSS then still finds it. When the command cannot run or lists nothing, it
+// falls back to /etc/group.
 func (s *UnixGroupManager) List() ([]*Group, error) {
-	f, err := s.conn.FileSystem().Open("/etc/group")
-	if err != nil {
-		return nil, err
-	}
-	defer f.Close()
-
-	groups, err := ParseEtcGroup(f)
-	if err != nil {
-		return nil, multierr.Wrap(err, "could not parse /etc/group")
+	groups, err := s.listGetentGroup()
+	if err != nil || len(groups) == 0 {
+		groups, err = s.listEtcGroup()
+		if err != nil {
+			return nil, err
+		}
 	}
 
 	um, err := users.ResolveManager(s.conn)
@@ -134,4 +139,30 @@ func (s *UnixGroupManager) List() ([]*Group, error) {
 	}
 
 	return groups, nil
+}
+
+func (s *UnixGroupManager) listEtcGroup() ([]*Group, error) {
+	f, err := s.conn.FileSystem().Open("/etc/group")
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+
+	groups, err := ParseEtcGroup(f)
+	if err != nil {
+		return nil, multierr.Wrap(err, "could not parse /etc/group")
+	}
+	return groups, nil
+}
+
+// https://man7.org/linux/man-pages/man1/getent.1.html
+func (s *UnixGroupManager) listGetentGroup() ([]*Group, error) {
+	cmd, err := s.conn.RunCommand("getent group")
+	if err != nil {
+		return nil, err
+	}
+	if cmd.ExitStatus != 0 {
+		return nil, fmt.Errorf("getent group exited with status %d", cmd.ExitStatus)
+	}
+	return ParseEtcGroup(cmd.Stdout)
 }

@@ -1,0 +1,24 @@
+[
+  {
+    "id": "1",
+    "name": "CI release uploads",
+    "scopes": [
+      "org:ci"
+    ],
+    "tokenLastCharacters": "Jk4Q",
+    "dateCreated": "2024-07-16T15:36:46.048343Z",
+    "dateLastUsed": "2024-07-17T09:12:44.104915Z",
+    "projectLastUsedId": "2"
+  },
+  {
+    "id": "3",
+    "name": "Unused token",
+    "scopes": [
+      "org:ci"
+    ],
+    "tokenLastCharacters": "w2Pe",
+    "dateCreated": "2024-07-16T15:36:46.048343Z",
+    "dateLastUsed": null,
+    "projectLastUsedId": null
+  }
+]

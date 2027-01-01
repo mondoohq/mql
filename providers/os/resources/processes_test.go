@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -211,4 +211,32 @@ func TestProcessSelinuxContext(t *testing.T) {
 	require.NoError(t, ctx.Error)
 	assert.Nil(t, ctx.Data)
 	assert.True(t, p.SelinuxContext.IsNull())
+}
+
+// Synthetic: accounts for the user IDs in the macOS ps fixture, which has
+// root processes. The users are looked up in the cached list.
+func TestProcessUser(t *testing.T) {
+	rt := newMacosProcessRuntime(t)
+	root := &mqlUser{
+		Name: plugin.TValue[string]{Data: "root", State: plugin.StateIsSet},
+		Uid:  plugin.TValue[int64]{Data: 0, State: plugin.StateIsSet},
+	}
+	seedUsersCache(t, rt, root)
+
+	proc := &mqlProcess{MqlRuntime: rt}
+	proc.Pid = plugin.TValue[int64]{Data: 1, State: plugin.StateIsSet}
+	user := proc.GetUser()
+	require.NoError(t, user.Error)
+	assert.Same(t, root, user.Data)
+
+	set := plugin.TValue[string]{Data: "x", State: plugin.StateIsSet}
+	for name, uid := range map[string]*int64{"no user ID": nil, "no such account": new(int64(4242))} {
+		t.Run(name, func(t *testing.T) {
+			proc := &mqlProcess{MqlRuntime: rt, State: set, Executable: set, Command: set}
+			proc.uid = uid
+			user := proc.GetUser()
+			require.NoError(t, user.Error)
+			assert.True(t, user.IsNull())
+		})
+	}
 }

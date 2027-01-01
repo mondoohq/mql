@@ -1,17 +1,23 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package connection
 
 import (
+	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 
+	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/service/s3"
 	iam "github.com/scaleway/scaleway-sdk-go/api/iam/v1alpha1"
 	"github.com/scaleway/scaleway-sdk-go/scw"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 )
 
 func TestFilterZones(t *testing.T) {
@@ -56,7 +62,7 @@ func jsonAnswer(status int, body string) func(w http.ResponseWriter) {
 
 func testClient(t *testing.T, srv *httptest.Server, creds Credentials) *scw.Client {
 	t.Helper()
-	c, err := newClient(creds, srv.URL, srv.Client())
+	c, err := newClient(creds, srv.URL, srv.Client(), "", "")
 	require.NoError(t, err)
 	return c
 }
@@ -151,7 +157,30 @@ func TestVerify(t *testing.T) {
 			}`),
 		})
 		c := &ScalewayConnection{client: testClient(t, srv, creds), creds: creds}
-		assert.ErrorContains(t, c.Verify(), "invalid Scaleway credentials")
+		err := c.Verify()
+		assert.ErrorContains(t, err, "invalid Scaleway credentials")
+		assert.ErrorIs(t, err, llx.ErrUnauthenticated)
+	})
+
+	t.Run("organization the key may not read", func(t *testing.T) {
+		noOrg := creds
+		noOrg.OrganizationID = ""
+		// Synthetic: from https://www.scaleway.com/en/developers/api/#permissions_denied
+		srv := newTestServer(t, map[string]func(http.ResponseWriter){
+			"/iam/v1alpha1/api-keys/" + testAccessKey: jsonAnswer(403, `{"type": "permissions_denied", "message": "insufficient permissions", "details": []}`),
+		})
+		c := &ScalewayConnection{client: testClient(t, srv, noOrg), creds: noOrg}
+		err := c.Verify()
+		assert.ErrorContains(t, err, "could not determine the Scaleway organization")
+		assert.ErrorIs(t, err, llx.ErrForbidden)
+	})
+
+	t.Run("other failures", func(t *testing.T) {
+		// Synthetic: SDK errors by status, and a failure without an answer.
+		assert.Equal(t, llx.ErrorKind_ERROR_KIND_UNAVAILABLE, llx.KindOf(verifyError(&scw.ResponseError{StatusCode: 503})))
+		for _, err := range []error{&scw.ResponseError{StatusCode: 500}, errors.New("i/o timeout")} {
+			assert.Equal(t, llx.ErrorKind_ERROR_KIND_UNSPECIFIED, llx.KindOf(verifyError(err)), err)
+		}
 	})
 
 	t.Run("organization read from the API key", func(t *testing.T) {
@@ -182,4 +211,69 @@ func TestClientRequestsLargePages(t *testing.T) {
 	_, err := iam.NewAPI(c).ListUsers(&iam.ListUsersRequest{})
 	require.NoError(t, err)
 	assert.Equal(t, "100", pageSize)
+}
+
+func TestS3ClientSelectsProject(t *testing.T) {
+	// Synthetic: ListBuckets answer from
+	// https://www.scaleway.com/en/docs/object-storage/api-cli/bucket-operations/
+	// The project is selected by appending "@<project id>" to the access key,
+	// as the scaleway Terraform provider does (accessKeyWithProjectID).
+	var authHeaders []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		authHeaders = append(authHeaders, r.Header.Get("Authorization"))
+		w.Header().Set("Content-Type", "application/xml")
+		_, _ = w.Write([]byte(`<?xml version="1.0" encoding="UTF-8"?>
+<ListAllMyBucketsResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/">
+  <Owner><ID>owner-id</ID><DisplayName>owner-id</DisplayName></Owner>
+  <Buckets><Bucket><Name>logs</Name><CreationDate>2024-02-01T10:00:00.000Z</CreationDate></Bucket></Buckets>
+</ListAllMyBucketsResult>`))
+	}))
+	t.Cleanup(srv.Close)
+
+	c := &ScalewayConnection{
+		creds:      Credentials{AccessKey: testAccessKey, SecretKey: "11111111-1111-1111-1111-111111111111"},
+		s3Endpoint: srv.URL,
+		httpClient: srv.Client(),
+	}
+	cl := c.S3Client("fr-par", "proj-1")
+	assert.Same(t, cl, c.S3Client("fr-par", "proj-1"), "clients are cached per region and project")
+	assert.NotSame(t, cl, c.S3Client("fr-par", "proj-2"))
+
+	out, err := cl.ListBuckets(context.Background(), &s3.ListBucketsInput{})
+	require.NoError(t, err)
+	require.Len(t, out.Buckets, 1)
+	assert.Equal(t, "logs", *out.Buckets[0].Name)
+	require.Len(t, authHeaders, 1)
+	assert.Contains(t, authHeaders[0], "Credential="+testAccessKey+"@proj-1/")
+	assert.Contains(t, authHeaders[0], "/fr-par/s3/")
+}
+
+func TestFilterRegions(t *testing.T) {
+	// Synthetic: --regions narrowing; no target showed this.
+	c := &ScalewayConnection{regionFilter: []string{"nl-ams"}}
+	got, err := c.Regions(scw.AllRegions)
+	require.NoError(t, err)
+	assert.Equal(t, []scw.Region{scw.RegionNlAms}, got)
+
+	c.regionFilter = []string{"us-east"}
+	_, err = c.Regions(scw.AllRegions)
+	assert.ErrorContains(t, err, `unknown Scaleway region "us-east"`)
+
+	assert.Equal(t, "https://s3.pl-waw.scw.cloud", S3Endpoint("pl-waw"))
+}
+
+func TestS3ClientDoesNotRetryTwice(t *testing.T) {
+	// Synthetic: the shared HTTP client retries; the S3 SDK must not add its
+	// own retries on top.
+	c := &ScalewayConnection{creds: Credentials{AccessKey: testAccessKey, SecretKey: "11111111-1111-1111-1111-111111111111"}}
+	assert.IsType(t, aws.NopRetryer{}, c.S3Client("fr-par", "proj-1").Options().Retryer)
+}
+
+func TestOptionOrEnv(t *testing.T) {
+	// Synthetic: an endpoint pinned from a CLI profile beats the environment,
+	// so a profile's API key is not sent to a host set later; no target showed this.
+	t.Setenv(SCW_API_URL_VAR, "https://other.example.test")
+	pinned := &inventory.Config{Options: map[string]string{OPTION_API_URL: DefaultAPIURL}}
+	assert.Equal(t, DefaultAPIURL, optionOrEnv(pinned, OPTION_API_URL, SCW_API_URL_VAR))
+	assert.Equal(t, "https://other.example.test", optionOrEnv(&inventory.Config{}, OPTION_API_URL, SCW_API_URL_VAR))
 }

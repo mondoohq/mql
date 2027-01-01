@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -8,6 +8,8 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
+	"strings"
 
 	iampb "cloud.google.com/go/iam/apiv1/iampb"
 	"github.com/rs/zerolog/log"
@@ -89,6 +91,24 @@ func workbenchDisablePublicIp(gs *notebooksv2.GceSetup) *bool {
 	return &v
 }
 
+// workbenchGceSetupDict converts an instance's GCE setup. The API client leaves
+// false booleans out of its JSON, so the ones the API answers by omission are
+// sent explicitly: Secure Boot that is off reads false, not absent. Shielded VM
+// settings the API did not return stay absent.
+func workbenchGceSetupDict(gs *notebooksv2.GceSetup) (map[string]any, error) {
+	if gs == nil {
+		return convert.JsonToDict(gs)
+	}
+	setup := *gs
+	setup.ForceSendFields = []string{"DisablePublicIp", "EnableIpForwarding"}
+	if gs.ShieldedInstanceConfig != nil {
+		shielded := *gs.ShieldedInstanceConfig
+		shielded.ForceSendFields = []string{"EnableIntegrityMonitoring", "EnableSecureBoot", "EnableVtpm"}
+		setup.ShieldedInstanceConfig = &shielded
+	}
+	return convert.JsonToDict(&setup)
+}
+
 func (g *mqlGcpProjectWorkbenchService) instances() ([]any, error) {
 	if g.ProjectId.Error != nil {
 		return nil, g.ProjectId.Error
@@ -133,40 +153,211 @@ func (g *mqlGcpProjectWorkbenchService) instances() ([]any, error) {
 // Shared by the instances lister and the init that resolves a discovered
 // instance asset.
 func newMqlWorkbenchInstance(runtime *plugin.Runtime, projectId string, i *notebooksv2.Instance) (*mqlGcpProjectWorkbenchServiceInstance, error) {
-	gceSetup, err := convert.JsonToDict(i.GceSetup)
+	gceSetup, err := workbenchGceSetupDict(i.GceSetup)
 	if err != nil {
 		return nil, err
 	}
+	upgradeHistory, err := newMqlWorkbenchUpgradeHistory(runtime, i)
+	if err != nil {
+		return nil, err
+	}
+	secureBoot, vtpm, integrityMonitoring := workbenchShieldedSettings(i.GceSetup)
 	res, err := CreateResource(runtime, "gcp.project.workbenchService.instance", map[string]*llx.RawData{
-		"projectId":                llx.StringData(projectId),
-		"name":                     llx.StringData(i.Name),
-		"location":                 llx.StringData(locationFromResourceName(i.Name)),
-		"state":                    llx.StringData(i.State),
-		"healthState":              llx.StringData(i.HealthState),
-		"proxyUri":                 llx.StringData(i.ProxyUri),
-		"creator":                  llx.StringData(i.Creator),
-		"instanceOwners":           llx.ArrayData(convert.SliceAnyToInterface(i.InstanceOwners), types.String),
-		"disableProxyAccess":       llx.BoolData(i.DisableProxyAccess),
-		"enableDeletionProtection": llx.BoolData(i.EnableDeletionProtection),
-		"enableThirdPartyIdentity": llx.BoolData(i.EnableThirdPartyIdentity),
-		"labels":                   llx.MapData(convert.MapToInterfaceMap(i.Labels), types.String),
-		"gceSetup":                 llx.DictData(gceSetup),
-		"disablePublicIp":          llx.BoolDataPtr(workbenchDisablePublicIp(i.GceSetup)),
-		"createTime":               llx.TimeDataPtr(parseTime(i.CreateTime)),
-		"updateTime":               llx.TimeDataPtr(parseTime(i.UpdateTime)),
+		"projectId":                        llx.StringData(projectId),
+		"name":                             llx.StringData(i.Name),
+		"location":                         llx.StringData(locationFromResourceName(i.Name)),
+		"state":                            llx.StringData(i.State),
+		"healthState":                      llx.StringData(i.HealthState),
+		"proxyUri":                         llx.StringData(i.ProxyUri),
+		"creator":                          llx.StringData(i.Creator),
+		"instanceOwners":                   llx.ArrayData(convert.SliceAnyToInterface(i.InstanceOwners), types.String),
+		"disableProxyAccess":               llx.BoolData(i.DisableProxyAccess),
+		"enableDeletionProtection":         llx.BoolData(i.EnableDeletionProtection),
+		"enableThirdPartyIdentity":         llx.BoolData(i.EnableThirdPartyIdentity),
+		"managedEndUserCredentialsEnabled": llx.BoolData(i.EnableManagedEuc),
+		"upgradeHistory":                   llx.ArrayData(upgradeHistory, types.Resource("gcp.project.workbenchService.instance.upgradeHistoryEntry")),
+		"labels":                           llx.MapData(convert.MapToInterfaceMap(i.Labels), types.String),
+		"gceSetup":                         llx.DictData(gceSetup),
+		"disablePublicIp":                  llx.BoolDataPtr(workbenchDisablePublicIp(i.GceSetup)),
+		"serviceAccountScopes":             llx.ArrayData(convert.SliceAnyToInterface(workbenchServiceAccountScopes(i.GceSetup)), types.String),
+		"networkTags":                      llx.ArrayData(convert.SliceAnyToInterface(workbenchNetworkTags(i.GceSetup)), types.String),
+		"secureBootEnabled":                llx.BoolDataPtr(secureBoot),
+		"vtpmEnabled":                      llx.BoolDataPtr(vtpm),
+		"integrityMonitoringEnabled":       llx.BoolDataPtr(integrityMonitoring),
+		"confidentialInstanceType":         llx.StringDataPtr(workbenchConfidentialInstanceType(i.GceSetup)),
+		"rootAccessDisabled":               llx.BoolDataPtr(workbenchMetadataBool(i.GceSetup, "notebook-disable-root")),
+		"terminalDisabled":                 llx.BoolDataPtr(workbenchMetadataBool(i.GceSetup, "notebook-disable-terminal")),
+		"fileDownloadsDisabled":            llx.BoolDataPtr(workbenchMetadataBool(i.GceSetup, "notebook-disable-downloads")),
+		"nbconvertDisabled":                llx.BoolDataPtr(workbenchMetadataBool(i.GceSetup, "notebook-disable-nbconvert")),
+		"idleTimeoutSeconds":               llx.IntDataPtr(workbenchIdleTimeoutSeconds(i.GceSetup)),
+		"createTime":                       llx.TimeDataPtr(parseTime(i.CreateTime)),
+		"updateTime":                       llx.TimeDataPtr(parseTime(i.UpdateTime)),
 	})
 	if err != nil {
 		return nil, err
 	}
 	mqlInst := res.(*mqlGcpProjectWorkbenchServiceInstance)
 	mqlInst.cacheServiceAccounts, mqlInst.cacheNetworks, mqlInst.cacheSubnetworks = workbenchGceRefs(i.GceSetup)
+	mqlInst.cacheKmsKeys = workbenchKmsKeys(i.GceSetup)
 	return mqlInst, nil
+}
+
+// newMqlWorkbenchUpgradeHistory maps the upgrades and rollbacks of a Workbench
+// instance. Entries have no ID of their own, so their position is part of the
+// key.
+func newMqlWorkbenchUpgradeHistory(runtime *plugin.Runtime, i *notebooksv2.Instance) ([]any, error) {
+	res := make([]any, 0, len(i.UpgradeHistory))
+	for idx, e := range i.UpgradeHistory {
+		if e == nil {
+			continue
+		}
+		entry, err := CreateResource(runtime, "gcp.project.workbenchService.instance.upgradeHistoryEntry", map[string]*llx.RawData{
+			"__id":          llx.StringData(fmt.Sprintf("%s/upgradeHistory/%s/%d", i.Name, e.CreateTime, idx)),
+			"action":        llx.StringData(e.Action),
+			"state":         llx.StringData(e.State),
+			"targetVersion": llx.StringData(e.TargetVersion),
+			"createdAt":     llx.TimeDataPtr(parseTime(e.CreateTime)),
+		})
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, entry)
+	}
+	return res, nil
 }
 
 type mqlGcpProjectWorkbenchServiceInstanceInternal struct {
 	cacheServiceAccounts []string
 	cacheNetworks        []string
 	cacheSubnetworks     []string
+	cacheKmsKeys         []string
+}
+
+// workbenchMetadataBool reads a true/false key of the VM metadata. A key that
+// is absent, or holds anything but true or false, gives nil (null): the API
+// said nothing the caller could act on.
+func workbenchMetadataBool(setup *notebooksv2.GceSetup, key string) *bool {
+	if setup == nil {
+		return nil
+	}
+	v, ok := setup.Metadata[key]
+	if !ok {
+		return nil
+	}
+	var res bool
+	switch strings.ToLower(strings.TrimSpace(v)) {
+	case "true":
+		res = true
+	case "false":
+	default:
+		return nil
+	}
+	return &res
+}
+
+// workbenchIdleTimeoutSeconds reads the idle shutdown timeout from the VM
+// metadata, nil when it is absent or not a number.
+func workbenchIdleTimeoutSeconds(setup *notebooksv2.GceSetup) *int64 {
+	if setup == nil {
+		return nil
+	}
+	v, ok := setup.Metadata["idle-timeout-seconds"]
+	if !ok {
+		return nil
+	}
+	n, err := strconv.ParseInt(strings.TrimSpace(v), 10, 64)
+	if err != nil {
+		return nil
+	}
+	return &n
+}
+
+// workbenchShieldedSettings returns the Shielded VM settings of an instance.
+// All three are nil when the API returned no Shielded VM configuration, as in
+// the gceSetup dict.
+func workbenchShieldedSettings(setup *notebooksv2.GceSetup) (secureBoot, vtpm, integrityMonitoring *bool) {
+	if setup == nil || setup.ShieldedInstanceConfig == nil {
+		return nil, nil, nil
+	}
+	c := setup.ShieldedInstanceConfig
+	sb, vt, im := c.EnableSecureBoot, c.EnableVtpm, c.EnableIntegrityMonitoring
+	return &sb, &vt, &im
+}
+
+// workbenchConfidentialInstanceType returns the Confidential Computing
+// technology of an instance, nil when it has no confidential configuration.
+func workbenchConfidentialInstanceType(setup *notebooksv2.GceSetup) *string {
+	if setup == nil || setup.ConfidentialInstanceConfig == nil || setup.ConfidentialInstanceConfig.ConfidentialInstanceType == "" {
+		return nil
+	}
+	v := setup.ConfidentialInstanceConfig.ConfidentialInstanceType
+	return &v
+}
+
+// workbenchNetworkTags returns the network tags of an instance's VM.
+func workbenchNetworkTags(setup *notebooksv2.GceSetup) []string {
+	if setup == nil {
+		return []string{}
+	}
+	return append([]string{}, setup.Tags...)
+}
+
+// workbenchServiceAccountScopes returns the OAuth scopes of every service
+// account of an instance's VM, without duplicates and in the order the API
+// lists them.
+func workbenchServiceAccountScopes(setup *notebooksv2.GceSetup) []string {
+	res := []string{}
+	if setup == nil {
+		return res
+	}
+	for _, sa := range setup.ServiceAccounts {
+		if sa == nil {
+			continue
+		}
+		for _, scope := range sa.Scopes {
+			if scope != "" && !slices.Contains(res, scope) {
+				res = append(res, scope)
+			}
+		}
+	}
+	return res
+}
+
+// workbenchKmsKeys returns the customer-managed keys of the boot disk and the
+// data disks, without duplicates. A disk that is not CMEK encrypted names no
+// key.
+func workbenchKmsKeys(setup *notebooksv2.GceSetup) []string {
+	if setup == nil {
+		return nil
+	}
+	var res []string
+	add := func(key string) {
+		if key != "" && !slices.Contains(res, key) {
+			res = append(res, key)
+		}
+	}
+	if setup.BootDisk != nil {
+		add(setup.BootDisk.KmsKey)
+	}
+	for _, d := range setup.DataDisks {
+		if d != nil {
+			add(d.KmsKey)
+		}
+	}
+	return res
+}
+
+func (g *mqlGcpProjectWorkbenchServiceInstance) kmsKeys() ([]any, error) {
+	res := make([]any, 0, len(g.cacheKmsKeys))
+	for _, name := range g.cacheKmsKeys {
+		k, err := NewResource(g.MqlRuntime, "gcp.project.kmsService.keyring.cryptokey",
+			map[string]*llx.RawData{"resourcePath": llx.StringData(name)})
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, k)
+	}
+	return res, nil
 }
 
 // workbenchGceRefs returns the service account emails and the network and
@@ -355,14 +546,7 @@ func (g *mqlGcpProjectWorkbenchServiceInstance) iamPolicy() ([]any, error) {
 	policy, err := svc.Projects.Locations.Instances.GetIamPolicy(name).
 		OptionsRequestedPolicyVersion(3).Context(ctx).Do()
 	if err != nil {
-		rerr := classifyRefusal(err, "notebooks.instances.getIamPolicy")
-		if rerr == nil {
-			return nil, err
-		}
-		if !plugin.StructuredErrors() {
-			return nil, nil
-		}
-		return nil, rerr
+		return refusedRead(err, &g.IamPolicy, "could not read Workbench instance IAM policy", "notebooks.instances.getIamPolicy")
 	}
 	return iampbBindingsToMql(g.MqlRuntime, name, workbenchBindingsToIampb(policy.Bindings))
 }

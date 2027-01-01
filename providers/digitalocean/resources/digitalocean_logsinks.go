@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -20,7 +20,7 @@ func (r *mqlDigitaloceanDatabase) logsinks() ([]any, error) {
 		return client.Databases.ListLogsinks(ctx, databaseID, opt)
 	})
 	if err != nil {
-		return nil, err
+		return nil, classifyDoError(err)
 	}
 
 	all := make([]any, 0, len(sinks))

@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -109,6 +109,7 @@ func (r *mqlAlicloudPolardb) clusters() ([]any, error) {
 	}
 
 	res := []any{}
+	sweep := newRegionSweep("PolarDB", "polardb:DescribeDBClusters")
 	for _, region := range regions {
 		client, err := conn.PolarDBClient(region)
 		if err != nil {
@@ -127,9 +128,12 @@ func (r *mqlAlicloudPolardb) clusters() ([]any, error) {
 				PageSize:   &ps,
 			})
 			if err != nil {
-				// a region may be un-activated or access-denied; skip it rather than failing the whole scan
+				if err := sweep.failed(region, err); err != nil {
+					return nil, err
+				}
 				break
 			}
+			sweep.answered(region)
 			if resp == nil || resp.Body == nil || resp.Body.Items == nil {
 				break
 			}
@@ -160,7 +164,7 @@ func (r *mqlAlicloudPolardb) clusters() ([]any, error) {
 		}
 	}
 
-	return res, nil
+	return sweep.result(res, &r.Clusters)
 }
 
 // newPolardbCluster builds a fully populated alicloud.polardb.cluster from a

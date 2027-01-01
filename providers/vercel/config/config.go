@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package config
@@ -15,7 +15,7 @@ var Config = plugin.Provider{
 	// A connection reports the concrete kind through ConnectRes.Root.
 	Root:    "vercel",
 	ID:      "go.mondoo.com/mql/providers/vercel",
-	Version: "14.1.1",
+	Version: "14.4.1",
 	// Every root carries `asset`, which core owns (ADR 042).
 	Requires: []plugin.ProviderDep{
 		{ID: "go.mondoo.com/mql/providers/core", Name: "core", MinVersion: "13.0.0"},
@@ -35,7 +35,8 @@ Examples:
   cnspec scan vercel --token <access_token> --team <team_slug_or_id>
 
 Notes:
-  If you set the VERCEL_TOKEN environment variable, you can omit the token flag.
+  If you set the VERCEL_TOKEN (or VERCEL_API_TOKEN) environment variable, or have
+  logged in with "vercel login", you can omit the token flag.
 `,
 			Discovery: []string{
 				connection.DiscoveryAll,
@@ -48,7 +49,7 @@ Notes:
 					Long:    "token",
 					Type:    plugin.FlagType_String,
 					Default: "",
-					Desc:    "Vercel API token for authentication",
+					Desc:    "Vercel API token for authentication (defaults to VERCEL_TOKEN, VERCEL_API_TOKEN, then the vercel login)",
 				},
 				{
 					Long:    "elevated-token",

@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package printer
@@ -56,6 +56,11 @@ func TestFieldError(t *testing.T) {
 	})
 	t.Run("unclassified stays as it was", func(t *testing.T) {
 		assert.Equal(t, "E(boom)", p.fieldError(errors.New(" boom\n")))
+	})
+	// Synthetic: control characters in an error text; no target showed this.
+	t.Run("control characters are escaped, newlines stay", func(t *testing.T) {
+		assert.Equal(t, "E(a\\x1b[1A\nb)", p.fieldError(errors.New("a\x1b[1A\nb")))
+		assert.Equal(t, "E(access denied: a\\x1b[1A\nb)", p.fieldError(llx.Forbidden(errors.New("a\x1b[1A\nb"))))
 	})
 }
 

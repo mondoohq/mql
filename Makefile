@@ -43,7 +43,8 @@ clean/proto:
 
 .PHONY: version
 version:
-	@echo $(VERSION)
+	$(info $(VERSION))
+	@:
 
 #   🔨 TOOLS       #
 
@@ -225,6 +226,7 @@ providers/mqlr/install: providers/mqlr
 PROVIDERS := \
 	activedirectory \
 	aiven \
+	akeyless \
 	alicloud \
 	ansible \
 	arista \
@@ -244,6 +246,7 @@ PROVIDERS := \
 	clickhousedb \
 	cloudflare \
 	cloudformation \
+	cloudfoundry \
 	cockroachdb \
 	codesphere \
 	consul \
@@ -251,7 +254,11 @@ PROVIDERS := \
 	datadog \
 	depsdev \
 	digitalocean \
+	dockercloud \
+	doppler \
 	dropbox \
+	duo \
+	ejbca \
 	elasticsearch \
 	env0 \
 	exoscale \
@@ -265,9 +272,11 @@ PROVIDERS := \
 	google-workspace \
 	hcp \
 	helm \
+	heroku \
 	hetzner \
 	huggingface \
 	ibm \
+	inwx \
 	ipinfo \
 	ipmi \
 	iru \
@@ -278,6 +287,7 @@ PROVIDERS := \
 	keycloak \
 	kustomize \
 	ldap \
+	launchdarkly \
 	linode \
 	mikrotik \
 	mistral \
@@ -288,6 +298,7 @@ PROVIDERS := \
 	mssql \
 	mysqldb \
 	n8n \
+	namecheap \
 	neon \
 	netlify \
 	network \
@@ -306,13 +317,16 @@ PROVIDERS := \
 	opensearch \
 	openstack \
 	os \
+	ovhcloud \
 	pagerduty \
+	planetscale \
 	portainer \
 	postgresdb \
 	proxmox \
 	redfish \
 	redisdb \
 	scaleway \
+	sentry \
 	shodan \
 	slack \
 	snowflake \
@@ -322,13 +336,17 @@ PROVIDERS := \
 	talos \
 	tencentcloud \
 	terraform \
+	tfe \
 	together \
+	twilio \
 	vault \
 	vcd \
 	vercel \
 	vllm \
 	vsphere \
 	weaviate \
+	wordpress \
+	workos \
 	yugabyte \
 	zendesk \
 	zoom
@@ -438,7 +456,8 @@ TEST_PROVIDERS := \
 	together \
 	vcd \
 	vllm \
-	vsphere
+	vsphere \
+	wordpress
 
 providers/test: $(addprefix providers/test-run/,$(TEST_PROVIDERS))
 
@@ -571,8 +590,10 @@ test: test/go test/lint
 race/go:
 	go test -race go.mondoo.com/mql/internal/workerpool
 
+# Generates the mocks the tests need. The other generators under providers/ write
+# committed files, and one of them downloads its input, so they run by hand.
 test/generate: prep/tools/mockgen
-	go generate ./providers/...
+	go generate -run mockgen ./providers/...
 
 test/go: mql/generate test/generate test/go/plain
 

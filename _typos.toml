@@ -24,7 +24,12 @@ extend-exclude = [
 [default]
 # OpenSSH SHA-256 key fingerprints, as `ssh-keygen -l` prints them: base64,
 # so any two letters in them can look like a misspelled word.
-extend-ignore-re = ["SHA256:[A-Za-z0-9+/]{43}"]
+extend-ignore-re = [
+  "SHA256:[A-Za-z0-9+/]{43}",
+  # HCP Terraform API IDs (`ws-`, `sshkey-`, `team-`, ...): a type prefix and a
+  # random 16-character base62 suffix.
+  "\\b(at|oc|org|ot|ou|polset|prj|run|sshkey|team|tprj|tws|user|var|varset|ws)-[A-Za-z0-9]{16}\\b",
+]
 
 # Words typos must not flag. Each maps to itself (i.e. "this spelling is fine").
 # Three groups: real technical terms/abbreviations, a company name, and
@@ -38,6 +43,10 @@ extend-ignore-re = ["SHA256:[A-Za-z0-9+/]{43}"]
 gost = "gost"
 # AIDE attributes: ANF (allow new file) and ARF (allow removed file).
 anf = "anf"
+# Amazon Braket, the IAM service prefix `braket:`.
+braket = "braket"
+# GlassFish and Payara system properties: `com.sun.aas.installRoot`.
+aas = "aas"
 # Solaris ipadm interface property lso (large send offload).
 lso = "lso"
 # CREATEUR PROPRIETAIRE: the French name Windows gives CREATOR OWNER (S-1-3-0).
@@ -61,6 +70,8 @@ atual = "atual"
 fle = "fle"
 # German label in a localized w32tm test fixture.
 referenz = "referenz"
+# Namecheap domains.getInfo reports an unallotted WhoisGuard as Enabled="NotAlloted".
+Alloted = "Alloted"
 # MikroTik RouterOS (and the go-routeros SDK package name).
 routeros = "routeros"
 aks = "aks"
@@ -188,6 +199,10 @@ splitted = "splitted"
 # exempts the named identifier only, rather than every occurrence of the
 # fragment inside it.
 [default.extend-identifiers]
+# JSON keys of the EJBCA REST API, as EJBCA spells them: the certificate
+# search returns "udpateTime" and a certificate profile "available_bit_lenghts".
+udpateTime = "udpateTime"
+available_bit_lenghts = "available_bit_lenghts"
 # Java standard algorithm names <digest>withRSAandMGF1 (RSASSA-PSS), as Red
 # Hat's crypto-policies java.config lists them in jdk.tls.disabledAlgorithms.
 SHA1withRSAandMGF1 = "SHA1withRSAandMGF1"

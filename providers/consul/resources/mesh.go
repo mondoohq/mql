@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -29,11 +29,15 @@ const (
 var errNoAclSystem = errors.New("no Consul ACL system to resolve grants against")
 
 // defaultIntentionPolicy reports what happens to a mesh connection no intention
-// matches. Consul Community Edition takes this from the ACL default policy
-// rather than from the mesh configuration, so an agent with ACLs switched off,
-// or switched on in "allow" mode, lets every service reach every other one.
-func defaultIntentionPolicy(aclEnabled bool, aclDefaultPolicy string) string {
-	if aclDefaultDeny(aclEnabled, aclDefaultPolicy) {
+// matches. An explicit default_intention_policy decides on its own, whatever the
+// ACL system does. Without one Consul takes the ACL default policy, so an agent
+// with ACLs switched off, or switched on in "allow" mode, lets every service
+// reach every other one.
+func (c *agentDebugConfig) defaultIntentionPolicy() string {
+	if c.DefaultIntentionPolicy != "" {
+		return c.DefaultIntentionPolicy
+	}
+	if aclDefaultDeny(c.aclEnabled(), c.aclDefaultPolicy()) {
 		return intentionPolicyDeny
 	}
 	return intentionPolicyAllow

@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 import core
@@ -64,6 +64,15 @@ hetzner @root {
   storageBoxTypes() []hetzner.storageBoxType
   // Managed DNS zones
   zones() []hetzner.zone
+  // Actions recorded across the project
+  //
+  // Every operation Hetzner recorded against the project's servers,
+  // firewalls, load balancers, volumes, certificates, networks, primary and
+  // floating IPs, images, DNS zones, and Storage Boxes, including actions on
+  // resources that have since been deleted. An action that touched two
+  // resources, such as attaching a volume to a server, is listed once.
+  // Ordered by action id, oldest first.
+  actions() []hetzner.action
 }
 
 // Hetzner Cloud server (virtual machine)
@@ -135,6 +144,25 @@ private hetzner.server @defaults("id name status") {
   backupWindow string
   // Whether automated backups are enabled (a backup window is set)
   backupsEnabled bool
+  // Backup images of the server
+  //
+  // The automated backups Hetzner keeps for this server: images of type
+  // `backup` bound to it. Empty when backups are disabled or none has been
+  // taken yet, which `backupsEnabled` alone does not reveal.
+  backups() []hetzner.image
+  // Snapshot images taken from the server
+  //
+  // Images of type `snapshot` created from this server. Snapshots are kept
+  // until deleted and outlive the server, so this lists the copies of the
+  // server's disk that exist in the project.
+  snapshots() []hetzner.image
+  // Creation time of the most recent backup
+  //
+  // Creation time of the newest backup image with status `available`. Null
+  // when the server has no finished backup. Compare it with the current time
+  // to assert that a recent backup exists, for example
+  // `hetzner.servers.all(lastBackupAt > time.now - 2 * time.day)`.
+  lastBackupAt() time
   // Whether rescue mode is enabled
   rescueEnabled bool
   // Whether the server is locked (Hetzner-side lock)
@@ -1045,6 +1073,14 @@ hetzner.firewall @defaults("id name") {
   // this lists the servers they actually match — the real blast radius
   // of a selector-based binding.
   labelSelectorTargets() []hetzner.server
+  // IDs of all servers the firewall applies to
+  //
+  // The servers it is attached to directly together with the ones its label
+  // selectors currently match, each listed once. Use it to count or match the
+  // covered servers without reading each one; servers and labelSelectorTargets
+  // give their details. Empty when the firewall protects no server, for example
+  // when its label selectors match none.
+  appliedServerIds []int
   // User-defined labels for organizing the resource
   labels map[string]string
   // Operations Hetzner recorded against this firewall

@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package connection
@@ -68,6 +68,13 @@ var Platforms = []*plugin.PlatformInfo{
 	{
 		Name:    "digitalocean-function-namespace",
 		Title:   "DigitalOcean Functions Namespace",
+		Family:  []string{"digitalocean"},
+		Kind:    []string{"api"},
+		Runtime: []string{"digitalocean"},
+	},
+	{
+		Name:    "digitalocean-micro-droplet",
+		Title:   "DigitalOcean MicroDroplet",
 		Family:  []string{"digitalocean"},
 		Kind:    []string{"api"},
 		Runtime: []string{"digitalocean"},

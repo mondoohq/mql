@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -19,6 +19,7 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/util/convert"
 	"go.mondoo.com/mql/providers-sdk/v1/util/jobpool"
 	"go.mondoo.com/mql/providers/aws/connection"
+	"go.mondoo.com/mql/types"
 )
 
 func (a *mqlAwsOpensearch) id() (string, error) {
@@ -415,6 +416,7 @@ func newMqlAwsOpensearchDomain(runtime *plugin.Runtime, region string, accountID
 			"region":                                     llx.StringData(region),
 			"engineVersion":                              llx.StringDataPtr(domain.EngineVersion),
 			"endpoint":                                   llx.StringData(endpoint),
+			"endpoints":                                  llx.MapData(convert.MapToInterfaceMap(domain.Endpoints), types.String),
 			"encryptionAtRestEnabled":                    llx.BoolData(encryptionAtRestEnabled),
 			"encryptionAtRestMode":                       llx.StringDataPtr(encryptionAtRestMode),
 			"nodeToNodeEncryptionEnabled":                llx.BoolData(nodeToNodeEncryptionEnabled),
@@ -447,6 +449,7 @@ func newMqlAwsOpensearchDomain(runtime *plugin.Runtime, region string, accountID
 			"internalUserDatabaseEnabled":                llx.BoolData(internalUserDatabaseEnabled),
 			"advancedSecurityEnabled":                    llx.BoolData(advancedSecurityEnabled),
 			"cognitoEnabled":                             llx.BoolData(domain.CognitoOptions != nil && convert.ToValue(domain.CognitoOptions.Enabled)),
+			"identityCenterEnabled":                      llx.BoolData(domain.IdentityCenterOptions != nil && convert.ToValue(domain.IdentityCenterOptions.EnabledAPIAccess)),
 			"processing":                                 llx.BoolDataPtr(domain.Processing),
 			"upgradeProcessing":                          llx.BoolDataPtr(domain.UpgradeProcessing),
 			"createdAt":                                  createdAt,

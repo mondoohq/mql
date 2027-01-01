@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -285,6 +285,22 @@ func assertGatedRead(t *testing.T, read func(t *testing.T, status int) (bool, er
 	empty, err = read(t, http.StatusForbidden)
 	require.NoError(t, err, "without structured errors a 403 keeps reading as no data")
 	assert.True(t, empty)
+}
+
+// assertTierMissing checks the tierMissingError contract on one accessor: a 404
+// is null, and a 403 is an error that is classified with structured errors.
+func assertTierMissing(t *testing.T, read func(t *testing.T, status int) (null bool, err error)) {
+	t.Helper()
+	for _, structured := range []bool{true, false} {
+		withStructuredErrors(t, structured)
+		null, err := read(t, http.StatusNotFound)
+		require.NoError(t, err)
+		assert.True(t, null, "a missing feature must read null")
+
+		_, err = read(t, http.StatusForbidden)
+		require.Error(t, err)
+		assert.Equal(t, structured, errors.Is(err, llx.ErrForbidden))
+	}
 }
 
 func TestCollectPages(t *testing.T) {

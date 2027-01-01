@@ -1,0 +1,21 @@
+{
+  "connectors": [
+    {
+      "name": "tfe",
+      "flags": [
+        {
+          "long": "hostname",
+          "type": "String"
+        },
+        {
+          "long": "organization",
+          "type": "String"
+        },
+        {
+          "long": "token",
+          "type": "String"
+        }
+      ]
+    }
+  ]
+}

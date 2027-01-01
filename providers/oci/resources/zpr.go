@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -230,10 +230,6 @@ func (o *mqlOciZpr) policies() ([]any, error) {
 			for i := range items {
 				p := items[i]
 
-				if conn.Filters.IsFilteredOutByTags(p.FreeformTags, p.DefinedTags) {
-					continue
-				}
-
 				var created, updated *time.Time
 				if p.TimeCreated != nil {
 					created = &p.TimeCreated.Time
@@ -366,10 +362,6 @@ func (o *mqlOciSecurityAttributes) namespaces() ([]any, error) {
 			res := make([]any, 0, len(items))
 			for i := range items {
 				ns := items[i]
-
-				if conn.Filters.IsFilteredOutByTags(ns.FreeformTags, ns.DefinedTags) {
-					continue
-				}
 
 				var created *time.Time
 				if ns.TimeCreated != nil {

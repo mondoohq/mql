@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package provider
@@ -57,12 +57,24 @@ func (s *Service) ParseCLI(req *plugin.ParseCLIReq) (*plugin.ParseCLIRes, error)
 		}
 	}
 
-	if v, ok := flags[connection.OPTION_ZONES]; ok && len(v.Array) != 0 {
-		zones := make([]string, 0, len(v.Array))
-		for i := range v.Array {
-			zones = append(zones, string(v.Array[i].Value))
+	for _, opt := range []string{connection.OPTION_ZONES, connection.OPTION_REGIONS} {
+		if v, ok := flags[opt]; ok && len(v.Array) != 0 {
+			vals := make([]string, 0, len(v.Array))
+			for i := range v.Array {
+				vals = append(vals, string(v.Array[i].Value))
+			}
+			conf.Options[opt] = strings.Join(vals, ",")
 		}
-		conf.Options[connection.OPTION_ZONES] = strings.Join(zones, ",")
+	}
+
+	profile := ""
+	if v, ok := flags[connection.OPTION_PROFILE]; ok && len(v.Value) != 0 {
+		profile = string(v.Value)
+	}
+	// Read the Scaleway CLI config here, on the machine that runs the CLI,
+	// so the API key and its endpoints travel with the inventory.
+	if err := connection.ApplyCLIProfile(conf, profile); err != nil {
+		return nil, err
 	}
 
 	asset := &inventory.Asset{

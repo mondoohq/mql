@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -33,6 +33,31 @@ func TestUserArgsWithoutInactivitySettings(t *testing.T) {
 	assert.Nil(t, args["inactivityPolicy"].Value)
 	assert.Nil(t, args["inactivityTimeout"].Value)
 	assert.Equal(t, false, args["disabled"].Value)
+}
+
+func TestRouteArgsFlags(t *testing.T) {
+	// Measured: RouterOS 7.25.3 CHR, 2026-12-23. A route has only the flags
+	// that are on; `blackhole` has no value.
+	flags := map[string][]string{}
+	for _, row := range liveRows(t, "ip-route-7.25.json") {
+		args := routeArgs(row)
+		on := []string{}
+		for _, f := range []string{"active", "blackhole", "connect", "disabled", "dynamic", "ecmp", "static"} {
+			require.NotNil(t, args[f].Value, "%s of %s", f, row["dst-address"])
+			if args[f].Value == true {
+				on = append(on, f)
+			}
+		}
+		flags[row["dst-address"]] = on
+	}
+	assert.Equal(t, map[string][]string{
+		"0.0.0.0/0":    {"active", "dynamic"},
+		"10.0.2.0/24":  {"active", "connect", "dynamic"},
+		"10.21.0.0/16": {"active", "blackhole", "static"},
+		"10.22.0.0/16": {"disabled", "static"},
+		"10.30.0.0/16": {"active", "ecmp", "static"},
+		"10.31.0.0/16": {"static"},
+	}, flags)
 }
 
 func TestUserSshKeyArgs(t *testing.T) {

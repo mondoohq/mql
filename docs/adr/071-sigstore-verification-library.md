@@ -147,8 +147,9 @@ through `afero` with a 1 MiB buffer. Its `Status` is:
   embedded `Result`.
 - `invalid`: the signature does not verify, a signed file differs, a signed
   path is absolute, contains `..` or resolves through a symlink outside the
-  model root, or a file the signature does not cover is a weight, pickle,
-  Python or model config file.
+  model root, or a file the signature does not cover is anything but
+  documentation (a weight, code, configuration or template file, or a link to
+  a directory).
 - `unverifiable`: the key or certificate is not trusted here, or the predicate
   type, serialization method or subject construction is not one this reads.
 - `incomplete`: signed files are missing, or the byte bound (16 GiB by default,
@@ -200,10 +201,10 @@ another call. Errors are never cached.
   `SignatureValid` alone accepts an attacker's own valid signature. The field
   documentation says so; trust decisions read `Verified`.
 - **Attacker-controlled input.** Bundles, layers and model statements are
-  parsed with size bounds (64 MiB per layer, 16 MiB per bundle, at most 64
-  signatures per subject). Nothing a bundle names beyond the trust root is
-  trusted, and no URL in a bundle is fetched. Model paths are checked before a
-  file is opened.
+  parsed with size bounds (64 MiB per layer, 128 MiB for all layers of one
+  image, 16 MiB per bundle, at most 64 signatures per subject). Nothing a
+  bundle names beyond the trust root is trusted, and no URL in a bundle is
+  fetched. Model paths are checked before a file is opened.
 - **Residual risk.** A compromised identity on the allowlist signs anything;
   policies should pin the workflow, not only the repository. Deleting both the
   TUF cache and the recorded version on a host lets the embedded root be used

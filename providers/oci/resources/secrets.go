@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -55,10 +55,6 @@ func (o *mqlOciVault) secrets() ([]any, error) {
 			var res []any
 			for i := range secrets {
 				s := secrets[i]
-
-				if conn.Filters.IsFilteredOutByTags(s.FreeformTags, s.DefinedTags) {
-					continue
-				}
 
 				var created *time.Time
 				if s.TimeCreated != nil {

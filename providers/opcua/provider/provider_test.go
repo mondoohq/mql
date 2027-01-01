@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package provider
@@ -87,4 +87,13 @@ func TestParseCLI_ForceNonce(t *testing.T) {
 	})
 	_, ok := res.Asset.Connections[0].Options["force-nonce"]
 	assert.False(t, ok)
+}
+
+// Measured: a scan from the command line sets no host, only the endpoint
+// option, 2026-12-23.
+// Synthetic: the inventory host and the unparsable endpoint.
+func TestAssetName(t *testing.T) {
+	assert.Equal(t, "127.0.0.1:50001", assetName("", "opc.tcp://127.0.0.1:50001"))
+	assert.Equal(t, "plc-7", assetName("plc-7", "opc.tcp://127.0.0.1:50001"))
+	assert.Equal(t, "plc", assetName("", "plc"))
 }

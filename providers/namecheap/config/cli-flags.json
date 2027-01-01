@@ -1,0 +1,33 @@
+{
+  "connectors": [
+    {
+      "name": "namecheap",
+      "flags": [
+        {
+          "long": "api-key",
+          "type": "String",
+          "options": [
+            "Password"
+          ]
+        },
+        {
+          "long": "api-user",
+          "type": "String"
+        },
+        {
+          "long": "client-ip",
+          "type": "String"
+        },
+        {
+          "long": "sandbox",
+          "type": "Bool",
+          "default": "false"
+        },
+        {
+          "long": "username",
+          "type": "String"
+        }
+      ]
+    }
+  ]
+}

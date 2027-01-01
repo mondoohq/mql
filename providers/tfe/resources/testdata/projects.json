@@ -1,0 +1,35 @@
+{
+  "data": [
+    {
+      "id": "prj-W6k9K23oSXRHGpj3",
+      "type": "projects",
+      "attributes": {
+        "name": "Default Project",
+        "workspace-count": 2,
+        "team-count": 1,
+        "default-execution-mode": "remote"
+      },
+      "relationships": {
+        "organization": { "data": { "id": "hashicorp", "type": "organizations" } },
+        "default-agent-pool": { "data": null }
+      }
+    },
+    {
+      "id": "prj-YoriCxAawTMDLswn",
+      "type": "projects",
+      "attributes": {
+        "name": "Infrastructure Project",
+        "workspace-count": 4,
+        "team-count": 2,
+        "auto-destroy-activity-duration": "14d"
+      },
+      "relationships": {
+        "organization": { "data": { "id": "hashicorp", "type": "organizations" } }
+      }
+    }
+  ],
+  "meta": {
+    "status-counts": { "total": 2, "matching": 2 },
+    "pagination": { "current-page": 1, "page-size": 20, "prev-page": null, "next-page": null, "total-pages": 1, "total-count": 2 }
+  }
+}

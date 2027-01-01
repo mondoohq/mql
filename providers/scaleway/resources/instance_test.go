@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -6,6 +6,9 @@ package resources
 import (
 	"encoding/json"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"sync"
 	"testing"
 
 	instance "github.com/scaleway/scaleway-sdk-go/api/instance/v1"
@@ -13,6 +16,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
 
 // Synthetic: from https://www.scaleway.com/en/developers/api/instance/#path-instances-list-all-instances
@@ -156,6 +160,174 @@ func TestIPNetString(t *testing.T) {
 	assert.Equal(t, "routed_ipv4", enumString(ip.Type))
 }
 
+func TestServerPrivateNetworkIDs(t *testing.T) {
+	// Synthetic: from https://www.scaleway.com/en/developers/api/instance/ (private_nics of a server)
+	var s instance.Server
+	require.NoError(t, json.Unmarshal([]byte(`{"id":"s1","private_nics":[
+		{"id":"nic-1","server_id":"s1","private_network_id":"pn-1","state":"available"},
+		{"id":"nic-2","server_id":"s1","private_network_id":"pn-2","state":"available"},
+		{"id":"nic-3","server_id":"s1","private_network_id":"pn-1","state":"available"}
+	]}`), &s))
+	assert.Equal(t, []string{"pn-1", "pn-2"}, serverPrivateNetworkIDs(&s))
+
+	assert.Empty(t, serverPrivateNetworkIDs(&instance.Server{}))
+}
+
 func sprintf(format string, position int) string {
 	return fmt.Sprintf(format, position)
+}
+
+func TestInstanceImageArgs(t *testing.T) {
+	// Synthetic: from https://www.scaleway.com/en/developers/api/instance/#path-images-list-instance-images
+	var resp instance.ListImagesResponse
+	require.NoError(t, json.Unmarshal([]byte(`{"images":[
+		{"id":"img-1","name":"golden-web","arch":"arm64","creation_date":"2026-05-01T00:00:00Z",
+		 "modification_date":"2026-05-02T00:00:00Z","extra_volumes":{},"from_server":"srv-1",
+		 "organization":"org-1","public":true,"root_volume":{"id":"snap-1","name":"root","size":20000000000,"volume_type":"l_ssd"},
+		 "state":"available","project":"proj-1","tags":["golden"],"zone":"fr-par-2"},
+		{"id":"img-2","name":"scratch","arch":"x86_64","from_server":"","public":false,"root_volume":null,
+		 "state":"creating","project":"proj-1","tags":[],"zone":"nl-ams-1"}
+	],"total_count":2}`), &resp))
+
+	shared := instanceImageArgs(resp.Images[0])
+	assert.Equal(t, "golden-web", shared["name"].Value)
+	assert.Equal(t, "arm64", shared["arch"].Value)
+	assert.Equal(t, true, shared["public"].Value)
+	assert.Equal(t, int64(20), shared["rootVolumeSizeGb"].Value)
+	assert.Equal(t, "fr-par-2", shared["zone"].Value)
+
+	// Synthetic: a private image still being created, without a root volume.
+	scratch := instanceImageArgs(resp.Images[1])
+	assert.Equal(t, false, scratch["public"].Value)
+	assert.Equal(t, "creating", scratch["state"].Value)
+	assert.Nil(t, scratch["rootVolumeSizeGb"].Value)
+}
+
+func TestInstanceImageBlockStorageRootSize(t *testing.T) {
+	// Synthetic: an image whose root volume is a Block Storage snapshot, without
+	// and with a size, and a local volume of size 0; no target showed this.
+	for _, tc := range []struct {
+		volume string
+		want   any
+	}{
+		{`{"id":"snap-1","size":0,"volume_type":"sbs_snapshot"}`, nil},
+		{`{"id":"snap-1","size":30000000000,"volume_type":"sbs_snapshot"}`, int64(30)},
+		{`{"id":"snap-1","size":0,"volume_type":"l_ssd"}`, int64(0)},
+	} {
+		var img instance.Image
+		require.NoError(t, json.Unmarshal([]byte(`{"id":"img-3","root_volume":`+tc.volume+`}`), &img))
+		assert.Equal(t, tc.want, instanceImageArgs(&img)["rootVolumeSizeGb"].Value, tc.volume)
+	}
+}
+
+func TestServerImage(t *testing.T) {
+	runtime := testRuntime()
+	newServer := func(id string, img *instance.Image) *mqlScalewayInstanceServer {
+		res, err := CreateResource(runtime, "scaleway.instance.server", map[string]*llx.RawData{
+			"__id": llx.StringData("scaleway.instance.server/fr-par-1/" + id),
+			"id":   llx.StringData(id),
+		})
+		require.NoError(t, err)
+		srv := res.(*mqlScalewayInstanceServer)
+		srv.cacheImage = img
+		return srv
+	}
+
+	// The image comes from the copy embedded in the server answer.
+	var s instance.Server
+	require.NoError(t, json.Unmarshal([]byte(serverJSON), &s))
+	img, err := newServer("s1", s.Image).image()
+	require.NoError(t, err)
+	require.NotNil(t, img)
+	assert.Equal(t, "9c41e95b-add2-4ef8-b1b1-af8899748eda", img.Id.Data)
+	assert.Equal(t, "Ubuntu 22.04 Jammy Jellyfish", img.Name.Data)
+
+	// Synthetic: a server without an image reads null, and says so.
+	srv := newServer("s2", nil)
+	img, err = srv.image()
+	require.NoError(t, err)
+	assert.Nil(t, img)
+	assert.True(t, srv.Image.State&plugin.StateIsNull != 0)
+}
+
+// userDataClient is a client against an API that answers every request with
+// the given status and body, and records the paths it was asked for.
+func userDataClient(t *testing.T, status int, body string) (*scw.Client, *[]string) {
+	t.Helper()
+	var mu sync.Mutex
+	paths := []string{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		paths = append(paths, r.Method+" "+r.URL.Path)
+		mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(status)
+		_, _ = w.Write([]byte(body))
+	}))
+	t.Cleanup(srv.Close)
+	client, err := scw.NewClient(
+		scw.WithAuth("SCWXXXXXXXXXXXXXXXXX", "11111111-1111-1111-1111-111111111111"),
+		scw.WithAPIURL(srv.URL),
+		scw.WithHTTPClient(srv.Client()),
+	)
+	require.NoError(t, err)
+	return client, &paths
+}
+
+func TestListServerUserDataKeys(t *testing.T) {
+	// Synthetic: the answer shape of
+	// https://www.scaleway.com/en/developers/api/instance/ (user data of a server)
+	// with the keys out of order; no target showed this.
+	client, paths := userDataClient(t, http.StatusOK, `{"user_data": ["ssh-host-fingerprints", "cloud-init", "bootstrap"]}`)
+	keys, err := listServerUserDataKeys(instance.NewAPI(client), scw.ZoneFrPar1, "f6ed4b3a-ff8a-4a41-a0fe-9e8f3c9d2f10")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"bootstrap", "cloud-init", "ssh-host-fingerprints"}, keys)
+	assert.True(t, hasCloudInitKey(keys))
+	// One call, for the key names only: the content of a key (a request
+	// below user_data/) is never asked for.
+	assert.Equal(t, []string{"GET /instance/v1/zones/fr-par-1/servers/f6ed4b3a-ff8a-4a41-a0fe-9e8f3c9d2f10/user_data"}, *paths)
+}
+
+func TestListServerUserDataKeysWithoutUserData(t *testing.T) {
+	// Synthetic: a server with no user data, answered as an empty list, as
+	// null and as an absent field; no target showed which one the API uses.
+	for _, body := range []string{`{"user_data": []}`, `{"user_data": null}`, `{}`} {
+		client, _ := userDataClient(t, http.StatusOK, body)
+		keys, err := listServerUserDataKeys(instance.NewAPI(client), scw.ZoneFrPar1, "srv-1")
+		require.NoError(t, err, body)
+		// An empty list, not nil: the field reads [] and not null.
+		assert.Equal(t, []string{}, keys, body)
+		assert.False(t, hasCloudInitKey(keys), body)
+	}
+}
+
+func TestListServerUserDataKeysRefused(t *testing.T) {
+	// Synthetic: the API refuses the listing. The error is classified and
+	// no key list comes back, so the presence predicate cannot be read as
+	// false from it; no target showed this.
+	client, _ := userDataClient(t, http.StatusForbidden, `{"type": "permissions_denied", "message": "insufficient permissions"}`)
+	keys, err := listServerUserDataKeys(instance.NewAPI(client), scw.ZoneFrPar1, "srv-1")
+	require.Error(t, err)
+	assert.Equal(t, llx.ErrorKind_ERROR_KIND_FORBIDDEN, llx.KindOf(err))
+	assert.Nil(t, keys)
+}
+
+func TestUserDataKeyNames(t *testing.T) {
+	// Synthetic: a nil answer; no target showed this.
+	assert.Equal(t, []string{}, userDataKeyNames(nil))
+	// Synthetic: a repeated and an empty key name are dropped, the rest is
+	// sorted; no target showed this.
+	assert.Equal(t, []string{"a", "cloud-init"},
+		userDataKeyNames(&instance.ListServerUserDataResponse{UserData: []string{"cloud-init", "", "a", "cloud-init"}}))
+}
+
+func TestHasCloudInitKey(t *testing.T) {
+	// Synthetic: the key is present among others.
+	assert.True(t, hasCloudInitKey([]string{"bootstrap", "cloud-init"}))
+	// Synthetic: no keys at all, and a nil list.
+	assert.False(t, hasCloudInitKey([]string{}))
+	assert.False(t, hasCloudInitKey(nil))
+	// Synthetic: names that only resemble the key do not count; no target
+	// showed this.
+	assert.False(t, hasCloudInitKey([]string{"cloud-init-backup", "Cloud-Init", "cloud_init"}))
 }

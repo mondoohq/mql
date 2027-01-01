@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package runningbinaries
@@ -54,6 +54,9 @@ type knownRuntime struct {
 	// binary, in the first of its groups that matched, nil when there is
 	// none for this file name
 	versionString func(fileName string) *regexp.Regexp
+	// scanLimit bounds the bytes read looking for the version, maxVersionScan
+	// when zero
+	scanLimit int64
 	// products names the software a named group of the versionString
 	// pattern stands for, when it is not the runtime's own name
 	products map[string]string
@@ -78,7 +81,18 @@ type knownRuntime struct {
 // version of MongoDB 4.4.29, 5.0.30, 6.0.5, 6.0.19, 7.0.14 (two distro
 // builds), 7.0.21, 8.0.4 and 8.0.13 (tarballs, x86_64), 7.0.2 and 8.0.4
 // (tarballs, aarch64) and 5.0.33, 6.0.28, 7.0.50 and 8.0.40 (images,
-// aarch64). MongoDB 4.2.25 has neither symbol.
+// aarch64), and Percona Server for MongoDB 8.0.40-17 (tarball, x86_64).
+// MongoDB 4.2.25 has neither symbol. Redis 8.10.5 built from source with gcc
+// 14 (x86_64 and aarch64) is checked as well.
+// Valkey 8.1.1 (Debian 13; the valkey.io tarballs 9.0.0 and 9.2.2 have no
+// version to read), PowerDNS
+// Authoritative Server 4.9.20 (Debian 13), 4.9.21 and 5.0.11, PowerDNS
+// Recursor 5.4.9 (Debian 13), 4.9.9, 5.1.10, 5.2.13, 5.3.15 and 5.4.9, dnsdist 2.1.4 (Debian 13),
+// 2.0.12 and 2.1.4, Icinga 2 2.14.6 (Debian 13), 2.13.14 and 2.16.7, Rspamd
+// 3.12.1 (Debian 13) and 4.3.4, Dovecot 2.4.1-4 (Debian 13), 2.4.5-2 and
+// 2.3.21.1 (x86_64), ClickHouse 24.8.14.39 and 26.12.3.7 (tarballs) and
+// OpenLDAP 2.4.57, 2.5.13, 2.6.10 and 2.6.16 (Debian packages) are checked
+// as well, on aarch64 except Dovecot's vendor builds.
 var knownRuntimes = []knownRuntime{
 	{
 		name:     "node",
@@ -195,7 +209,13 @@ var knownRuntimes = []knownRuntime{
 			// redis logs at startup. The raw build id carries the version
 			// too, but runs it into the build host's name, which may start
 			// with a digit.
-			`\x00(\d+\.\d+\.\d+)\x00+(?:# Server\r\nredis_version:| +_\._ )`),
+			//
+			// Built from source with gcc 14 on x86_64, the linker merges the
+			// strings and the version is followed by neither. It sits
+			// between the git sha1 ("00000000" for a tarball build) and the
+			// bits ("64"), the three string arguments of the logo's log line.
+			`\x00(\d+\.\d+\.\d+)\x00+(?:# Server\r\nredis_version:| +_\._ )` +
+				`|\x00[0-9a-f]{8}\x00(\d+\.\d+\.\d+)\x00(?:64|32)\x00`),
 	},
 	{
 		name:     "haproxy",
@@ -232,6 +252,123 @@ var knownRuntimes = []knownRuntime{
 			// carries the version as "v5.44.0"
 			`/(5\.\d+\.\d+)/[^\x00/]+/CORE\x00|\x00v(5\.\d+\.\d+)\x00`),
 	},
+	{
+		name: "valkey",
+		// Debian installs valkey-server as a link to valkey-check-rdb, the
+		// file the process runs
+		fileName: regexp.MustCompile(`^valkey-(server|check-rdb)$`),
+		versionString: fixedPattern(
+			// Valkey's version, then the Redis version it stays compatible
+			// with, "7.2.4" in every release from 8.0 to 9.x, right before
+			// the format of the INFO command's server section, as in Debian's
+			// build. The major version is 7 or more, and has at most two
+			// digits: a build from the unstable branch is "255.255.255".
+			//
+			// The release builds of valkey.io merge the strings. The version
+			// stands there only inside the build id, which is followed by the
+			// build host's name, whose first character may be a digit and
+			// then cannot be told from the version, and in strings of other
+			// commands ("since 9.0.0") that differ between releases. They are
+			// named valkey and have no version rather than a wrong one.
+			`\x00((?:[7-9]|[1-9]\d)\.\d+\.\d+)\x00+7\.2\.4\x00+# Server\r\nredis_version:%s`),
+	},
+	{
+		name:     "powerdns-authoritative",
+		fileName: regexp.MustCompile(`^pdns_server$`),
+		versionString: fixedPattern(
+			// the banner of pdns_server --version, "...GPL version 2." and
+			// the version with the space that starts it, before the build
+			// time or the feature list
+			`GPL version 2\.\x00+ (\d+\.\d+\.\d+)\x00`),
+	},
+	{
+		name:     "powerdns-recursor",
+		fileName: regexp.MustCompile(`^pdns_recursor$`),
+		versionString: fixedPattern(
+			// the version as the startup banner prints it, " 5.4.9" with a
+			// leading space, which the neighbours change from build to build
+			// (the copyright line, the file names of the web server's style
+			// sheets, the metric help texts). The libraries compiled in carry
+			// strings of that shape too, "\x00 1.0.2\x00", so the major
+			// version is limited to the 4 and 5 series the Recursor has
+			// shipped. Checked on 4.9.9, 5.1.10, 5.2.13, 5.3.15 and 5.4.9
+			// (two builds), where it is the only match.
+			`\x00 ([45]\.\d+\.\d+)\x00`),
+	},
+	{
+		name:     "dnsdist",
+		fileName: regexp.MustCompile(`^dnsdist$`),
+		versionString: fixedPattern(
+			// the program name and version the banner prints, before the
+			// warranty text
+			`\x00dnsdist (\d+\.\d+\.\d+)\x00`),
+	},
+	{
+		name: "icinga2",
+		// the daemon, <libdir>/icinga2/sbin/icinga2, which /usr/sbin/icinga2
+		// starts
+		fileName: regexp.MustCompile(`^icinga2$`),
+		versionString: fixedPattern(
+			// what icinga2 --version calls the version, "r2.14.6-1": r, the
+			// version and the package's release number
+			`\x00r(\d+\.\d+\.\d+)-\d+\x00`),
+	},
+	{
+		name:     "rspamd",
+		fileName: regexp.MustCompile(`^rspamd$`),
+		versionString: fixedPattern(
+			// the line the master process logs while it loads its
+			// configuration. The version is also stored alone, but between
+			// strings that differ from build to build.
+			`\x00rspamd (\d+\.\d+\.\d+) is loading configuration, build id: `),
+	},
+	{
+		name: "dovecot",
+		// the master process. Its helper processes, anvil, log, config and
+		// the login processes, run from the same directory with names of
+		// their own and carry no version.
+		fileName: regexp.MustCompile(`^dovecot$`),
+		versionString: fixedPattern(
+			// what the master process logs at startup: "Dovecot v2.3.21.1
+			// (d492236fa0) starting up", with a release number in 2.4,
+			// "v2.4.1-4", and the packager's suffix in some builds,
+			// "v2.4.5-2+debian13", which is left out
+			`Dovecot v(\d+\.\d+\.\d+(?:\.\d+|-\d+)?)(?:\+[0-9A-Za-z.~]+)? \([0-9a-f]+\) starting up`),
+	},
+	{
+		name: "clickhouse",
+		// one multi-call binary, which a clickhouse-server link starts;
+		// /proc names the file the link points to
+		fileName: regexp.MustCompile(`^clickhouse(-server)?$`),
+		versionString: fixedPattern(
+			// VERSION_STRING with its program name. It sits 13 MB into
+			// binaries of 480 and 550 MB (2.3 % and 0.3 %); a binary without
+			// it is not read further than the limit, which would be most of
+			// the file over SSH.
+			`\x00ClickHouse (\d+\.\d+\.\d+\.\d+)\x00`),
+		scanLimit: 32 << 20,
+	},
+	{
+		name:     "openldap",
+		fileName: regexp.MustCompile(`^slapd$`),
+		versionString: fixedPattern(
+			// the SCCS identification every OpenLDAP build embeds,
+			// "@(#) $OpenLDAP: slapd 2.6.10+dfsg-1 (May 29 2025 23:41:48) $";
+			// the packager's suffix after the version is left out
+			`\$OpenLDAP: slapd (\d+\.\d+\.\d+)[^ \x00]* \(`),
+	},
+	{
+		name: "sap-hana",
+		// the server processes of the database. hdbsql, hdbrsutil and
+		// sapstartsrv are left out: they also run without a database.
+		fileName: regexp.MustCompile(`^hdb(daemon|nameserver|indexserver|compileserver|preprocessor|webdispatcher|xsengine|scriptserver|docstore|diserver|dpserver)$`),
+		metadata: hanaRevisionDir,
+	},
+	{
+		name:     "sap-kernel",
+		fileName: regexp.MustCompile(`^(disp\+work|jstart|msg_server|enq_server|enserver|gwrd|icman|sapwebdisp)$`),
+		metadata: sapKernelManifest,
+	},
 }
 
 // fixedPattern is a versionString for software whose pattern does not
@@ -245,6 +382,9 @@ func fixedPattern(expr string) func(string) *regexp.Regexp {
 // may be nil when the connection cannot read files; then only what the
 // process listing carried is used.
 func Identify(fs afero.Fs, b Binary) Identity {
+	if b.Hosted != nil {
+		return *b.Hosted
+	}
 	fileName := executableName(b.Path)
 
 	if fs != nil {
@@ -291,7 +431,7 @@ func Identify(fs afero.Fs, b Binary) Identity {
 		id.VersionSource = SourcePEVersionInfo
 	case runtime != nil && runtime.symbols != nil && fs != nil && id.fromSymbols(fs, b, runtime):
 	case runtime != nil && runtime.versionString != nil && fs != nil:
-		if v, group, ok := scanVersionString(fs, b, runtime.versionString(fileName)); ok {
+		if v, group, ok := scanVersionString(fs, b, runtime.versionString(fileName), runtime.scanLimit); ok {
 			id.Version = v
 			id.VersionSource = SourceVersionString
 			if product := runtime.products[group]; product != "" {
@@ -304,6 +444,12 @@ func Identify(fs afero.Fs, b Binary) Identity {
 	// when its compilation comment says Percona Server.
 	if runtime != nil && runtime.name == "mysql" && id.VersionSource == SourceInstallMetadata && perconaVersion.MatchString(id.Version) {
 		id.Name = "percona-server"
+	}
+
+	// Percona Server for MongoDB is mongod with Percona's release number
+	// after the version. Upstream MongoDB has no bare -N suffix.
+	if runtime != nil && runtime.name == "mongodb" && id.VersionSource == SourceSymbolTable && perconaVersion.MatchString(id.Version) {
+		id.Name = "percona-server-mongodb"
 	}
 
 	// MariaDB 10.0 and later and XAMPP's MariaDB 10.1 still run as mysqld.
@@ -483,6 +629,13 @@ func openContent(fs afero.Fs, b Binary) (afero.File, error) {
 
 // SHA256 returns the lower-case hex SHA-256 digest of the running file.
 func SHA256(fs afero.Fs, b Binary) (string, error) {
+	// the digest of the bytes the entry was proven from; the path is not opened
+	if b.Hosted != nil {
+		if b.Digest == "" {
+			return "", errors.New("the digest of a hosted entry is taken when it is read")
+		}
+		return b.Digest, nil
+	}
 	f, err := openContent(fs, b)
 	if err != nil {
 		return "", err
@@ -501,13 +654,16 @@ const maxVersionScan = 256 << 20
 
 // scanVersionString returns the version and the name of the group of re it
 // was found in, empty for an unnamed one.
-func scanVersionString(fs afero.Fs, b Binary, re *regexp.Regexp) (version, group string, ok bool) {
+func scanVersionString(fs afero.Fs, b Binary, re *regexp.Regexp, limit int64) (version, group string, ok bool) {
 	f, err := openContent(fs, b)
 	if err != nil {
 		return "", "", false
 	}
 	defer f.Close()
-	version, group, err = findGroupInReader(f, re, maxVersionScan)
+	if limit <= 0 {
+		limit = maxVersionScan
+	}
+	version, group, err = findGroupInReader(f, re, limit)
 	if err != nil {
 		return "", "", false
 	}
@@ -771,6 +927,77 @@ func parseJavaRelease(r io.Reader) (string, string, bool) {
 		}
 	}
 	return version, vendor, version != ""
+}
+
+var hanaRevisionDirName = regexp.MustCompile(`^HDB_(\d+\.\d{2}\.\d{3}\.\d{2})\.\d+_[0-9a-f]{40}$`)
+
+// hanaRevisionDir reads the version from the name of the directory the binary
+// is in. HANA installs each revision into its own,
+// HDB_<version>.<build id>_<git hash>.
+func hanaRevisionDir(_ afero.Fs, path string) (string, string, bool) {
+	dir, _ := dirOf(path)
+	m := hanaRevisionDirName.FindStringSubmatch(dir[strings.LastIndexAny(dir, `/\`)+1:])
+	if m == nil {
+		return "", "", false
+	}
+	return m[1], "", true
+}
+
+const maxSapManifest = 64 << 10
+
+// sapKernelManifest reads the version, "<release>.<patch>", from the
+// sapmanifest.mf beside an SAP kernel executable.
+//
+// TODO: the key spelling follows the manifest of SAP's installer archives and
+// has to be confirmed against the file of an installed kernel. Until then, a
+// file without these keys gives no version rather than a guess.
+func sapKernelManifest(fs afero.Fs, path string) (string, string, bool) {
+	dir, sep := dirOf(path)
+	f, err := fs.Open(dir + sep + "sapmanifest.mf")
+	if err != nil {
+		return "", "", false
+	}
+	defer f.Close()
+	// a file over the limit is not read in part: a patch number cut short
+	// would still look like one
+	data, err := io.ReadAll(io.LimitReader(f, maxSapManifest+1))
+	if err != nil || len(data) > maxSapManifest {
+		return "", "", false
+	}
+	v, ok := parseSapManifest(string(data))
+	return v, "", ok
+}
+
+var (
+	sapKernelRelease = regexp.MustCompile(`^\d{3}$`)
+	sapKernelPatch   = regexp.MustCompile(`^\d{1,5}$`)
+)
+
+// parseSapManifest reads the kernel release and patch number from
+// "key: value" or "key=value" lines. A key given twice with different values
+// gives no version.
+func parseSapManifest(manifest string) (string, bool) {
+	values := map[string]string{}
+	for line := range strings.Lines(manifest) {
+		i := strings.IndexAny(line, ":=")
+		if i < 0 {
+			continue
+		}
+		key := strings.ReplaceAll(strings.ToLower(strings.TrimSpace(line[:i])), "_", " ")
+		if key != "kernel release" && key != "kernel patch number" {
+			continue
+		}
+		value := strings.TrimSpace(line[i+1:])
+		if old, ok := values[key]; ok && old != value {
+			return "", false
+		}
+		values[key] = value
+	}
+	release, patch := values["kernel release"], values["kernel patch number"]
+	if !sapKernelRelease.MatchString(release) || !sapKernelPatch.MatchString(patch) {
+		return "", false
+	}
+	return release + "." + patch, true
 }
 
 // peName is the name a version resource gives its file: the product's name,

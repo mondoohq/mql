@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -208,4 +208,25 @@ func listOf(list *plugin.TValue[[]any]) ([]any, error) {
 		return nil, list.Error
 	}
 	return list.Data, nil
+}
+
+// nonEmpty returns nil for a nil or empty string, so an absent ID reads as
+// null rather than as an empty string.
+func nonEmpty(s *string) *string {
+	if s == nil || *s == "" {
+		return nil
+	}
+	return s
+}
+
+// rootList adapts a list field of a service root resource (tencentcloud.tke,
+// tencentcloud.mysql, ...) to selectFromList.
+func rootList[R plugin.Resource](runtime *plugin.Runtime, root string, get func(R) *plugin.TValue[[]any]) func() ([]any, error) {
+	return func() ([]any, error) {
+		res, err := CreateResource(runtime, root, map[string]*llx.RawData{})
+		if err != nil {
+			return nil, err
+		}
+		return listOf(get(res.(R)))
+	}
 }

@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package provider
@@ -102,6 +102,12 @@ func (s *Service) ParseCLI(req *plugin.ParseCLIReq) (*plugin.ParseCLIRes, error)
 	}
 	if v := stringFlag(flags, "role-session-name"); v != "" {
 		conf.Options[connection.OptionRoleSessionName] = v
+	}
+	if v := stringFlag(flags, "oidc-provider-arn"); v != "" {
+		conf.Options[connection.OptionOIDCProviderArn] = v
+	}
+	if v := stringFlag(flags, "identity-token-file"); v != "" {
+		conf.Options[connection.OptionIdentityTokenFile] = v
 	}
 
 	// The access-key secret and STS token are secrets: carry them through the

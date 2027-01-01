@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package sshd
@@ -358,5 +358,110 @@ func TestParseBlocksWithGlob_IncludeErrors(t *testing.T) {
 		blocks, err := ParseBlocksWithGlob("/etc/ssh/sshd_config", fileContent, globExpand)
 		require.NoError(t, err)
 		assert.Equal(t, "64", blocks.Flatten()["MaxSessions"])
+	})
+}
+
+func TestParseBlocksQuotedValues(t *testing.T) {
+	// Measured: OpenSSH 10.2p1 on Ubuntu 26.04.1 arm64, 2026-12-23. `sshd -T`
+	// prints `permitrootlogin no`, `ciphers aes256-ctr,aes128-ctr`,
+	// `macs hmac-sha2-512`, `banner /etc/issue net`, `x11forwarding no`,
+	// `maxauthtries 3`, the groups `a` and `dd staff`, and the subsystem line
+	// with its quotes.
+	content := `PermitRootLogin "no"
+Ciphers "aes256-ctr,aes128-ctr"
+MACs="hmac-sha2-512"
+Banner "/etc/issue net"
+X11Forwarding "no"
+AllowGroups a "dd staff"
+MaxAuthTries = 3
+Subsystem sftp /usr/lib/x -f "AUTH LOG"
+Match User "bob"
+ PermitRootLogin "yes"
+`
+	blocks, err := ParseBlocks("/etc/ssh/sshd_config", content)
+	require.NoError(t, err)
+	assert.Equal(t, map[string]any{
+		"PermitRootLogin": "no",
+		"Ciphers":         "aes256-ctr,aes128-ctr",
+		"MACs":            "hmac-sha2-512",
+		"Banner":          "/etc/issue net",
+		"X11Forwarding":   "no",
+		"AllowGroups":     `a "dd staff"`,
+		"MaxAuthTries":    "3",
+		"Subsystem":       `sftp /usr/lib/x -f "AUTH LOG"`,
+		"Match":           `User "bob"`,
+	}, blocks.Flatten())
+	require.Len(t, blocks, 2)
+	assert.Equal(t, "yes", blocks[1].Params["PermitRootLogin"])
+
+	// Synthetic: a quoted time, quoted list members, a single group with a
+	// blank, and an unterminated quote; no target showed these.
+	assert.Equal(t, "120", paramValue("LoginGraceTime", `"2m"`))
+	assert.Equal(t, "alice bob", paramValue("AllowUsers", `"alice" 'bob'`))
+	assert.Equal(t, `"dd staff"`, paramValue("AllowGroups", `"dd staff"`))
+	assert.Equal(t, `"no`, paramValue("PermitRootLogin", `"no`))
+
+	// Synthetic: a quote and a backslash inside an argument with a blank.
+	value := paramValue("AllowGroups", `a "b \"c\" d\\"`)
+	assert.Equal(t, `a "b \"c\" d\\"`, value)
+	args, ok := argvSplit(value)
+	require.True(t, ok)
+	assert.Equal(t, []string{"a", `b "c" d\`}, args)
+}
+
+// The expected values are what sshd -T (OpenSSH 10.5) reports for each
+// configuration.
+func TestFlattenMatchAll(t *testing.T) {
+	const root = "/etc/ssh/sshd_config"
+	flatten := func(t *testing.T, main, included string) map[string]any {
+		return parseInMemory(t, map[string]string{root: main, "/inc.conf": included}, root).Flatten()
+	}
+
+	for name, header := range map[string]string{
+		"plain":       "Match all",
+		"other case":  "match ALL",
+		"quoted":      `Match "all"`,
+		"and comment": "Match all # end of the block",
+	} {
+		t.Run("ends a conditional block: "+name, func(t *testing.T) {
+			params := flatten(t, "Match User bob\n  X11Forwarding yes\n"+header+"\nPermitRootLogin yes\n", "")
+			assert.Equal(t, "yes", params["PermitRootLogin"])
+			assert.NotContains(t, params, "X11Forwarding")
+		})
+	}
+
+	t.Run("overrides the global value", func(t *testing.T) {
+		params := flatten(t, "PermitRootLogin no\nAllowUsers alice\nMatch all\nPermitRootLogin yes\nAllowUsers bob\n", "")
+		assert.Equal(t, "yes", params["PermitRootLogin"])
+		assert.Equal(t, "bob", params["AllowUsers"])
+	})
+
+	t.Run("in an included file overrides a later global value", func(t *testing.T) {
+		params := flatten(t, "Include /inc.conf\nPermitRootLogin no\n", "Match all\nPermitRootLogin yes\n")
+		assert.Equal(t, "yes", params["PermitRootLogin"])
+	})
+
+	t.Run("applies to a file included below it", func(t *testing.T) {
+		params := flatten(t, "Match User bob\nMatch all\nInclude /inc.conf\n", "PermitRootLogin yes\n")
+		assert.Equal(t, "yes", params["PermitRootLogin"])
+	})
+
+	t.Run("in a file included by a conditional block stays in that block", func(t *testing.T) {
+		blocks := parseInMemory(t, map[string]string{
+			root:        "Match User bob\nInclude /inc.conf\n",
+			"/inc.conf": "Match all\nPermitRootLogin yes\n",
+		}, root)
+		assert.NotContains(t, blocks.Flatten(), "PermitRootLogin")
+		require.Len(t, blocks, 2)
+		assert.Equal(t, "User bob", blocks[1].Criteria)
+		assert.Equal(t, "yes", blocks[1].Params["PermitRootLogin"])
+	})
+
+	t.Run("keeps its own block", func(t *testing.T) {
+		blocks := parseInMemory(t, map[string]string{root: "Match all\nPermitRootLogin yes\n"}, root)
+		require.Len(t, blocks, 2)
+		assert.Equal(t, "all", blocks[1].Criteria)
+		assert.Equal(t, "yes", blocks[1].Params["PermitRootLogin"])
+		assert.Equal(t, "all", blocks.Flatten()["Match"])
 	})
 }
