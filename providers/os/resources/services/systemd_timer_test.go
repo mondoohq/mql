@@ -192,6 +192,29 @@ func TestSystemdTimerManagerGet(t *testing.T) {
 	assert.False(t, timer.Static)
 }
 
+// Measured: CentOS 7, systemd 219, 2026-12-28. "systemctl show" names the mask only
+// in LoadState there, and list-unit-files says "masked".
+func TestSystemdTimerManagerGetMaskedWithBadUnitFileState(t *testing.T) {
+	const showCmd = "systemctl show --property=Id,LoadState,ActiveState,UnitFileState,Description systemd-tmpfiles-clean.timer"
+	conn := serviceMock(t, map[string]*mock.Command{
+		showCmd: {Stdout: strings.Join([]string{
+			"Id=systemd-tmpfiles-clean.timer",
+			"Description=systemd-tmpfiles-clean.timer",
+			"LoadState=masked",
+			"ActiveState=failed",
+			"UnitFileState=bad",
+			"",
+		}, "\n")},
+	})
+
+	timer, err := (&SystemdTimerManager{conn: conn}).Get("systemd-tmpfiles-clean")
+	require.NoError(t, err)
+	assert.True(t, timer.Installed)
+	assert.True(t, timer.Masked)
+	assert.False(t, timer.Enabled)
+	assert.False(t, timer.Static)
+}
+
 func TestSystemdTimerManagerGetNotFound(t *testing.T) {
 	const showCmd = "systemctl show --property=Id,LoadState,ActiveState,UnitFileState,Description missing.timer"
 

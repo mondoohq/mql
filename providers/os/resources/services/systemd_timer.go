@@ -195,7 +195,7 @@ func (m *SystemdTimerManager) Get(name string) (*SystemdTimer, error) {
 		Installed:   true,
 		Running:     props["ActiveState"] == "active",
 	}
-	applyUnitFileState(&timer.Enabled, &timer.Masked, &timer.Static, props["UnitFileState"])
+	applyShownUnitState(&timer.Enabled, &timer.Masked, &timer.Static, props)
 
 	return timer, nil
 }
