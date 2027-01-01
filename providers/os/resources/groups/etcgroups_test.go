@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package groups
@@ -107,6 +107,82 @@ func TestUnixGroupManager(t *testing.T) {
 // glibc reads /etc/group with no line limit. A group with thousands of
 // members is one line well over 64 KiB, and the groups after it must still be
 // reported.
+// FreeBSD's getent leaves out the members field, colon included, when a group
+// has no members (usr.bin/getent/getent.c prints "%s:%s:%u" and a ':' only
+// before the first member), where glibc prints a trailing colon.
+func TestParseEtcGroupFreeBSDGetentOutput(t *testing.T) {
+	// Measured: daemon, sshd, www and nogroup are lines of `getent group` on
+	// FreeBSD 15.2-RELEASE, amd64 (2026-12-30). The wheel and
+	// operator lines are synthetic: FreeBSD's default /etc/group entries
+	// (testdata/freebsd12.toml), as getent prints a group with members.
+	input := "wheel:*:0:root\n" +
+		"daemon:*:1\n" +
+		"operator:*:5:root\n" +
+		"sshd:*:22\n" +
+		"www:*:80\n" +
+		"nogroup:*:65533\n"
+
+	groups, err := ParseEtcGroup(strings.NewReader(input))
+	require.NoError(t, err)
+
+	names := make([]string, 0, len(groups))
+	for _, g := range groups {
+		names = append(names, g.Name)
+	}
+	assert.Equal(t, []string{"wheel", "daemon", "operator", "sshd", "www", "nogroup"}, names)
+
+	assert.Equal(t, int64(1), groups[1].Gid)
+	assert.Equal(t, "1", groups[1].ID)
+	assert.Equal(t, []string{}, groups[1].Members)
+	assert.Equal(t, int64(0), groups[0].Gid)
+	assert.Equal(t, []string{"root"}, groups[0].Members)
+}
+
+// Synthetic: fewer than three fields is not a group entry, on any platform.
+func TestParseEtcGroupSkipsLinesWithoutGid(t *testing.T) {
+	groups, err := ParseEtcGroup(strings.NewReader("broken:*\nroot:x:0:\n"))
+	require.NoError(t, err)
+	require.Len(t, groups, 1)
+	assert.Equal(t, "root", groups[0].Name)
+}
+
+// On FreeBSD the group manager reads `getent group`. Every user's primary
+// group must resolve, and a duplicate gid among groups without members must
+// stay visible to groups.list.duplicates(gid).
+func TestUnixGroupManagerFreeBSDGetentGroup(t *testing.T) {
+	// Synthetic, in the shape of FreeBSD's getent output (see
+	// TestParseEtcGroupFreeBSDGetentOutput): www and dup share gid 80.
+	conn, err := mock.New(0, &inventory.Asset{
+		Platform: &inventory.Platform{Name: "freebsd", Family: []string{"bsd", "unix", "os"}},
+	}, mock.WithData(&mock.TomlData{
+		Commands: map[string]*mock.Command{
+			"getent passwd": {Stdout: "root:*:0:0:Charlie &:/root:/bin/sh\n" +
+				"daemon:*:1:1:Owner of many system processes:/root:/usr/sbin/nologin\n" +
+				"www:*:80:80:World Wide Web Owner:/nonexistent:/usr/sbin/nologin\n"},
+			"getent group": {Stdout: "wheel:*:0:root\ndaemon:*:1\nwww:*:80\ndup:*:80\n"},
+		},
+		Files: map[string]*mock.MockFileData{
+			"/etc/group": {Path: "/etc/group", Content: "wheel:*:0:root\ndaemon:*:1:\nwww:*:80:\ndup:*:80:\n"},
+		},
+	}))
+	require.NoError(t, err)
+	gm := &UnixGroupManager{conn: conn}
+
+	for _, gid := range []string{"0", "1", "80"} {
+		g, err := gm.Group(gid)
+		require.NoError(t, err, "gid %s", gid)
+		require.NotNil(t, g, "gid %s", gid)
+	}
+
+	groups, err := gm.List()
+	require.NoError(t, err)
+	byGid := map[int64][]string{}
+	for _, g := range groups {
+		byGid[g.Gid] = append(byGid[g.Gid], g.Name)
+	}
+	assert.Equal(t, []string{"www", "dup"}, byGid[80])
+}
+
 func TestParseEtcGroupKeepsGroupsAfterLongLine(t *testing.T) {
 	members := make([]string, 7000)
 	for i := range members {

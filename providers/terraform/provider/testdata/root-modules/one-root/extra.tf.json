@@ -1,0 +1,21 @@
+{
+  "resource": {
+    "null_resource": {
+      "from_json": {}
+    },
+    "random_id": {
+      "suffix": {
+        "byte_length": 4
+      }
+    }
+  },
+  "data": {
+    "null_data_source": {
+      "json_values": {
+        "inputs": {
+          "name": "json"
+        }
+      }
+    }
+  }
+}

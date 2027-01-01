@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package connection
@@ -351,6 +351,7 @@ func TestNewInwxConnection(t *testing.T) {
 		})
 		_, err := newConnection(1, &inventory.Asset{}, testConfig(srv, "u", "p"), time.Now, noSleep)
 		require.Error(t, err)
+		assert.ErrorIs(t, err, llx.ErrUnauthenticated)
 		assert.Contains(t, err.Error(), "--shared-secret")
 		assert.Contains(t, err.Error(), "GOOGLE-AUTH")
 		assert.Equal(t, []string{"account.login", "account.logout"}, f.methods())
@@ -367,7 +368,29 @@ func TestNewInwxConnection(t *testing.T) {
 		conf.Options[OptionSharedSecret] = rfc6238Seed()
 		_, err := newConnection(1, &inventory.Asset{}, conf, time.Now, noSleep)
 		require.Error(t, err)
+		assert.ErrorIs(t, err, llx.ErrUnauthenticated)
 		assert.Contains(t, err.Error(), "two-factor unlock failed")
+	})
+
+	t.Run("missing credentials and an unusable shared secret are login errors", func(t *testing.T) {
+		clearEnv(t)
+		_, srv := newFake(t, map[string]string{"account.login": loginWith2FA, "account.logout": okNoData})
+		_, err := newConnection(1, &inventory.Asset{}, testConfig(srv, "", ""), time.Now, noSleep)
+		assert.ErrorIs(t, err, llx.ErrUnauthenticated)
+
+		conf := testConfig(srv, "u", "p")
+		conf.Options[OptionSharedSecret] = "not base32!"
+		_, err = newConnection(1, &inventory.Asset{}, conf, time.Now, noSleep)
+		assert.ErrorIs(t, err, llx.ErrUnauthenticated)
+	})
+
+	t.Run("an API that cannot be reached is not a login error", func(t *testing.T) {
+		clearEnv(t)
+		_, srv := newFake(t, nil)
+		conf := testConfig(srv, "u", "p")
+		srv.Close()
+		_, err := newConnection(1, &inventory.Asset{}, conf, time.Now, noSleep)
+		assert.Equal(t, llx.ErrorKind_ERROR_KIND_UNAVAILABLE, llx.KindOf(err))
 	})
 
 	t.Run("wrong password is a login error that never echoes the password", func(t *testing.T) {
@@ -376,6 +399,7 @@ func TestNewInwxConnection(t *testing.T) {
 		pass := testSecret(t, "wrong-pass")
 		_, err := newConnection(1, &inventory.Asset{}, testConfig(srv, "u", pass), time.Now, noSleep)
 		require.Error(t, err)
+		assert.ErrorIs(t, err, llx.ErrUnauthenticated)
 		assert.Contains(t, err.Error(), "check the username and password")
 		assert.NotContains(t, err.Error(), pass)
 	})
@@ -420,7 +444,7 @@ func TestCall(t *testing.T) {
 		f, conn := login(t, map[string]string{"account.info": `{"code": 1000}`})
 		f.status["account.info"] = []int{502, 502, 502, 502}
 		err := conn.Call(context.Background(), "account.info", nil, nil)
-		assert.ErrorIs(t, err, llx.ErrTargetUnavailable)
+		assert.Equal(t, llx.ErrorKind_ERROR_KIND_UNSPECIFIED, llx.KindOf(err))
 		assert.Len(t, f.methods(), 4)
 	})
 

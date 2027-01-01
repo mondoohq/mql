@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package ansibleinventory_test
@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory/ansibleinventory"
 	"go.mondoo.com/mql/providers-sdk/v1/vault"
@@ -175,6 +176,52 @@ func TestHostExtraction(t *testing.T) {
 		Identity:   "/Users/chartmann/.ssh/id_rsa",
 		Connection: "ssh",
 	}}, hosts)
+}
+
+func hostAliases(hosts []*ansibleinventory.Host) []string {
+	res := make([]string, 0, len(hosts))
+	for i := range hosts {
+		res = append(res, hosts[i].Alias)
+	}
+	sort.Strings(res)
+	return res
+}
+
+// Measured: ansible-inventory [core 2.19.14], 2026-12-28.
+// ansible-inventory -i testdata/nested_groups.ini --list > testdata/nested_groups.json
+// Hosts sit up to three levels below all: all > prod > app > web.
+func TestNestedGroups(t *testing.T) {
+	input, err := os.ReadFile("./testdata/nested_groups.json")
+	require.NoError(t, err)
+
+	inventory, err := ansibleinventory.Parse(input)
+	require.NoError(t, err)
+
+	// w1 is in web and in db, and is listed once
+	assert.Equal(t, []string{"d1", "w1", "w2"}, hostAliases(inventory.List()))
+	assert.Len(t, inventory.ToV1Inventory().Spec.Assets, 3)
+
+	// a group selects the hosts of its child groups, at any level
+	assert.Equal(t, []string{"d1", "w1", "w2"}, hostAliases(inventory.List("prod")))
+	assert.Equal(t, []string{"w1", "w2"}, hostAliases(inventory.List("app")))
+	assert.Equal(t, []string{"w1", "w2"}, hostAliases(inventory.List("web")))
+	assert.Equal(t, []string{"d1", "w1"}, hostAliases(inventory.List("db")))
+	assert.Empty(t, inventory.List("missing"))
+}
+
+// Synthetic: groups that contain each other. ansible-inventory rejects such an
+// inventory, but the JSON can come from another tool.
+func TestCyclicGroups(t *testing.T) {
+	inventory, err := ansibleinventory.Parse([]byte(`{
+		"_meta": {"hostvars": {}},
+		"all": {"children": ["a"]},
+		"a": {"children": ["b"], "hosts": ["h1"]},
+		"b": {"children": ["a", "b", "all"], "hosts": ["h2"]}
+	}`))
+	require.NoError(t, err)
+
+	assert.Equal(t, []string{"h1", "h2"}, hostAliases(inventory.List()))
+	assert.Equal(t, []string{"h1", "h2"}, hostAliases(inventory.List("b")))
 }
 
 // convert the ini via

@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -81,12 +81,14 @@ func newKeymanagerSecretByRef(runtime *plugin.Runtime, ref string) (*mqlOpenstac
 // ---- openstack.octavia.loadBalancer ----
 
 type mqlOpenstackOctaviaLoadBalancerInternal struct {
-	cacheProjectID    string
-	cacheVipPortID    string
-	cacheVipNetworkID string
-	cacheVipSubnetID  string
-	cacheListenerIDs  []string
-	cachePoolIDs      []string
+	cacheProjectID      string
+	cacheVipPortID      string
+	cacheVipNetworkID   string
+	cacheVipSubnetID    string
+	cacheVipQosPolicyID string
+	cacheFlavorID       string
+	cacheListenerIDs    []string
+	cachePoolIDs        []string
 	// nil when the API omits vip_sg_ids (Octavia before API 2.29)
 	cacheVipSecurityGroupIDs []string
 }
@@ -153,6 +155,8 @@ func newMqlOpenstackOctaviaLoadBalancer(runtime *plugin.Runtime, lb *loadbalance
 	mqlLb.cacheVipPortID = lb.VipPortID
 	mqlLb.cacheVipNetworkID = lb.VipNetworkID
 	mqlLb.cacheVipSubnetID = lb.VipSubnetID
+	mqlLb.cacheVipQosPolicyID = lb.VipQosPolicyID
+	mqlLb.cacheFlavorID = lb.FlavorID
 	mqlLb.cacheListenerIDs = listenerIDsFromLB(lb.Listeners)
 	mqlLb.cachePoolIDs = poolIDsFromLB(lb.Pools)
 	mqlLb.cacheVipSecurityGroupIDs = lb.VipSecGroupIDs
@@ -229,6 +233,18 @@ func (r *mqlOpenstackOctaviaLoadBalancer) vipSubnet() (*mqlOpenstackSubnet, erro
 		return nil, err
 	}
 	return res.(*mqlOpenstackSubnet), nil
+}
+
+func (r *mqlOpenstackOctaviaLoadBalancer) vipQosPolicy() (*mqlOpenstackQosPolicy, error) {
+	if r.cacheVipQosPolicyID == "" {
+		r.VipQosPolicy.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	res, err := NewResource(r.MqlRuntime, "openstack.qosPolicy", map[string]*llx.RawData{"id": llx.StringData(r.cacheVipQosPolicyID)})
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlOpenstackQosPolicy), nil
 }
 
 func (r *mqlOpenstackOctaviaLoadBalancer) listeners() ([]any, error) {
@@ -390,6 +406,7 @@ func (o *mqlOpenstack) listeners() ([]any, error) {
 			"protocolPort":          llx.IntData(int64(l.ProtocolPort)),
 			"connectionLimit":       llx.IntData(int64(l.ConnLimit)),
 			"provisioningStatus":    llx.StringData(l.ProvisioningStatus),
+			"operatingStatus":       llx.StringData(l.OperatingStatus),
 			"tlsCiphers":            llx.StringData(l.TLSCiphers),
 			"tlsVersions":           stringSliceData(l.TLSVersions),
 			"alpnProtocols":         stringSliceData(l.ALPNProtocols),
@@ -653,7 +670,7 @@ func (o *mqlOpenstack) pools() ([]any, error) {
 			"provisioningStatus": llx.StringData(p.ProvisioningStatus),
 			"operatingStatus":    llx.StringData(p.OperatingStatus),
 			"provider":           llx.StringData(p.Provider),
-			"persistence":        llx.DictData(persistenceToDict(p.Persistence)),
+			"persistence":        dictData(persistenceToDict(p.Persistence)),
 			"tlsEnabled":         llx.BoolData(p.TLSEnabled),
 			"tlsCiphers":         llx.StringData(p.TLSCiphers),
 			"tlsVersions":        stringSliceData(p.TLSVersions),

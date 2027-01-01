@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package connection
@@ -252,7 +252,7 @@ func TestGetClassifiesErrors(t *testing.T) {
 	}{
 		{http.StatusUnauthorized, llx.ErrUnauthenticated},
 		{http.StatusForbidden, llx.ErrForbidden},
-		{http.StatusBadGateway, llx.ErrTargetUnavailable},
+		{http.StatusServiceUnavailable, llx.ErrTargetUnavailable},
 	}
 	for _, tt := range tests {
 		t.Run(http.StatusText(tt.status), func(t *testing.T) {

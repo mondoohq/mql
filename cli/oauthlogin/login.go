@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 // Package oauthlogin implements interactive CLI login as a public OAuth 2.0
@@ -157,9 +157,7 @@ type Result struct {
 }
 
 func (o *Options) withDefaults() {
-	if o.HTTPClient == nil {
-		o.HTTPClient = http.DefaultClient
-	}
+	o.HTTPClient = checkedClient(o.HTTPClient, o.Insecure)
 	if o.Out == nil {
 		o.Out = os.Stderr
 	}

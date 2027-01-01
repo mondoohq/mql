@@ -1,0 +1,610 @@
+{
+  "format_version": "1.2",
+  "terraform_version": "1.13.14",
+  "planned_values": {
+    "root_module": {
+      "resources": [
+        {
+          "address": "null_resource.counted[0]",
+          "mode": "managed",
+          "type": "null_resource",
+          "name": "counted",
+          "index": 0,
+          "provider_name": "registry.opentofu.org/hashicorp/null",
+          "schema_version": 0,
+          "values": {
+            "triggers": null
+          },
+          "sensitive_values": {}
+        },
+        {
+          "address": "null_resource.counted[1]",
+          "mode": "managed",
+          "type": "null_resource",
+          "name": "counted",
+          "index": 1,
+          "provider_name": "registry.opentofu.org/hashicorp/null",
+          "schema_version": 0,
+          "values": {
+            "triggers": null
+          },
+          "sensitive_values": {}
+        },
+        {
+          "address": "random_pet.each[\"alpha\"]",
+          "mode": "managed",
+          "type": "random_pet",
+          "name": "each",
+          "index": "alpha",
+          "provider_name": "registry.opentofu.org/hashicorp/random",
+          "schema_version": 0,
+          "values": {
+            "keepers": null,
+            "length": 2,
+            "prefix": null,
+            "separator": "-"
+          },
+          "sensitive_values": {}
+        },
+        {
+          "address": "random_pet.each[\"beta\"]",
+          "mode": "managed",
+          "type": "random_pet",
+          "name": "each",
+          "index": "beta",
+          "provider_name": "registry.opentofu.org/hashicorp/random",
+          "schema_version": 0,
+          "values": {
+            "keepers": null,
+            "length": 2,
+            "prefix": null,
+            "separator": "-"
+          },
+          "sensitive_values": {}
+        }
+      ],
+      "child_modules": [
+        {
+          "resources": [
+            {
+              "address": "module.counted[0].terraform_data.inner",
+              "mode": "managed",
+              "type": "terraform_data",
+              "name": "inner",
+              "provider_name": "terraform.io/builtin/terraform",
+              "schema_version": 0,
+              "values": {
+                "input": null,
+                "output": null,
+                "triggers_replace": null
+              },
+              "sensitive_values": {}
+            }
+          ],
+          "address": "module.counted[0]"
+        },
+        {
+          "resources": [
+            {
+              "address": "module.counted[1].terraform_data.inner",
+              "mode": "managed",
+              "type": "terraform_data",
+              "name": "inner",
+              "provider_name": "terraform.io/builtin/terraform",
+              "schema_version": 0,
+              "values": {
+                "input": null,
+                "output": null,
+                "triggers_replace": null
+              },
+              "sensitive_values": {}
+            }
+          ],
+          "address": "module.counted[1]"
+        },
+        {
+          "resources": [
+            {
+              "address": "module.keyed[\"a.b\"].terraform_data.inner",
+              "mode": "managed",
+              "type": "terraform_data",
+              "name": "inner",
+              "provider_name": "terraform.io/builtin/terraform",
+              "schema_version": 0,
+              "values": {
+                "input": null,
+                "output": null,
+                "triggers_replace": null
+              },
+              "sensitive_values": {}
+            }
+          ],
+          "address": "module.keyed[\"a.b\"]"
+        },
+        {
+          "resources": [
+            {
+              "address": "module.keyed[\"c]d\"].terraform_data.inner",
+              "mode": "managed",
+              "type": "terraform_data",
+              "name": "inner",
+              "provider_name": "terraform.io/builtin/terraform",
+              "schema_version": 0,
+              "values": {
+                "input": null,
+                "output": null,
+                "triggers_replace": null
+              },
+              "sensitive_values": {}
+            }
+          ],
+          "address": "module.keyed[\"c]d\"]"
+        }
+      ]
+    }
+  },
+  "resource_changes": [
+    {
+      "address": "null_resource.counted[0]",
+      "mode": "managed",
+      "type": "null_resource",
+      "name": "counted",
+      "index": 0,
+      "provider_name": "registry.opentofu.org/hashicorp/null",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "triggers": null
+        },
+        "after_unknown": {
+          "id": true
+        },
+        "before_sensitive": false,
+        "after_sensitive": {}
+      }
+    },
+    {
+      "address": "null_resource.counted[1]",
+      "mode": "managed",
+      "type": "null_resource",
+      "name": "counted",
+      "index": 1,
+      "provider_name": "registry.opentofu.org/hashicorp/null",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "triggers": null
+        },
+        "after_unknown": {
+          "id": true
+        },
+        "before_sensitive": false,
+        "after_sensitive": {}
+      }
+    },
+    {
+      "address": "random_pet.each[\"alpha\"]",
+      "mode": "managed",
+      "type": "random_pet",
+      "name": "each",
+      "index": "alpha",
+      "provider_name": "registry.opentofu.org/hashicorp/random",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "keepers": null,
+          "length": 2,
+          "prefix": null,
+          "separator": "-"
+        },
+        "after_unknown": {
+          "id": true
+        },
+        "before_sensitive": false,
+        "after_sensitive": {}
+      }
+    },
+    {
+      "address": "random_pet.each[\"beta\"]",
+      "mode": "managed",
+      "type": "random_pet",
+      "name": "each",
+      "index": "beta",
+      "provider_name": "registry.opentofu.org/hashicorp/random",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "keepers": null,
+          "length": 2,
+          "prefix": null,
+          "separator": "-"
+        },
+        "after_unknown": {
+          "id": true
+        },
+        "before_sensitive": false,
+        "after_sensitive": {}
+      }
+    },
+    {
+      "address": "module.counted[0].terraform_data.inner",
+      "module_address": "module.counted[0]",
+      "mode": "managed",
+      "type": "terraform_data",
+      "name": "inner",
+      "provider_name": "terraform.io/builtin/terraform",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "input": null,
+          "output": null,
+          "triggers_replace": null
+        },
+        "after_unknown": {
+          "id": true
+        },
+        "before_sensitive": false,
+        "after_sensitive": {}
+      }
+    },
+    {
+      "address": "module.counted[1].terraform_data.inner",
+      "module_address": "module.counted[1]",
+      "mode": "managed",
+      "type": "terraform_data",
+      "name": "inner",
+      "provider_name": "terraform.io/builtin/terraform",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "input": null,
+          "output": null,
+          "triggers_replace": null
+        },
+        "after_unknown": {
+          "id": true
+        },
+        "before_sensitive": false,
+        "after_sensitive": {}
+      }
+    },
+    {
+      "address": "module.keyed[\"a.b\"].terraform_data.inner",
+      "module_address": "module.keyed[\"a.b\"]",
+      "mode": "managed",
+      "type": "terraform_data",
+      "name": "inner",
+      "provider_name": "terraform.io/builtin/terraform",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "input": null,
+          "output": null,
+          "triggers_replace": null
+        },
+        "after_unknown": {
+          "id": true
+        },
+        "before_sensitive": false,
+        "after_sensitive": {}
+      }
+    },
+    {
+      "address": "module.keyed[\"c]d\"].terraform_data.inner",
+      "module_address": "module.keyed[\"c]d\"]",
+      "mode": "managed",
+      "type": "terraform_data",
+      "name": "inner",
+      "provider_name": "terraform.io/builtin/terraform",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "input": null,
+          "output": null,
+          "triggers_replace": null
+        },
+        "after_unknown": {
+          "id": true
+        },
+        "before_sensitive": false,
+        "after_sensitive": {}
+      }
+    }
+  ],
+  "prior_state": {
+    "format_version": "1.0",
+    "terraform_version": "1.13.14",
+    "values": {
+      "root_module": {
+        "child_modules": [
+          {
+            "resources": [
+              {
+                "address": "module.counted[0].data.null_data_source.inner",
+                "mode": "data",
+                "type": "null_data_source",
+                "name": "inner",
+                "provider_name": "registry.opentofu.org/hashicorp/null",
+                "schema_version": 0,
+                "values": {
+                  "has_computed_default": "default",
+                  "id": "static",
+                  "inputs": {
+                    "x": "y"
+                  },
+                  "outputs": {
+                    "x": "y"
+                  },
+                  "random": "1751940918762822122"
+                },
+                "sensitive_values": {
+                  "inputs": {},
+                  "outputs": {}
+                }
+              }
+            ],
+            "address": "module.counted[0]"
+          },
+          {
+            "resources": [
+              {
+                "address": "module.counted[1].data.null_data_source.inner",
+                "mode": "data",
+                "type": "null_data_source",
+                "name": "inner",
+                "provider_name": "registry.opentofu.org/hashicorp/null",
+                "schema_version": 0,
+                "values": {
+                  "has_computed_default": "default",
+                  "id": "static",
+                  "inputs": {
+                    "x": "y"
+                  },
+                  "outputs": {
+                    "x": "y"
+                  },
+                  "random": "9073113026008009617"
+                },
+                "sensitive_values": {
+                  "inputs": {},
+                  "outputs": {}
+                }
+              }
+            ],
+            "address": "module.counted[1]"
+          },
+          {
+            "resources": [
+              {
+                "address": "module.keyed[\"a.b\"].data.null_data_source.inner",
+                "mode": "data",
+                "type": "null_data_source",
+                "name": "inner",
+                "provider_name": "registry.opentofu.org/hashicorp/null",
+                "schema_version": 0,
+                "values": {
+                  "has_computed_default": "default",
+                  "id": "static",
+                  "inputs": {
+                    "x": "y"
+                  },
+                  "outputs": {
+                    "x": "y"
+                  },
+                  "random": "4697106719380805108"
+                },
+                "sensitive_values": {
+                  "inputs": {},
+                  "outputs": {}
+                }
+              }
+            ],
+            "address": "module.keyed[\"a.b\"]"
+          },
+          {
+            "resources": [
+              {
+                "address": "module.keyed[\"c]d\"].data.null_data_source.inner",
+                "mode": "data",
+                "type": "null_data_source",
+                "name": "inner",
+                "provider_name": "registry.opentofu.org/hashicorp/null",
+                "schema_version": 0,
+                "values": {
+                  "has_computed_default": "default",
+                  "id": "static",
+                  "inputs": {
+                    "x": "y"
+                  },
+                  "outputs": {
+                    "x": "y"
+                  },
+                  "random": "5630245497310418730"
+                },
+                "sensitive_values": {
+                  "inputs": {},
+                  "outputs": {}
+                }
+              }
+            ],
+            "address": "module.keyed[\"c]d\"]"
+          }
+        ]
+      }
+    }
+  },
+  "configuration": {
+    "provider_config": {
+      "module.counted:terraform": {
+        "name": "terraform",
+        "full_name": "terraform.io/builtin/terraform",
+        "module_address": "module.counted"
+      },
+      "module.keyed:terraform": {
+        "name": "terraform",
+        "full_name": "terraform.io/builtin/terraform",
+        "module_address": "module.keyed"
+      },
+      "module.none:terraform": {
+        "name": "terraform",
+        "full_name": "terraform.io/builtin/terraform",
+        "module_address": "module.none"
+      },
+      "null": {
+        "name": "null",
+        "full_name": "registry.opentofu.org/hashicorp/null"
+      },
+      "random": {
+        "name": "random",
+        "full_name": "registry.opentofu.org/hashicorp/random"
+      }
+    },
+    "root_module": {
+      "resources": [
+        {
+          "address": "null_resource.counted",
+          "mode": "managed",
+          "type": "null_resource",
+          "name": "counted",
+          "provider_config_key": "null",
+          "schema_version": 0,
+          "count_expression": {
+            "constant_value": 2
+          }
+        },
+        {
+          "address": "random_pet.each",
+          "mode": "managed",
+          "type": "random_pet",
+          "name": "each",
+          "provider_config_key": "random",
+          "schema_version": 0
+        }
+      ],
+      "module_calls": {
+        "counted": {
+          "source": "./mod",
+          "count_expression": {
+            "constant_value": 2
+          },
+          "module": {
+            "resources": [
+              {
+                "address": "terraform_data.inner",
+                "mode": "managed",
+                "type": "terraform_data",
+                "name": "inner",
+                "provider_config_key": "module.counted:terraform",
+                "schema_version": 0
+              },
+              {
+                "address": "data.null_data_source.inner",
+                "mode": "data",
+                "type": "null_data_source",
+                "name": "inner",
+                "provider_config_key": "null",
+                "expressions": {
+                  "inputs": {
+                    "constant_value": {
+                      "x": "y"
+                    }
+                  }
+                },
+                "schema_version": 0
+              }
+            ]
+          }
+        },
+        "keyed": {
+          "source": "./mod",
+          "module": {
+            "resources": [
+              {
+                "address": "terraform_data.inner",
+                "mode": "managed",
+                "type": "terraform_data",
+                "name": "inner",
+                "provider_config_key": "module.keyed:terraform",
+                "schema_version": 0
+              },
+              {
+                "address": "data.null_data_source.inner",
+                "mode": "data",
+                "type": "null_data_source",
+                "name": "inner",
+                "provider_config_key": "null",
+                "expressions": {
+                  "inputs": {
+                    "constant_value": {
+                      "x": "y"
+                    }
+                  }
+                },
+                "schema_version": 0
+              }
+            ]
+          }
+        },
+        "none": {
+          "source": "./mod",
+          "count_expression": {
+            "constant_value": 0
+          },
+          "module": {
+            "resources": [
+              {
+                "address": "terraform_data.inner",
+                "mode": "managed",
+                "type": "terraform_data",
+                "name": "inner",
+                "provider_config_key": "module.none:terraform",
+                "schema_version": 0
+              },
+              {
+                "address": "data.null_data_source.inner",
+                "mode": "data",
+                "type": "null_data_source",
+                "name": "inner",
+                "provider_config_key": "null",
+                "expressions": {
+                  "inputs": {
+                    "constant_value": {
+                      "x": "y"
+                    }
+                  }
+                },
+                "schema_version": 0
+              }
+            ]
+          }
+        }
+      }
+    }
+  },
+  "timestamp": "2026-12-29T09:53:29Z",
+  "errored": false
+}

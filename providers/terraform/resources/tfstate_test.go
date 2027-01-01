@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -547,4 +547,114 @@ func TestTerraformState_NullModulesAndResourcesDoNotPanic(t *testing.T) {
 	modules, err := s.modules()
 	require.NoError(t, err)
 	assert.Len(t, modules, 2)
+}
+
+// newRuntimeForStateFile builds a runtime over a real state connection reading
+// a fixture file.
+func newRuntimeForStateFile(t *testing.T, path string) *plugin.Runtime {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	require.NoError(t, err)
+	return newRuntimeForStateJSON(t, string(data))
+}
+
+// Measured: the raw state files Terraform v1.17.3 and OpenTofu v1.13.14 wrote
+// for connection/testdata/rawstate/config, and the `show -json` output of the
+// same state (see connection/rawstate_test.go).
+func TestTerraformState_SerialAndLineage(t *testing.T) {
+	dir := filepath.Join("..", "connection", "testdata", "rawstate")
+	tests := []struct {
+		file    string
+		serial  any
+		lineage any
+		format  string
+	}{
+		{"terraform/apply2.tfstate", int64(17), "3653b7d4-eff9-4139-fa15-ae1f58804a13", "4"},
+		{"opentofu/apply2.tfstate", int64(3), "e6ee966f-5edb-618f-0227-1c7e82936506", "4"},
+		{"terraform/apply2.show.json", nil, nil, "1.0"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.file, func(t *testing.T) {
+			rt := newRuntimeForStateFile(t, filepath.Join(dir, tc.file))
+			obj, err := NewResource(rt, "terraform.state", map[string]*llx.RawData{})
+			require.NoError(t, err)
+			state := obj.(*mqlTerraformState)
+			assert.Equal(t, tc.format, state.GetFormatVersion().Data)
+
+			serial := state.GetSerial()
+			require.NoError(t, serial.Error)
+			lineage := state.GetLineage()
+			require.NoError(t, lineage.Error)
+			if tc.serial == nil {
+				assert.True(t, serial.IsNull(), "serial must be null for the show form")
+				assert.True(t, lineage.IsNull(), "lineage must be null for the show form")
+				return
+			}
+			assert.Equal(t, tc.serial, serial.Data)
+			assert.Equal(t, tc.lineage, lineage.Data)
+		})
+	}
+}
+
+// Measured: aws.tfstate from `terraform apply` (Terraform v1.17.3, hashicorp/aws
+// v6.75.0) against a local AWS emulator (see connection/rawstate_test.go), and
+// the `terraform show -json` output taken right after it.
+func TestTerraformStateResource_Identity(t *testing.T) {
+	for _, file := range []string{"aws.tfstate", "aws.show.json"} {
+		t.Run(file, func(t *testing.T) {
+			byAddress := stateResourcesByAddress(t, filepath.Join("..", "connection", "testdata", "rawstate", "aws", file))
+
+			bucket := byAddress["aws_s3_bucket.logs"]
+			require.NotNil(t, bucket)
+			identity := bucket.GetIdentity()
+			require.NoError(t, identity.Error)
+			assert.Equal(t, map[string]any{"account_id": "123456789012", "bucket": "fixture-logs", "region": "us-east-1"}, identity.Data)
+			assert.Equal(t, int64(0), bucket.GetIdentitySchemaVersion().Data)
+
+			queue := byAddress["aws_sqs_queue.jobs"]
+			require.NotNil(t, queue)
+			assert.Equal(t, int64(1), queue.GetIdentitySchemaVersion().Data)
+
+			attachment := byAddress["aws_iam_role_policy_attachment.app"]
+			require.NotNil(t, attachment)
+			assert.Equal(t, map[string]any{
+				"account_id": "123456789012", "policy_arn": "arn:aws:iam::123456789012:policy/fixture-read-logs", "role": "fixture-app",
+			}, attachment.GetIdentity().Data)
+		})
+	}
+}
+
+// Measured: the providers of terraform/apply1 record no identity, in either
+// form, so both fields are null.
+func TestTerraformStateResource_NoIdentity(t *testing.T) {
+	for _, file := range []string{"apply1.tfstate", "apply1.show.json"} {
+		t.Run(file, func(t *testing.T) {
+			byAddress := stateResourcesByAddress(t, filepath.Join("..", "connection", "testdata", "rawstate", "terraform", file))
+			require.NotEmpty(t, byAddress)
+			for address, r := range byAddress {
+				identity := r.GetIdentity()
+				require.NoError(t, identity.Error, address)
+				assert.True(t, identity.IsNull(), "%s has no identity", address)
+				version := r.GetIdentitySchemaVersion()
+				require.NoError(t, version.Error, address)
+				assert.True(t, version.IsNull(), "%s has no identity schema version", address)
+			}
+		})
+	}
+}
+
+func stateResourcesByAddress(t *testing.T, path string) map[string]*mqlTerraformStateResource {
+	t.Helper()
+	rt := newRuntimeForStateFile(t, path)
+	obj, err := NewResource(rt, "terraform.state", map[string]*llx.RawData{})
+	require.NoError(t, err)
+	list, err := obj.(*mqlTerraformState).resources()
+	require.NoError(t, err)
+
+	byAddress := map[string]*mqlTerraformStateResource{}
+	for _, r := range list {
+		res := r.(*mqlTerraformStateResource)
+		byAddress[res.Address.Data] = res
+	}
+	return byAddress
 }

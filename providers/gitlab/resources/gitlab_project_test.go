@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -433,6 +433,46 @@ func TestProtectedBranchCodeOwnerApproval(t *testing.T) {
 	assert.True(t, branches.Data[2].(*mqlGitlabProjectProtectedBranch).CodeOwnerApproval.Data)
 }
 
+func TestProtectedBranchDefaultBranch(t *testing.T) {
+	// Synthetic: rule names chosen to cover the matching GitLab's RefMatcher does.
+	const body = `[{"id": 1, "name": %q, "allow_force_push": true}]`
+	for _, tc := range []struct {
+		name          string
+		rule          string
+		defaultBranch string
+		want          bool
+	}{
+		{"exact name", "main", "main", true},
+		{"other name", "release", "main", false},
+		{"catch-all", "*", "main", true},
+		{"prefix", "ma*", "main", true},
+		{"suffix", "*in", "main", true},
+		{"middle", "m*n", "main", true},
+		{"star matches nothing", "main*", "main", true},
+		{"star crosses slashes", "release/*", "release/1/x", true},
+		{"several stars", "*lea*/*", "release/1", true},
+		{"backtracks to the last suffix", "*-x", "a-x-x", true},
+		{"anchored at the start", "ai*", "main", false},
+		{"anchored at the end", "*ai", "main", false},
+		{"prefix and suffix may not overlap", "mai*ain", "main", false},
+		{"case-sensitive", "MA*", "main", false},
+		{"question mark is literal", "?ain", "main", false},
+		{"question mark is literal beside a star", "?ai*", "main", false},
+		{"dot is literal", "v.*", "v1x", false},
+		{"no default branch", "*", "", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			project := newAnswerProject(t, fmt.Sprintf(body, tc.rule))
+			project.DefaultBranch = plugin.TValue[string]{Data: tc.defaultBranch, State: plugin.StateIsSet}
+
+			branches := project.GetProtectedBranches()
+			require.NoError(t, branches.Error)
+			require.Len(t, branches.Data, 1)
+			assert.Equal(t, tc.want, branches.Data[0].(*mqlGitlabProjectProtectedBranch).DefaultBranch.Data)
+		})
+	}
+}
+
 func TestDecodeProjectSecuritySettings(t *testing.T) {
 	// Synthetic: the attribute under its current name, its name before GitLab
 	// 17.9, and neither.
@@ -502,4 +542,41 @@ func TestLabelsAskForCounts(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, labels, 1)
 	assert.EqualValues(t, 3, labels[0].(*mqlGitlabGroupLabel).OpenIssuesCount.Data)
+}
+
+func TestGitlabProjectArgsHardeningSettings(t *testing.T) {
+	keys := map[string]string{
+		"webBasedCommitSigningEnabled":        "web_based_commit_signing_enabled",
+		"unwantedCharactersWarningEnabled":    "warn_about_potentially_unwanted_characters",
+		"duoRemoteFlowsEnabled":               "duo_remote_flows_enabled",
+		"securityPolicyPipelineAccessEnabled": "spp_repository_pipeline_access",
+	}
+	decode := func(t *testing.T, payload string) map[string]*llx.RawData {
+		t.Helper()
+		prj := &gitlab.Project{}
+		require.NoError(t, json.Unmarshal([]byte(payload), prj))
+		return getGitlabProjectArgs(prj)
+	}
+
+	// Synthetic: each toggle set alone, so a swapped mapping fails; no target showed this.
+	for field, attribute := range keys {
+		t.Run(field, func(t *testing.T) {
+			args := decode(t, `{"id":1,"`+attribute+`":true}`)
+			for other := range keys {
+				assert.Equal(t, other == field, args[other].Value, other)
+			}
+		})
+	}
+
+	// Synthetic: repository format and merge train limit; no target showed this.
+	t.Run("reported values", func(t *testing.T) {
+		args := decode(t, `{"id":1,"repository_object_format":"sha256","max_pipelines_per_merge_train":20}`)
+		assert.Equal(t, "sha256", args["repositoryObjectFormat"].Value)
+		assert.Equal(t, int64(20), args["maxPipelinesPerMergeTrain"].Value)
+	})
+
+	// Synthetic: an older instance omits the limit; no target showed this.
+	t.Run("omitted limit is null, not zero", func(t *testing.T) {
+		assert.Nil(t, decode(t, `{"id":1}`)["maxPipelinesPerMergeTrain"].Value)
+	})
 }

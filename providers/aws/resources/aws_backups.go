@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -400,6 +400,13 @@ func (a *mqlAwsBackupVault) policyStatements() ([]any, error) {
 		return nil, nil
 	}
 	return policyStatementsFromString(a.MqlRuntime, a.Arn.Data, policy)
+}
+
+// externalAccountPrincipals lists the accounts other than the vault's own
+// that the policy names as principals. A refused read of the policy is an
+// error on policyStatements and arrives here as one.
+func (a *mqlAwsBackupVault) externalAccountPrincipals() ([]any, error) {
+	return resourceExternalAccountPrincipals(a.GetPolicyStatements(), &a.ExternalAccountPrincipals, a.Arn.Data)
 }
 
 // ========================

@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -35,10 +35,11 @@ func (v *mqlVcd) serverInstances() ([]any, error) {
 
 func newMqlVcdServerInstance(runtime *plugin.Runtime, vcdProvider *types.QueryResultVirtualCenterRecordType) (any, error) {
 	return CreateResource(runtime, "vcd.serverInstance", map[string]*llx.RawData{
+		"__id":          llx.StringData(resourceID("vcd.serverInstance", vcdProvider.Name, vcdProvider.UUID, vcdProvider.HREF)),
 		"name":          llx.StringData(vcdProvider.Name),
 		"isBusy":        llx.BoolData(vcdProvider.IsBusy),
 		"isEnabled":     llx.BoolData(vcdProvider.IsEnabled),
-		"isSupported":   llx.BoolData(vcdProvider.IsEnabled),
+		"isSupported":   llx.BoolData(vcdProvider.IsSupported),
 		"listenerState": llx.StringData(vcdProvider.ListenerState),
 		"status":        llx.StringData(vcdProvider.Status),
 		"userName":      llx.StringData(vcdProvider.UserName),

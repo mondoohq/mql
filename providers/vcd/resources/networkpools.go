@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -34,6 +34,7 @@ func (v *mqlVcd) networkPools() ([]any, error) {
 
 func newMqlVcdNetworkPool(runtime *plugin.Runtime, networkPool *types.QueryResultNetworkPoolRecordType) (any, error) {
 	return CreateResource(runtime, "vcd.networkPool", map[string]*llx.RawData{
+		"__id":            llx.StringData(resourceID("vcd.networkPool", networkPool.Name, networkPool.HREF)),
 		"name":            llx.StringData(networkPool.Name),
 		"isBusy":          llx.BoolData(networkPool.IsBusy),
 		"networkPoolType": llx.IntData(int64(networkPool.NetworkPoolType)),

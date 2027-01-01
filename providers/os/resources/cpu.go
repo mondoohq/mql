@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -305,11 +305,20 @@ func getCpuInfoFreeBSD(conn shared.Connection) (*cpuInfo, error) {
 		return nil, fmt.Errorf("failed to parse kern.smp.cores: %w", err)
 	}
 
-	// FreeBSD doesn't expose socket/package count directly; default to 1
+	// No sysctl has the number of sockets. The kernel prints it at boot, and
+	// rc keeps those messages in a file.
+	var processors int64
+	bootMessages, err := afero.ReadFile(conn.FileSystem(), "/var/run/dmesg.boot")
+	if err != nil {
+		log.Debug().Err(err).Msg("cpu> could not read the boot messages")
+	} else {
+		processors = parseFreeBSDPackageCount(string(bootMessages))
+	}
+
 	info := &cpuInfo{
 		Model:          model,
 		Cores:          cores,
-		ProcessorCount: 1,
+		ProcessorCount: processors,
 	}
 
 	// Extract manufacturer from model string
@@ -320,6 +329,26 @@ func getCpuInfoFreeBSD(conn shared.Connection) (*cpuInfo, error) {
 	}
 
 	return info, nil
+}
+
+var freebsdPackages = regexp.MustCompile(`(?m)^FreeBSD/SMP: (\d+) package\(s\)`)
+
+// parseFreeBSDPackageCount reads the number of sockets from the boot messages:
+//
+//	FreeBSD/SMP: Multiprocessor System Detected: 4 CPUs
+//	FreeBSD/SMP: 2 package(s) x 2 core(s)
+//
+// A system with a single CPU prints neither line. arm64 prints only the first,
+// which leaves the number unknown (0).
+func parseFreeBSDPackageCount(bootMessages string) int64 {
+	if m := freebsdPackages.FindStringSubmatch(bootMessages); m != nil {
+		count, _ := strconv.ParseInt(m[1], 10, 64)
+		return count
+	}
+	if bootMessages == "" || strings.Contains(bootMessages, "FreeBSD/SMP: Multiprocessor System Detected") {
+		return 0
+	}
+	return 1
 }
 
 func getCpuInfoAIX(conn shared.Connection) (*cpuInfo, error) {

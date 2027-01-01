@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package connection
@@ -155,6 +155,11 @@ func PagedSearch(conn *ldap.Conn, req *ldap.SearchRequest) ([]*ldap.Entry, error
 	}
 
 	return allEntries, nil
+}
+
+// Search runs a paged search on the connection's LDAP session.
+func (c *ActiveDirectoryConnection) Search(req *ldap.SearchRequest) ([]*ldap.Entry, error) {
+	return PagedSearch(c.ldapConn, req)
 }
 
 // GetStringAttr safely returns the first value of the named attribute,

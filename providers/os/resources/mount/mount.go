@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package mount
@@ -11,6 +11,7 @@ import (
 
 	"github.com/cockroachdb/errors"
 	"github.com/spf13/afero"
+	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers/os/resources/fstab"
 )
 
@@ -22,6 +23,9 @@ var (
 	linuxMountEntry = regexp.MustCompile(`^(.+?) on (.+) type (\S+) \((\S+)\)$`)
 	// /dev/disk3s5 on /Volumes/Macintosh HD (apfs, local, journaled)
 	unixMountEntry = regexp.MustCompile(`^(.+?) on (.+) \((.*)\)$`)
+	// OpenBSD and NetBSD name the type before the options, and print no
+	// options for a mount that has none: /dev/sd0a on / type ffs (local)
+	bsdMountEntry = regexp.MustCompile(`^(.+?) on (.+) type (\S+)(?: \((.*)\))?$`)
 	// /proc/mounts escapes space, tab, newline and backslash as \040, \011,
 	// \012 and \134, so every field is free of whitespace.
 	linuxProcMountEntry = regexp.MustCompile(`^(\S+)\s(\S+)\s(\S+)\s(\S+)\s0\s0$`)
@@ -147,11 +151,9 @@ func ParseUnixMountCmd(r io.Reader) []MountPoint {
 		m := unixMountEntry.FindStringSubmatch(line)
 		if len(m) == 4 {
 			opts := strings.TrimSpace(m[3])
-			fstype := ""
-			entries := strings.Split(opts, ",")
-			if len(entries) > 1 {
-				fstype = strings.TrimSpace(entries[0])
-			}
+			// the type comes first, and is alone for a mount without options
+			fstype, _, _ := strings.Cut(opts, ",")
+			fstype = strings.TrimSpace(fstype)
 
 			res = append(res, MountPoint{
 				Device:     strings.TrimSpace(m[1]),
@@ -163,6 +165,34 @@ func ParseUnixMountCmd(r io.Reader) []MountPoint {
 	}
 
 	return res
+}
+
+// ParseBsdMountCmd parses the `mount` of OpenBSD and NetBSD, which names the
+// type before the options.
+func ParseBsdMountCmd(r io.Reader) []MountPoint {
+	res := []MountPoint{}
+	scanner := bufio.NewScanner(r)
+	for scanner.Scan() {
+		m := bsdMountEntry.FindStringSubmatch(scanner.Text())
+		if m == nil {
+			continue
+		}
+		res = append(res, MountPoint{
+			Device:     m[1],
+			MountPoint: m[2],
+			FSType:     m[3],
+			Options:    parseOptions(m[4]),
+		})
+	}
+	return res
+}
+
+// unixMountParser returns the parser for the output of a platform's `mount`.
+func unixMountParser(pf *inventory.Platform) func(io.Reader) []MountPoint {
+	if pf.Name == "openbsd" || pf.Name == "netbsd" {
+		return ParseBsdMountCmd
+	}
+	return ParseUnixMountCmd
 }
 
 // see https://stackoverflow.com/questions/18122123/how-to-interpret-proc-mounts
@@ -212,6 +242,9 @@ func parseOptions(opts string) map[string]string {
 	entries := strings.Split(opts, ",")
 	for i := range entries {
 		entry := entries[i]
+		if strings.TrimSpace(entry) == "" {
+			continue
+		}
 		// Split on the first `=` only: option values can themselves contain
 		// `=` (e.g. SELinux context=...), and splitting on every `=` would
 		// drop such options instead of recording their value.

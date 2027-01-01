@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -31,10 +31,16 @@ func (a *mqlAwsIamRole) assumableByExternalAccounts() ([]any, error) {
 		return nil, stmts.Error
 	}
 	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
-	ownAccount := conn.AccountId()
+	return statementsExternalAccounts(stmts.Data, conn.AccountId())
+}
 
+// statementsExternalAccounts returns the AWS account IDs other than ownAccount
+// that the Allow statements name as principals, sorted. It reads principals
+// only: conditions are not evaluated, and a wildcard or service principal
+// names no account.
+func statementsExternalAccounts(statements []any, ownAccount string) ([]any, error) {
 	accounts := map[string]struct{}{}
-	for _, s := range stmts.Data {
+	for _, s := range statements {
 		stmt, ok := s.(*mqlAwsIamPolicyStatement)
 		if !ok {
 			continue

@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -43,6 +43,10 @@ type mqlAlicloudPolardbKnowledgeBaseInternal struct {
 	region          string
 	knowledgeBaseId string
 	cacheSpaceID    string
+
+	attrLock    sync.Mutex
+	attrFetched bool
+	attr        *polardb.DescribeKnowledgeBaseAttributeResponseBody
 }
 
 // mqlAlicloudPolardbInternal memoizes the account-wide knowledge-base listing.
@@ -53,16 +57,17 @@ type mqlAlicloudPolardbInternal struct {
 	knowledgeLock  sync.Mutex
 	knowledgeReady bool
 	kbRecords      map[string][]*polardb.DescribeKnowledgeBasesResponseBodyItems
+	kbSweep        *regionSweep
 }
+
+const permPolardbKnowledgeBases = "polardb:DescribeKnowledgeBases"
 
 // listKnowledgeBaseRecords walks DescribeKnowledgeBases for one region,
 // optionally narrowed to a single knowledge space.
 //
-// A first-page error means the region has no knowledge-base feature or the
-// credential cannot read it there; that region yields no records rather than
-// failing a query over the whole account. A later-page error is real and is
-// returned, because truncating the walk silently would report fewer corpora
-// than exist, and a shorter list satisfies every assertion made about it.
+// Every error is returned, because a shorter list satisfies every assertion made
+// about it. The caller decides whether a failed first page only means that the
+// region has no knowledge bases.
 func listKnowledgeBaseRecords(client *polardb.Client, region, knowledgeSpaceID string) ([]*polardb.DescribeKnowledgeBasesResponseBodyItems, error) {
 	res := []*polardb.DescribeKnowledgeBasesResponseBodyItems{}
 	pageNumber := int32(1)
@@ -81,12 +86,7 @@ func listKnowledgeBaseRecords(client *polardb.Client, region, knowledgeSpaceID s
 		}
 		resp, err := client.DescribeKnowledgeBases(req)
 		if err != nil {
-			if pages == 0 {
-				log.Debug().Err(err).Str("region", region).
-					Msg("alicloud> could not list PolarDB knowledge bases")
-				return res, nil
-			}
-			return nil, err
+			return nil, pageError(pages == 0, err)
 		}
 		if resp == nil || resp.Body == nil {
 			return res, nil
@@ -126,6 +126,7 @@ func (r *mqlAlicloudPolardb) knowledgeBaseRecordsByRegion() (map[string][]*polar
 	}
 
 	records := map[string][]*polardb.DescribeKnowledgeBasesResponseBodyItems{}
+	sweep := newRegionSweep("PolarDB knowledge base", permPolardbKnowledgeBases)
 	for _, region := range regions {
 		client, err := conn.PolarDBClient(region)
 		if err != nil {
@@ -133,12 +134,17 @@ func (r *mqlAlicloudPolardb) knowledgeBaseRecordsByRegion() (map[string][]*polar
 		}
 		bases, err := listKnowledgeBaseRecords(client, region, "")
 		if err != nil {
-			return nil, err
+			if err := sweep.failed(region, err); err != nil {
+				return nil, err
+			}
+			continue
 		}
+		sweep.answered(region)
 		records[region] = bases
 	}
 
 	r.kbRecords = records
+	r.kbSweep = sweep
 	r.knowledgeReady = true
 	return r.kbRecords, nil
 }
@@ -165,7 +171,7 @@ func (r *mqlAlicloudPolardb) knowledgeBases() ([]any, error) {
 			res = append(res, mqlBase)
 		}
 	}
-	return res, nil
+	return r.kbSweep.result(res, &r.KnowledgeBases)
 }
 
 // polardbKnowledgeSpaceIDs collects the distinct knowledge space ids named by a
@@ -228,7 +234,7 @@ func (r *mqlAlicloudPolardb) knowledgeSpaces() ([]any, error) {
 			res = append(res, mqlSpace)
 		}
 	}
-	return res, nil
+	return r.kbSweep.result(res, &r.KnowledgeSpaces)
 }
 
 // describeKnowledgeSpace reads one knowledge space, reporting a response that
@@ -371,7 +377,7 @@ func (r *mqlAlicloudPolardbKnowledgeSpace) knowledgeBases() ([]any, error) {
 
 	bases, err := listKnowledgeBaseRecords(client, r.region, r.knowledgeSpaceId)
 	if err != nil {
-		return nil, err
+		return unreadField(err, &r.KnowledgeBases, permPolardbKnowledgeBases)
 	}
 
 	res := []any{}
@@ -413,6 +419,90 @@ func newPolardbKnowledgeBase(runtime *plugin.Runtime, region string, kb *polardb
 // knowledgeSpace resolves the space that contains the knowledge base. A space
 // that cannot be read resolves to null rather than failing the knowledge base
 // query.
+// attribute reads the settings the listing leaves out, once for all fields. A
+// failed read is not cached.
+func (r *mqlAlicloudPolardbKnowledgeBase) attribute() (*polardb.DescribeKnowledgeBaseAttributeResponseBody, error) {
+	r.attrLock.Lock()
+	defer r.attrLock.Unlock()
+	if r.attrFetched {
+		return r.attr, nil
+	}
+	conn := r.MqlRuntime.Connection.(*connection.AlicloudConnection)
+	client, err := conn.PolarDBClient(r.region)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := client.DescribeKnowledgeBaseAttribute(&polardb.DescribeKnowledgeBaseAttributeRequest{
+		RegionId:        new(r.region),
+		KnowledgeBaseId: new(r.knowledgeBaseId),
+	})
+	if err != nil {
+		return nil, classifyAlicloudError(err, "polardb:DescribeKnowledgeBaseAttribute")
+	}
+	if resp != nil && resp.Body != nil {
+		r.attr = resp.Body
+	} else {
+		r.attr = &polardb.DescribeKnowledgeBaseAttributeResponseBody{}
+	}
+	r.attrFetched = true
+	return r.attr, nil
+}
+
+func (r *mqlAlicloudPolardbKnowledgeBase) administrators() ([]any, error) {
+	attr, err := r.attribute()
+	if err != nil {
+		return nil, err
+	}
+	res := []any{}
+	for _, a := range strPtrsToStrings(attr.Administrators) {
+		res = append(res, a)
+	}
+	return res, nil
+}
+
+func (r *mqlAlicloudPolardbKnowledgeBase) stagingAuditEnabled() (bool, error) {
+	attr, err := r.attribute()
+	if err != nil {
+		return false, err
+	}
+	return valueOrNull(attr.StagingEnabled, &r.StagingAuditEnabled), nil
+}
+
+func (r *mqlAlicloudPolardbKnowledgeBase) indexMode() (string, error) {
+	attr, err := r.attribute()
+	if err != nil {
+		return "", err
+	}
+	return valueOrNull(attr.IndexMode, &r.IndexMode), nil
+}
+
+func (r *mqlAlicloudPolardbKnowledgeBase) embeddingModel() (string, error) {
+	attr, err := r.attribute()
+	if err != nil {
+		return "", err
+	}
+	return valueOrNull(attr.EmbeddingModel, &r.EmbeddingModel), nil
+}
+
+func (r *mqlAlicloudPolardbKnowledgeBase) rerankModel() (string, error) {
+	attr, err := r.attribute()
+	if err != nil {
+		return "", err
+	}
+	return valueOrNull(attr.RerankModel, &r.RerankModel), nil
+}
+
+// valueOrNull returns the value the API reported, and marks the computed field
+// null when it reported none.
+func valueOrNull[T any](v *T, field *plugin.TValue[T]) T {
+	if v == nil {
+		field.State = plugin.StateIsSet | plugin.StateIsNull
+		var zero T
+		return zero
+	}
+	return *v
+}
+
 func (r *mqlAlicloudPolardbKnowledgeBase) knowledgeSpace() (*mqlAlicloudPolardbKnowledgeSpace, error) {
 	if r.cacheSpaceID == "" {
 		r.KnowledgeSpace.State = plugin.StateIsSet | plugin.StateIsNull

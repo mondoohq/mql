@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -127,4 +127,35 @@ func TestUfwRuleSynced(t *testing.T) {
 	assertBoolPtr(t, "SYNCED", ufwRuleSynced(decode(`{"product": "iaas", "instanceId": "i", "destination": "10.0.0.0/24", "sourceIP": "0.0.0.0/0", "status": "Active", "type": "ACL", "syncStatus": "SYNCED"}`)), new(true))
 	assertBoolPtr(t, "NOT_SYNCED", ufwRuleSynced(decode(`{"product": "iaas", "instanceId": "i", "destination": "10.0.0.0/24", "sourceIP": "0.0.0.0/0", "status": "Active", "type": "ACL", "syncStatus": "NOT_SYNCED"}`)), new(false))
 	assertBoolPtr(t, "absent", ufwRuleSynced(decode(`{"product": "iaas", "instanceId": "i", "destination": "10.0.0.0/24", "sourceIP": "0.0.0.0/0", "status": "Active", "type": "ACL"}`)), nil)
+}
+
+func TestUfwRuleArgsIcmp(t *testing.T) {
+	decode := func(t *testing.T, icmp string) map[string]*llx.RawData {
+		t.Helper()
+		var rule ufw.RuleResponse
+		require.NoError(t, json.Unmarshal([]byte(`{"product":"iaas","instanceId":"sg-1","destination":"10.0.0.0/24","sourceIP":"0.0.0.0/0","status":"Active","type":"SecurityRule","protocol":"icmp"`+icmp+`}`), &rule))
+		return ufwRuleArgs("k", &rule)
+	}
+	// Synthetic: destination unreachable, port unreachable; no live account was checked.
+	args := decode(t, `,"icmpParameters":{"type":3,"code":1}`)
+	assert.Equal(t, int64(3), args["icmpType"].Value)
+	assert.Equal(t, int64(1), args["icmpCode"].Value)
+	// Synthetic: echo reply is type 0, which is not "any type"; no live account was checked.
+	args = decode(t, `,"icmpParameters":{"type":0,"code":0}`)
+	assert.Equal(t, int64(0), args["icmpType"].Value)
+	// Synthetic: a rule without ICMP parameters; no live account was checked.
+	args = decode(t, "")
+	assert.Nil(t, args["icmpType"].Value)
+	assert.Nil(t, args["icmpCode"].Value)
+}
+
+// Synthetic: two rules without a reference ID that differ only in ICMP code; no live account was checked.
+func TestUfwRuleKeyIcmp(t *testing.T) {
+	key := func(icmp string) string {
+		var rule ufw.RuleResponse
+		require.NoError(t, json.Unmarshal([]byte(`{"product":"iaas","instanceId":"sg-1","destination":"10.0.0.0/24","sourceIP":"0.0.0.0/0","status":"Active","type":"SecurityRule","protocol":"icmp"`+icmp+`}`), &rule))
+		return ufwRuleKey("p", "eu01", &rule)
+	}
+	assert.NotEqual(t, key(`,"icmpParameters":{"type":3,"code":1}`), key(`,"icmpParameters":{"type":3,"code":3}`))
+	assert.NotEqual(t, key(`,"icmpParameters":{"type":0,"code":0}`), key(""))
 }

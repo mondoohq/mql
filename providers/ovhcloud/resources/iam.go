@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -145,6 +145,9 @@ func allowsAllActions(allow []string) bool {
 type mqlOvhcloudIamInternal struct {
 	permissionsGroupsByURN lazyIndex[any]
 	resourceGroupsByURN    lazyIndex[any]
+
+	// Subscription ids of the IAM logs, read once (log.go).
+	logSubscriptionIDs lazyIDs
 }
 
 // accountIam returns the cached IAM resource.

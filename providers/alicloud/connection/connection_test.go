@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package connection
@@ -72,7 +72,7 @@ func TestEndpoint(t *testing.T) {
 		assert.Equal(t, "ecs.cn-hangzhou.aliyuncs.com", endpoint("ecs", "cn-hangzhou"))
 		assert.Equal(t, "vpc.ap-southeast-1.aliyuncs.com", endpoint("vpc", "ap-southeast-1"))
 		assert.Equal(t, "r-kvstore.cn-beijing.aliyuncs.com", endpoint("r-kvstore", "cn-beijing"))
-		assert.Equal(t, "mongodb.cn-hangzhou.aliyuncs.com", endpoint("mongodb", "cn-hangzhou"))
+		assert.Equal(t, "mongodb.cn-shanghai.aliyuncs.com", endpoint("mongodb", "cn-shanghai"))
 		assert.Equal(t, "polardb.us-east-1.aliyuncs.com", endpoint("polardb", "us-east-1"))
 		assert.Equal(t, "kms.cn-hangzhou.aliyuncs.com", endpoint("kms", "cn-hangzhou"))
 	})
@@ -174,6 +174,53 @@ func TestResolveCredential(t *testing.T) {
 			assert.NotEqual(t, "ram_role_arn", *cred.GetType())
 		}
 	})
+}
+
+// Some services have no <service>.<region> host name in some regions and answer
+// for them on their shared host. The SDK's endpoint map is the source: it has to
+// name the same host.
+func TestSharedEndpointRegions(t *testing.T) {
+	c := &AlicloudConnection{region: DefaultRegion, clients: map[string]any{}}
+	ess, err := c.EssClient("cn-hangzhou")
+	require.NoError(t, err)
+	mongodb, err := c.MongoDBClient("cn-hangzhou")
+	require.NoError(t, err)
+	polardb, err := c.PolarDBClient("cn-hangzhou")
+	require.NoError(t, err)
+	redis, err := c.RedisClient("cn-hangzhou")
+	require.NoError(t, err)
+
+	for _, tc := range []struct {
+		service  string
+		endpoint *string
+		sdk      map[string]*string
+		regions  []string
+	}{
+		{"ess", ess.Endpoint, ess.EndpointMap, []string{
+			"cn-hangzhou", "cn-shanghai", "cn-qingdao", "cn-beijing", "cn-shenzhen", "cn-nanjing",
+			"cn-shenzhen-finance-1", "cn-hangzhou-finance",
+		}},
+		{"mongodb", mongodb.Endpoint, mongodb.EndpointMap, []string{"cn-hangzhou", "cn-hangzhou-finance"}},
+		{"polardb", polardb.Endpoint, polardb.EndpointMap, []string{
+			"cn-hangzhou", "cn-wulanchabu", "cn-heyuan", "cn-beijing-finance-1", "cn-hangzhou-finance",
+		}},
+		{"r-kvstore", redis.Endpoint, redis.EndpointMap, []string{"cn-hangzhou"}},
+	} {
+		t.Run(tc.service, func(t *testing.T) {
+			shared := tc.service + ".aliyuncs.com"
+			require.NotNil(t, tc.endpoint)
+			assert.Equal(t, shared, *tc.endpoint, "the client is built with the shared host")
+			for _, region := range tc.regions {
+				require.NotNil(t, tc.sdk[region], region)
+				assert.Equal(t, *tc.sdk[region], endpoint(tc.service, region), region)
+			}
+			assert.ElementsMatch(t, tc.regions, sharedEndpointRegions[tc.service])
+
+			// Regions with a host name of their own keep it.
+			assert.Equal(t, tc.service+".eu-central-1.aliyuncs.com", endpoint(tc.service, "eu-central-1"))
+			assert.Equal(t, tc.service+".ap-southeast-1.aliyuncs.com", endpoint(tc.service, "ap-southeast-1"))
+		})
+	}
 }
 
 func TestRegionsWithEndpoint(t *testing.T) {

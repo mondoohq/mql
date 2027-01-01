@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package traefik
@@ -37,6 +37,9 @@ func TestParseSeconds(t *testing.T) {
 		{"1h30m", 5400, true},
 		{"0", 0, true},
 		{"1.5s", 1, true},
+		{"500ms", 1, true},
+		{"0s", 0, true},
+		{"-500ms", 0, true},
 		{"soon", 0, false},
 	} {
 		got, ok := ParseSeconds(tc.in)

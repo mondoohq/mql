@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package connection
@@ -10,6 +10,7 @@ import (
 
 	"github.com/ovh/go-ovh/ovh"
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
 
 // apiErrorOf extracts the API's answer from an SDK error. A transport failure
@@ -78,7 +79,7 @@ func missingActions(e *ovh.APIError) []string {
 // Classify wraps a failed API read in the error kind the server's answer
 // supports (ADR 046): 401 is Unauthenticated, 403 is Forbidden (naming the
 // IAM actions the API reported as missing, or the action the caller passes),
-// 429 is TooManyRequests and a 5xx is Unavailable. Anything else, including
+// 429 is TooManyRequests and a 503 is Unavailable. Anything else, including
 // every transport failure and 404, is returned as is: the caller knows
 // whether a 404 means "absent" or "could not answer".
 func Classify(err error, action string) error {
@@ -101,7 +102,7 @@ func Classify(err error, action string) error {
 	case e.Code == http.StatusTooManyRequests:
 		return llx.TooManyRequests(err)
 	case e.Code >= 500:
-		return llx.Unavailable(err)
+		return plugin.ClassifyHTTPStatus(err, e.Code, nil)
 	}
 	return err
 }

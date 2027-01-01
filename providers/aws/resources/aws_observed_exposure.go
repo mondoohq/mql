@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -153,7 +153,7 @@ func (a *mqlAwsSnsTopic) externalAccessFindings() ([]any, error) {
 	return externalAccessFindingsForArn(a.MqlRuntime, a.Arn.Data, a.Region.Data, plugin.StructuredErrors())
 }
 
-// The four edges below are new fields, so there is no v13 answer to keep: they
+// The edges below are new fields, so there is no v13 answer to keep: they
 // pass strict unconditionally and report a missing analyzer as NotApplicable
 // and a refused region as Forbidden with or without plugin.StructuredErrors()
 // (ADR 066, decision 3). Only the edges that existed before keep the empty
@@ -171,5 +171,18 @@ func (a *mqlAwsEfsFilesystem) externalAccessFindings() ([]any, error) {
 }
 
 func (a *mqlAwsEc2Snapshot) externalAccessFindings() ([]any, error) {
+	return externalAccessFindingsForArn(a.MqlRuntime, a.Arn.Data, a.Region.Data, true)
+}
+
+func (a *mqlAwsSqsQueue) externalAccessFindings() ([]any, error) {
+	// arn is a computed field on the queue, read from its attributes.
+	queueArn := a.GetArn()
+	if queueArn.Error != nil {
+		return nil, queueArn.Error
+	}
+	return externalAccessFindingsForArn(a.MqlRuntime, queueArn.Data, a.Region.Data, true)
+}
+
+func (a *mqlAwsSecretsmanagerSecret) externalAccessFindings() ([]any, error) {
 	return externalAccessFindingsForArn(a.MqlRuntime, a.Arn.Data, a.Region.Data, true)
 }

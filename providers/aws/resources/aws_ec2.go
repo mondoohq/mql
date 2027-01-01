@@ -1,11 +1,10 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
 
 import (
 	"context"
-	"encoding/base64"
 	"fmt"
 	"maps"
 	"regexp"
@@ -257,6 +256,63 @@ func (a *mqlAwsEc2) eips() ([]any, error) {
 	}
 
 	return res, nil
+}
+
+func (a *mqlAwsEc2) networkInterfaces() ([]any, error) {
+	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
+	res := []any{}
+	poolOfJobs := jobpool.CreatePool(a.getNetworkInterfaces(conn), 5)
+	poolOfJobs.Run()
+
+	if poolOfJobs.HasErrors() {
+		return nil, poolOfJobs.GetErrors()
+	}
+	for i := range poolOfJobs.Jobs {
+		res = append(res, poolOfJobs.Jobs[i].Result.([]any)...)
+	}
+	return res, nil
+}
+
+func (a *mqlAwsEc2) getNetworkInterfaces(conn *connection.AwsConnection) []*jobpool.Job {
+	tasks := make([]*jobpool.Job, 0)
+
+	regions, err := conn.Regions()
+	if err != nil {
+		return []*jobpool.Job{{Err: err}}
+	}
+	for _, region := range regions {
+		f := func() (jobpool.JobResult, error) {
+			log.Debug().Msgf("ec2>getNetworkInterfaces>calling aws with region %s", region)
+
+			svc := conn.Ec2(region)
+			ctx := context.Background()
+			res := []any{}
+
+			paginator := ec2.NewDescribeNetworkInterfacesPaginator(svc, &ec2.DescribeNetworkInterfacesInput{})
+			for paginator.HasMorePages() {
+				page, err := paginator.NextPage(ctx)
+				if err != nil {
+					// A denied region is a partial result: keep the other
+					// regions' interfaces, as the other EC2 listers do.
+					if Is400AccessDeniedError(err) {
+						log.Warn().Str("region", region).Msg("error accessing region for AWS API")
+						return res, nil
+					}
+					return nil, err
+				}
+				for _, eni := range page.NetworkInterfaces {
+					_, mqlEni, err := buildNetworkInterfaceResource(a.MqlRuntime, region, eni)
+					if err != nil {
+						return nil, err
+					}
+					res = append(res, mqlEni)
+				}
+			}
+			return jobpool.JobResult(res), nil
+		}
+		tasks = append(tasks, jobpool.NewJob(f))
+	}
+	return tasks
 }
 
 func (a *mqlAwsEc2) getEIPs(conn *connection.AwsConnection) []*jobpool.Job {
@@ -4716,6 +4772,7 @@ type mqlAwsEc2LaunchtemplateInternal struct {
 	ltDataOnce       sync.Once
 	ltData           *ec2types.ResponseLaunchTemplateData
 	ltDataErr        error
+	ltDataDenied     error
 }
 
 func buildLaunchTemplateResource(runtime *plugin.Runtime, region, accountID string, lt ec2types.LaunchTemplate) (*mqlAwsEc2Launchtemplate, error) {
@@ -4799,6 +4856,7 @@ func (a *mqlAwsEc2Launchtemplate) fetchLaunchTemplateData() (*ec2types.ResponseL
 		})
 		if err != nil {
 			if Is400AccessDeniedError(err) {
+				a.ltDataDenied = err
 				return
 			}
 			a.ltDataErr = err
@@ -4816,14 +4874,10 @@ func (a *mqlAwsEc2Launchtemplate) userData() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if data == nil || data.UserData == nil || *data.UserData == "" {
+	if data == nil {
 		return "", nil
 	}
-	decoded, err := base64.StdEncoding.DecodeString(*data.UserData)
-	if err != nil {
-		return "", err
-	}
-	return string(decoded), nil
+	return decodeUserData(data.UserData)
 }
 
 func (a *mqlAwsEc2Launchtemplate) metadataOptions() (any, error) {
@@ -4846,12 +4900,19 @@ func (a *mqlAwsEc2Launchtemplate) instanceMetadata() (*mqlAwsEc2LaunchtemplateIn
 		a.InstanceMetadata.State = plugin.StateIsSet | plugin.StateIsNull
 		return nil, nil
 	}
+	return newMqlLaunchTemplateMetadataOptions(a.MqlRuntime, a.Arn.Data, opts)
+}
+
+// newMqlLaunchTemplateMetadataOptions builds the metadata options of a launch
+// template version. ownerID is the ARN of the template for its default version
+// and the id of the version otherwise.
+func newMqlLaunchTemplateMetadataOptions(runtime *plugin.Runtime, ownerID string, opts *ec2types.LaunchTemplateInstanceMetadataOptions) (*mqlAwsEc2LaunchtemplateInstanceMetadataOptions, error) {
 	hopLimit := llx.NilData
 	if opts.HttpPutResponseHopLimit != nil {
 		hopLimit = llx.IntData(int64(*opts.HttpPutResponseHopLimit))
 	}
-	res, err := CreateResource(a.MqlRuntime, "aws.ec2.launchtemplate.instanceMetadataOptions", map[string]*llx.RawData{
-		"__id":                    llx.StringData(a.Arn.Data + "/metadataOptions"),
+	res, err := CreateResource(runtime, "aws.ec2.launchtemplate.instanceMetadataOptions", map[string]*llx.RawData{
+		"__id":                    llx.StringData(ownerID + "/metadataOptions"),
 		"httpTokens":              llx.StringData(string(opts.HttpTokens)),
 		"httpEndpoint":            llx.StringData(string(opts.HttpEndpoint)),
 		"httpPutResponseHopLimit": hopLimit,

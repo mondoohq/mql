@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 import core
@@ -818,6 +818,13 @@ private vsphere.host @defaults("moid name") @root {
   // Counts every virtual machine assigned to the host whatever its power state,
   // including templates.
   vmCount() int
+  // Virtual machines registered on the host
+  //
+  // Every virtual machine assigned to the host whatever its power state,
+  // including templates, resolved against vsphere.datacenters[].vms. A virtual
+  // machine the connection cannot see is left out, so the list can be shorter
+  // than vmCount.
+  vms() []vsphere.vm
   // Last-boot timestamp + BIOS / firmware identity
   bootInfo() vsphere.host.bootInfo
   // Hardware identity: UUID, serial, asset/service tag, install date
