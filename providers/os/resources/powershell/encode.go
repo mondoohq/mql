@@ -122,6 +122,10 @@ const UTF8Output = "[Console]::OutputEncoding = [Text.Encoding]::UTF8; "
 // same as what Windows shows, and native tools run from the script write in
 // that code page, which is also what PowerShell decodes their output with.
 //
+// A tool that always writes UTF-8 (git, kubectl) is the exception: PowerShell
+// decodes what it pipes from one as the OEM code page. A script that reads such
+// a tool starts with UTF8Output instead.
+//
 // The variables live in a script block, so they can't clash with the script.
 const UTF8Stream = "&{$o=New-Object IO.StreamWriter([Console]::OpenStandardOutput());$o.AutoFlush=1;[Console]::SetOut($o);$e=New-Object IO.StreamWriter([Console]::OpenStandardError());$e.AutoFlush=1;[Console]::SetError($e)}; "
 
