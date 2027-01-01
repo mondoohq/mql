@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 import network
@@ -2241,6 +2241,15 @@ private aws.efs.filesystem @defaults("name id region") {
   // not scoped by a source-restricting condition. Null when the policy could
   // not be read.
   hasWildcardPolicy() bool
+  // AWS account IDs outside the file system's account that the file system policy names as principals
+  //
+  // Account IDs read from the principals of the Allow statements, sorted. A
+  // principal counts whether it is a bare account ID or an IAM ARN in that
+  // account. Conditions are not evaluated, so an account admitted only through
+  // a condition key such as aws:PrincipalOrgID is not listed, and a wildcard
+  // principal is reported by `hasWildcardPolicy`. Empty when the file system
+  // has no policy.
+  externalAccountPrincipals() []string
   // Performance mode: generalPurpose or maxIO
   performanceMode string
   // Throughput mode: bursting, provisioned, or elastic
@@ -13688,6 +13697,15 @@ private aws.eventbridge.schemaRegistry @defaults("name region") {
   // True when an Allow statement grants a wildcard principal access that is
   // not scoped by a source-restricting condition, such as `aws:PrincipalOrgID`.
   hasWildcardPolicy() bool
+  // AWS account IDs outside the schema registry's account that the resource policy names as principals
+  //
+  // Account IDs read from the principals of the Allow statements, sorted. A
+  // principal counts whether it is a bare account ID or an IAM ARN in that
+  // account. Conditions are not evaluated, so an account admitted only through
+  // a condition key such as aws:PrincipalOrgID is not listed, and a wildcard
+  // principal is reported by `hasWildcardPolicy`. Empty when the registry has
+  // no resource policy. Null when the policy could not be read.
+  externalAccountPrincipals() []string
 }
 
 // Amazon EventBridge event bus
@@ -16674,6 +16692,15 @@ private aws.s3.bucket.accessPoint @defaults("name networkOrigin") {
   // True when an Allow statement grants a wildcard principal access that is
   // not scoped by a source-restricting condition, such as `aws:PrincipalOrgID`.
   hasWildcardPolicy() bool
+  // AWS account IDs outside the access point's account that the access point policy names as principals
+  //
+  // Account IDs read from the principals of the Allow statements, sorted. A
+  // principal counts whether it is a bare account ID or an IAM ARN in that
+  // account. Conditions are not evaluated, so an account admitted only through
+  // a condition key such as aws:PrincipalOrgID is not listed, and a wildcard
+  // principal is reported by `hasWildcardPolicy`. Empty when the access point
+  // has no policy. Null when the policy could not be read.
+  externalAccountPrincipals() []string
   // Tags assigned to the access point
   tags() map[string]string
 }
@@ -17600,6 +17627,15 @@ private aws.backup.vault @defaults("name region") {
   // not scoped by a source-restricting condition. Null when the policy could
   // not be read.
   hasWildcardPolicy() bool
+  // AWS account IDs outside the vault's account that the vault access policy names as principals
+  //
+  // Account IDs read from the principals of the Allow statements, sorted. A
+  // principal counts whether it is a bare account ID or an IAM ARN in that
+  // account. Conditions are not evaluated, so an account admitted only through
+  // a condition key such as aws:PrincipalOrgID is not listed, and a wildcard
+  // principal is reported by `hasWildcardPolicy`. Empty when the vault has no
+  // access policy.
+  externalAccountPrincipals() []string
   // Type of the vault
   //
   // One of BACKUP_VAULT, LOGICALLY_AIR_GAPPED_BACKUP_VAULT,
@@ -21438,6 +21474,15 @@ private aws.ecr.repository @defaults("uri region") {
   // not scoped by a source-restricting condition. Null when the policy could
   // not be read.
   hasWildcardPolicy() bool
+  // AWS account IDs outside the repository's account that the repository policy names as principals
+  //
+  // Account IDs read from the principals of the Allow statements, sorted. A
+  // principal counts whether it is a bare account ID or an IAM ARN in that
+  // account. Conditions are not evaluated, so an account admitted only through
+  // a condition key such as aws:PrincipalOrgID is not listed, and a wildcard
+  // principal is reported by `hasWildcardPolicy`. Empty when the repository
+  // has no policy. Null when the policy could not be read.
+  externalAccountPrincipals() []string
   // Lifecycle policy for the repository
   lifecyclePolicy() aws.ecr.lifecyclePolicy
   // About text from catalog data (public repositories only)
@@ -34253,6 +34298,14 @@ private aws.glue.resourcePolicy @defaults("region createdAt") {
   // True when an Allow statement grants a wildcard principal access that is
   // not scoped by a source-restricting condition, such as `aws:PrincipalOrgID`.
   hasWildcardPolicy() bool
+  // AWS account IDs outside the Data Catalog's account that the resource policy names as principals
+  //
+  // Account IDs read from the principals of the Allow statements, sorted. A
+  // principal counts whether it is a bare account ID or an IAM ARN in that
+  // account. Conditions are not evaluated, so an account admitted only through
+  // a condition key such as aws:PrincipalOrgID is not listed, and a wildcard
+  // principal is reported by `hasWildcardPolicy`.
+  externalAccountPrincipals() []string
   // Date and time the policy was created
   createdAt time
   // Date and time the policy was last updated
@@ -40449,6 +40502,15 @@ private aws.bedrock.agentCore.gateway @defaults("name status protocolType") {
   // not scoped by a source-restricting condition. Null when the policy could
   // not be read.
   hasWildcardPolicy() bool
+  // AWS account IDs outside the gateway's account that the resource-based policy names as principals
+  //
+  // Account IDs read from the principals of the Allow statements, sorted. A
+  // principal counts whether it is a bare account ID or an IAM ARN in that
+  // account. Conditions are not evaluated, so an account admitted only through
+  // a condition key such as aws:PrincipalOrgID is not listed, and a wildcard
+  // principal is reported by `hasWildcardPolicy`. Empty when the gateway has
+  // no resource-based policy. Null when the policy could not be read.
+  externalAccountPrincipals() []string
   // Tags assigned to the gateway
   tags() map[string]string
   // CloudFormation stack that manages this gateway, if any
@@ -41045,6 +41107,15 @@ private aws.bedrock.agentCore.runtime @defaults("name version status") {
   // not scoped by a source-restricting condition. Null when the policy could
   // not be read.
   hasWildcardPolicy() bool
+  // AWS account IDs outside the agent runtime's account that the resource-based policy names as principals
+  //
+  // Account IDs read from the principals of the Allow statements, sorted. A
+  // principal counts whether it is a bare account ID or an IAM ARN in that
+  // account. Conditions are not evaluated, so an account admitted only through
+  // a condition key such as aws:PrincipalOrgID is not listed, and a wildcard
+  // principal is reported by `hasWildcardPolicy`. Empty when the agent runtime
+  // has no resource-based policy. Null when the policy could not be read.
+  externalAccountPrincipals() []string
   // Tags assigned to the agent runtime
   tags() map[string]string
   // CloudFormation stack that manages this runtime, if any
@@ -41108,6 +41179,16 @@ private aws.bedrock.agentCore.runtimeEndpoint @defaults("name status liveVersion
   // not scoped by a source-restricting condition. Null when the policy could
   // not be read.
   hasWildcardPolicy() bool
+  // AWS account IDs outside the runtime endpoint's account that the resource-based policy names as principals
+  //
+  // Account IDs read from the principals of the Allow statements, sorted. A
+  // principal counts whether it is a bare account ID or an IAM ARN in that
+  // account. Conditions are not evaluated, so an account admitted only through
+  // a condition key such as aws:PrincipalOrgID is not listed, and a wildcard
+  // principal is reported by `hasWildcardPolicy`. Empty when the runtime
+  // endpoint has no resource-based policy. Null when the policy could not be
+  // read.
+  externalAccountPrincipals() []string
   // Tags assigned to the runtime endpoint
   tags() map[string]string
 }
@@ -41621,6 +41702,15 @@ private aws.bedrock.customModel @defaults("modelArn modelName") {
   // True when an Allow statement grants a wildcard principal access that is
   // not scoped by a source-restricting condition.
   hasWildcardPolicy() bool
+  // AWS account IDs outside the custom model's account that the resource policy names as principals
+  //
+  // Account IDs read from the principals of the Allow statements, sorted. A
+  // principal counts whether it is a bare account ID or an IAM ARN in that
+  // account. Conditions are not evaluated, so an account admitted only through
+  // a condition key such as aws:PrincipalOrgID is not listed, and a wildcard
+  // principal is reported by `hasWildcardPolicy`. Empty when the model has no
+  // resource policy. Null when the policy could not be read.
+  externalAccountPrincipals() []string
   // On-demand deployments serving the model
   deployments() []aws.bedrock.customModelDeployment
   // Tags assigned to the custom model
@@ -42681,6 +42771,15 @@ private aws.qBusiness.application @defaults("name status identityType") {
   // not scoped by a source-restricting condition. Null when the policy could
   // not be read.
   hasWildcardPolicy() bool
+  // AWS account IDs outside the application's account that the resource-based policy names as principals
+  //
+  // Account IDs read from the principals of the Allow statements, sorted. A
+  // principal counts whether it is a bare account ID or an IAM ARN in that
+  // account. Conditions are not evaluated, so an account admitted only through
+  // a condition key such as aws:PrincipalOrgID is not listed, and a wildcard
+  // principal is reported by `hasWildcardPolicy`. Empty when the application
+  // has no resource-based policy. Null when the policy could not be read.
+  externalAccountPrincipals() []string
   // Data accessors that let independent software vendors query the application's content
   dataAccessors() []aws.qBusiness.dataAccessor
 }
@@ -44144,6 +44243,15 @@ private aws.s3vectors.vectorBucket @defaults("name region sseType") {
   // not scoped by a source-restricting condition. Null when the policy could
   // not be read.
   hasWildcardPolicy() bool
+  // AWS account IDs outside the vector bucket's account that the bucket policy names as principals
+  //
+  // Account IDs read from the principals of the Allow statements, sorted. A
+  // principal counts whether it is a bare account ID or an IAM ARN in that
+  // account. Conditions are not evaluated, so an account admitted only through
+  // a condition key such as aws:PrincipalOrgID is not listed, and a wildcard
+  // principal is reported by `hasWildcardPolicy`. Empty when the vector bucket
+  // has no policy. Null when the policy could not be read.
+  externalAccountPrincipals() []string
   // Tags assigned to the vector bucket
   tags() map[string]string
   // Vector indexes in the bucket
@@ -45824,6 +45932,15 @@ private aws.lex.bot @defaults("name type status") {
   // True when an Allow statement grants a wildcard principal access that is
   // not scoped by a source-restricting condition.
   hasWildcardPolicy() bool
+  // AWS account IDs outside the bot's account that the resource-based policy names as principals
+  //
+  // Account IDs read from the principals of the Allow statements, sorted. A
+  // principal counts whether it is a bare account ID or an IAM ARN in that
+  // account. Conditions are not evaluated, so an account admitted only through
+  // a condition key such as aws:PrincipalOrgID is not listed, and a wildcard
+  // principal is reported by `hasWildcardPolicy`. Empty when the bot has no
+  // resource-based policy.
+  externalAccountPrincipals() []string
   // Tags on the bot
   tags() map[string]string
 }
@@ -45929,6 +46046,15 @@ private aws.lex.botAlias @defaults("name status") {
   // True when an Allow statement grants a wildcard principal access that is
   // not scoped by a source-restricting condition.
   hasWildcardPolicy() bool
+  // AWS account IDs outside the bot alias's account that the resource-based policy names as principals
+  //
+  // Account IDs read from the principals of the Allow statements, sorted. A
+  // principal counts whether it is a bare account ID or an IAM ARN in that
+  // account. Conditions are not evaluated, so an account admitted only through
+  // a condition key such as aws:PrincipalOrgID is not listed, and a wildcard
+  // principal is reported by `hasWildcardPolicy`. Empty when the alias has no
+  // resource-based policy.
+  externalAccountPrincipals() []string
   // Tags on the alias
   tags() map[string]string
 }
@@ -46902,6 +47028,15 @@ private aws.comprehend.documentClassifier @defaults("name versionName status") {
   // True when an Allow statement grants a wildcard principal access that is
   // not scoped by a source-restricting condition.
   hasWildcardPolicy() bool
+  // AWS account IDs outside the classifier's account that the resource-based policy names as principals
+  //
+  // Account IDs read from the principals of the Allow statements, sorted. A
+  // principal counts whether it is a bare account ID or an IAM ARN in that
+  // account. Conditions are not evaluated, so an account admitted only through
+  // a condition key such as aws:PrincipalOrgID is not listed, and a wildcard
+  // principal is reported by `hasWildcardPolicy`. Empty when the classifier
+  // has no resource-based policy.
+  externalAccountPrincipals() []string
   // Tags on the classifier
   tags() map[string]string
 }
@@ -46987,6 +47122,15 @@ private aws.comprehend.entityRecognizer @defaults("name versionName status") {
   // True when an Allow statement grants a wildcard principal access that is
   // not scoped by a source-restricting condition.
   hasWildcardPolicy() bool
+  // AWS account IDs outside the recognizer's account that the resource-based policy names as principals
+  //
+  // Account IDs read from the principals of the Allow statements, sorted. A
+  // principal counts whether it is a bare account ID or an IAM ARN in that
+  // account. Conditions are not evaluated, so an account admitted only through
+  // a condition key such as aws:PrincipalOrgID is not listed, and a wildcard
+  // principal is reported by `hasWildcardPolicy`. Empty when the recognizer
+  // has no resource-based policy.
+  externalAccountPrincipals() []string
   // Tags on the recognizer
   tags() map[string]string
 }
@@ -48722,6 +48866,15 @@ private aws.oam.sink @defaults("name region") {
   // True when an Allow statement grants a wildcard principal access that is
   // not scoped by a source-restricting condition, such as `aws:PrincipalOrgID`.
   hasWildcardPolicy() bool
+  // AWS account IDs outside the sink's account that the resource policy names as principals
+  //
+  // Account IDs read from the principals of the Allow statements, sorted. A
+  // principal counts whether it is a bare account ID or an IAM ARN in that
+  // account. Conditions are not evaluated, so an account admitted only through
+  // a condition key such as aws:PrincipalOrgID is not listed, and a wildcard
+  // principal is reported by `hasWildcardPolicy`. Empty when the sink has no
+  // resource policy. Null when the policy could not be read.
+  externalAccountPrincipals() []string
 }
 
 // AWS Amplify Hosting

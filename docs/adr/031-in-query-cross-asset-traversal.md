@@ -476,6 +476,58 @@ runtime returns to that runtime, so a chain that crossed into another asset
 stays there. A resource that runtime already bound to a third asset keeps its
 binding, so a chain can cross more than one asset.
 
+**The inverse: the provider asks, the runtime answers.** An inverse field
+(ADR 030) lists the resources of a source type, on other assets, whose edge
+points at the resource the field is read on. Its provider says so in the
+field's implementation, `plugin.RelatedSources(&r.States, "terraform.state")`,
+and the runtime answers it. The answer has to come from the runtime, and the
+request has to come back from the provider as the field's answer rather than
+as a call the provider makes:
+
+- The records are on the source assets. Only `providers.Runtime` can reach
+  them.
+- A resource crosses the plugin boundary as a type and an id. Its binding to
+  another asset's runtime is a Go value in the host and cannot cross it. So a
+  provider that asked the host for the sources over a callback, and returned
+  them as its field's value, would hand back resources the host can no longer
+  place, and every `terraform.state` has the id `terraform.state`, so the
+  host could not tell them apart again.
+
+So the field answers with a request instead of data. `DataRes` carries it as
+`related_sources`, the source type, with null data. Inside the provider the
+request is the field's error value, the way `llx.Partial` carries coverage
+gaps (ADR 046 §8): code in the provider that reads the field
+learns that it cannot know the answer. `TValue.ToDataRes` turns it into the
+`DataRes`. A host that predates it reads null.
+
+`providers.Runtime` reads every field through `fieldContext`. When the answer
+is a request, the field's schema type must be a list of the type the request
+names, or the field fails; the runtime then answers from the records it can
+reach (`relatedSources` in `providers/related_resource.go`):
+
+- **The assets that reached this one.** A runtime connected through a
+  relationship or an `asset<root>` value remembers the runtime that reached it
+  (`resolvedFrom`). `terraform.state.hclRootModule.states` lists that state,
+  answered by that runtime, which is connected already.
+- **The assets of the recording.** Each one is connected to its recorded data
+  on the first read of a field of its resource, through the same
+  `connectedRuntime`.
+
+It answers null where neither holds another asset (no runtime reached this
+one, and the recording holds at most this asset), an empty list where they do
+and no record points here, and the list otherwise, each resource bound to its
+asset's runtime. The answer is neither recorded nor cached as this asset's
+data: in a recording it would read as resources of this asset, and it depends
+on what is reachable, which can grow during a run. The provider keeps the
+request like any field value, so reading the field again costs one plugin
+call and no work in the provider.
+
+A read that cannot bind, such as another provider reading the field through
+`ProviderCallback.GetData`, gets null.
+
+Only records the query can reach are read. The coordinator's runtimes across
+the process are not searched: a process can serve unrelated scans.
+
 ### 6. Top-level `_` is the connected asset's root
 
 Inside a block, `_` already names the block's binding (`mqlc/mqlc.go:1492`). At the
@@ -793,7 +845,11 @@ they land with the resolution they guard, in phase 7.
 - Replaying a recorded target needs that provider's `MockConnect`. The
   terraform provider has none yet, so a recorded configuration asset is not
   reachable through `hclSource` or `hclRootModule` today; the mechanism reads
-  the recording, and the provider is the gap.
+  the recording, and the provider is the gap. The same holds for a recorded
+  state reached through `terraform.rootModule.states`.
+- The plugin protocol grows by one field, `DataRes.related_sources`, and the
+  SDK by `plugin.RelatedSources`. A provider that does not call it sends
+  nothing new.
 
 ## Alternatives considered
 
@@ -816,6 +872,17 @@ they land with the resolution they guard, in phase 7.
 - **Connect when the field that returns a resource on another asset is read**
   (point 5c). Rejected: it connects for a null check, and an unreachable target
   would fail the field instead of the read.
+- **A provider-to-host callback that returns the sources of an inverse field**
+  (point 5c). Rejected: the provider would return them as its field's value,
+  and a resource crosses the plugin boundary as a type and an id, without the
+  binding to its asset. The field answers with a request the runtime fulfils.
+- **The runtime answers any field typed as a list of a resource type from the
+  edges that point here**, without the provider (point 5c). Rejected: one type
+  is used across call chains that mean different things, so a type rule is
+  not stable. The provider decides per field.
+- **Search every runtime of the coordinator for the sources of an inverse
+  field** (point 5c). Rejected: a process can serve unrelated scans, and the
+  inverse reads only records the query can reach.
 
 ## Resolved (from review)
 

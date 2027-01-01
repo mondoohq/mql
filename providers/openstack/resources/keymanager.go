@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -395,7 +395,7 @@ func (o *mqlOpenstack) secretOrders() ([]any, error) {
 			"errorReason":      llx.StringData(ord.ErrorReason),
 			"errorStatusCode":  llx.StringData(ord.ErrorStatusCode),
 			"orderRef":         llx.StringData(ord.OrderRef),
-			"meta":             llx.DictData(orderMetaToDict(ord.Meta)),
+			"meta":             dictData(orderMetaToDict(ord.Meta)),
 			"createdAt":        llx.TimeDataPtr(timePtr(ord.Created)),
 			"updatedAt":        llx.TimeDataPtr(timePtr(ord.Updated)),
 		})
@@ -534,7 +534,7 @@ func loadKeymanagerACL(runtime *plugin.Runtime, kind, id string, field *plugin.T
 	synth := "openstack.keymanager.acl/" + kind + "/" + id
 	res, err := CreateResource(runtime, "openstack.keymanager.acl", map[string]*llx.RawData{
 		"__id":    llx.StringData(synth),
-		"entries": llx.DictData(entries),
+		"entries": dictData(entries),
 	})
 	if err != nil {
 		return nil, err

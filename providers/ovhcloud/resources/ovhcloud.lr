@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 import core
@@ -1161,6 +1161,15 @@ private ovhcloud.cloud.project.database @defaults("description engine version") 
   // Set on Kafka: each rule gives a user name a permission on a schema
   // registry resource. Empty on other engines.
   schemaRegistryAcls() []ovhcloud.cloud.project.database.schemaRegistryAcl
+  // Databases created in the engine of the service
+  //
+  // Set on PostgreSQL, MySQL and ClickHouse. Empty on other engines.
+  logicalDatabases() []ovhcloud.cloud.project.database.logicalDatabase
+  // Connection pools of the service
+  //
+  // Set on PostgreSQL: each pool accepts connections on its own port for one
+  // database of the service. Empty on other engines.
+  connectionPools() []ovhcloud.cloud.project.database.connectionPool
 }
 
 // Managed database user
@@ -1268,6 +1277,66 @@ private ovhcloud.cloud.project.database.schemaRegistryAcl @defaults("username re
   // The user of the service whose `username` equals the `username` of the
   // rule. Null when the service has no user with that name.
   user() ovhcloud.cloud.project.database.user
+}
+
+// Database of a managed database service
+//
+// A database created in the engine of a managed PostgreSQL, MySQL or
+// ClickHouse service, with its `name` and whether it was created by default.
+// Use `connectionPools` to list the connection pools of the service that use
+// the database.
+private ovhcloud.cloud.project.database.logicalDatabase @defaults("name isDefault") {
+  // Database identifier
+  id string
+  // Database name
+  name string
+  // Whether the database was created by default
+  isDefault bool
+  // Connection pools that use the database
+  //
+  // The `connectionPools` of the service whose `database` is this database.
+  // Empty on engines other than PostgreSQL.
+  connectionPools() []ovhcloud.cloud.project.database.connectionPool
+}
+
+// PostgreSQL connection pool
+//
+// A connection pool of a managed PostgreSQL service: the `port` it accepts
+// connections on, its connection `mode` and `sslMode`, the `database` it
+// connects to and the `user` allowed to connect. Use `allowsAllUsers` to find
+// pools that name no user, for example
+// `databases { connectionPools.where(allowsAllUsers) { name database.name } }`.
+// The connection URI of the pool is never read.
+private ovhcloud.cloud.project.database.connectionPool @defaults("name mode port") {
+  // Connection pool identifier
+  id string
+  // Connection pool name
+  name string
+  // Connection mode of the pool
+  //
+  // Values include `session`, `statement` and `transaction`.
+  mode string
+  // Port of the connection pool
+  port int
+  // SSL connection mode of the pool
+  //
+  // Values include `require`. Null when the API reports none.
+  sslMode string
+  // Database the pool connects to
+  //
+  // Null when the service lists no database with the identifier the pool
+  // names.
+  database() ovhcloud.cloud.project.database.logicalDatabase
+  // User allowed to connect to the pool
+  //
+  // Null when the pool names no user, see `allowsAllUsers`, or when the
+  // service lists no user with the identifier the pool names.
+  user() ovhcloud.cloud.project.database.user
+  // Whether the pool names no user
+  //
+  // The API describes a pool without a user as one that all the users of the
+  // service are allowed to connect to.
+  allowsAllUsers bool
 }
 
 // Public Cloud block storage volume

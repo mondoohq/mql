@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 
@@ -361,6 +362,9 @@ func (a *mqlAzureSubscriptionPostgreSqlService) flexibleServers() ([]any, error)
 				return nil, err
 			}
 
+			fsProps := orZero(dbServer.Properties)
+			fsEncryption := orZero(fsProps.DataEncryption)
+			fsStorage := orZero(fsProps.Storage)
 			mqlAzurePostgresServer, err := CreateResource(a.MqlRuntime, "azure.subscription.postgreSqlService.flexibleServer",
 				map[string]*llx.RawData{
 					"id":                           llx.StringDataPtr(dbServer.ID),
@@ -382,25 +386,31 @@ func (a *mqlAzureSubscriptionPostgreSqlService) flexibleServers() ([]any, error)
 					"principalId":                  llx.StringDataPtr(identityPrincipalId),
 					"tenantId":                     llx.StringDataPtr(identityTenantId),
 
-					"fullVersion":             llx.StringDataPtr(fullVersion),
-					"administratorLogin":      llx.StringDataPtr(administratorLogin),
-					"state":                   llx.StringDataPtr(state),
-					"availabilityZone":        llx.StringDataPtr(availabilityZone),
-					"highAvailabilityMode":    llx.StringDataPtr(haMode),
-					"highAvailabilityState":   llx.StringDataPtr(haState),
-					"standbyAvailabilityZone": llx.StringDataPtr(standbyAvailabilityZone),
-					"storageSizeGB":           llx.IntDataPtr(storageSizeGB),
-					"storageAutoGrow":         llx.StringDataPtr(storageAutoGrow),
-					"storageTier":             llx.StringDataPtr(storageTier),
-					"storageType":             llx.StringDataPtr(storageType),
-					"storageIops":             llx.IntDataPtr(storageIops),
-					"storageThroughput":       llx.IntDataPtr(storageThroughput),
-					"skuName":                 llx.StringDataPtr(skuName),
-					"skuTier":                 llx.StringDataPtr(skuTier),
-					"replicationRole":         llx.StringDataPtr(replicationRole),
-					"entraTenantId":           llx.StringDataPtr(entraTenantId),
-					"maintenanceWindow":       llx.DictData(maintenanceWindow),
-					"maintenanceSchedule":     maintenanceSchedule,
+					"immutableBackupEnabled":               llx.BoolDataPtr(enabledStatePtr(orZero(fsProps.Backup).ImmutableBackup)),
+					"primaryEncryptionFederatedClientId":   llx.StringDataPtr(fsEncryption.PrimaryFederatedIdentityClientID),
+					"geoBackupEncryptionFederatedClientId": llx.StringDataPtr(fsEncryption.GeoBackupFederatedIdentityClientID),
+					"fipsModeEnabled":                      llx.BoolDataPtr(enabledStatePtr(fsProps.FipsMode)),
+					"storageAutoGrowIncrementPercent":      llx.IntDataPtr(fsStorage.AutoGrowIncrementPercent),
+					"storageAutoGrowMaxSizeMb":             llx.IntDataPtr(fsStorage.AutoGrowMaxThresholdMb),
+					"fullVersion":                          llx.StringDataPtr(fullVersion),
+					"administratorLogin":                   llx.StringDataPtr(administratorLogin),
+					"state":                                llx.StringDataPtr(state),
+					"availabilityZone":                     llx.StringDataPtr(availabilityZone),
+					"highAvailabilityMode":                 llx.StringDataPtr(haMode),
+					"highAvailabilityState":                llx.StringDataPtr(haState),
+					"standbyAvailabilityZone":              llx.StringDataPtr(standbyAvailabilityZone),
+					"storageSizeGB":                        llx.IntDataPtr(storageSizeGB),
+					"storageAutoGrow":                      llx.StringDataPtr(storageAutoGrow),
+					"storageTier":                          llx.StringDataPtr(storageTier),
+					"storageType":                          llx.StringDataPtr(storageType),
+					"storageIops":                          llx.IntDataPtr(storageIops),
+					"storageThroughput":                    llx.IntDataPtr(storageThroughput),
+					"skuName":                              llx.StringDataPtr(skuName),
+					"skuTier":                              llx.StringDataPtr(skuTier),
+					"replicationRole":                      llx.StringDataPtr(replicationRole),
+					"entraTenantId":                        llx.StringDataPtr(entraTenantId),
+					"maintenanceWindow":                    llx.DictData(maintenanceWindow),
+					"maintenanceSchedule":                  maintenanceSchedule,
 				})
 			if err != nil {
 				return nil, err
@@ -1079,4 +1089,127 @@ func postgresFullVersion(version, minorVersion *string) *string {
 func (a *mqlAzureSubscriptionPostgreSqlServiceFlexibleServer) diagnosticSettings() ([]any, error) {
 	conn := a.MqlRuntime.Connection.(*connection.AzureConnection)
 	return getDiagnosticSettings(a.Id.Data, a.MqlRuntime, conn)
+}
+
+func (a *mqlAzureSubscriptionPostgreSqlServiceFlexibleServer) maintenanceEvents() ([]any, error) {
+	conn, err := azureConn(a.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	resourceID, err := ParseResourceID(a.Id.Data)
+	if err != nil {
+		return nil, err
+	}
+	server, err := resourceID.Component("flexibleServers")
+	if err != nil {
+		return nil, err
+	}
+	client, err := flexible.NewMaintenanceEventsClient(resourceID.SubscriptionID, conn.Token(), &arm.ClientOptions{
+		ClientOptions: conn.ClientOptions(),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return listPagedWithPermission(a.MqlRuntime, &a.MaintenanceEvents, "PostgreSQL maintenance events",
+		"Microsoft.DBforPostgreSQL/flexibleServers/maintenanceEvents/GetMaintenanceEvent/read",
+		client.NewListPager(resourceID.ResourceGroup, server, nil),
+		func(page flexible.MaintenanceEventsClientListResponse) []*flexible.MaintenanceEventResource {
+			return page.Value
+		},
+		postgresMaintenanceEventToMql)
+}
+
+func (a *mqlAzureSubscriptionPostgreSqlServiceFlexibleServerMaintenanceEvent) id() (string, error) {
+	return a.Id.Data, nil
+}
+
+func postgresMaintenanceEventToMql(runtime *plugin.Runtime, e *flexible.MaintenanceEventResource) (plugin.Resource, error) {
+	p := orZero(e.Properties)
+	return CreateResource(runtime, ResourceAzureSubscriptionPostgreSqlServiceFlexibleServerMaintenanceEvent, map[string]*llx.RawData{
+		"id":                 llx.StringDataPtr(e.ID),
+		"name":               llx.StringDataPtr(e.Name),
+		"eventId":            llx.StringDataPtr(p.MaintenanceEventID),
+		"maintenanceType":    llx.StringDataPtr(stringEnumPtr(p.MaintenanceType)),
+		"status":             llx.StringDataPtr(stringEnumPtr(p.Status)),
+		"description":        llx.StringDataPtr(p.Description),
+		"startsAt":           llx.TimeDataPtr(p.StartTime),
+		"endsAt":             llx.TimeDataPtr(p.EndTime),
+		"originallyStartsAt": llx.TimeDataPtr(p.OriginalStartTime),
+		"rescheduledFrom":    llx.TimeDataPtr(p.RescheduledFrom),
+		"deferrable":         llx.BoolDataPtr(p.Deferrable),
+		"deferralDeadline":   llx.TimeDataPtr(p.DeferralDeadline),
+		"estimatedDowntime":  llx.StringDataPtr(p.EstimatedDowntime),
+		"updatedAt":          llx.TimeDataPtr(p.LastUpdatedTime),
+	})
+}
+
+func (a *mqlAzureSubscriptionPostgreSqlServiceFlexibleServer) majorVersionUpgradePrechecks() ([]any, error) {
+	conn, err := azureConn(a.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	resourceID, err := ParseResourceID(a.Id.Data)
+	if err != nil {
+		return nil, err
+	}
+	server, err := resourceID.Component("flexibleServers")
+	if err != nil {
+		return nil, err
+	}
+	client, err := flexible.NewMajorVersionUpgradePrecheckClient(resourceID.SubscriptionID, conn.Token(), &arm.ClientOptions{
+		ClientOptions: conn.ClientOptions(),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return listPagedWithPermission(a.MqlRuntime, &a.MajorVersionUpgradePrechecks, "PostgreSQL major version upgrade prechecks",
+		"Microsoft.DBforPostgreSQL/flexibleServers/majorVersionUpgradePrecheck/read",
+		client.NewListPager(resourceID.ResourceGroup, server, nil),
+		func(page flexible.MajorVersionUpgradePrecheckClientListResponse) []*flexible.MajorVersionUpgradePrecheckResource {
+			return page.Value
+		},
+		postgresUpgradePrecheckToMql)
+}
+
+func (a *mqlAzureSubscriptionPostgreSqlServiceFlexibleServerMajorVersionUpgradePrecheck) id() (string, error) {
+	return a.Id.Data, nil
+}
+
+func postgresUpgradePrecheckToMql(runtime *plugin.Runtime, c *flexible.MajorVersionUpgradePrecheckResource) (plugin.Resource, error) {
+	p := orZero(c.Properties)
+	result := orZero(p.PrecheckResult)
+	errorMessages := []any{}
+	for _, e := range result.ErrorInfo {
+		if e != nil && e.ErrorMessage != nil {
+			errorMessages = append(errorMessages, *e.ErrorMessage)
+		}
+	}
+	policies := []any{}
+	for i, d := range p.PolicyDetails {
+		if d == nil {
+			continue
+		}
+		policy, err := CreateResource(runtime, ResourceAzureSubscriptionPostgreSqlServiceFlexibleServerMajorVersionUpgradePrecheckPolicy, map[string]*llx.RawData{
+			"__id":         llx.StringData(fmt.Sprintf("%s/policies/%d", convert.ToValue(c.ID), i)),
+			"name":         llx.StringDataPtr(d.PolicyName),
+			"description":  llx.StringDataPtr(d.PolicyDescription),
+			"passed":       llx.BoolDataPtr(d.Passed),
+			"errorCode":    llx.IntDataPtr(d.ErrorCode),
+			"errorMessage": llx.StringDataPtr(d.ErrorMessage),
+		})
+		if err != nil {
+			return nil, err
+		}
+		policies = append(policies, policy)
+	}
+	return CreateResource(runtime, ResourceAzureSubscriptionPostgreSqlServiceFlexibleServerMajorVersionUpgradePrecheck, map[string]*llx.RawData{
+		"id":            llx.StringDataPtr(c.ID),
+		"name":          llx.StringDataPtr(c.Name),
+		"status":        llx.StringDataPtr(stringEnumPtr(p.Status)),
+		"targetVersion": llx.StringDataPtr(p.TargetVersion),
+		"sourceVersion": llx.StringDataPtr(orZero(result.UpgradeSequence).SourceVersion),
+		"createdAt":     llx.TimeDataPtr(p.CreateTime),
+		"errors":        llx.ArrayData(errorMessages, types.String),
+		"policies":      llx.ArrayData(policies, types.Resource(ResourceAzureSubscriptionPostgreSqlServiceFlexibleServerMajorVersionUpgradePrecheckPolicy)),
+	})
 }

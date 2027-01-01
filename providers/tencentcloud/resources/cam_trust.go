@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -41,8 +41,10 @@ func policyKey(m map[string]any, key string) (any, bool) {
 	return nil, false
 }
 
+// malformedTrustPolicy is the error for a policy document, a role's trust
+// policy or a bucket policy, that does not have the structure of a policy.
 func malformedTrustPolicy(format string, a ...any) error {
-	return llx.MalformedData(fmt.Errorf("cannot read the trust policy: "+format, a...))
+	return llx.MalformedData(fmt.Errorf("cannot read the policy document: "+format, a...))
 }
 
 // policyStrings reads a value that is one string or a list of strings.

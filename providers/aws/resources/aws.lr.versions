@@ -1,4 +1,4 @@
-# Copyright Mondoo, Inc. 2024, 2026
+# Copyright Mondoo, Inc. 2024, 2027
 # SPDX-License-Identifier: BUSL-1.1
 
 aws 11.15.2
@@ -1240,6 +1240,7 @@ aws.backup.vault.arn 11.15.2
 aws.backup.vault.createdAt 11.15.2
 aws.backup.vault.encryptionKey 13.12.1
 aws.backup.vault.encryptionKeyType 14.1.1
+aws.backup.vault.externalAccountPrincipals 14.36.1
 aws.backup.vault.hasWildcardPolicy 14.17.1
 aws.backup.vault.isPublic 13.37.1
 aws.backup.vault.locked 11.15.2
@@ -1680,6 +1681,7 @@ aws.bedrock.agentCore.gateway.cloudformationStack 14.27.2
 aws.bedrock.agentCore.gateway.createdAt 13.31.2
 aws.bedrock.agentCore.gateway.description 13.31.2
 aws.bedrock.agentCore.gateway.exceptionLevel 14.5.6
+aws.bedrock.agentCore.gateway.externalAccountPrincipals 14.36.1
 aws.bedrock.agentCore.gateway.gatewayUrl 13.31.2
 aws.bedrock.agentCore.gateway.hasWildcardPolicy 14.17.1
 aws.bedrock.agentCore.gateway.iamRole 13.31.2
@@ -1956,6 +1958,7 @@ aws.bedrock.agentCore.runtime.description 13.31.2
 aws.bedrock.agentCore.runtime.endpoints 13.31.2
 aws.bedrock.agentCore.runtime.environmentVariableNames 14.6.2
 aws.bedrock.agentCore.runtime.environmentVariables 13.31.2
+aws.bedrock.agentCore.runtime.externalAccountPrincipals 14.36.1
 aws.bedrock.agentCore.runtime.failureReason 14.6.2
 aws.bedrock.agentCore.runtime.hasWildcardPolicy 14.17.1
 aws.bedrock.agentCore.runtime.iamRole 13.31.2
@@ -1995,6 +1998,7 @@ aws.bedrock.agentCore.runtimeEndpoint.agentRuntimeArn 13.31.2
 aws.bedrock.agentCore.runtimeEndpoint.arn 13.31.2
 aws.bedrock.agentCore.runtimeEndpoint.createdAt 13.31.2
 aws.bedrock.agentCore.runtimeEndpoint.description 13.31.2
+aws.bedrock.agentCore.runtimeEndpoint.externalAccountPrincipals 14.36.1
 aws.bedrock.agentCore.runtimeEndpoint.hasWildcardPolicy 14.17.1
 aws.bedrock.agentCore.runtimeEndpoint.id 13.31.2
 aws.bedrock.agentCore.runtimeEndpoint.isPublic 14.5.6
@@ -2066,6 +2070,7 @@ aws.bedrock.customModel.cloudformationStack 14.27.2
 aws.bedrock.customModel.createdAt 14.27.2
 aws.bedrock.customModel.customizationType 13.10.0
 aws.bedrock.customModel.deployments 14.30.1
+aws.bedrock.customModel.externalAccountPrincipals 14.36.1
 aws.bedrock.customModel.failureMessage 14.27.2
 aws.bedrock.customModel.hasWildcardPolicy 14.17.1
 aws.bedrock.customModel.isPublic 13.48.2
@@ -3594,6 +3599,7 @@ aws.comprehend.documentClassifier 14.23.5
 aws.comprehend.documentClassifier.accuracy 14.23.5
 aws.comprehend.documentClassifier.arn 14.23.5
 aws.comprehend.documentClassifier.endedAt 14.23.5
+aws.comprehend.documentClassifier.externalAccountPrincipals 14.36.1
 aws.comprehend.documentClassifier.f1Score 14.23.5
 aws.comprehend.documentClassifier.flywheel 14.23.5
 aws.comprehend.documentClassifier.hasWildcardPolicy 14.23.5
@@ -3646,6 +3652,7 @@ aws.comprehend.entityRecognizer 14.23.5
 aws.comprehend.entityRecognizer.arn 14.23.5
 aws.comprehend.entityRecognizer.endedAt 14.23.5
 aws.comprehend.entityRecognizer.entityTypes 14.23.5
+aws.comprehend.entityRecognizer.externalAccountPrincipals 14.36.1
 aws.comprehend.entityRecognizer.f1Score 14.23.5
 aws.comprehend.entityRecognizer.flywheel 14.23.5
 aws.comprehend.entityRecognizer.hasWildcardPolicy 14.23.5
@@ -5914,6 +5921,7 @@ aws.ecr.repository.catalogDescription 11.16.1
 aws.ecr.repository.cloudformationStack 13.39.2
 aws.ecr.repository.createdAt 11.15.2
 aws.ecr.repository.encryptionType 11.15.2
+aws.ecr.repository.externalAccountPrincipals 14.36.1
 aws.ecr.repository.hasWildcardPolicy 14.17.1
 aws.ecr.repository.imageScanOnPush 11.15.2
 aws.ecr.repository.imageTagMutability 11.15.2
@@ -6363,6 +6371,7 @@ aws.efs.filesystem.createdAt 11.15.2
 aws.efs.filesystem.creationToken 13.39.2
 aws.efs.filesystem.encrypted 11.15.2
 aws.efs.filesystem.externalAccessFindings 14.16.1
+aws.efs.filesystem.externalAccountPrincipals 14.36.1
 aws.efs.filesystem.fileSystemPolicy 11.15.2
 aws.efs.filesystem.fileSystemProtection 13.12.1
 aws.efs.filesystem.hasWildcardPolicy 14.17.1
@@ -7600,6 +7609,7 @@ aws.eventbridge.schedules 13.1.1
 aws.eventbridge.schemaRegistries 14.34.1
 aws.eventbridge.schemaRegistry 14.34.1
 aws.eventbridge.schemaRegistry.arn 14.34.1
+aws.eventbridge.schemaRegistry.externalAccountPrincipals 14.36.1
 aws.eventbridge.schemaRegistry.hasWildcardPolicy 14.34.1
 aws.eventbridge.schemaRegistry.name 14.34.1
 aws.eventbridge.schemaRegistry.policy 14.34.1
@@ -7914,6 +7924,7 @@ aws.glue.mlTransforms 14.35.1
 aws.glue.resourcePolicies 13.26.3
 aws.glue.resourcePolicy 13.26.3
 aws.glue.resourcePolicy.createdAt 13.26.3
+aws.glue.resourcePolicy.externalAccountPrincipals 14.36.1
 aws.glue.resourcePolicy.hasWildcardPolicy 14.35.1
 aws.glue.resourcePolicy.policyHash 13.26.3
 aws.glue.resourcePolicy.policyInJson 13.26.3
@@ -9505,6 +9516,7 @@ aws.lex.bot.childDirected 14.23.5
 aws.lex.bot.createdAt 14.23.5
 aws.lex.bot.description 14.23.5
 aws.lex.bot.errorLoggingEnabled 14.23.5
+aws.lex.bot.externalAccountPrincipals 14.36.1
 aws.lex.bot.failureReasons 14.23.5
 aws.lex.bot.hasWildcardPolicy 14.23.5
 aws.lex.bot.iamRole 14.23.5
@@ -9534,6 +9546,7 @@ aws.lex.botAlias.audioLogSettings 14.23.5
 aws.lex.botAlias.bot 14.23.5
 aws.lex.botAlias.createdAt 14.23.5
 aws.lex.botAlias.description 14.23.5
+aws.lex.botAlias.externalAccountPrincipals 14.36.1
 aws.lex.botAlias.hasWildcardPolicy 14.23.5
 aws.lex.botAlias.id 14.23.5
 aws.lex.botAlias.localeSetting 14.23.5
@@ -10828,6 +10841,7 @@ aws.novaAct.workflowRun.workflowDefinitionName 14.23.5
 aws.oam 14.34.1
 aws.oam.sink 14.34.1
 aws.oam.sink.arn 14.34.1
+aws.oam.sink.externalAccountPrincipals 14.36.1
 aws.oam.sink.hasWildcardPolicy 14.34.1
 aws.oam.sink.id 14.34.1
 aws.oam.sink.name 14.34.1
@@ -11417,6 +11431,7 @@ aws.qBusiness.application.dataAccessors 14.6.5
 aws.qBusiness.application.dataSources 13.31.2
 aws.qBusiness.application.defaultSubscriptionType 14.6.5
 aws.qBusiness.application.description 13.31.2
+aws.qBusiness.application.externalAccountPrincipals 14.36.1
 aws.qBusiness.application.hasWildcardPolicy 14.17.1
 aws.qBusiness.application.iamOidcProvider 14.6.5
 aws.qBusiness.application.iamRole 13.31.2
@@ -13050,6 +13065,7 @@ aws.s3.bucket.accessPoint.arn 13.26.2
 aws.s3.bucket.accessPoint.blockPublicAccess 13.53.4
 aws.s3.bucket.accessPoint.bucket 13.26.2
 aws.s3.bucket.accessPoint.bucketAccountId 13.26.2
+aws.s3.bucket.accessPoint.externalAccountPrincipals 14.36.1
 aws.s3.bucket.accessPoint.hasWildcardPolicy 14.35.1
 aws.s3.bucket.accessPoint.name 13.26.2
 aws.s3.bucket.accessPoint.networkOrigin 13.26.2
@@ -13222,6 +13238,7 @@ aws.s3vectors.index.vectorBucket 14.6.5
 aws.s3vectors.vectorBucket 14.6.5
 aws.s3vectors.vectorBucket.arn 14.6.5
 aws.s3vectors.vectorBucket.createdAt 14.6.5
+aws.s3vectors.vectorBucket.externalAccountPrincipals 14.36.1
 aws.s3vectors.vectorBucket.hasWildcardPolicy 14.17.1
 aws.s3vectors.vectorBucket.indexes 14.6.5
 aws.s3vectors.vectorBucket.isPublic 14.6.5

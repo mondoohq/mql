@@ -40,8 +40,8 @@ github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/containerinstance/armconta
 github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/containerinstance/armcontainerinstance/v4 v4.0.0/go.mod h1:hhkRxFolUwgJdGTiqSiLHSSM0zj84UZLofCpCVn1PBc=
 github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/containerregistry/armcontainerregistry/v3 v3.1.0 h1:0vZ2Tl2Oq8BRWa/LItGevOv+k0bZA/RtEehCC/hmOzU=
 github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/containerregistry/armcontainerregistry/v3 v3.1.0/go.mod h1:AMPDhwimUjX7gB/pm07y7b4xAJW99uoQGOkraVMUGd8=
-github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/containerservice/armcontainerservice/v9 v9.8.0 h1:IIMRGsAy4amvWeVahf0rjfYgaK8hfrikecrj2wD01RM=
-github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/containerservice/armcontainerservice/v9 v9.8.0/go.mod h1:AUvW4aYk9PVLP14x2drKz+/lE8r3/Q32VQKczUDSrdE=
+github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/containerservice/armcontainerservice/v10 v10.0.0 h1:7x1lCP4nSfHo+VeV33e8ep/N6OV9BvDpvY7Y4Ri2PQo=
+github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/containerservice/armcontainerservice/v10 v10.0.0/go.mod h1:miVMPVudJJdKP6TPsM9oNakJMTUdYafWu8LVmsckkns=
 github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/cosmos/armcosmos/v4 v4.1.0 h1:bU8JUTtV4v0dScFasQiyeYHVY5P12RvFgjfivaTwm7Q=
 github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/cosmos/armcosmos/v4 v4.1.0/go.mod h1:hvhrTP5rsoqDO2jCI2vIIK18OpQ0Jz9ozMMQLH+La2Q=
 github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/cosmosforpostgresql/armcosmosforpostgresql v1.1.0 h1:TyXI0pf9V67/vn7Vo2BebOz4B/fLj9Kt3UcrQBXMrvE=
@@ -84,6 +84,8 @@ github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/logic/armlogic v1.2.0 h1:E
 github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/logic/armlogic v1.2.0/go.mod h1:TsM36SmGxYC24DiOTR9wPuBj5HYphihMC6xlnX536bE=
 github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/machinelearning/armmachinelearning/v4 v4.0.0 h1:H5ykGRBhX8CJKpB2tiRVut1DPbH7BnYKQ+orFTD7+JY=
 github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/machinelearning/armmachinelearning/v4 v4.0.0/go.mod h1:nivJvZio5SHpEASAk8LKIueqs7zEHU+iRLKWbx3Xi10=
+github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/machinelearning/armmachinelearning/v5 v5.0.0 h1:Fsz3QzglcXsWg8JJVVu7z2K/IvwQ5eIbMOkgQjxcuks=
+github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/machinelearning/armmachinelearning/v5 v5.0.0/go.mod h1:sHCjBqsVklWfUfTVd3oAI6qhVBPqqse63wL6XFqpXWM=
 github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/managedservices/armmanagedservices v0.7.0 h1:dwmV8G0tLD17J+LcTirpFmNKvZBLLuErtGR0h6h8n2c=
 github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/managedservices/armmanagedservices v0.7.0/go.mod h1:UmV8UnyCQ+05EvopWqF6CQsFWI5FWcp/AXGVkJguv9E=
 github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/managementgroups/armmanagementgroups/v2 v2.0.0 h1:cS5VjOdxqyldaMld1AGGbVQ8gobVgcXoHT/Zwucl88E=
@@ -100,8 +102,8 @@ github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/mysql/armmysqlflexibleserv
 github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/mysql/armmysqlflexibleservers/v2 v2.0.0/go.mod h1:LSdxfHhUzKllvM+sYDf1wrcQrbInrF4iXJ/NMk7fK90=
 github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/netapp/armnetapp/v12 v12.0.1 h1:l2JuHSrVcoArOdeY70L/6UOKrR6Tp+uPgswF/24K+zw=
 github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/netapp/armnetapp/v12 v12.0.1/go.mod h1:BVBC5fRBHhQl3SV0DNxzHrlQ9tAhZccWhfp2q585uBA=
-github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/network/armnetwork/v12 v12.2.0 h1:3usEfQIPTuVbYde8pKA1w/+JgW1dD6pMDlzjyYWYcnU=
-github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/network/armnetwork/v12 v12.2.0/go.mod h1:N3YidMpcwUxk0z0SgLXgLcCIrjEzkQkz7vV7WhtEOhE=
+github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/network/armnetwork/v13 v13.0.0 h1:k2IU95P3uN3llFh6KVf8kIxTJti36Aif+7fU5RgQ+H0=
+github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/network/armnetwork/v13 v13.0.0/go.mod h1:aZ0RL9GDPTI1CYx/sxlLnNQ9n5c0eX/MI3dfDreCzUc=
 github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/operationalinsights/armoperationalinsights/v3 v3.1.0 h1:CBqlmxIq4AI8EXT2mc+eXGcizhkS+WZ+p6bHWV7zQwM=
 github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/operationalinsights/armoperationalinsights/v3 v3.1.0/go.mod h1:31skaPL8vfgynBzZ8ge8IdNT13G/CDlRfoSiI6TpTCA=
 github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/policyinsights/armpolicyinsights v0.10.0 h1:AzaqGJAacR0jIOJ8MQy3VZ1IHv00DW7bneMA7hx6PXk=
@@ -152,6 +154,8 @@ github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/signalr/armsignalr v1.2.0 
 github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/signalr/armsignalr v1.2.0/go.mod h1:tzUx/enAY8RSmQhRq02uVZFeRJxdGYT6BqXwHiHoOcU=
 github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/sql/armsql v1.2.0 h1:S087deZ0kP1RUg4pU7w9U9xpUedTCbOtz+mnd0+hrkQ=
 github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/sql/armsql v1.2.0/go.mod h1:B4cEyXrWBmbfMDAPnpJ1di7MAt5DKP57jPEObAvZChg=
+github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/sqlvirtualmachine/armsqlvirtualmachine v1.0.0 h1:G9i4Azxnf6+kkHc0WofFEpfQnmXDTYeKUpwuyV3Z+oo=
+github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/sqlvirtualmachine/armsqlvirtualmachine v1.0.0/go.mod h1:XD6uqVbqXmT2VpsHfPY9YuaacNHd8gF23Ore3RMTtFU=
 github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/storage/armstorage v1.8.1 h1:/Zt+cDPnpC3OVDm/JKLOs7M2DKmLRIIp3XIx9pHHiig=
 github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/storage/armstorage v1.8.1/go.mod h1:Ng3urmn6dYe8gnbCMoHHVl5APYz2txho3koEkV2o2HA=
 github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/storage/armstorage/v4 v4.3.0 h1:ziTTNNlj/MyXkkXPE0Cd0xGKq3/HISdr8JVTc4Bb9zA=
