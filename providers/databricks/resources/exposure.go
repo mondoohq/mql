@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -35,6 +35,16 @@ func workspacePublicAccess(cloud, pasID string, pas *provisioning.PrivateAccessS
 		return true, true
 	}
 	return false, false
+}
+
+// workspaceCloud names the cloud a workspace runs on. The account API leaves the
+// cloud blank for some workspaces on AWS and still reports their AWS region,
+// which no other cloud has.
+func workspaceCloud(cloud, awsRegion string) string {
+	if cloud == "" && awsRegion != "" {
+		return "aws"
+	}
+	return cloud
 }
 
 // ipAccessListsAdmitInternet reports whether a workspace's IP access lists let
@@ -131,7 +141,7 @@ func (r *mqlDatabricksWorkspace) publicNetworkAccess() (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	public, known := workspacePublicAccess(r.Cloud.Data, r.cachePrivateAccessSettingsId, pas)
+	public, known := workspacePublicAccess(workspaceCloud(r.Cloud.Data, r.AwsRegion.Data), r.cachePrivateAccessSettingsId, pas)
 	if !known {
 		r.PublicNetworkAccess.State = plugin.StateIsSet | plugin.StateIsNull
 		return false, nil
@@ -147,7 +157,7 @@ func (r *mqlDatabricksWorkspace) internetReachable() (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	public, known := workspacePublicAccess(r.Cloud.Data, r.cachePrivateAccessSettingsId, pas)
+	public, known := workspacePublicAccess(workspaceCloud(r.Cloud.Data, r.AwsRegion.Data), r.cachePrivateAccessSettingsId, pas)
 	if !known {
 		r.InternetReachable.State = plugin.StateIsSet | plugin.StateIsNull
 		return false, nil

@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/oracle/oci-go-sdk/v65/common"
 	"github.com/oracle/oci-go-sdk/v65/objectstorage"
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
@@ -91,10 +92,6 @@ func (o *mqlOciObjectStorage) buckets() ([]any, error) {
 			var res []any
 			for i := range buckets {
 				bucket := buckets[i]
-
-				if conn.Filters.IsFilteredOutByTags(bucket.FreeformTags, bucket.DefinedTags) {
-					continue
-				}
 
 				var created *time.Time
 				if bucket.TimeCreated != nil {
@@ -235,8 +232,22 @@ func initOciObjectStorageBucket(runtime *plugin.Runtime, args map[string]*llx.Ra
 		return nil, nil, err
 	}
 	bucket.setCompartmentID(stringValue(details.CompartmentId))
+	bucket.setCreated(details.TimeCreated)
 
 	return args, bucket, nil
+}
+
+// setCreated records the bucket's creation time on a bucket that was looked up
+// by name. A listed bucket already carries it.
+func (o *mqlOciObjectStorageBucket) setCreated(created *common.SDKTime) {
+	if o.Created.IsSet() {
+		return
+	}
+	if created == nil {
+		o.Created.State = plugin.StateIsSet | plugin.StateIsNull
+		return
+	}
+	o.Created = plugin.TValue[*time.Time]{Data: &created.Time, State: plugin.StateIsSet}
 }
 
 // getBucketDetails lazily fetches the full bucket, which carries the fields
@@ -295,6 +306,27 @@ func (o *mqlOciObjectStorageBucket) publicAccessType() (string, error) {
 		return "", err
 	}
 	return string(bucketInfo.PublicAccessType), nil
+}
+
+func (o *mqlOciObjectStorageBucket) isPublic() (bool, error) {
+	bucketInfo, err := o.getBucketDetails()
+	if err != nil {
+		return false, err
+	}
+	return ociBucketAccessIsPublic(bucketInfo.PublicAccessType), nil
+}
+
+// ociBucketAccessIsPublic reports whether a bucket's public access type lets
+// anyone read its objects without authenticating. Both ObjectRead and
+// ObjectReadWithoutList serve object contents anonymously; the latter only
+// hides the listing. An unknown future value is not assumed public.
+func ociBucketAccessIsPublic(t objectstorage.BucketPublicAccessTypeEnum) bool {
+	switch t {
+	case objectstorage.BucketPublicAccessTypeObjectread, objectstorage.BucketPublicAccessTypeObjectreadwithoutlist:
+		return true
+	default:
+		return false
+	}
 }
 
 func (o *mqlOciObjectStorageBucket) storageTier() (string, error) {
@@ -485,18 +517,7 @@ func (o *mqlOciObjectStorageBucket) createdByUser() (*mqlOciIdentityUser, error)
 	if err != nil {
 		return nil, err
 	}
-	createdBy := stringValue(bucketInfo.CreatedBy)
-	if !strings.HasPrefix(createdBy, "ocid1.user.") {
-		o.CreatedByUser.State = plugin.StateIsSet | plugin.StateIsNull
-		return nil, nil
-	}
-	res, err := NewResource(o.MqlRuntime, "oci.identity.user", map[string]*llx.RawData{
-		"id": llx.StringData(createdBy),
-	})
-	if err != nil {
-		return nil, err
-	}
-	return res.(*mqlOciIdentityUser), nil
+	return listedOciIdentityUser(o.MqlRuntime, stringValue(bucketInfo.CreatedBy), &o.CreatedByUser)
 }
 
 func (o *mqlOciObjectStorageBucket) retentionRules() ([]any, error) {

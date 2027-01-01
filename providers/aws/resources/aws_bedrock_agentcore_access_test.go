@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -226,5 +226,70 @@ func TestAgentCorePolicyCacheOutcomes(t *testing.T) {
 		var stmtsField plugin.TValue[[]any]
 		_, err = c.statementsFromPolicy(nil, "us-east-1", arn, &stmtsField)
 		assert.ErrorIs(t, err, boom)
+	})
+}
+
+// Synthetic: gateway protocol configurations as GetGateway documents them.
+func TestGatewayMcpConfiguration(t *testing.T) {
+	assert.Nil(t, gatewayMcpConfiguration(nil))
+
+	mcp := gatewayMcpConfiguration(&bacctypes.GatewayProtocolConfigurationMemberMcp{Value: bacctypes.MCPGatewayConfiguration{
+		ListingFailureMode: bacctypes.ListingFailureModeSkipFailed,
+		SearchType:         bacctypes.SearchTypeSemantic,
+		SupportedVersions:  []string{"2025-06-18"},
+		Instructions:       aws.String("use me"),
+	}})
+	require.NotNil(t, mcp)
+	assert.Equal(t, bacctypes.ListingFailureModeSkipFailed, mcp.ListingFailureMode)
+	assert.Equal(t, bacctypes.SearchTypeSemantic, mcp.SearchType)
+	assert.Equal(t, []string{"2025-06-18"}, mcp.SupportedVersions)
+	assert.Equal(t, "use me", *mcp.Instructions)
+}
+
+func TestAgentCoreRuntimeExternalAccountPrincipals(t *testing.T) {
+	// Synthetic: no target showed these policies; the cases are in
+	// checkExternalAccountPrincipals.
+	checkExternalAccountPrincipals(t, func(doc, account string) externalAccountsSubject {
+		r := &mqlAwsBedrockAgentCoreRuntime{
+			MqlRuntime: testRuntime(),
+			Arn:        setString("arn:aws:bedrock-agentcore:us-east-1:" + account + ":runtime/agent-0example"),
+		}
+		// GetResourcePolicy already answered with doc.
+		r.policyFetched.Store(true)
+		r.policyText = doc
+		r.policyAbsent = doc == ""
+		return externalAccountsSubject{r.externalAccountPrincipals, &r.ExternalAccountPrincipals, &r.PolicyStatements}
+	})
+}
+
+func TestAgentCoreRuntimeEndpointExternalAccountPrincipals(t *testing.T) {
+	// Synthetic: no target showed these policies; the cases are in
+	// checkExternalAccountPrincipals.
+	checkExternalAccountPrincipals(t, func(doc, account string) externalAccountsSubject {
+		r := &mqlAwsBedrockAgentCoreRuntimeEndpoint{
+			MqlRuntime: testRuntime(),
+			Arn:        setString("arn:aws:bedrock-agentcore:us-east-1:" + account + ":runtime/agent-0example/runtime-endpoint/live"),
+		}
+		// GetResourcePolicy already answered with doc.
+		r.policyFetched.Store(true)
+		r.policyText = doc
+		r.policyAbsent = doc == ""
+		return externalAccountsSubject{r.externalAccountPrincipals, &r.ExternalAccountPrincipals, &r.PolicyStatements}
+	})
+}
+
+func TestAgentCoreGatewayExternalAccountPrincipals(t *testing.T) {
+	// Synthetic: no target showed these policies; the cases are in
+	// checkExternalAccountPrincipals.
+	checkExternalAccountPrincipals(t, func(doc, account string) externalAccountsSubject {
+		r := &mqlAwsBedrockAgentCoreGateway{
+			MqlRuntime: testRuntime(),
+			Arn:        setString("arn:aws:bedrock-agentcore:us-east-1:" + account + ":gateway/tools-0example"),
+		}
+		// GetResourcePolicy already answered with doc.
+		r.policyFetched.Store(true)
+		r.policyText = doc
+		r.policyAbsent = doc == ""
+		return externalAccountsSubject{r.externalAccountPrincipals, &r.ExternalAccountPrincipals, &r.PolicyStatements}
 	})
 }

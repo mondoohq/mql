@@ -22,7 +22,7 @@ Available Commands:
 Flags:
       --ast[=true|false]                 Parse the query and return the abstract syntax tree (AST)
   -c, --command string                   MQL query to execute
-      --discover strings                 Enable the discovery of nested assets. Supports: all, auto, container, container-images, mcp-servers
+      --discover strings                 Enable the discovery of nested assets. Supports: all, auto, container, container-images, mcp-servers, websites
       --exit-1-on-failure[=true|false]   Exit with error code 1 if one or more query results fail
   -h, --help[=true|false]                help for run
       --info[=true|false]                Parse the query and provide information about it
@@ -33,6 +33,7 @@ Flags:
       --record string                    Record all resource calls and use resources in the recording
       --sudo[=true|false]                Elevate privileges with sudo
       --use-recording string             Use a recording to inject resource data (read-only)
+      --vault-config string              Set the inventory file whose spec.vault resolves vault://<secret-id> flag values (default $MONDOO_VAULT_CONFIG)
 
 Global Flags:
       --api-proxy string           Set the proxy for communications with Mondoo Platform API

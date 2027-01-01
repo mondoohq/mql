@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package connection
@@ -34,7 +34,7 @@ const (
 	// OptionDatabase marks a connection as scoped to a single database. When set,
 	// the asset is a mssql-database rather than the whole instance.
 	OptionDatabase = "database"
-	// OptionAuth selects the authentication mode: sql, windows, kerberos, or azure.
+	// OptionAuth selects the authentication mode: sql, windows, or azure.
 	OptionAuth = "auth"
 	// OptionEncrypt selects the TDS encryption mode: strict, mandatory, optional, or disable.
 	OptionEncrypt = "encrypt"
@@ -58,8 +58,10 @@ func NewMssqlInstancePlatform(instanceID string) *inventory.Platform {
 
 // NewMssqlDatabasePlatform returns the platform for a single-database asset
 // discovered under an instance.
-func NewMssqlDatabasePlatform(instanceID, database string) *inventory.Platform {
+// The version is that of the instance: a database has none of its own.
+func NewMssqlDatabasePlatform(instanceID, database, version string) *inventory.Platform {
 	pf := &inventory.Platform{
+		Version:               version,
 		TechnologyUrlSegments: []string{"db", "mssql", "instance", instanceID, "database", database},
 	}
 	PlatformByName("mssql-database").Apply(pf)

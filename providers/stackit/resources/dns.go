@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -138,6 +138,9 @@ func (r *mqlStackitDnsZone) id() (string, error) {
 
 func initStackitDnsZone(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
 	id, ok := idArg(args, "id")
+	if !ok {
+		id, ok = conn(runtime).AssetObjectID("dns")
+	}
 	if !ok {
 		return args, nil, nil
 	}

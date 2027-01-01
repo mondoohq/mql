@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 package resources
 
@@ -102,6 +102,13 @@ func boolOrNil(v bool, absent bool) *llx.RawData {
 // decoding the raw payload into our own shape is simpler and preserves the MQL
 // schema. uriBase is the path without pagination query params.
 func cfGetPaged[T any](conn *connection.CloudflareConnection, uriBase string) ([]T, error) {
+	return cfGetPagedSize[T](conn, uriBase, 100)
+}
+
+// cfGetPagedSize is cfGetPaged for endpoints with a smaller page limit. The
+// Pages projects list rejects per_page above 10 with "Invalid list options
+// provided", so it can't use the default of 100.
+func cfGetPagedSize[T any](conn *connection.CloudflareConnection, uriBase string, perPage int) ([]T, error) {
 	var all []T
 	page := 1
 	for {
@@ -116,7 +123,7 @@ func cfGetPaged[T any](conn *connection.CloudflareConnection, uriBase string) ([
 		if strings.Contains(uriBase, "?") {
 			sep = "&"
 		}
-		uri := fmt.Sprintf("%s%spage=%d&per_page=100", uriBase, sep, page)
+		uri := fmt.Sprintf("%s%spage=%d&per_page=%d", uriBase, sep, page, perPage)
 		if err := conn.Cf.Get(context.TODO(), uri, nil, &env); err != nil {
 			return nil, err
 		}
@@ -167,6 +174,24 @@ func refusedList(err error, permissions ...string) ([]any, error) {
 	return degradedList(err)
 }
 
+// unreadList reports a failed read of a list that every account or zone has, so
+// that it never looks like an empty one. With structured errors on, a 401 or
+// 403 is returned as a classified error naming the permission. Otherwise every
+// response isUnavailable accepts leaves the field null. Other errors propagate
+// unchanged.
+func unreadList(err error, field *plugin.TValue[[]any], permissions ...string) ([]any, error) {
+	if plugin.StructuredErrors() {
+		if refused := classifyRefusal(err, permissions...); llx.KindOf(refused) != llx.KindOf(err) {
+			return nil, refused
+		}
+	}
+	if isUnavailable(err) {
+		field.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return nil, err
+}
+
 // refusedErr classifies a 401 or 403 from an endpoint every plan provides as
 // an authentication or permission error naming the permission, when
 // structured errors are on. Every other error, and every error with the flag
@@ -174,14 +199,21 @@ func refusedList(err error, permissions ...string) ([]any, error) {
 // value: the caller always gets an error.
 func refusedErr(err error, permissions ...string) error {
 	if plugin.StructuredErrors() {
-		var apiErr *cloudflare.Error
-		if errors.As(err, &apiErr) && !isCredentialScope(apiErr) {
-			switch apiErr.StatusCode {
-			case http.StatusUnauthorized:
-				return llx.Unauthenticated(err, llx.WithPermissions(permissions...))
-			case http.StatusForbidden:
-				return llx.Forbidden(err, llx.WithPermissions(permissions...))
-			}
+		return classifyRefusal(err, permissions...)
+	}
+	return err
+}
+
+// classifyRefusal is refusedErr without the flag, for fields that never shipped
+// an unclassified error.
+func classifyRefusal(err error, permissions ...string) error {
+	var apiErr *cloudflare.Error
+	if errors.As(err, &apiErr) && !isCredentialScope(apiErr) {
+		switch apiErr.StatusCode {
+		case http.StatusUnauthorized:
+			return llx.Unauthenticated(err, llx.WithPermissions(permissions...))
+		case http.StatusForbidden:
+			return llx.Forbidden(err, llx.WithPermissions(permissions...))
 		}
 	}
 	return err
@@ -259,6 +291,31 @@ var credentialScopeCodes = map[int64]struct{}{
 	10002: {},
 }
 
+// notEnabledCodes are the 400 answers Cloudflare gives for a product the zone
+// has not enabled or whose plan does not include it. Unlike the 403 plan
+// gates these come back as bad requests, so they are listed by code.
+var notEnabledCodes = map[int64]struct{}{
+	// "Plan level does not allow custom certificates with type" (custom_certificates)
+	1011: {},
+	// "product has not been enabled" (leaked-credential-checks)
+	11001: {},
+}
+
+// isNotEnabled reports a 400 that says the product is off for the zone. The
+// content scanning endpoints answer with no code at all, only the message
+// "File Upload Scan not enabled".
+func isNotEnabled(apiErr *cloudflare.Error) bool {
+	for _, e := range apiErr.Errors {
+		if _, ok := notEnabledCodes[e.Code]; ok {
+			return true
+		}
+		if e.Code == 0 && strings.HasSuffix(e.Message, " not enabled") {
+			return true
+		}
+	}
+	return false
+}
+
 // isUnavailable reports whether err may be degraded to a null/empty result
 // instead of failing the query.
 //
@@ -280,7 +337,13 @@ func isUnavailable(err error) bool {
 		if isCredentialScope(apiErr) {
 			return false
 		}
-	case http.StatusNotFound:
+	case http.StatusBadRequest:
+		if !isNotEnabled(apiErr) {
+			return false
+		}
+	// A retired endpoint (the legacy zone rate_limits API answers 410 "This
+	// API has been deprecated") can't hold anything to assess.
+	case http.StatusNotFound, http.StatusGone:
 	default:
 		return false
 	}
@@ -306,9 +369,78 @@ func logDegraded(apiErr *cloudflare.Error) {
 
 // isCredentialScope reports whether the API blamed the caller's credentials, as
 // opposed to the resource being absent or not enabled.
+//
+// Every 401 or 403 on a wrangler OAuth token counts: its scopes are fixed by
+// wrangler, so a refusal there means the login lacks the scope, and reading it
+// as "not enabled" would report data that was never read.
 func isCredentialScope(apiErr *cloudflare.Error) bool {
+	if (apiErr.StatusCode == http.StatusUnauthorized || apiErr.StatusCode == http.StatusForbidden) &&
+		connection.IsOAuthResponse(apiErr.Response) {
+		return true
+	}
 	for _, e := range apiErr.Errors {
 		if _, ok := credentialScopeCodes[e.Code]; ok {
+			return true
+		}
+	}
+	return false
+}
+
+// singularErr decides how a failed read of a single value is reported. With
+// structured errors off, a response isUnavailable accepts reads as null
+// (reported as null=true), as the provider's other singular fields do. With
+// the flag on, a 401 or 403 is classified as an authentication or permission
+// error, and everything else is returned unchanged.
+func singularErr(err error, permissions ...string) (null bool, out error) {
+	if !plugin.StructuredErrors() && isUnavailable(err) {
+		return true, nil
+	}
+	return false, refusedErr(err, permissions...)
+}
+
+// planGatedErr is singularErr for a feature only some plans include. With
+// structured errors on, a 403 whose message says the plan or entitlement does
+// not include the feature, or a 400 isNotEnabled accepts, is classified as not
+// applicable; a 404 means nothing is configured and reads as null; a 401 or a
+// credential-scope 403 is an authentication or permission error. Any other
+// 403 says nothing that tells a plan gate from a missing permission, so it is
+// returned unclassified.
+func planGatedErr(err error) (null bool, out error) {
+	if !plugin.StructuredErrors() {
+		return singularErr(err)
+	}
+	var apiErr *cloudflare.Error
+	if !errors.As(err, &apiErr) {
+		return false, err
+	}
+	switch apiErr.StatusCode {
+	case http.StatusNotFound:
+		return true, nil
+	case http.StatusUnauthorized:
+		return false, llx.Unauthenticated(err)
+	case http.StatusBadRequest:
+		if isNotEnabled(apiErr) {
+			return false, llx.NotApplicable(err)
+		}
+	case http.StatusForbidden:
+		if isCredentialScope(apiErr) {
+			return false, llx.Forbidden(err)
+		}
+		if isPlanGateMessage(apiErr) {
+			return false, llx.NotApplicable(err)
+		}
+	}
+	return false, err
+}
+
+// isPlanGateMessage reports a 403 whose message blames the plan or the
+// account's entitlements rather than the token.
+func isPlanGateMessage(apiErr *cloudflare.Error) bool {
+	for _, e := range apiErr.Errors {
+		msg := strings.ToLower(e.Message)
+		if strings.Contains(msg, "entitle") || strings.Contains(msg, "not available on your plan") ||
+			strings.Contains(msg, "plan does not") || strings.Contains(msg, "upgrade your plan") ||
+			strings.Contains(msg, "enterprise") {
 			return true
 		}
 	}

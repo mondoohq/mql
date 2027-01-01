@@ -1,10 +1,11 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
 
 import (
 	"encoding/json"
+	"fmt"
 	"path/filepath"
 	"testing"
 
@@ -12,6 +13,8 @@ import (
 	"github.com/spf13/afero"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
 
 // createTestCodexConfig creates a temporary directory tree mimicking an OpenAI Codex
@@ -422,6 +425,55 @@ bearer_token_env_var = "MCP_BEARER"
 	assert.Empty(t, bearer.headerNames())
 }
 
+// Measured: Ubuntu 27.04 daily with codex-cli 0.176.0, 2026-12-10, the
+// ubuntu user's ~/.codex/config.toml (names replaced, proxy arguments left
+// out). Fails if hasEnv counts only env: env_vars passes FETCH_USER_AGENT to
+// the server, envNames
+// listed it, and openai.codex.mcpServers.none(hasEnv) passed. The table form
+// of env_vars, env alone, and neither are synthetic.
+func TestOpenaiCodexMcpServerHasEnv(t *testing.T) {
+	rt := newAIToolsTestRuntime(t, map[string]string{
+		"/home/ubuntu/.codex/config.toml": `
+[mcp_servers.fetch]
+command = "uvx"
+args = ["mcp-server-fetch", "--user-agent", "example/1.0"]
+env_vars = ["FETCH_USER_AGENT"]
+
+[mcp_servers.table]
+command = "npx"
+env_vars = [{ name = "AWS_PROFILE", source = "local" }]
+
+[mcp_servers.env]
+command = "npx"
+env = { "GITHUB_TOKEN" = "secret-g" }
+
+[mcp_servers.none]
+command = "npx"
+`,
+	})
+	codex, err := NewResource(rt, "openai.codex", map[string]*llx.RawData{
+		"configPath": llx.StringData("/home/ubuntu/.codex"),
+	})
+	require.NoError(t, err)
+	servers := codex.(*mqlOpenaiCodex).GetMcpServers()
+	require.NoError(t, servers.Error)
+
+	got := map[string]bool{}
+	names := map[string][]any{}
+	for _, s := range servers.Data {
+		srv := s.(*mqlOpenaiCodexMcpServer)
+		got[srv.Name.Data] = srv.HasEnv.Data
+		names[srv.Name.Data] = srv.EnvNames.Data
+	}
+	assert.Equal(t, map[string]bool{
+		"fetch": true,
+		"table": true,
+		"env":   true,
+		"none":  false,
+	}, got)
+	assert.Equal(t, []any{"FETCH_USER_AGENT"}, names["fetch"])
+}
+
 // Codex loads the "local" version of a plugin when present, otherwise the highest.
 func TestCodexActiveVersion(t *testing.T) {
 	v := func(names ...string) []subdirEntry {
@@ -450,4 +502,153 @@ enabled = true
 `), 0o644))
 	got := codexEnabledPlugins(&afero.Afero{Fs: mem}, "/home/u/.codex")
 	assert.Equal(t, []subdirEntry{{name: "ok", path: "/home/u/.codex/plugins/cache/m/ok/1.0.0"}}, got)
+}
+
+func TestOpenaiCodexChildrenPerUser(t *testing.T) {
+	files := perUserFiles(map[string]string{
+		"/home/{u}/.codex/config.toml":                                         "[mcp_servers.fs]\ncommand = \"{u}-cmd\"\n\n[plugins.\"github@openai-curated\"]\nenabled = true\n",
+		"/home/{u}/.codex/plugins/cache/openai-curated/github/1.0.0/.mcp.json": `{"mcpServers":{"gh":{"command":"{u}-plugin-cmd"}}}`,
+		"/home/{u}/.codex/plugins/cache/openai-curated/github/1.0.0/.app.json": `{"apps":{"github":{"id":"{u}-connector"}}}`,
+	})
+	// Only alice's plugin ships hooks.
+	files["/home/alice/.codex/plugins/cache/openai-curated/github/1.0.0/hooks/hooks.json"] = "{}"
+	rt := newAIToolsTestRuntime(t, files)
+
+	assertPerUser(t, childValues(t, rt, "openai.codex", ".codex", func(p plugin.Resource) (string, string, error) {
+		l := p.(*mqlOpenaiCodex).GetMcpServers()
+		if l.Error != nil {
+			return "", "", l.Error
+		}
+		for _, raw := range l.Data {
+			s := raw.(*mqlOpenaiCodexMcpServer)
+			if s.Name.Data == "fs" {
+				return s.MqlID(), s.Command.Data, nil
+			}
+		}
+		return "", "", fmt.Errorf("fs server missing")
+	}), "%s-cmd")
+	assertPerUser(t, childValues(t, rt, "openai.codex", ".codex", func(p plugin.Resource) (string, string, error) {
+		l := p.(*mqlOpenaiCodex).GetMcpServers()
+		if l.Error != nil {
+			return "", "", l.Error
+		}
+		for _, raw := range l.Data {
+			s := raw.(*mqlOpenaiCodexMcpServer)
+			if s.Name.Data == "gh" {
+				return s.MqlID(), s.Command.Data, nil
+			}
+		}
+		return "", "", fmt.Errorf("gh server missing")
+	}), "%s-plugin-cmd")
+	assertPerUser(t, childValues(t, rt, "openai.codex", ".codex", func(p plugin.Resource) (string, string, error) {
+		l := p.(*mqlOpenaiCodex).GetConnectors()
+		s, err := only[*mqlOpenaiCodexConnector](t, l.Data, l.Error)
+		if err != nil {
+			return "", "", err
+		}
+		return s.MqlID(), s.Id.Data, nil
+	}), "%s-connector")
+
+	hooks := childValues(t, rt, "openai.codex", ".codex", func(p plugin.Resource) (string, string, error) {
+		l := p.(*mqlOpenaiCodex).GetPlugins()
+		s, err := only[*mqlOpenaiCodexPlugin](t, l.Data, l.Error)
+		if err != nil {
+			return "", "", err
+		}
+		return s.MqlID(), fmt.Sprint(s.HasHooks.Data), nil
+	})
+	assert.Equal(t, map[string]string{"ubuntu": "false", "alice": "true"}, hooks)
+}
+
+// Synthetic: the account fields for a ChatGPT login, an API key login and no
+// login, and a token that cannot be decoded.
+func TestOpenaiCodexAccountFields(t *testing.T) {
+	fs := afero.NewMemMapFs()
+	write := func(user, content string) {
+		writeMemFSFile(t, fs, "/home/"+user+"/.codex/auth.json", []byte(content))
+	}
+	write("chatgpt", `{"auth_mode":"chatgpt","tokens":{"account_id":"ws","id_token":"`+
+		testJWT(`{"email":"a@example.com","https://api.openai.com/auth":{"chatgpt_plan_type":"plus","chatgpt_user_id":"u1"}}`)+`"}}`)
+	write("apikey", `{"auth_mode":"apikey","tokens":null}`)
+	write("broken", `{"auth_mode":"chatgpt","tokens":{"id_token":"x"}}`)
+	rt := memFSRuntime(t, fs)
+	codex := func(user string) *mqlOpenaiCodex {
+		res, err := CreateResource(rt, "openai.codex", map[string]*llx.RawData{"configPath": llx.StringData("/home/" + user + "/.codex")})
+		require.NoError(t, err)
+		return res.(*mqlOpenaiCodex)
+	}
+
+	c := codex("chatgpt")
+	assert.Equal(t, "a@example.com", c.GetEmail().Data)
+	assert.Equal(t, "plus", c.GetPlan().Data)
+	assert.Equal(t, "u1", c.GetUserId().Data)
+
+	for _, user := range []string{"apikey", "absent"} {
+		c = codex(user)
+		require.NoError(t, c.GetEmail().Error)
+		assert.True(t, c.GetEmail().IsNull(), user)
+		assert.True(t, c.GetPlan().IsNull(), user)
+		assert.True(t, c.GetUserId().IsNull(), user)
+	}
+
+	c = codex("broken")
+	assert.ErrorIs(t, c.GetEmail().Error, llx.ErrMalformedData)
+	assert.Equal(t, "chatgpt", c.GetAuthMode().Data)
+}
+
+// openai.codex.package.version on a Linux host where Codex sits in the user's
+// own directory, so no binary is run and the version comes from files.
+func TestCodexPackageVersionFromUserFiles(t *testing.T) {
+	session := func(version string) string {
+		return `{"type":"session_meta","payload":{"cwd":"/home/dev/src","cli_version":"` + version + `"}}` + "\n"
+	}
+	sessions := map[string]string{
+		"/home/dev/.codex/sessions/2026/09/30/rollout-2026-09-30T23-00-00-a.jsonl": session("0.150.0"),
+		"/home/dev/.codex/sessions/2026/10/02/rollout-2026-10-02T08-00-00-b.jsonl": session("0.160.0"),
+		"/home/dev/.codex/sessions/2026/10/02/rollout-2026-10-02T09-00-00-c.jsonl": session("0.161.0"),
+		// newest file without a version: the one before it answers
+		"/home/dev/.codex/sessions/2026/10/03/rollout-2026-10-03T09-00-00-d.jsonl": `{"type":"session_meta","payload":{"cwd":"/x"}}` + "\n",
+	}
+	npmAt := func(path string) map[string]string {
+		return map[string]string{path + "/package.json": `{"name":"@openai/codex","version":"0.170.0"}`}
+	}
+
+	tests := []struct {
+		name    string
+		install map[string]string
+		want    string
+	}{
+		{"newest session", nil, "0.161.0"},
+		{"standalone install wins over the session", map[string]string{
+			"/home/dev/.codex/packages/standalone/current/codex-package.json": `{"version":"0.170.0"}`,
+		}, "0.170.0"},
+		{"user npm prefix", npmAt("/home/dev/.npm-packages/lib/node_modules/@openai/codex"), "0.170.0"},
+		{"root local prefix", npmAt("/root/.local/lib/node_modules/@openai/codex"), "0.170.0"},
+		{"volta", npmAt("/home/dev/.volta/tools/image/packages/@openai/codex/lib/node_modules/@openai/codex"), "0.170.0"},
+		{"fnm", npmAt("/home/dev/.local/share/fnm/node-versions/v22.1.0/installation/lib/node_modules/@openai/codex"), "0.170.0"},
+		{"mise", npmAt("/home/dev/.local/share/mise/installs/node/22.1.0/lib/node_modules/@openai/codex"), "0.170.0"},
+		{"asdf", npmAt("/home/dev/.asdf/installs/nodejs/22.1.0/lib/node_modules/@openai/codex"), "0.170.0"},
+		{"pnpm", npmAt("/home/dev/.local/share/pnpm/global/5/node_modules/@openai/codex"), "0.170.0"},
+		{"bun", npmAt("/home/dev/.bun/install/global/node_modules/@openai/codex"), "0.170.0"},
+		{"homebrew on linux", npmAt("/home/linuxbrew/.linuxbrew/lib/node_modules/@openai/codex"), "0.170.0"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// the by-name package lookup needs a package database
+			files := map[string]string{"/var/lib/dpkg/status": ""}
+			for p, c := range sessions {
+				files[p] = c
+			}
+			for p, c := range tt.install {
+				files[p] = c
+			}
+			res, err := NewResource(newAIToolsTestRuntime(t, files), "openai.codex", map[string]*llx.RawData{
+				"configPath": llx.StringData("/home/dev/.codex"),
+			})
+			require.NoError(t, err)
+			pkg, err := res.(*mqlOpenaiCodex).compute_package()
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, pkg.Version.Data)
+		})
+	}
 }

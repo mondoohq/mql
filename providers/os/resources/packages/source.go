@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package packages
@@ -27,6 +27,7 @@ const (
 	ChannelFlatpak          = "flatpak"
 	ChannelChocolatey       = "chocolatey"
 	ChannelWinget           = "winget"
+	ChannelScoop            = "scoop"
 	ChannelUnknown          = "unknown"
 )
 
@@ -40,6 +41,9 @@ type Source struct {
 	Channel    string
 	Name       string
 	URL        string
+	// Err is why the source could not be decided: the records it needs exist
+	// but could not be read. OSProvided may still be known.
+	Err error
 }
 
 // SourceResolver is implemented by package managers that can tell where their

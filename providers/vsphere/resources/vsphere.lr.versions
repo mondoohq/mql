@@ -1,4 +1,4 @@
-# Copyright Mondoo, Inc. 2024, 2026
+# Copyright Mondoo, Inc. 2024, 2027
 # SPDX-License-Identifier: BUSL-1.1
 
 asset 9.1.1
@@ -108,6 +108,30 @@ vsphere.alarm.state.overallStatus 13.6.1
 vsphere.alarm.state.time 13.6.1
 vsphere.alarm.systemName 13.6.1
 vsphere.alarms 13.6.1
+vsphere.appliance.backupSchedule 14.3.6
+vsphere.appliance.backupSchedule.days 14.3.6
+vsphere.appliance.backupSchedule.enabled 14.3.6
+vsphere.appliance.backupSchedule.hour 14.3.6
+vsphere.appliance.backupSchedule.id 14.3.6
+vsphere.appliance.backupSchedule.minute 14.3.6
+vsphere.appliance.localAccountsPolicy 14.1.1
+vsphere.appliance.localAccountsPolicy.maxDays 14.1.1
+vsphere.appliance.localAccountsPolicy.minDays 14.1.1
+vsphere.appliance.localAccountsPolicy.warnDays 14.1.1
+vsphere.appliance.tls 14.2.1
+vsphere.appliance.tls.curves 14.2.1
+vsphere.appliance.tls.manualActive 14.2.1
+vsphere.appliance.tls.profile 14.2.1
+vsphere.appliance.tls.protocolVersion 14.2.1
+vsphere.appliance.tls.protocolVersion.ciphers 14.2.1
+vsphere.appliance.tls.protocolVersion.version 14.2.1
+vsphere.appliance.tls.protocolVersions 14.2.1
+vsphere.applianceBackupSchedules 14.3.6
+vsphere.applianceLocalAccountsPolicy 14.1.1
+vsphere.applianceNtpServers 14.1.1
+vsphere.applianceSshEnabled 14.1.1
+vsphere.applianceTimeSync 14.1.1
+vsphere.applianceTls 14.2.1
 vsphere.categories 13.6.1
 vsphere.category 13.6.1
 vsphere.category.associableTypes 13.6.1
@@ -144,6 +168,7 @@ vsphere.cluster.vsan.checksumEnabled 13.3.1
 vsphere.cluster.vsan.compressionEnabled 13.3.1
 vsphere.cluster.vsan.dedupEnabled 13.3.1
 vsphere.cluster.vsan.encryptionEnabled 13.3.1
+vsphere.cluster.vsan.encryptionKey 14.2.1
 vsphere.cluster.vsan.eraseDisksBeforeUse 13.3.1
 vsphere.cluster.vsan.esaEnabled 13.3.1
 vsphere.cluster.vsan.fileServiceEnabled 13.3.1
@@ -269,8 +294,10 @@ vsphere.host.certificate.issuer 13.1.1
 vsphere.host.certificate.kind 13.1.1
 vsphere.host.certificate.notAfter 13.1.1
 vsphere.host.certificate.notBefore 13.1.1
+vsphere.host.certificate.pem 14.3.1
 vsphere.host.certificate.status 13.1.1
 vsphere.host.certificate.subject 13.1.1
+vsphere.host.certificate.x509Certificate 14.3.1
 vsphere.host.cluster 13.0.12
 vsphere.host.command 13.1.1
 vsphere.host.command.command 13.1.1
@@ -409,7 +436,9 @@ vsphere.host.vib.name 13.1.1
 vsphere.host.vib.status 13.1.1
 vsphere.host.vib.vendor 13.1.1
 vsphere.host.vib.version 13.1.1
+vsphere.host.vmCount 14.4.1
 vsphere.host.vmknics 9.0.0
+vsphere.host.vms 14.5.2
 vsphere.host.vsan 13.3.1
 vsphere.host.vsan.autoClaimStorage 13.3.1
 vsphere.host.vsan.checksumEnabled 13.3.1
@@ -514,7 +543,20 @@ vsphere.sso.lockoutPolicy.autoUnlockIntervalSec 13.5.2
 vsphere.sso.lockoutPolicy.description 13.5.2
 vsphere.sso.lockoutPolicy.failedAttemptIntervalSec 13.5.2
 vsphere.sso.lockoutPolicy.maxFailedAttempts 13.5.2
+vsphere.sso.passwordPolicy 14.1.1
+vsphere.sso.passwordPolicy.description 14.1.1
+vsphere.sso.passwordPolicy.maxIdenticalAdjacentCharacters 14.1.1
+vsphere.sso.passwordPolicy.maxLength 14.1.1
+vsphere.sso.passwordPolicy.minAlphabeticCount 14.1.1
+vsphere.sso.passwordPolicy.minLength 14.1.1
+vsphere.sso.passwordPolicy.minLowercaseCount 14.1.1
+vsphere.sso.passwordPolicy.minNumericCount 14.1.1
+vsphere.sso.passwordPolicy.minSpecialCharCount 14.1.1
+vsphere.sso.passwordPolicy.minUppercaseCount 14.1.1
+vsphere.sso.passwordPolicy.passwordLifetimeDays 14.1.1
+vsphere.sso.passwordPolicy.prohibitedPreviousPasswordsCount 14.1.1
 vsphere.ssoLockoutPolicy 13.5.2
+vsphere.ssoPasswordPolicy 14.1.1
 vsphere.tag 13.6.1
 vsphere.tag.category 13.6.1
 vsphere.tag.description 13.6.1
@@ -577,6 +619,7 @@ vsphere.vm.disk.uuid 13.1.1
 vsphere.vm.disk.writeThrough 13.1.1
 vsphere.vm.disks 13.1.1
 vsphere.vm.encrypted 13.0.12
+vsphere.vm.encryptionKey 14.2.1
 vsphere.vm.encryptionKeyId 13.0.12
 vsphere.vm.floppies 14.0.8
 vsphere.vm.floppy 14.0.8

@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package provider
@@ -6,7 +6,6 @@ package provider
 import (
 	"context"
 	"errors"
-	"os"
 
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
@@ -63,10 +62,17 @@ func (s *Service) ParseCLI(req *plugin.ParseCLIReq) (*plugin.ParseCLIRes, error)
 		token = string(x.Value)
 	}
 	if token == "" {
-		token = os.Getenv("NETLIFY_AUTH_TOKEN")
+		token = connection.TokenFromEnv()
 	}
+	// The CLI login file lives on the machine that runs the CLI, so it is
+	// read here and the token travels with the inventory. Connections built
+	// from an inventory never read it.
 	if token == "" {
-		token = os.Getenv("NETLIFY_TOKEN")
+		var err error
+		token, err = connection.TokenFromCLILogin()
+		if err != nil {
+			return nil, err
+		}
 	}
 	if token != "" {
 		conf.Credentials = append(conf.Credentials, vault.NewPasswordCredential("", token))

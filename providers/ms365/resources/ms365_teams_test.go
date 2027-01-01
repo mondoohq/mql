@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -104,4 +104,50 @@ func TestTeamsMeetingPolicy_PreventTollBypassFromCallingPolicy(t *testing.T) {
 	require.NoError(t, json.Unmarshal([]byte(`{"CsTeamsMeetingPolicy": {"PreventTollBypass": true}}`), report))
 	require.NotNil(t, report.CsTeamsMeetingPolicy.PreventTollBypass)
 	assert.True(t, *report.CsTeamsMeetingPolicy.PreventTollBypass)
+}
+
+func TestParseRestrictedSenderList(t *testing.T) {
+	tests := []struct {
+		name string
+		raw  string
+		want []string
+	}{
+		// Synthetic: the semicolon-separated string form documented for
+		// Set-CsTeamsClientConfiguration -RestrictedSenderList.
+		{name: "semicolon string", raw: `"contoso.com;fabrikam.com"`, want: []string{"contoso.com", "fabrikam.com"}},
+		// Synthetic: stray separators and whitespace must not produce empty domains.
+		{name: "padded string", raw: `" contoso.com ; ;fabrikam.com, northwind.com;"`, want: []string{"contoso.com", "fabrikam.com", "northwind.com"}},
+		// Synthetic: an array form, with an element that holds several domains.
+		{name: "array", raw: `["contoso.com", null, "fabrikam.com;northwind.com"]`, want: []string{"contoso.com", "fabrikam.com", "northwind.com"}},
+		// Measured: test tenant with no sender restriction, MicrosoftTeams 8.0.0,
+		// 2026-12-21. Get-CsTeamsClientConfiguration returned "".
+		{name: "empty string", raw: `""`, want: []string{}},
+		// Synthetic: a null value; no target showed this.
+		{name: "null", raw: `null`, want: []string{}},
+		{name: "absent", raw: ``, want: nil},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := parseRestrictedSenderList(json.RawMessage(tc.raw))
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, got)
+		})
+	}
+
+	_, err := parseRestrictedSenderList(json.RawMessage(`{"Domain":"contoso.com"}`))
+	assert.Error(t, err)
+}
+
+func TestTeamsClientConfig_RestrictedSenderListDecode(t *testing.T) {
+	cfg := &CsTeamsClientConfig{}
+	require.NoError(t, json.Unmarshal([]byte(`{"Identity":"Global","AllowEmailIntoChannel":true,"RestrictedSenderList":"contoso.com;fabrikam.com"}`), cfg))
+	got, err := parseRestrictedSenderList(cfg.RestrictedSenderList)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"contoso.com", "fabrikam.com"}, got)
+
+	cfg = &CsTeamsClientConfig{}
+	require.NoError(t, json.Unmarshal([]byte(`{"Identity":"Global","AllowEmailIntoChannel":true}`), cfg))
+	got, err = parseRestrictedSenderList(cfg.RestrictedSenderList)
+	require.NoError(t, err)
+	assert.Nil(t, got)
 }

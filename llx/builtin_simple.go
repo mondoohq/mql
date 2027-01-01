@@ -1,12 +1,14 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package llx
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"io"
+	"math"
 	"regexp"
 	"strconv"
 	"strings"
@@ -959,6 +961,18 @@ func floatGTEFloatV2(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64) 
 
 // time </>/<=/>= time
 
+// compareTime orders two times by their Unix seconds, then nanoseconds.
+// time.Before and time.After can't order NeverFutureTime: its seconds
+// overflow time.Time's internal representation, so it compares as earlier
+// than any real time. Unix() reverses that overflow and returns the exact
+// seconds, which also orders NeverPastTime below every real time.
+func compareTime(l, r *time.Time) int {
+	if c := cmp.Compare(l.Unix(), r.Unix()); c != 0 {
+		return c
+	}
+	return cmp.Compare(l.Nanosecond(), r.Nanosecond())
+}
+
 func timeLTTimeV2(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64) (*RawData, uint64, error) {
 	return nonNilDataOpV2(e, bind, chunk, ref, types.Bool, func(left any, right any) *RawData {
 		l := left.(*time.Time)
@@ -970,7 +984,7 @@ func timeLTTimeV2(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64) (*R
 			return BoolData(false)
 		}
 
-		return BoolData((*l).Before(*r))
+		return BoolData(compareTime(l, r) < 0)
 	})
 }
 
@@ -985,7 +999,7 @@ func timeLTETimeV2(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64) (*
 			return BoolData(false)
 		}
 
-		return BoolData((*l).Before(*r) || (*l).Equal(*r))
+		return BoolData(compareTime(l, r) <= 0)
 	})
 }
 
@@ -1000,7 +1014,7 @@ func timeGTTimeV2(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64) (*R
 			return BoolData(false)
 		}
 
-		return BoolData((*l).After(*r))
+		return BoolData(compareTime(l, r) > 0)
 	})
 }
 
@@ -1015,7 +1029,7 @@ func timeGTETimeV2(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64) (*
 			return BoolData(false)
 		}
 
-		return BoolData((*l).After(*r) || (*l).Equal(*r))
+		return BoolData(compareTime(l, r) >= 0)
 	})
 }
 
@@ -1788,6 +1802,14 @@ func float64InRange(e *blockExecutor, val float64, chunk *Chunk, ref uint64) (*R
 		if val < minval {
 			return BoolFalse, 0, nil
 		}
+	case string:
+		min, err := strconv.ParseFloat(minval, 64)
+		if err != nil {
+			return &RawData{Type: types.Bool, Error: errors.New("failed to parse minimum value of inRange as a number")}, 0, nil
+		}
+		if val < min {
+			return BoolFalse, 0, nil
+		}
 	}
 
 	maxRef := chunk.Function.Args[1]
@@ -1854,7 +1876,7 @@ func stringInRange(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64) (*
 	}
 
 	f, err := strconv.ParseFloat(val, 64)
-	if err == nil {
+	if err == nil && !math.IsNaN(f) {
 		return float64InRange(e, f, chunk, ref)
 	}
 
@@ -2060,7 +2082,7 @@ func mapOrStringV2(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64) (*
 // string + T
 
 func stringPlusStringV2(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64) (*RawData, uint64, error) {
-	return dataOpV2(e, bind, chunk, ref, types.Time, func(left any, right any) *RawData {
+	return dataOpV2(e, bind, chunk, ref, types.String, func(left any, right any) *RawData {
 		l := left.(string)
 		r := right.(string)
 
@@ -2546,7 +2568,8 @@ func stringLinesV2(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64) (*
 		return &RawData{Type: types.Array(types.String)}, 0, nil
 	}
 
-	s := bind.Value.(string)
+	// Files written on Windows end their lines with \r\n.
+	s := strings.ReplaceAll(bind.Value.(string), "\r\n", "\n")
 	lines := strings.Split(s, "\n")
 	res := make([]any, len(lines))
 	for i := range lines {
@@ -2784,7 +2807,7 @@ func timeInRange(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64) (*Ra
 
 	switch minval := min.Value.(type) {
 	case *time.Time:
-		if val.Before(*minval) {
+		if minval != nil && compareTime(val, minval) < 0 {
 			return BoolFalse, 0, nil
 		}
 	}
@@ -2797,7 +2820,7 @@ func timeInRange(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64) (*Ra
 
 	switch maxval := max.Value.(type) {
 	case *time.Time:
-		if val.After(*maxval) {
+		if maxval != nil && compareTime(val, maxval) > 0 {
 			return BoolFalse, 0, nil
 		}
 	}

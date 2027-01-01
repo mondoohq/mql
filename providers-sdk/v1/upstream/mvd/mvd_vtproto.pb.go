@@ -1290,6 +1290,16 @@ func (m *PlatformEolInfo) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 		i -= len(m.unknownFields)
 		copy(dAtA[i:], m.unknownFields)
 	}
+	if m.EolTracked {
+		i--
+		if m.EolTracked {
+			dAtA[i] = 1
+		} else {
+			dAtA[i] = 0
+		}
+		i--
+		dAtA[i] = 0x30
+	}
 	if len(m.EolDate) > 0 {
 		i -= len(m.EolDate)
 		copy(dAtA[i:], m.EolDate)
@@ -2092,6 +2102,9 @@ func (m *PlatformEolInfo) SizeVT() (n int) {
 	l = len(m.EolDate)
 	if l > 0 {
 		n += 1 + l + protohelpers.SizeOfVarint(uint64(l))
+	}
+	if m.EolTracked {
+		n += 2
 	}
 	n += len(m.unknownFields)
 	return n
@@ -5818,6 +5831,26 @@ func (m *PlatformEolInfo) UnmarshalVT(dAtA []byte) error {
 			}
 			m.EolDate = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
+		case 6:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field EolTracked", wireType)
+			}
+			var v int
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return protohelpers.ErrIntOverflow
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				v |= int(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			m.EolTracked = bool(v != 0)
 		default:
 			iNdEx = preIndex
 			skippy, err := protohelpers.Skip(dAtA[iNdEx:])

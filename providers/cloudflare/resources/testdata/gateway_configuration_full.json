@@ -24,6 +24,14 @@
       "inspection": { "mode": "dynamic" },
       "max_ttl_secs": 300,
       "protocol_detection": { "enabled": true },
+      "regions": {
+        "us": {
+          "tls_decrypt": { "enabled": false },
+          "certificate": { "id": "d4c5e6f7-1234-4321-abcd-0123456789ab" }
+        },
+        "eu": { "tls_decrypt": { "enabled": true } },
+        "in": { "tls_decrypt": null }
+      },
       "sandbox": { "enabled": true, "fallback_action": "block" },
       "tls_decrypt": { "enabled": true }
     }

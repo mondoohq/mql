@@ -1,14 +1,18 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package sshd
 
 import (
 	"errors"
+	"io/fs"
+	"maps"
+	"strconv"
 	"strings"
 
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/resources"
 	"go.mondoo.com/mql/utils/sortx"
 )
 
@@ -47,6 +51,64 @@ func setParam(m map[string]any, key string, value string) {
 	}
 }
 
+// rawParams are the keywords whose argument sshd takes as written, quotes
+// included.
+var rawParams = map[string]bool{
+	"ForceCommand":    true,
+	"Subsystem":       true,
+	"VersionAddendum": true,
+}
+
+// listParams are the keywords that take several arguments separated by blanks,
+// so a quoted argument with a blank in it (`AllowGroups "domain admins"`) has
+// to keep its quotes to stay one argument.
+var listParams = map[string]bool{
+	"AcceptEnv":             true,
+	"AllowGroups":           true,
+	"AllowUsers":            true,
+	"AuthenticationMethods": true,
+	"AuthorizedKeysFile":    true,
+	"DenyGroups":            true,
+	"DenyUsers":             true,
+	"IPQoS":                 true,
+	"LogVerbose":            true,
+	"PermitListen":          true,
+	"PermitOpen":            true,
+	"RekeyLimit":            true,
+	"SetEnv":                true,
+}
+
+// argvEscaper escapes an argument for double quotes, the reverse of argvSplit.
+var argvEscaper = strings.NewReplacer(`\`, `\\`, `"`, `\"`)
+
+// paramValue returns the value sshd reads from a keyword's arguments, so
+// `PermitRootLogin "no"` is `no`. Among several arguments, and for keywords
+// that take a list, an argument with a blank in it keeps its quotes.
+func paramValue(key, args string) string {
+	if !strings.ContainsAny(args, `"'`) || rawParams[key] {
+		return args
+	}
+	fields, ok := argvSplit(args)
+	if !ok || len(fields) == 0 {
+		return args
+	}
+	if len(fields) == 1 && !listParams[key] {
+		value := fields[0]
+		if _, ok := keysWithTimeValue[strings.ToLower(key)]; ok {
+			if secs, ok := convtime(value); ok {
+				value = strconv.Itoa(secs)
+			}
+		}
+		return value
+	}
+	for i, f := range fields {
+		if f == "" || strings.ContainsAny(f, " \t") {
+			fields[i] = `"` + argvEscaper.Replace(f) + `"`
+		}
+	}
+	return strings.Join(fields, " ")
+}
+
 type MatchBlocks []*MatchBlock
 
 var isMultiParam = map[string]bool{
@@ -67,6 +129,11 @@ var isMultiParam = map[string]bool{
 // `params["PermitRootLogin"] == "no"` passes on a server whose global
 // setting still permits root logins. Match blocks are available on their own.
 //
+// "Match all" is the exception: it applies to every connection, and sshd -T
+// reports its values. sshd reads the global section first and lets matching
+// blocks replace its values, so they win over a global value wherever either
+// is written, and replace the list of a keyword such as AllowUsers.
+//
 // The criteria of all Match blocks are joined under the informational
 // "Match" key.
 func (m MatchBlocks) Flatten() map[string]any {
@@ -75,18 +142,32 @@ func (m MatchBlocks) Flatten() map[string]any {
 	}
 
 	res := map[string]any{}
+	matchAll := map[string]any{}
 	matchConditions := []string{}
 	for i := range m {
 		cur := m[i]
 
 		if cur.Criteria != "" {
 			matchConditions = append(matchConditions, cur.Criteria)
+			if isMatchAll(cur.Criteria) {
+				for k, v := range cur.Params {
+					setParam(matchAll, k, v.(string))
+				}
+			}
 			continue
 		}
 
 		for k, v := range cur.Params {
 			setParam(res, k, v.(string))
 		}
+	}
+
+	for k, v := range matchAll {
+		// an unknown keyword may be stored under a different case
+		maps.DeleteFunc(res, func(global string, _ any) bool {
+			return strings.EqualFold(global, k)
+		})
+		res[k] = v
 	}
 
 	// We are adding one flattened key for all match groups. This is
@@ -99,9 +180,19 @@ func (m MatchBlocks) Flatten() map[string]any {
 	return res
 }
 
+// isMatchAll reports whether the criteria of a Match block are the single
+// keyword "all", which sshd reads in any case and with or without quotes.
+func isMatchAll(criteria string) bool {
+	fields, ok := argvSplit(criteria)
+	return ok && len(fields) == 1 && strings.EqualFold(fields[0], "all")
+}
+
+// mergeIncludedBlocks adds the blocks of a file included in curBlock. What
+// applies to every connection there, its default block and its "Match all",
+// applies only where curBlock does.
 func mergeIncludedBlocks(matchConditions map[string]*MatchBlock, blocks MatchBlocks, curBlock string) {
 	for _, block := range blocks {
-		if block.Criteria == "" {
+		if block.Criteria == "" || (curBlock != "" && isMatchAll(block.Criteria)) {
 			// Default block: merge into the current block
 			existing := matchConditions[curBlock]
 			if existing == nil {
@@ -169,7 +260,7 @@ func ParseBlocks(filePath string, content string) (MatchBlocks, error) {
 	for curLineIdx, textLine := range lines {
 		l, err := ParseLine([]rune(textLine))
 		if err != nil {
-			return nil, err
+			return nil, &lineError{err: err}
 		}
 
 		key := l.key
@@ -213,7 +304,7 @@ func ParseBlocks(filePath string, content string) (MatchBlocks, error) {
 			continue
 		}
 
-		setParam(curBlock.Params, key, l.args)
+		setParam(curBlock.Params, key, paramValue(key, l.args))
 	}
 
 	keys := sortx.Keys(matchConditions)
@@ -235,6 +326,38 @@ func ParseBlocks(filePath string, content string) (MatchBlocks, error) {
 // does not run, and a denylist check over it passes vacuously.
 func isRefusal(err error) bool {
 	return errors.Is(err, llx.ErrForbidden)
+}
+
+// lineError is a line of a configuration file that could not be parsed.
+type lineError struct{ err error }
+
+func (e *lineError) Error() string { return e.err.Error() }
+func (e *lineError) Unwrap() error { return e.err }
+
+// includeErrorStops reports whether a failed Include fails the whole
+// configuration instead of being left out. sshd skips an Include that
+// matches no file, so a missing file is left out, and so is a line the
+// parser cannot read. Without structured errors a refused read is left out as
+// in v13 (ADR 046 §9); with them it arrives classified as forbidden. Any
+// other failure, such as a file transfer that broke, leaves the
+// configuration sshd runs unknown: reporting the rest as complete made a
+// check like sshd.config.ciphers.none(/cbc/) pass with the drop-in that
+// sets the ciphers left out.
+func includeErrorStops(err error) bool {
+	if isRefusal(err) {
+		return true
+	}
+	var notFound resources.NotFoundError
+	var badLine *lineError
+	switch {
+	case errors.Is(err, fs.ErrNotExist), errors.As(err, &notFound):
+		return false
+	case errors.Is(err, fs.ErrPermission):
+		return false
+	case errors.As(err, &badLine):
+		return false
+	}
+	return true
 }
 
 // ParseBlocksWithGlob parses SSH config files, expanding glob patterns in Include directives.
@@ -266,7 +389,7 @@ func ParseBlocksWithGlob(rootPath string, fileContent fileContentFunc, globExpan
 	for i, path := range paths {
 		content, err := fileContent(path)
 		if err != nil {
-			if isRefusal(err) || (i == 0 && (len(paths) == 1 || path == rootPath)) {
+			if includeErrorStops(err) || (i == 0 && (len(paths) == 1 || path == rootPath)) {
 				return nil, err
 			}
 			log.Warn().Err(err).Str("path", path).Msg("unable to read file")
@@ -275,7 +398,7 @@ func ParseBlocksWithGlob(rootPath string, fileContent fileContentFunc, globExpan
 
 		blocks, err := ParseBlocksWithGlobRecursive(path, content, fileContent, globExpand)
 		if err != nil {
-			if isRefusal(err) {
+			if includeErrorStops(err) {
 				return nil, err
 			}
 			log.Warn().Err(err).Str("path", path).Msg("unable to parse file")
@@ -338,7 +461,7 @@ func ParseBlocksWithGlobRecursive(filePath string, content string, fileContent f
 	for curLineIdx, textLine := range lines {
 		l, err := ParseLine([]rune(textLine))
 		if err != nil {
-			return nil, err
+			return nil, &lineError{err: err}
 		}
 
 		key := l.key
@@ -358,7 +481,7 @@ func ParseBlocksWithGlobRecursive(filePath string, content string, fileContent f
 				// Expand glob pattern if present
 				expandedPaths, err := globExpand(includePath)
 				if err != nil {
-					if isRefusal(err) {
+					if includeErrorStops(err) {
 						return nil, err
 					}
 					log.Warn().Err(err).Str("path", includePath).Msg("unable to expand Include directive")
@@ -369,7 +492,7 @@ func ParseBlocksWithGlobRecursive(filePath string, content string, fileContent f
 				for _, expandedPath := range expandedPaths {
 					subContent, err := fileContent(expandedPath)
 					if err != nil {
-						if isRefusal(err) {
+						if includeErrorStops(err) {
 							return nil, err
 						}
 						log.Warn().Err(err).Str("path", expandedPath).Msg("unable to read included file")
@@ -378,7 +501,7 @@ func ParseBlocksWithGlobRecursive(filePath string, content string, fileContent f
 
 					subBlocks, err := ParseBlocksWithGlobRecursive(expandedPath, subContent, fileContent, globExpand)
 					if err != nil {
-						if isRefusal(err) {
+						if includeErrorStops(err) {
 							return nil, err
 						}
 						log.Warn().Err(err).Str("path", expandedPath).Msg("unable to parse included file")
@@ -415,7 +538,7 @@ func ParseBlocksWithGlobRecursive(filePath string, content string, fileContent f
 			continue
 		}
 
-		setParam(curBlock.Params, key, l.args)
+		setParam(curBlock.Params, key, paramValue(key, l.args))
 	}
 
 	keys := sortx.Keys(matchConditions)

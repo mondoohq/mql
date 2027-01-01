@@ -1,24 +1,37 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package connection
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
+	"slices"
 
 	"github.com/rs/zerolog/log"
+	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
 
 // This is designed around https://developer.hashicorp.com/terraform/internals/json-format
 // NOTE: it is very similar to the plan file format, but not exactly the same.
+// A raw state file is read into the same structure (rawstate.go).
 
 type State struct {
 	FormatVersion    string       `json:"format_version,omitempty"`
 	TerraformVersion string       `json:"terraform_version,omitempty"`
 	Values           *StateValues `json:"values,omitempty"`
+
+	// Serial and Lineage are recorded only in a raw state file; the
+	// `terraform show -json` form has neither, and they stay nil.
+	//
+	// Serial counts the writes of one state. Lineage is set when the state is
+	// created and kept by every write, so two files with the same lineage are
+	// versions of the same state, and the higher serial is the later one.
+	Serial  *int64  `json:"-"`
+	Lineage *string `json:"-"`
 }
 
 // StateValues is the representation of resolved values
@@ -79,6 +92,16 @@ type Resource struct {
 
 	// Deposed is set if the resource is deposed in terraform state
 	DeposedKey string `json:"deposed_key,omitempty"`
+
+	// IdentityValues is the resource identity the provider recorded: the
+	// named parts that identify the object. It is nil when the state holds no
+	// identity for the resource.
+	IdentityValues map[string]any `json:"identity,omitempty"`
+
+	// IdentitySchemaVersion is the version of the identity schema
+	// IdentityValues conforms to. It is nil when the state holds no identity
+	// for the resource.
+	IdentitySchemaVersion *uint64 `json:"identity_schema_version,omitempty"`
 }
 
 func NewStateConnection(id uint32, asset *inventory.Asset) (*Connection, error) {
@@ -91,30 +114,107 @@ func NewStateConnection(id uint32, asset *inventory.Asset) (*Connection, error) 
 
 	assetType = statefile
 	stateFilePath := cc.Options["path"]
+	hclSource, workspace, err := readHclSourceOptions(cc)
+	if err != nil {
+		return nil, err
+	}
 	log.Debug().Str("path", stateFilePath).Msg("load terraform state file")
 	data, err := os.ReadFile(stateFilePath)
 	if err != nil {
 		return nil, err
 	}
-	// Reject encrypted and raw state files up front. Both decode cleanly into an
-	// empty State, which would scan as a state file holding zero resources.
-	if err := validateStateDocument(data); err != nil {
-		return nil, err
-	}
-	err = json.Unmarshal(data, &tfState)
+	// Reject encrypted and unknown documents up front. Both decode cleanly into
+	// an empty State, which would scan as a state file holding zero resources.
+	kind, err := validateStateDocument(data)
 	if err != nil {
 		return nil, err
 	}
+	if kind == documentNativeState {
+		raw, err := parseRawState(data)
+		if err != nil {
+			return nil, err
+		}
+		tfState = *raw
+	} else {
+		err = json.Unmarshal(data, &tfState)
+		if err != nil {
+			return nil, classifyDecodeError(err)
+		}
+	}
+	tfState.dropNullEntries()
 
 	return &Connection{
 		Connection: plugin.NewConnection(id, asset),
 		asset:      asset,
 		assetType:  assetType,
+		hclSource:  hclSource,
+		workspace:  workspace,
 
 		state: &tfState,
-		// The state JSON is identical between the two tools (OpenTofu keeps the
-		// `terraform_version` key for compatibility), so there is nothing in the
-		// file to detect. The dialect comes from the connector the user invoked.
-		dialect: ParseDialect(cc.Options[OptionDialect]),
+		// The state JSON has the same shape for both tools (OpenTofu keeps the
+		// `terraform_version` key for compatibility, and the version numbers
+		// overlap), but each tool records its own registry in the provider
+		// addresses. A chosen connector is kept; otherwise they decide.
+		dialect: resolveDocumentDialect(cc.Options[OptionDialect],
+			dialectFromProviderAddresses(tfState.providerAddresses()), "state", stateFilePath),
 	}, nil
+}
+
+// classifyDecodeError tags an error decoding a state or plan document. The
+// document already parsed as JSON (validate*Document checked that), so a
+// decode error means a value has the wrong shape, such as a string where the
+// format has a list: the document is malformed.
+func classifyDecodeError(err error) error {
+	var typeErr *json.UnmarshalTypeError
+	var syntaxErr *json.SyntaxError
+	if errors.As(err, &typeErr) || errors.As(err, &syntaxErr) {
+		return llx.MalformedData(err)
+	}
+	return err
+}
+
+// dropNullEntries removes the null entries a hand-edited or generated state
+// can hold (`"outputs": {"x": null}`, `"child_modules": [null]`,
+// `"resources": [null]`). They describe nothing, and every reader of the state
+// would otherwise have to guard each pointer.
+func (s *State) dropNullEntries() {
+	if s == nil || s.Values == nil {
+		return
+	}
+	for name, o := range s.Values.Outputs {
+		if o == nil {
+			delete(s.Values.Outputs, name)
+		}
+	}
+	s.Values.RootModule.dropNullEntries()
+}
+
+func (m *Module) dropNullEntries() {
+	if m == nil {
+		return
+	}
+	m.Resources = slices.DeleteFunc(m.Resources, func(r *Resource) bool { return r == nil })
+	m.ChildModules = slices.DeleteFunc(m.ChildModules, func(c *Module) bool { return c == nil })
+	for _, c := range m.ChildModules {
+		c.dropNullEntries()
+	}
+}
+
+// providerAddresses lists the provider of every resource in the state, across
+// all modules.
+func (s *State) providerAddresses() []string {
+	if s == nil || s.Values == nil || s.Values.RootModule == nil {
+		return nil
+	}
+	var res []string
+	collect := func(m *Module) {
+		for _, r := range m.Resources {
+			if r != nil {
+				res = append(res, r.ProviderName)
+			}
+		}
+	}
+	collect(s.Values.RootModule)
+	s.Values.RootModule.WalkChildModules(collect)
+	return res
 }

@@ -1,10 +1,11 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -167,4 +168,79 @@ func TestFetchServicePrincipalGroupMemberships(t *testing.T) {
 	assert.NoError(t, errs["sp-1"])
 	require.Len(t, direct["sp-1"], 1)
 	assert.Equal(t, "g-1", *direct["sp-1"][0].GetId())
+}
+
+// The permissions of a service principal read their delegated grants from one
+// tenant-wide listing grouped by client, instead of a $batch sub-request per
+// principal. Synthetic grants over two pages, in the Graph v1.0
+// oAuth2PermissionGrant collection shape.
+func TestFetchOauthGrantsGroupsByClient(t *testing.T) {
+	f := newFakeGraph(t, map[string]fakeRoute{
+		"/oauth2PermissionGrants": {status: 200, body: `{
+			"@odata.nextLink": "{{base}}/oauth2PermissionGrants/page2",
+			"value": [
+				{"id": "g-1", "clientId": "sp-1", "resourceId": "graph", "consentType": "AllPrincipals", "scope": "User.Read"},
+				{"id": "g-2", "clientId": "sp-2", "resourceId": "graph", "consentType": "Principal", "principalId": "u-1", "scope": "Mail.Read"}
+			]}`},
+		"/oauth2PermissionGrants/page2": {status: 200, body: `{
+			"value": [{"id": "g-3", "clientId": "sp-1", "resourceId": "graph", "consentType": "Principal", "principalId": "u-2", "scope": "Files.Read"}]}`},
+	})
+
+	grants, err := fetchOauthGrants(context.Background(), f.client())
+	require.NoError(t, err)
+	require.Len(t, grants, 3, "the second page is followed")
+
+	var c oauthGrantCache
+	c.setGrants(grants)
+	ids := func(client string) []string {
+		res := []string{}
+		for _, g := range c.byClient[client] {
+			res = append(res, *g.GetId())
+		}
+		return res
+	}
+	assert.Equal(t, []string{"g-1", "g-3"}, ids("sp-1"))
+	assert.Equal(t, []string{"g-2"}, ids("sp-2"))
+	assert.Empty(t, ids("sp-3"), "a principal without grants has none")
+}
+
+func TestSigningKeyIndex(t *testing.T) {
+	cred := func(keyID, usage string) *mqlMicrosoftKeyCredential {
+		return &mqlMicrosoftKeyCredential{
+			KeyId: plugin.TValue[string]{Data: keyID},
+			Usage: plugin.TValue[string]{Data: usage},
+			Type:  plugin.TValue[string]{Data: keyCredentialTypeX509},
+		}
+	}
+	current := testCertDER(t, "current signing certificate")
+	previous := testCertDER(t, "previous signing certificate")
+	currentThumbprint := certificateSHA1Thumbprint(current)
+	require.Len(t, currentThumbprint, 40)
+
+	// Measured: Microsoft Entra ID tenant, Graph v1.0, 2026-12-10. A SAML
+	// enterprise application registers its signing certificate twice, as a
+	// Sign and a Verify credential of type AsymmetricX509Cert, and
+	// preferredTokenSigningKeyThumbprint is the 40 character upper-case hex
+	// SHA-1 of the certificate. The certificates here are generated.
+	sign := cred("11111111-1111-1111-1111-111111111111", "Sign")
+	verify := cred("22222222-2222-2222-2222-222222222222", "Verify")
+	old := cred("33333333-3333-3333-3333-333333333333", "Verify")
+	creds := []*mqlMicrosoftKeyCredential{sign, verify, old}
+	keys := map[string][]byte{
+		sign.KeyId.Data:   current,
+		verify.KeyId.Data: current,
+		old.KeyId.Data:    previous,
+	}
+	assert.Equal(t, 1, signingKeyIndex(creds, keys, currentThumbprint), "the Verify credential is the public half")
+	assert.Equal(t, 1, signingKeyIndex(creds, keys, strings.ToLower(currentThumbprint)), "hex case does not matter")
+	assert.Equal(t, 2, signingKeyIndex(creds, keys, certificateSHA1Thumbprint(previous)))
+
+	// Synthetic: Graph returns no key data for the Verify half; the Sign
+	// credential with the same certificate is the only match.
+	assert.Equal(t, 0, signingKeyIndex(creds, map[string][]byte{sign.KeyId.Data: current}, currentThumbprint))
+	// Synthetic: the thumbprint names a certificate no credential holds.
+	assert.Equal(t, -1, signingKeyIndex(creds, keys, "0000000000000000000000000000000000000000"))
+	assert.Equal(t, -1, signingKeyIndex(nil, nil, currentThumbprint))
+	// Synthetic: a credential without key data never matches an empty thumbprint.
+	assert.Equal(t, -1, signingKeyIndex(creds, map[string][]byte{}, ""))
 }

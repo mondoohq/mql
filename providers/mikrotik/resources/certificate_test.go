@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -76,6 +76,19 @@ func TestCertificateSelfSigned(t *testing.T) {
 	assert.Nil(t, certificateSelfSigned("O=Example", "router.example.com"))
 }
 
+func TestRowSelfSigned(t *testing.T) {
+	// Measured: RouterOS 7.25.3 CHR, 2026-12-23. ca and srv were made on the
+	// device, root, ss and leaf imported, tmpl never signed.
+	want := map[string]any{
+		"ca": true, "srv": false, "root": true, "ss": true, "leaf": false, "tmpl": nil,
+	}
+	got := map[string]any{}
+	for _, row := range liveRows(t, "certificate-7.25.json") {
+		got[row["name"]] = certificateArgs(row, time.Now())["selfSigned"].Value
+	}
+	assert.Equal(t, want, got)
+}
+
 func TestCertificateArgs(t *testing.T) {
 	now := time.Date(2026, 8, 23, 12, 0, 0, 0, time.UTC)
 	row := map[string]string{
@@ -120,6 +133,54 @@ func TestCertificateArgs(t *testing.T) {
 	before, ok := args["invalidBefore"].Value.(*time.Time)
 	require.True(t, ok)
 	assert.True(t, time.Date(2025, 1, 24, 10, 0, 0, 0, time.UTC).Equal(*before))
+}
+
+func TestCertificateKeySize(t *testing.T) {
+	// Synthetic: RouterOS reports key-size as a bit count for RSA and as a
+	// curve name for EC (the key-size enum in the RouterOS certificate
+	// reference); no captured device held an EC certificate.
+	for in, want := range map[string]int64{
+		"2048":       2048,
+		"prime256v1": 256,
+		"secp384r1":  384,
+		"secp521r1":  521,
+	} {
+		args := certificateArgs(map[string]string{"name": "c", "key-type": "ec", "key-size": in}, time.Now())
+		assert.Equal(t, want, args["keySize"].Value, "key-size %q", in)
+	}
+
+	// Synthetic: a curve this provider does not know is null, not 0
+	args := certificateArgs(map[string]string{"name": "c", "key-size": "brainpoolP512r1"}, time.Now())
+	assert.Nil(t, args["keySize"].Value)
+}
+
+func TestCertificateKeyCurve(t *testing.T) {
+	// Measured: RouterOS CHR 7.25.3 arm64, 2026-12-09. Certificates added with
+	// key-size=prime256v1, secp384r1, and 2048 list key-type=ec with the curve
+	// in key-size, and key-type=rsa with the bit count.
+	for in, want := range map[string]any{
+		"prime256v1": "prime256v1",
+		"secp384r1":  "secp384r1",
+		"2048":       nil,
+	} {
+		args := certificateArgs(map[string]string{"name": "c", "key-size": in}, time.Now())
+		assert.Equal(t, want, args["keyCurve"].Value, "key-size %q", in)
+	}
+
+	// Synthetic: the other curve in the RouterOS key-size enum, a curve this
+	// provider has no bit size for, surrounding whitespace, and an empty or
+	// absent key-size; no target showed these.
+	for in, want := range map[string]any{
+		"secp521r1":       "secp521r1",
+		"brainpoolP512r1": "brainpoolP512r1",
+		" secp521r1 ":     "secp521r1",
+		"":                nil,
+	} {
+		args := certificateArgs(map[string]string{"name": "c", "key-size": in}, time.Now())
+		assert.Equal(t, want, args["keyCurve"].Value, "key-size %q", in)
+	}
+	args := certificateArgs(map[string]string{"name": "c"}, time.Now())
+	assert.Nil(t, args["keyCurve"].Value)
 }
 
 func TestCertificateArgsAbsentAttributes(t *testing.T) {

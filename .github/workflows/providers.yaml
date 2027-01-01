@@ -37,9 +37,21 @@ on:
         default: false
         type: boolean
       max_parallel:
-        description: "Max parallel arch builds per provider (leave empty to auto-detect from physical cores)"
+        description: "Parallel architecture builds per provider (1-4; default 1 avoids CPU/memory contention)"
         type: number
         required: false
+        default: 1
+      provider_parallel:
+        description: "Parallel provider builds (1-16; default 4, increase only when runner capacity permits)"
+        type: number
+        required: false
+        default: 4
+      compression_level:
+        description: "XZ compression level (6 balances release time and download size; 9 favors size)"
+        type: choice
+        required: false
+        default: "6"
+        options: ["3", "6", "9"]
 
 # One release per branch at a time. Scoping builds every provider whose version
 # differs from the published one, so while a release is pending every later
@@ -74,7 +86,10 @@ jobs:
     timeout-minutes: 10
     outputs:
       providers: ${{ steps.providers.outputs.providers }}
-      build_list: ${{ steps.providers.outputs.build_list }}
+      build_list: ${{ steps.plan.outputs.build_list }}
+      provider_parallel: ${{ steps.plan.outputs.provider_parallel }}
+      arch_parallel: ${{ steps.plan.outputs.arch_parallel }}
+      compression_level: ${{ steps.plan.outputs.compression_level }}
       # Consumed only by `notify`. `blocked` is set on the major-promotion
       # refusal and survives the step's own `exit 1`: a step's outputs are
       # read from the file regardless of its exit code, which is what lets
@@ -86,11 +101,11 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
 
       - name: Dump all inputs
-        run: echo "${{ toJSON(inputs) }}"
+        env:
+          INPUTS: ${{ toJSON(inputs) }}
+        run: echo "$INPUTS"
 
       - name: Detect providers
         id: providers
@@ -156,11 +171,17 @@ jobs:
               *-*) POINTER="preview.json" ;;
               *)   POINTER="latest.json" ;;
             esac
-            STATUS_CODE=$(curl -s -o /dev/null -I -w "%{http_code}" https://releases.mondoo.com/providers/${p}/${POINTER})
+            STATUS_CODE=$(curl -s --retry 3 --retry-all-errors -o /dev/null -I -w "%{http_code}" https://releases.mondoo.com/providers/${p}/${POINTER})
             if [ "$STATUS_CODE" -eq "404" ]; then
               DIST_VERSION="unreleased"
             else
-              DIST_VERSION=$(curl -s https://releases.mondoo.com/providers/${p}/${POINTER} | jq -r .version)
+              DIST_VERSION=$(curl -sf --retry 3 --retry-all-errors https://releases.mondoo.com/providers/${p}/${POINTER} | jq -r .version 2>/dev/null)
+              # An empty or non-numeric version compares as major 0 below and
+              # would be reported as a major promotion.
+              if ! [[ "$DIST_VERSION" =~ ^[0-9]+\. ]]; then
+                echo "::error::could not read the published version of $p from $POINTER (HTTP $STATUS_CODE, version '$DIST_VERSION'); re-run the workflow."
+                exit 1
+              fi
             fi
             printf "PROVIDER $p:\n  Local version: $REPO_VERSION\n  Remote version: $DIST_VERSION (from $POINTER)\n"
 
@@ -220,9 +241,17 @@ jobs:
           build_all=${{ github.event.inputs.build_all }}
           if [[ $build_all == true ]]; then
             echo "=== BUILD OF ALL PROVIDERS FORCED ==="
-            printf '%s\n' "${providers[@]}" | jq -R . | jq -sc . > providers.json
-            echo "build_list=$(cat providers.json)" >> $GITHUB_OUTPUT
+            echo "build_list=$(printf '%s' "$providers" | jq -Rsc '[splits("\\s+") | select(length > 0)]')" >> $GITHUB_OUTPUT
           fi
+
+      - name: Plan build order and limits
+        id: plan
+        env:
+          BUILD_LIST: ${{ steps.providers.outputs.build_list }}
+          PROVIDER_PARALLEL: ${{ inputs.provider_parallel }}
+          ARCH_PARALLEL: ${{ inputs.max_parallel }}
+          COMPRESSION_LEVEL: ${{ inputs.compression_level }}
+        run: bash .github/scripts/provider-release-build-plan.sh "$BUILD_LIST" >> "$GITHUB_OUTPUT"
 
       - name: Build List
         run: |
@@ -230,7 +259,7 @@ jobs:
           echo '${{ steps.providers.outputs.providers }}'
 
           echo "=== Providers selected to build:"
-          echo '${{ steps.providers.outputs.build_list }}'
+          echo '${{ steps.plan.outputs.build_list }}'
 
   provider-build:
     name: "${{ matrix.provider }}"
@@ -246,14 +275,18 @@ jobs:
     if: ${{ needs.scoping.outputs.build_list != '[]' }}
     strategy:
       fail-fast: false
-      max-parallel: 4
+      max-parallel: ${{ fromJSON(needs.scoping.outputs.provider_parallel) }}
       matrix:
         provider: ${{ fromJSON(needs.scoping.outputs.build_list) }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
+        # The ARC fetch path has stalled with HTTP/2 CANCEL/early EOF.
+        # Scope the transport workaround to this step, without global config.
+        env:
+          GIT_CONFIG_COUNT: '1'
+          GIT_CONFIG_KEY_0: http.version
+          GIT_CONFIG_VALUE_0: HTTP/1.1
 
       - name: Import environment variables from file
         run: cat ".github/env" >> $GITHUB_ENV
@@ -272,7 +305,7 @@ jobs:
           version: ${{ env.protoc-version }}
 
       - name: "Authenticate to Google Cloud"
-        uses: "google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093" # v3.0.0
+        uses: "google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77" # v3.1.0
         with:
           credentials_json: ${{ secrets.GCP_RELEASE_SERVICE_ACCOUNT}}
 
@@ -299,8 +332,7 @@ jobs:
             echo "Error: Access token is empty"
             exit 1
           fi
-          PREFIX="${TSIGN_ACCESS_TOKEN:0:8}"
-          echo "Access token prefix: ${PREFIX}..."
+          echo "::add-mask::$TSIGN_ACCESS_TOKEN"
           echo "TSIGN_ACCESS_TOKEN=$TSIGN_ACCESS_TOKEN" >> $GITHUB_OUTPUT
 
       - name: "Build dependencies"
@@ -312,13 +344,15 @@ jobs:
         id: build-providers
         run: |
           rm -rf ./dist
-          scripts/provider_bundler.sh ${{ matrix.provider }}
+          scripts/provider_bundler.sh "$PROVIDER"
         env:
+          PROVIDER: ${{ matrix.provider }}
           TSIGN_AZURE_ENDPOINT: ${{ vars.TSIGN_AZURE_ENDPOINT }}
           TSIGN_ACCOUNT_NAME: ${{ vars.TSIGN_ACCOUNT_NAME }}
           TSIGN_CERT_PROFILE_NAME: ${{ github.event.inputs.use-test-cert == 'true' && vars.TSIGN_TEST_CERT_PROFILE_NAME || vars.TSIGN_CERT_PROFILE_NAME }}
           TSIGN_ACCESS_TOKEN: ${{ steps.get_token.outputs.TSIGN_ACCESS_TOKEN }}
-          MAX_PARALLEL: ${{ inputs.max_parallel }}
+          MAX_PARALLEL: ${{ needs.scoping.outputs.arch_parallel }}
+          PROVIDER_XZ_LEVEL: ${{ needs.scoping.outputs.compression_level }}
 
       - name: "Publish Provider"
         if: ${{ ! inputs.skip_publish }}
@@ -350,7 +384,7 @@ jobs:
     steps:
       - name: Generate token
         id: generate-token
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           client-id: ${{ secrets.MONDOO_MERGEBOT_APP_ID }}
           private-key: ${{ secrets.MONDOO_MERGEBOT_APP_PRIVATE_KEY }}

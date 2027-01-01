@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 
@@ -206,6 +207,10 @@ func buildElbClassicLoadBalancerResource(runtime *plugin.Runtime, region, accoun
 		"securityGroups":       llx.ArrayData(sgs, types.Resource(ResourceAwsEc2Securitygroup)),
 		"state":                llx.NilData, // classic load balancers have no provisioning state
 		"vpc":                  llx.NilData,
+		// Neither exists on a classic load balancer. Left unset, every read
+		// of them logged a "field was never set" provider error.
+		"ipAddressType": llx.NilData,
+		"enforceSecurityGroupInboundRulesOnPrivateLinkTraffic": llx.StringData(""),
 	}
 
 	if lb.VPCId != nil {
@@ -1373,6 +1378,9 @@ func (a *mqlAwsElbLoadbalancer) targetGroups() ([]any, error) {
 				"healthyThresholdCount":      llx.IntDataPtr(tg.HealthyThresholdCount),
 				"region":                     llx.StringData(regionVal),
 			}
+			status, reason := targetGroupQuicCidEncryption(tg.QuicCidEncryption)
+			args["quicCidEncryptionSecretStatus"] = status
+			args["quicCidEncryptionReason"] = reason
 
 			mqlLb, err := CreateResource(a.MqlRuntime, ResourceAwsElbTargetgroup, args)
 			if err != nil {
@@ -1390,6 +1398,47 @@ type mqlAwsElbTargetgroupInternal struct {
 	lazyTags
 	targetGroup elbtypes.TargetGroup
 	region      string
+}
+
+// targetGroupQuicCidEncryption returns the secret status and impairment
+// reason of a target group's QUIC connection ID encryption, each null when not
+// reported. Both are null when the encryption is not enabled.
+func targetGroupQuicCidEncryption(q *elbtypes.QuicCidEncryption) (status, reason *llx.RawData) {
+	if q == nil {
+		return llx.NilData, llx.NilData
+	}
+	status, reason = llx.NilData, llx.NilData
+	if q.SecretStatus != "" {
+		status = llx.StringData(string(q.SecretStatus))
+	}
+	if q.Reason != "" {
+		reason = llx.StringData(string(q.Reason))
+	}
+	return status, reason
+}
+
+// quicCidEncryptionSecretArn returns the ARN of the secret holding the QUIC
+// connection ID encryption keys, empty when the encryption is not enabled or
+// the secret was deleted, so there is nothing to resolve.
+func quicCidEncryptionSecretArn(q *elbtypes.QuicCidEncryption) string {
+	if q == nil || q.Reason == elbtypes.QuicCidEncryptionSecretReasonEnumSecretDeleted {
+		return ""
+	}
+	return convert.ToValue(q.SecretArn)
+}
+
+func (a *mqlAwsElbTargetgroup) quicCidEncryptionSecret() (*mqlAwsSecretsmanagerSecret, error) {
+	secretArn := quicCidEncryptionSecretArn(a.targetGroup.QuicCidEncryption)
+	if secretArn == "" {
+		a.QuicCidEncryptionSecret.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	res, err := NewResource(a.MqlRuntime, ResourceAwsSecretsmanagerSecret,
+		map[string]*llx.RawData{"arn": llx.StringData(secretArn)})
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlAwsSecretsmanagerSecret), nil
 }
 
 func (a *mqlAwsElbTargetgroup) vpc() (*mqlAwsVpc, error) {
@@ -1728,23 +1777,97 @@ func (a *mqlAwsElbTargetgroup) ipTargets() ([]any, error) {
 // could not be read, so an unrecognized listener never reads as secure. It reads
 // listenerDescriptions, which covers both classic ELBs (where the protocol is
 // nested under "Listener") and ALB/NLB load balancers (top-level "Protocol"), so
-// a classic HTTP load balancer is not missed. A load balancer with no listeners
-// vacuously enforces TLS (nothing accepts plaintext).
+// a classic HTTP load balancer is not missed. An HTTP listener that only
+// redirects to HTTPS passes, since it serves nothing over plaintext. A load
+// balancer with no listeners vacuously enforces TLS (nothing accepts plaintext).
 func (a *mqlAwsElbLoadbalancer) enforcesTls() (bool, error) {
 	descriptions := a.GetListenerDescriptions()
 	if descriptions.Error != nil {
 		return false, descriptions.Error
 	}
+	redirectListeners := []string{}
 	for _, d := range descriptions.Data {
 		desc, ok := d.(map[string]any)
 		if !ok {
 			continue
 		}
-		if listenerProtocolIsPlaintext(listenerDescriptionProtocol(desc)) {
+		if !listenerProtocolIsPlaintext(listenerDescriptionProtocol(desc)) {
+			continue
+		}
+		listenerArn, ok := httpsRedirectListenerArn(desc)
+		if !ok {
+			return false, nil
+		}
+		redirectListeners = append(redirectListeners, listenerArn)
+	}
+	// A rule other than the default one can still serve plaintext.
+	for _, listenerArn := range redirectListeners {
+		redirects, err := a.listenerRulesRedirectToHTTPS(listenerArn)
+		if err != nil {
+			if !Is400AccessDeniedError(err) {
+				return false, err
+			}
+			if plugin.StructuredErrors() {
+				return false, llx.Forbidden(err, llx.WithPermissions("elasticloadbalancing:DescribeRules"))
+			}
+			a.EnforcesTls.State = plugin.StateIsSet | plugin.StateIsNull
+			return false, nil
+		}
+		if !redirects {
 			return false, nil
 		}
 	}
 	return true, nil
+}
+
+// httpsRedirectListenerArn returns the ARN of an HTTP listener whose default
+// action redirects to HTTPS, and false for any other listener.
+func httpsRedirectListenerArn(desc map[string]any) (string, bool) {
+	if !strings.EqualFold(listenerDescriptionProtocol(desc), string(elbtypes.ProtocolEnumHttp)) {
+		return "", false
+	}
+	actions, _ := desc["DefaultActions"].([]any)
+	if len(actions) != 1 {
+		return "", false
+	}
+	action, _ := actions[0].(map[string]any)
+	redirect, _ := action["RedirectConfig"].(map[string]any)
+	if action["Type"] != string(elbtypes.ActionTypeEnumRedirect) || redirect["Protocol"] != string(elbtypes.ProtocolEnumHttps) {
+		return "", false
+	}
+	arn, _ := desc["ListenerArn"].(string)
+	return arn, arn != ""
+}
+
+// listenerRulesRedirectToHTTPS reports whether every rule of a listener, the
+// default rule included, redirects to HTTPS.
+func (a *mqlAwsElbLoadbalancer) listenerRulesRedirectToHTTPS(listenerArn string) (bool, error) {
+	region, err := GetRegionFromArn(listenerArn)
+	if err != nil {
+		return false, err
+	}
+	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
+	paginator := elasticloadbalancingv2.NewDescribeRulesPaginator(conn.Elbv2(region),
+		&elasticloadbalancingv2.DescribeRulesInput{ListenerArn: &listenerArn})
+	for paginator.HasMorePages() {
+		page, err := paginator.NextPage(context.Background())
+		if err != nil {
+			return false, err
+		}
+		for _, rule := range page.Rules {
+			if !slices.ContainsFunc(rule.Actions, actionRedirectsToHTTPS) {
+				return false, nil
+			}
+		}
+	}
+	return true, nil
+}
+
+// actionRedirectsToHTTPS reports whether a rule action is a redirect to HTTPS.
+// A redirect that does not name a protocol keeps the one of the request.
+func actionRedirectsToHTTPS(action elbtypes.Action) bool {
+	return action.Type == elbtypes.ActionTypeEnumRedirect && action.RedirectConfig != nil &&
+		convert.ToValue(action.RedirectConfig.Protocol) == string(elbtypes.ProtocolEnumHttps)
 }
 
 // classicSslNegotiationPolicyType is the policy type of the policies that set
@@ -1893,4 +2016,38 @@ func dictInt(v any) (int64, bool) {
 		return int64(n), true
 	}
 	return 0, false
+}
+
+// desyncMitigationMode reads the mode from the attributes of the load balancer.
+// Classic and application load balancers name the attribute differently, and
+// network and gateway load balancers do not have it.
+func (a *mqlAwsElbLoadbalancer) desyncMitigationMode() (string, error) {
+	var mode string
+	if isV1LoadBalancerArn(a.Arn.Data) {
+		attrs, err := a.fetchV1Attrs()
+		if err != nil {
+			return readError(err, "elasticloadbalancing:DescribeLoadBalancerAttributes", &a.DesyncMitigationMode)
+		}
+		if attrs != nil {
+			for _, attr := range attrs.AdditionalAttributes {
+				if convert.ToValue(attr.Key) == "elb.http.desyncmitigationmode" {
+					mode = convert.ToValue(attr.Value)
+				}
+			}
+		}
+	} else {
+		attrs, err := a.fetchV2Attrs()
+		if err != nil {
+			return readError(err, "elasticloadbalancing:DescribeLoadBalancerAttributes", &a.DesyncMitigationMode)
+		}
+		for _, attr := range attrs {
+			if convert.ToValue(attr.Key) == "routing.http.desync_mitigation_mode" {
+				mode = convert.ToValue(attr.Value)
+			}
+		}
+	}
+	if mode == "" {
+		a.DesyncMitigationMode.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return mode, nil
 }

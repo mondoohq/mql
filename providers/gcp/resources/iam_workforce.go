@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -177,6 +177,13 @@ func (g *mqlGcpOrganizationWorkforcePool) providers() ([]any, error) {
 
 func (g *mqlGcpOrganizationWorkforcePoolProvider) id() (string, error) {
 	return g.Name.Data, g.Name.Error
+}
+
+func (g *mqlGcpOrganizationWorkforcePoolProvider) samlSigningCertificates() ([]any, error) {
+	if g.SamlIdpMetadataXml.Error != nil {
+		return nil, g.SamlIdpMetadataXml.Error
+	}
+	return samlSigningCertificates(g.MqlRuntime, g.Name.Data, g.SamlIdpMetadataXml.Data)
 }
 
 // workforceProviderConfig is the flattened per-protocol trust configuration of

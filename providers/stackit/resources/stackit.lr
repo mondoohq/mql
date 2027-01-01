@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 import core
@@ -173,6 +173,15 @@ private stackit.ufw.rule @defaults("product instanceName type sourceIp portRange
   protocol string
   // Ethertype (IPv4 or IPv6; empty when not reported)
   etherType string
+  // ICMP type the rule covers
+  //
+  // For example 8 for an echo request. Null when the rule is not limited to
+  // one ICMP type.
+  icmpType int
+  // ICMP code the rule covers
+  //
+  // Null when the rule is not limited to one ICMP type.
+  icmpCode int
   // Whether the rule is stateful (null when not reported)
   stateful bool
   // Rule status
@@ -181,6 +190,12 @@ private stackit.ufw.rule @defaults("product instanceName type sourceIp portRange
   status string
   // Error message for a rule in the Error status (empty when none)
   errorMessage string
+  // Whether the rule is applied to the product it belongs to
+  //
+  // From the sync status the Unified Firewall reports (SYNCED or
+  // NOT_SYNCED). False means the firewall lists the rule but the product
+  // may not enforce it. Null when the service reports no sync status.
+  synced bool
   // Description
   description string
   // Position of the rule in the product's rule list (null when not reported)
@@ -262,6 +277,15 @@ private stackit.project @defaults("id name lifecycleState") {
   //
   // Empty when the project is not part of a VPC.
   vpcId() string
+  // Network area the project's networks are placed in
+  //
+  // The organization-wide routing domain the project is attached to. Projects
+  // in the same area can route to each other, so this is where to look when
+  // assessing which other projects can reach this one. Null when the project
+  // sits in one of the platform's shared areas instead of an area of its
+  // organization, when the IaaS API has no record of the project, and when
+  // the project record names no organization.
+  networkArea() stackit.networkArea
   // Compute, storage, and network quotas of the project in the connection's region
   //
   // One entry per quota (vcpu, ram, gigabytes, volumes, snapshots, backups,
@@ -487,6 +511,14 @@ private stackit.server @defaults("id name status machineType") {
   labels map[string]string
   // Free-form metadata key/value pairs
   metadata map[string]string
+  // Project the server belongs to
+  project() stackit.project
+  // Region the server runs in, such as eu01
+  region string
+  // Affinity group the server is placed in (nullable)
+  //
+  // Null when the server was created outside an affinity group.
+  affinityGroup() stackit.affinityGroup
 }
 
 // Volume attachment of a STACKIT server
@@ -844,6 +876,78 @@ private stackit.network @defaults("id name routed") {
   routingTable() stackit.routingTable
   // Network interfaces attached to this network
   nics() []stackit.nic
+}
+
+// STACKIT network area
+//
+// Organization-wide routing domain that a project's networks are placed in,
+// keyed by its UUID `id`. Every project attached to the same area shares its
+// address space and can route to the others, and the area's static routes
+// decide which destinations outside the platform are reachable. `projectIds`
+// lists the attached projects and `projectCount` counts them. The regional
+// fields (`state`, `networkRanges`, `transferNetwork`, `defaultNameservers`,
+// the prefix lengths, and `routes`) describe the area in the connection's
+// region. Use it to audit lateral reachability between projects: an area
+// holding more projects than expected, or a route whose next hop leads off
+// the platform.
+private stackit.networkArea @defaults("id name projectCount") {
+  // Network area UUID
+  id string
+  // Network area name
+  name string
+  // Number of projects attached to the area
+  projectCount int
+  // Creation timestamp
+  createdAt time
+  // Last update timestamp
+  updatedAt time
+  // User-defined labels
+  labels map[string]string
+  // UUIDs of the projects attached to the area
+  //
+  // Every project listed here shares the area's address space with the
+  // connected project and can route to it. The list includes the connected
+  // project itself. The other projects are given by id only, since the
+  // connection reads the records of the connected project alone.
+  projectIds() []string
+  // State of the area in the connection's region
+  //
+  // Values include CREATING, CREATED, DELETING, DELETED, FAILED, UPDATED, and
+  // UPDATING. Null when the area is not configured in the region.
+  state() string
+  // CIDRs the area's networks are allocated from in the connection's region
+  //
+  // The address space shared by every project attached to the area. Null
+  // when the area is not configured in the region.
+  networkRanges() []string
+  // CIDR of the transfer network in the connection's region
+  //
+  // The network that carries traffic between the area and destinations
+  // outside it. Null when the area is not configured in the region.
+  transferNetwork() string
+  // Nameservers that networks in the area use by default in the connection's region
+  //
+  // Applied to a network that names none of its own. Null when the area is
+  // not configured in the region.
+  defaultNameservers() []string
+  // Prefix length given to a network in the area that requests none
+  //
+  // Null when the area is not configured in the region.
+  defaultPrefixLength() int
+  // Smallest prefix length a network in the area can have
+  //
+  // Null when the area is not configured in the region.
+  minPrefixLength() int
+  // Largest prefix length a network in the area can have
+  //
+  // Null when the area is not configured in the region.
+  maxPrefixLength() int
+  // Static routes of the area in the connection's region
+  //
+  // Each route names a destination CIDR and the next hop traffic to it is
+  // forwarded to, and applies to every project attached to the area. Empty
+  // when the area is not configured in the region.
+  routes() []stackit.routingTable.route
 }
 
 // STACKIT network area routing table
@@ -1311,10 +1415,11 @@ private stackit.server.updatePolicy @defaults("name enabled default") {
 // SSH key pair registered in the project and used to grant login
 // access when provisioning servers. The pair is keyed by `name`, for
 // example `stackit.keyPair(name: "admin-key")`, and exposes the public
-// key material, its SHA256 fingerprint, and user-defined labels.
-// Auditing key pairs helps confirm which public keys can be injected
-// into new instances.
-private stackit.keyPair @defaults("name fingerprint") {
+// key material, its MD5 and SHA256 fingerprints, the key algorithm and
+// size, and user-defined labels. Auditing key pairs helps confirm which
+// public keys can be injected into new instances, and finds RSA keys
+// below a minimum size or keys with a quantum-vulnerable algorithm.
+private stackit.keyPair @defaults("name algorithm bits fingerprint") {
   init(name? string)
   // Key pair name (primary identifier)
   name string
@@ -1322,6 +1427,25 @@ private stackit.keyPair @defaults("name fingerprint") {
   fingerprint string
   // Public key content (OpenSSH format)
   publicKey string
+  // Key algorithm parsed from the public key
+  //
+  // The key type as it appears in the public key, for example ssh-rsa,
+  // ssh-ed25519 or ecdsa-sha2-nistp256. Null when the public key cannot be
+  // parsed.
+  algorithm string
+  // Key size in bits parsed from the public key
+  //
+  // The modulus size for RSA keys or the curve size for ECDSA keys. Ed25519
+  // keys report 256. Null when the public key cannot be parsed or its type
+  // has no known size.
+  bits int
+  // SHA256 fingerprint of the public key
+  //
+  // Formatted as `ssh-keygen -l` prints it, for example
+  // `SHA256:evNtdpEjhkynkxI378ksiJpDPfneBK398RVJGwpCuRw`, so it can be
+  // matched against keys found on hosts. Null when the public key cannot be
+  // parsed.
+  fingerprintSha256 string
   // Creation timestamp
   createdAt time
   // Last update timestamp
@@ -1433,6 +1557,13 @@ private stackit.loadBalancer @defaults("name status externalAddress") {
   // From options.observability.metrics.pushUrl. Empty when metrics are
   // not shipped.
   observabilityMetricsPushUrl() string
+  // Project the load balancer belongs to
+  project() stackit.project
+  // Networks the load balancer is attached to
+  //
+  // The networks named in `networks`, whose `role` says whether each serves
+  // listeners, targets, or both.
+  attachedNetworks() []stackit.network
 }
 
 // STACKIT load balancer listener
@@ -1517,6 +1648,11 @@ private stackit.loadBalancer.targetPool @defaults("name targetPort") {
   // which the service documents as insecure and for testing only. Null
   // when the pool has no HTTP health check or the API reports no setting.
   healthCheckSkipCertificateValidation bool
+  // Whether health probes open a new connection for every check
+  //
+  // From activeHealthCheck.httpHealthChecks.disableConnectionReuse. Null
+  // when the pool has no HTTP health check or the API reports no setting.
+  healthCheckConnectionReuseDisabled bool
   // Whether clients are pinned to a backend by source address
   //
   // From sessionPersistence.useSourceIpAddress. Null when the API reports
@@ -1686,6 +1822,14 @@ private stackit.ske.cluster @defaults("name kubernetesVersion status") {
   // Only the time of day is significant. Null when the cluster carries no
   // maintenance window.
   maintenanceWindowEnd time
+  // Project the cluster belongs to
+  project() stackit.project
+  // Region the cluster runs in, such as eu01
+  region string
+  // Address ranges of the cluster's nodes
+  nodeAddressRanges []string
+  // Address ranges of the cluster's Kubernetes services
+  serviceAddressRanges []string
 }
 
 // Error reported in the status of an SKE cluster
@@ -1837,6 +1981,8 @@ private stackit.objectStorage.bucket @defaults("name region urlPathStyle") {
   defaultRetentionDays() int
   // Default-retention mode; COMPLIANCE or GOVERNANCE, empty when unconfigured
   defaultRetentionMode() string
+  // Project the bucket belongs to
+  project() stackit.project
 }
 
 // STACKIT File Storage namespace
@@ -2172,6 +2318,8 @@ private stackit.dns.zone @defaults("id dnsName type state") {
   // Null when the zone has no observability extension, or when the instance
   // is not one of this project's.
   observabilityInstance() stackit.observability.instance
+  // Project the zone belongs to
+  project() stackit.project
 }
 
 // STACKIT DNS record set
@@ -2327,6 +2475,16 @@ private stackit.postgresFlex.instance @defaults("id name version status") {
   // hardening settings such as `log_connections` or `ssl_min_protocol_version`
   // can be checked directly.
   parameters() []stackit.postgresFlex.instance.parameter
+  // Project the instance belongs to
+  project() stackit.project
+  // Address the instance answers on (nullable)
+  instanceAddress() string
+  // Address of the router in front of the instance (nullable)
+  routerAddress() string
+  // Host name of the read-write endpoint (nullable)
+  connectionHost() string
+  // Port of the read-write endpoint (nullable)
+  connectionPort() int
 }
 
 // PostgreSQL server parameter of a Postgres Flex instance
@@ -2470,6 +2628,8 @@ private stackit.mongoDbFlex.instance @defaults("id name version status") {
   // Proof that the backup schedule produces backups and how the last ones
   // ended. Empty when none exist or the credential cannot list them.
   backups() []stackit.mongoDbFlex.instance.backup
+  // Project the instance belongs to
+  project() stackit.project
 }
 
 // STACKIT MongoDB Flex database user
@@ -2636,6 +2796,12 @@ private stackit.sqlServerFlex.instance @defaults("id name version status") {
   // False marks an instance protected against deletion. Null when the
   // service does not report it.
   deletable() bool
+  // Project the instance belongs to
+  project() stackit.project
+  // Address the instance answers on (nullable)
+  instanceAddress() string
+  // Address of the router in front of the instance (nullable)
+  routerAddress() string
 }
 
 // STACKIT SQLServer Flex database user
@@ -2847,6 +3013,8 @@ private stackit.openSearch.instance @defaults("id name status planName") {
   // Cipher suites the OpenSearch endpoint offers, from the `tls-ciphers`
   // parameter. Empty when the instance uses the service default.
   tlsCiphers() []string
+  // Project the instance belongs to
+  project() stackit.project
 }
 
 // Backup of a STACKIT OpenSearch instance
@@ -3051,6 +3219,8 @@ private stackit.mariaDb.instance @defaults("id name status planName") {
   // source-IP allow-list (`sgw_acl`) is empty or its ranges, taken together, admit the internet
   // (0.0.0.0/0, ::/0, or ranges such as 0.0.0.0/1 plus 128.0.0.0/1), making the instance reachable from the internet.
   internetReachable() bool
+  // Project the instance belongs to
+  project() stackit.project
 }
 
 // Backup of a STACKIT MariaDB instance
@@ -3294,6 +3464,8 @@ private stackit.redis.instance @defaults("id name status planName") {
   // `tls-ciphersuites` parameter. Empty when the instance uses the engine
   // default.
   tlsCiphersuites() string
+  // Project the instance belongs to
+  project() stackit.project
 }
 
 // Backup of a STACKIT Redis instance
@@ -3521,6 +3693,8 @@ private stackit.rabbitMq.instance @defaults("id name status planName") {
   // Cipher suites the broker offers, from the `tls-ciphers` parameter.
   // Empty when the instance uses the broker default.
   tlsCiphers() []string
+  // Project the instance belongs to
+  project() stackit.project
 }
 
 // Backup of a STACKIT RabbitMQ instance
@@ -3785,6 +3959,8 @@ private stackit.logMe.instance @defaults("id name status planName") {
   // `opensearch-tls-ciphers` parameter. Empty when the instance uses the
   // service default.
   opensearchTlsCiphers() []string
+  // Project the instance belongs to
+  project() stackit.project
 }
 
 // Backup of a STACKIT LogMe instance
@@ -3922,6 +4098,18 @@ private stackit.secretsManager.instance @defaults("id name state") {
   // behalf. Null for platform-managed encryption, and null when the account
   // is not one of this project's.
   encryptionKeyServiceAccount() stackit.serviceAccount
+  // Project the instance belongs to
+  project() stackit.project
+  // When the last update of the instance started
+  updateStartedAt time
+  // When the last update of the instance finished
+  updateFinishedAt time
+  // Whether the instance accepts connections from the whole internet (nullable)
+  //
+  // True when the entries in `acls` together admit every internet address,
+  // such as 0.0.0.0/0. Null when `acls` is empty, because the service does
+  // not document what an empty list admits.
+  internetReachable() bool
 }
 
 // STACKIT Secrets Manager user
@@ -4149,6 +4337,24 @@ private stackit.observability.instance @defaults("id name status planName") {
   //
   // Null when the traces settings cannot be read.
   tracesRetention() string
+  // Project the instance belongs to
+  project() stackit.project
+  // URL of the instance's Grafana
+  grafanaUrl() string
+  // URL to query metrics from
+  metricsUrl() string
+  // URL metrics are pushed to
+  pushMetricsUrl() string
+  // URL logs are pushed to
+  logsPushUrl() string
+  // URL of the Alertmanager
+  alertingUrl() string
+  // Whether the instance's endpoints accept connections from the whole internet (nullable)
+  //
+  // True when the entries in `acl` together admit every internet address,
+  // such as 0.0.0.0/0. Null when `acl` is empty, because the service does
+  // not document what an empty list admits.
+  internetReachable() bool
 }
 
 // Alertmanager receiver of a STACKIT Observability instance
@@ -4558,12 +4764,12 @@ private stackit.serviceAccount @defaults("email projectId") {
   internal bool
   // Long-lived access tokens issued for this service account
   //
-  // Deprecated in favor of keys. STACKIT retired long-lived service
+  // Deprecated in favor of accessKeys. STACKIT retired long-lived service
   // account access tokens on 17 December 2025 and removed the
   // access-token endpoints from the service account API, so this
   // field always reports an empty list. Audit credential age and
-  // active status through `keys` and `federatedIdentityProviders`.
-  accessTokens() @maturity("deprecated") @replaced_by("stackit.serviceAccount.keys") []dict
+  // active status through `accessKeys` and `federatedIdentityProviders`.
+  accessTokens() @maturity("deprecated") @replaced_by("stackit.serviceAccount.accessKeys") []dict
   // Long-lived keys associated with this service account
   //
   // Deprecated in favor of accessKeys. Each entry has `id`, `keyType`,
@@ -4859,6 +5065,13 @@ private stackit.alb.loadBalancer @defaults("name status externalAddress") {
   // service documents as insecure and for testing only. Empty when no pool
   // does.
   insecureTargetPools() []string
+  // Project the load balancer belongs to
+  project() stackit.project
+  // Networks the load balancer is attached to
+  //
+  // The networks named in `networks`, whose `role` says whether each serves
+  // listeners, targets, or both.
+  attachedNetworks() []stackit.network
 }
 
 // STACKIT Application Load Balancer WAF configuration
@@ -4983,18 +5196,19 @@ private stackit.alb.customRule @defaults("id action severity") {
 // Single match condition of a custom Web Application Firewall rule. The
 // condition tests a request variable against a value using an operator,
 // after applying any transformations. For example variableType
-// REQUEST_HEADERS with variableValue "User-Agent", operatorType CONTAINS
-// with operatorValue "curl", and a LOWERCASE transformation.
+// VARIABLE_REQUEST_HEADERS with variableValue "User-Agent", operatorType
+// OPERATOR_CONTAINS with operatorValue "curl", and a TRANSFORMATION_LOWERCASE
+// transformation.
 private stackit.alb.customRuleCondition @defaults("variableType operatorType operatorValue") {
-  // Request attribute the condition inspects (for example REQUEST_HEADERS, REQUEST_URI)
+  // Request attribute the condition inspects (for example VARIABLE_REQUEST_HEADERS, VARIABLE_REQUEST_URI_RAW)
   variableType string
   // Specifier for the variable, such as a header name (empty when not applicable)
   variableValue string
-  // Operator applied to the variable (for example CONTAINS, EQUALS, REGEX)
+  // Operator applied to the variable (for example OPERATOR_CONTAINS, OPERATOR_EQ, OPERATOR_RX)
   operatorType string
   // Value the operator compares the variable against
   operatorValue string
-  // Transformations applied to the variable before evaluation (for example LOWERCASE, URL_DECODE)
+  // Transformations applied to the variable before evaluation (for example TRANSFORMATION_LOWERCASE, TRANSFORMATION_URL_DECODE)
   transformations []string
 }
 
@@ -5512,6 +5726,8 @@ private stackit.vpn.tunnel @defaults("remoteAddress") {
 stackit.cdn {
   // CDN distributions
   distributions() []stackit.cdn.distribution
+  // Custom web application firewall rules defined in the project
+  wafCustomRules() []stackit.cdn.wafCustomRule
 }
 
 // STACKIT CDN distribution
@@ -5570,10 +5786,36 @@ private stackit.cdn.distribution @defaults("id status backendType wafMode") {
   wafDisabledRuleGroupIds []string
   // IDs of the firewall rule collections explicitly disabled
   wafDisabledRuleCollectionIds []string
+  // IDs of the firewall rules explicitly enabled to block matches
+  //
+  // Holds built-in rule IDs and custom rule UUIDs. Rules can also be
+  // enabled through an enabled rule group or collection, so this is not
+  // the full set of active rules.
+  wafEnabledRuleIds []string
+  // IDs of the firewall rule groups explicitly enabled
+  wafEnabledRuleGroupIds []string
+  // IDs of the firewall rule collections explicitly enabled
+  wafEnabledRuleCollectionIds []string
   // IDs of the firewall rules set to log matches without blocking
   wafLogOnlyRuleIds []string
+  // IDs of the firewall rule groups set to log matches without blocking
+  wafLogOnlyRuleGroupIds []string
+  // IDs of the firewall rule collections set to log matches without blocking
+  wafLogOnlyRuleCollectionIds []string
   // HTTP methods the firewall lets through; empty when unrestricted
   wafAllowedHttpMethods []string
+  // HTTP versions the firewall lets through; empty when unrestricted
+  wafAllowedHttpVersions []string
+  // Request body content types the firewall lets through; empty when unrestricted
+  //
+  // Each entry is a type/subtype such as application/json.
+  wafAllowedRequestContentTypes []string
+  // Custom firewall rules bound to the distribution
+  //
+  // The project's custom rules whose UUID the distribution lists as
+  // enabled (blocking) or log-only. Compare with wafEnabledRuleIds and
+  // wafLogOnlyRuleIds to tell the two apart.
+  wafCustomRules() []stackit.cdn.wafCustomRule
   // Countries (ISO 3166-1 alpha-2 codes) whose requests are blocked
   blockedCountries []string
   // Client IP addresses whose requests are blocked
@@ -5590,6 +5832,15 @@ private stackit.cdn.distribution @defaults("id status backendType wafMode") {
   forwardHostHeader bool
   // Monthly traffic limit in bytes; null when unlimited
   monthlyLimitBytes int
+  // Object served for a request to the root path of the distribution
+  //
+  // The origin path returned when a request targets `/`, for example
+  // index.html. Null when the distribution sets none.
+  defaultRootObject string
+  // Origin path served when the origin answers 404 Not Found
+  //
+  // For example /404.html. Null when the distribution sets none.
+  custom404ErrorResponse string
   // Domains the distribution answers on
   domains() []stackit.cdn.distribution.domain
 }
@@ -5611,6 +5862,60 @@ private stackit.cdn.distribution.domain @defaults("name type status certificateT
   certificateType string
   // Errors the service reports for the domain, in English
   errors []string
+}
+
+// STACKIT CDN custom web application firewall rule
+//
+// User-defined firewall rule of the project, keyed by its UUID `id`. A
+// rule matches when all of its `conditions` hold, after the
+// `transformations` are applied to the inspected value. The rule itself
+// carries no action: each distribution decides whether it blocks matches
+// (listed in wafEnabledRuleIds), only logs them (wafLogOnlyRuleIds), or
+// ignores the rule. `distributions` lists the distributions that bind it,
+// so `stackit.cdn.wafCustomRules.where(distributions.length == 0)` finds
+// rules no distribution uses.
+private stackit.cdn.wafCustomRule @defaults("name id") {
+  // Rule UUID
+  id string
+  // Rule name
+  name string
+  // Rule description
+  description string
+  // When the rule was created
+  createdAt time
+  // When the rule was last updated
+  updatedAt time
+  // Transformations applied, in order, before the conditions are matched
+  //
+  // For example LOWERCASE, URL_DECODE, REMOVE_WHITESPACE,
+  // COMPRESS_WHITESPACE, or HTML_ENTITY_DECODE.
+  transformations []string
+  // Match conditions, all of which must hold for the rule to match
+  conditions() []stackit.cdn.wafCustomRuleCondition
+  // Distributions that bind the rule as enabled or log-only
+  distributions() []stackit.cdn.distribution
+}
+
+// STACKIT CDN custom web application firewall rule condition
+//
+// Single match condition of a custom CDN firewall rule. For example
+// variableType REQUEST_HEADER with variableValue USER_AGENT, operatorType
+// CONTAINS, and operatorValue "curl".
+private stackit.cdn.wafCustomRuleCondition @defaults("variableType variableValue operatorType operatorValue") {
+  // Request attribute the condition inspects
+  //
+  // REQUEST_HEADER for a header, otherwise the request variable, for
+  // example REMOTE_ADDR, REQUEST_URI, QUERY_STRING, or REQUEST_METHOD.
+  variableType string
+  // Header the condition inspects; empty when variableType is not REQUEST_HEADER
+  //
+  // A predefined header such as USER_AGENT or AUTHORIZATION, or the name
+  // of a custom header.
+  variableValue string
+  // Operator applied to the variable (for example BEGINS_WITH, CONTAINS, EQUALS, REGEX, MATCH_IP)
+  operatorType string
+  // Value the operator compares the variable against
+  operatorValue string
 }
 
 // STACKIT Git namespace
@@ -5923,6 +6228,8 @@ private stackit.valkey.instance @defaults("id name state planName") {
   // Matched by planId against the engine catalog. Null when the catalog
   // does not list the plan or cannot be read.
   plan() stackit.valkey.offering.plan
+  // Project the instance belongs to
+  project() stackit.project
 }
 
 // Backup of a STACKIT Valkey instance

@@ -1,4 +1,4 @@
-# Copyright Mondoo, Inc. 2024, 2026
+# Copyright Mondoo, Inc. 2024, 2027
 # SPDX-License-Identifier: BUSL-1.1
 
 redisdb 13.0.0
@@ -29,6 +29,10 @@ redisdb.config.save 13.0.0
 redisdb.instance 13.0.0
 redisdb.instance.aclFile 13.0.0
 redisdb.instance.aclPubsubDefault 13.0.3
+redisdb.instance.backupEndedAt 14.1.2
+redisdb.instance.backupError 14.1.2
+redisdb.instance.backupStartedAt 14.1.2
+redisdb.instance.backupState 14.1.2
 redisdb.instance.bind 13.0.0
 redisdb.instance.bindsAllInterfaces 13.0.0
 redisdb.instance.config 13.0.0
@@ -40,8 +44,15 @@ redisdb.instance.protectedMode 13.0.0
 redisdb.instance.requirepassSet 13.0.0
 redisdb.instance.runId 13.0.0
 redisdb.instance.tlsAuthClients 13.0.0
+redisdb.instance.tlsCiphers 14.0.17
+redisdb.instance.tlsCiphersuites 14.0.17
+redisdb.instance.tlsCluster 14.0.17
+redisdb.instance.tlsDhParamsFile 14.0.17
 redisdb.instance.tlsEnabled 13.0.0
 redisdb.instance.tlsPort 13.0.0
+redisdb.instance.tlsPreferServerCiphers 14.0.17
+redisdb.instance.tlsProtocols 14.0.17
+redisdb.instance.tlsReplication 14.0.17
 redisdb.instance.users 13.0.0
 redisdb.instance.valkeyVersion 13.0.0
 redisdb.instance.version 13.0.0

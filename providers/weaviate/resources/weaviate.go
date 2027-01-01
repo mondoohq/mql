@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -8,9 +8,9 @@ import (
 	"errors"
 	"sort"
 	"strconv"
+	"strings"
 	"time"
 
-	"github.com/weaviate/weaviate-go-client/v5/weaviate/fault"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/weaviate/connection"
@@ -33,7 +33,7 @@ func intToStr(i int64) string {
 // authorization failure (HTTP 401 or 403). Only these should be treated as
 // "not visible"; every other error must propagate.
 func isForbidden(err error) bool {
-	if ce, ok := errors.AsType[*fault.WeaviateClientError](err); ok {
+	if ce, ok := errors.AsType[*connection.APIError](err); ok {
 		return ce.StatusCode == 401 || ce.StatusCode == 403
 	}
 	return false
@@ -44,7 +44,7 @@ func isForbidden(err error) bool {
 // the request, and permissions names the RBAC actions the request needs. Any
 // other error is returned unchanged.
 func classifyError(err error, permissions ...string) error {
-	ce, ok := errors.AsType[*fault.WeaviateClientError](err)
+	ce, ok := errors.AsType[*connection.APIError](err)
 	if !ok {
 		return err
 	}
@@ -64,10 +64,19 @@ func classifyError(err error, permissions ...string) error {
 // endpoints answer 404 on a server with no OpenID Connect configuration, where
 // the honest answer is that no group holds a role rather than an error.
 func isNotFound(err error) bool {
-	if ce, ok := errors.AsType[*fault.WeaviateClientError](err); ok {
+	if ce, ok := errors.AsType[*connection.APIError](err); ok {
 		return ce.StatusCode == 404
 	}
 	return false
+}
+
+// isMissingEndpoint reports whether the server does not serve the requested
+// endpoint at all, which is how a release older than the endpoint answers. The
+// other 404s of the API are about the object the request names.
+func isMissingEndpoint(err error) bool {
+	ce, ok := errors.AsType[*connection.APIError](err)
+	return ok && ce.StatusCode == 404 &&
+		strings.Contains(ce.Body, `"path /`) && strings.Contains(ce.Body, "was not found")
 }
 
 // nonZeroTime returns a pointer to t, or nil when the server reported no time
@@ -83,10 +92,11 @@ func nonZeroTime(t time.Time) *time.Time {
 // builtinRoles is the set of Weaviate-provided, predefined role names. These
 // ship with the server and are not created by an administrator.
 var builtinRoles = map[string]struct{}{
-	"root":      {},
-	"admin":     {},
-	"viewer":    {},
-	"read-only": {},
+	"root":                     {},
+	"admin":                    {},
+	"viewer":                   {},
+	"read-only":                {},
+	"operator_metadata_reader": {},
 }
 
 // moduleNames returns the sorted keys of a Weaviate module-config object, which
@@ -136,11 +146,11 @@ func groupResourceID(serverID, groupType, groupID string) string {
 
 // --- shared role builder ----------------------------------------------------
 
-// hasPermissions reports whether a role carries any permission at all. The user
-// listing names its roles and nothing more, so this separates a role read in
-// full from a bare reference to one.
+// hasPermissions reports whether a role was read with its permissions, which can
+// be an empty list. The user listing names its roles and nothing more, so this
+// separates a role read in full from a bare reference to one.
 func hasPermissions(role *connection.Role) bool {
-	return role != nil && len(role.Permissions) > 0
+	return role != nil && role.Permissions != nil
 }
 
 // newWeaviateRole creates a role resource, caching the source role so its

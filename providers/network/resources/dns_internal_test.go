@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -10,7 +10,9 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql"
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers/network/connection"
 	"go.mondoo.com/mql/utils/syncx"
 )
 
@@ -76,26 +78,6 @@ func TestParseSPF(t *testing.T) {
 	}
 }
 
-func TestParseDMARC(t *testing.T) {
-	tags := parseDMARC("v=DMARC1; p=reject; sp=quarantine; rua=mailto:agg@example.com; ruf=mailto:f1@example.com, mailto:f2@example.com; pct=50; aspf=s; adkim=r")
-	assert.Equal(t, "DMARC1", tags["v"])
-	assert.Equal(t, "reject", tags["p"])
-	assert.Equal(t, "quarantine", tags["sp"])
-	assert.Equal(t, "s", tags["aspf"])
-	assert.Equal(t, "r", tags["adkim"])
-	assert.Equal(t, "50", tags["pct"])
-
-	// case-insensitive keys, whitespace tolerant
-	assert.Equal(t, "DMARC1", parseDMARC(" V=DMARC1 ; P=none ")["v"])
-	assert.Equal(t, "none", parseDMARC(" V=DMARC1 ; P=none ")["p"])
-}
-
-func TestDmarcUris(t *testing.T) {
-	assert.Equal(t, []any{"mailto:a@x.com", "mailto:b@y.com"}, dmarcUris("mailto:a@x.com, mailto:b@y.com"))
-	assert.Equal(t, []any{}, dmarcUris(""))
-	assert.Equal(t, []any{"mailto:a@x.com"}, dmarcUris("mailto:a@x.com"))
-}
-
 // TestDictTTL guards the JsonToDict key/type contract for a record's TTL: the
 // map comes from json.Marshal/Unmarshal of dnsshake.DnsRecord, so the key is the
 // json tag "ttl" (not "TTL") and the number is float64 (not int64). Reading the
@@ -136,7 +118,7 @@ func TestSpfAndDkimReportAFailedTXTLookup(t *testing.T) {
 	}
 
 	for failure, params := range failures {
-		for name, read := range map[string]func(any) ([]any, error){"spf": d.spf, "dkim": d.dkim} {
+		for name, read := range map[string]func(any) ([]any, error){"spf": d.spfFromParams, "dkim": d.dkim} {
 			t.Run(name+" "+failure+" structured errors", func(t *testing.T) {
 				withStructuredErrors(t, true)
 				_, err := read(params)
@@ -297,6 +279,36 @@ func TestMxReportsAFailedLookup(t *testing.T) {
 	assert.Empty(t, entries)
 }
 
+func TestMxRecordSmtp(t *testing.T) {
+	runtime := &plugin.Runtime{Resources: &syncx.Map[plugin.Resource]{}}
+	runtime.Connection = connection.NewHostConnection(1, &inventory.Asset{}, &inventory.Config{Host: "example.com"})
+
+	mx := func(exchange string) *mqlDnsMxRecord {
+		return &mqlDnsMxRecord{
+			MqlRuntime: runtime,
+			Name:       plugin.TValue[string]{Data: "example.com", State: plugin.StateIsSet},
+			DomainName: plugin.TValue[string]{Data: exchange, State: plugin.StateIsSet},
+		}
+	}
+
+	// Measured: the MX exchange of gmail.com as the resolver returns it, with
+	// the trailing dot, 2026-12-20.
+	s, err := mx("gmail-smtp-in.l.google.com.").smtp()
+	require.NoError(t, err)
+	require.NotNil(t, s)
+	sock := s.Socket.Data
+	assert.Equal(t, "gmail-smtp-in.l.google.com", sock.Address.Data)
+	assert.Equal(t, int64(25), sock.Port.Data)
+	assert.Equal(t, "tcp", sock.Protocol.Data)
+
+	// Synthetic: a null MX (RFC 7505) names no server.
+	rec := mx(".")
+	s, err = rec.smtp()
+	require.NoError(t, err)
+	assert.Nil(t, s)
+	assert.True(t, rec.Smtp.IsNull())
+}
+
 func withStructuredErrors(t *testing.T, on bool) {
 	t.Helper()
 	t.Cleanup(func() { plugin.ReadFeatures([]byte(mql.Features{byte(mql.ResourceContext)})) })
@@ -304,5 +316,57 @@ func withStructuredErrors(t *testing.T, on bool) {
 		plugin.ReadFeatures([]byte(mql.Features{byte(mql.StructuredErrors)}))
 	} else {
 		plugin.ReadFeatures([]byte(mql.Features{byte(mql.ResourceContext)}))
+	}
+}
+
+// Synthetic: record forms RFC 6376 sections 3.2 and 3.6.1 allow, next to other
+// TXT records that also use tag=value lists.
+func TestDkimRecordSelection(t *testing.T) {
+	const key = "11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo="
+	const selector = "sel._domainkey.example.com"
+
+	tests := map[string]struct {
+		fqdn  string
+		txt   string
+		found bool
+		valid bool
+	}{
+		"versioned":                            {selector, "v=DKIM1; k=ed25519; p=" + key, true, true},
+		"versioned outside of _domainkey":      {"example.com", "v=DKIM1; k=ed25519; p=" + key, true, true},
+		"whitespace around the separators":     {selector, "v = DKIM1 ; k = ed25519 ; p = " + key, true, true},
+		"escaped tab":                          {selector, `v=DKIM1\009;\009k=ed25519; p=11qYAYKxCrfVS/7TyWQH\009Og7hcvPapiMlrwIaaPcHURo=`, true, true},
+		"no version":                           {selector, "k=ed25519; p=" + key, true, true},
+		"no version, trailing dot, upper case": {"SEL._DomainKey.example.com.", "k=ed25519; p=" + key, true, true},
+		"no version, revoked":                  {selector, "p=", true, false},
+		"no version outside of _domainkey":     {"example.com", "k=ed25519; p=" + key, false, false},
+		"no version and no key":                {selector, "t=y; o=~", false, false},
+		"version not first":                    {selector, "p=" + key + "; v=DKIM1", false, false},
+		"other version":                        {selector, "v=DKIM2; p=" + key, false, false},
+		"spf":                                  {selector, "v=spf1 include:example.net -all", false, false},
+		"dmarc":                                {selector, "v=DMARC1; p=reject", false, false},
+		"verification token":                   {selector, "example-site-verification=abc123", false, false},
+		"free text":                            {selector, "see p=1; thanks", false, false},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			d := &mqlDns{
+				MqlRuntime: &plugin.Runtime{Resources: &syncx.Map[plugin.Resource]{}},
+				Fqdn:       plugin.TValue[string]{Data: tc.fqdn, State: plugin.StateIsSet},
+			}
+			records, err := d.dkim(map[string]any{"TXT": map[string]any{
+				"name": tc.fqdn, "rCode": "NOERROR", "rData": []any{tc.txt},
+			}})
+			require.NoError(t, err)
+			if !tc.found {
+				assert.Empty(t, records)
+				return
+			}
+			require.Len(t, records, 1)
+			record := records[0].(*mqlDnsDkimRecord)
+			assert.Equal(t, tc.txt, record.DnsTxt.Data)
+			valid, err := record.valid()
+			require.NoError(t, err)
+			assert.Equal(t, tc.valid, valid)
+		})
 	}
 }

@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package providers
@@ -79,11 +79,14 @@ func TestDefaultProvidersIncludesExternalProviders(t *testing.T) {
 		"ibmi",
 		"ibmz",
 		"junos",
+		"meraki",
 		"netscaler",
 		"networkdevices",
 		"networkdiscovery",
 		"oracledb",
 		"panos",
+		"salesforce",
+		"sapbtp",
 		"unifi",
 		"yara",
 	}

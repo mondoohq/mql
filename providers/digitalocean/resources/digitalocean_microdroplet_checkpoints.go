@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -54,6 +54,8 @@ func microDropletCheckpointArgs(cp *godo.MicroVMCheckpoint) (map[string]*llx.Raw
 		"memoryMib":        memoryMib,
 		"diskGb":           diskGb,
 		"createdAt":        llx.TimeDataPtr(parseDoTime(cp.Created)),
+		"sourceImage":      stringOrNull(cp.OCIRef),
+		"failureReason":    stringOrNull(cp.FailureReason),
 	}, nil
 }
 

@@ -1,10 +1,13 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
 
 import (
+	"crypto/x509"
+	"encoding/pem"
 	"strconv"
+	"time"
 
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
@@ -21,8 +24,7 @@ import (
 // projects, so every resource here keys on projectScopedID.
 //
 // Private keys are never read: the Pages domain listing returns the
-// certificate, not its key, and only the certificate's subject and expiry are
-// modeled.
+// certificate, not its key.
 
 //
 // Container registry tag protection rules
@@ -156,11 +158,42 @@ func pagesDeploymentArgs(projectID int64, d *gitlab.PagesDeployment) map[string]
 // null when the domain serves no certificate. The SDK decodes an absent
 // certificate into a zero struct, which would otherwise read as a certificate
 // that has not expired.
+//
+// The project's domain listing serializes the certificate with its subject,
+// PEM, and expired flag but without an expiration (only the instance-wide
+// listing carries one), so the expiry is read from the PEM when the response
+// has none.
 func pagesDomainCertificate(cert gitlab.PagesDomainCertificate) (subject, expiresAt, expired *llx.RawData) {
 	if cert.Subject == "" && cert.Expiration == nil && cert.Certificate == "" {
 		return llx.NilData, llx.NilData, llx.NilData
 	}
-	return llx.StringData(cert.Subject), llx.TimeDataPtr(cert.Expiration), llx.BoolData(cert.Expired)
+	expiration := cert.Expiration
+	if expiration == nil {
+		expiration = pemCertificateNotAfter(cert.Certificate)
+	}
+	return llx.StringData(cert.Subject), llx.TimeDataPtr(expiration), llx.BoolData(cert.Expired)
+}
+
+// pemCertificateNotAfter returns the expiry of the first certificate in a PEM
+// chain, or nil when the text holds no parseable certificate.
+func pemCertificateNotAfter(chain string) *time.Time {
+	rest := []byte(chain)
+	for {
+		var block *pem.Block
+		block, rest = pem.Decode(rest)
+		if block == nil {
+			return nil
+		}
+		if block.Type != "CERTIFICATE" {
+			continue
+		}
+		cert, err := x509.ParseCertificate(block.Bytes)
+		if err != nil {
+			return nil
+		}
+		notAfter := cert.NotAfter.UTC()
+		return &notAfter
+	}
 }
 
 // pagesDomains lists the custom domains serving the project's Pages site.
@@ -200,6 +233,7 @@ func (p *mqlGitlabProject) pagesDomains() ([]any, error) {
 		if err != nil {
 			return nil, err
 		}
+		domain.(*mqlGitlabProjectPagesDomain).cachePem = d.Certificate.Certificate
 		res = append(res, domain)
 	}
 	return res, nil
@@ -242,6 +276,7 @@ func (p *mqlGitlabProject) attestationSigningCertificates() ([]any, error) {
 		if err != nil {
 			return nil, err
 		}
+		cert.(*mqlGitlabProjectAttestationSigningCertificate).cachePem = c.Certificate
 		res = append(res, cert)
 	}
 	return res, nil

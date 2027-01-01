@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -210,11 +210,86 @@ func (c *sudoBuiltinConn) RunCommand(command string) (*shared.Command, error) {
 }
 
 func TestLookupViaCommandUnderSudo(t *testing.T) {
-	conn := &sudoBuiltinConn{answers: map[string]string{
+	conn := &sudoBuiltinConn{Connection: &sudoTestConn{}, answers: map[string]string{
 		"sh -c 'command -v visudo'": "/usr/local/sbin/visudo\n",
 	}}
 	assert.Equal(t, "/usr/local/sbin/visudo", lookupViaCommand(conn, "visudo"))
 	assert.Equal(t, "", lookupViaCommand(conn, "sudo"), "not on PATH")
+}
+
+// commandRecorder keeps every command line that reaches the connection.
+type commandRecorder struct {
+	*mock.Connection
+	commands []string
+}
+
+func (c *commandRecorder) RunCommand(command string) (*shared.Command, error) {
+	c.commands = append(c.commands, command)
+	return c.Connection.RunCommand(command)
+}
+
+// newCommandRecorder returns a runtime on an asset of the given platform that
+// answers the given commands and records every command it is asked to run.
+func newCommandRecorder(t *testing.T, pf *inventory.Platform, commands map[string]*mock.Command) (*plugin.Runtime, *commandRecorder) {
+	t.Helper()
+	conn, err := mock.New(0, &inventory.Asset{Platform: pf}, mock.WithData(&mock.TomlData{Commands: commands}))
+	require.NoError(t, err)
+	rec := &commandRecorder{Connection: conn}
+	return &plugin.Runtime{Connection: rec, Resources: &syncx.Map[plugin.Resource]{}}, rec
+}
+
+func windowsTestPlatform() *inventory.Platform {
+	return &inventory.Platform{Name: "windows", Family: []string{"windows", "os"}}
+}
+
+func ubuntuTestPlatform() *inventory.Platform {
+	return &inventory.Platform{Name: "ubuntu", Family: []string{"debian", "linux", "unix", "os"}}
+}
+
+// Synthetic: the lookup would succeed if it ran, so a Windows asset that runs
+// it fails on the value as well as on the recorded command. No target showed
+// this; a real Windows host has no `sh` to answer.
+func TestLookupViaCommandRunsNothingOnWindows(t *testing.T) {
+	answers := map[string]*mock.Command{}
+	for _, name := range []string{"sudo", "visudo", "iptables", "ip6tables", "nft"} {
+		answers[lookupViaCommandLine(name)] = &mock.Command{Stdout: "/opt/bin/" + name + "\n"}
+	}
+
+	t.Run("windows", func(t *testing.T) {
+		runtime, rec := newCommandRecorder(t, windowsTestPlatform(), answers)
+
+		s := &mqlSudo{MqlRuntime: runtime}
+		path := s.GetPath()
+		require.NoError(t, path.Error)
+		assert.True(t, path.IsNull())
+		impl := s.GetImplementation()
+		require.NoError(t, impl.Error)
+		assert.True(t, impl.IsNull())
+		installed := s.GetInstalled()
+		require.NoError(t, installed.Error)
+		assert.False(t, installed.Data)
+		validate := s.GetValidate()
+		require.NoError(t, validate.Error)
+		assert.True(t, validate.IsNull())
+
+		for _, name := range []string{"iptables", "ip6tables", "nft"} {
+			assert.False(t, binaryInstalled(rec, name), name)
+		}
+		assert.Empty(t, rec.commands)
+	})
+
+	t.Run("linux", func(t *testing.T) {
+		_, rec := newCommandRecorder(t, ubuntuTestPlatform(), answers)
+
+		assert.Equal(t, "/opt/bin/sudo", lookupViaCommand(rec, "sudo"))
+		assert.Equal(t, "/opt/bin/visudo", resolveVisudoPath(rec))
+		assert.True(t, binaryInstalled(rec, "nft"))
+		assert.Equal(t, []string{
+			"sh -c 'command -v sudo'",
+			"sh -c 'command -v visudo'",
+			"sh -c 'command -v nft'",
+		}, rec.commands)
+	})
 }
 
 // Output of sudo 1.9.15p5 on Ubuntu 24.04, run as a non-root user, in the C
@@ -252,12 +327,12 @@ func (c *germanLocaleConn) RunCommand(command string) (*shared.Command, error) {
 			out = sudoVOutputC
 		}
 		res.Stdout = bytes.NewBufferString(out)
-	case strings.HasSuffix(command, "/usr/sbin/visudo -c"):
+	case strings.HasSuffix(command, "/usr/sbin/visudo -c 2>&1"):
 		out := visudoNonRootDE
 		if cLocale {
 			out = visudoNonRootC
 		}
-		res.Stderr = bytes.NewBufferString(out)
+		res.Stdout = bytes.NewBufferString(out)
 		res.ExitStatus = 1
 	default:
 		res.ExitStatus = 127
@@ -402,4 +477,167 @@ func TestSudoPythonSupport(t *testing.T) {
 			}
 		})
 	}
+}
+
+// stderrDroppingConn answers like a non-root SSH session on AIX 7.1
+// (OpenSSH 8.1p1), whose sshd drops the stderr of a command that exits at
+// once. Measured 2026-12-05: `visudo -c` as a non-root user printed nothing
+// and exited 1; `visudo -c 2>&1` printed the permission error on stdout.
+type stderrDroppingConn struct {
+	sudoTestConn
+}
+
+func (c *stderrDroppingConn) RunCommand(command string) (*shared.Command, error) {
+	res := &shared.Command{Command: command, Stdout: &bytes.Buffer{}, Stderr: &bytes.Buffer{}, ExitStatus: 127}
+	switch {
+	case strings.HasSuffix(command, "/usr/sbin/visudo -c 2>&1"):
+		res.Stdout = bytes.NewBufferString(visudoNonRootC)
+		res.ExitStatus = 1
+	case strings.HasSuffix(command, "/usr/sbin/visudo -c"):
+		res.ExitStatus = 1
+	}
+	return res, nil
+}
+
+// emptyFailureConn answers visudo -c with exit 1 and no output on either
+// stream. Synthetic: no target showed it once stderr goes to stdout.
+type emptyFailureConn struct {
+	sudoTestConn
+}
+
+func (c *emptyFailureConn) RunCommand(command string) (*shared.Command, error) {
+	res := &shared.Command{Command: command, Stdout: &bytes.Buffer{}, Stderr: &bytes.Buffer{}, ExitStatus: 127}
+	if strings.Contains(command, "/usr/sbin/visudo -c") {
+		res.ExitStatus = 1
+	}
+	return res, nil
+}
+
+func TestSudoValidateNonRootWithoutStderr(t *testing.T) {
+	for name, newConn := range map[string]func(fs afero.Fs) shared.Connection{
+		"stderr dropped": func(fs afero.Fs) shared.Connection { return &stderrDroppingConn{sudoTestConn{fs: fs}} },
+		"no output":      func(fs afero.Fs) shared.Connection { return &emptyFailureConn{sudoTestConn{fs: fs}} },
+	} {
+		t.Run(name, func(t *testing.T) {
+			fs := afero.NewMemMapFs()
+			require.NoError(t, afero.WriteFile(fs, "/usr/sbin/visudo", []byte("binary"), 0o755))
+			runtime := &plugin.Runtime{Connection: newConn(fs), Resources: &syncx.Map[plugin.Resource]{}}
+			res, err := NewResource(runtime, "sudo", map[string]*llx.RawData{})
+			require.NoError(t, err)
+			validate := res.(*mqlSudo).GetValidate()
+			require.NoError(t, validate.Error)
+			assert.True(t, validate.IsNull(), "could not check is not invalid")
+		})
+	}
+}
+
+// Measured: Ubuntu 27.04 (daily, 2026-12-10), which installs sudo-rs as
+// the `sudo` alternative and classic sudo as /usr/bin/sudo.ws. These are
+// the `env LC_ALL=C <path> -V` outputs as a non-root user.
+const (
+	ubuntu2704SudoRsV = "sudo-rs 0.2.14-1ubuntu4.1\n"
+	ubuntu2704SudoWsV = "Sudo version 1.9.17p2\n" +
+		"Sudoers policy plugin version 1.9.17p2\n" +
+		"Sudoers file grammar version 50\n" +
+		"Sudoers I/O plugin version 1.9.17p2\n" +
+		"Sudoers audit plugin version 1.9.17p2\n"
+)
+
+// multiSudoConn answers `<path> -V` with the output of the binary at path.
+type multiSudoConn struct {
+	sudoTestConn
+	out map[string]string
+}
+
+func (c *multiSudoConn) RunCommand(command string) (*shared.Command, error) {
+	res := &shared.Command{Command: command, Stdout: &bytes.Buffer{}, Stderr: &bytes.Buffer{}}
+	for path, out := range c.out {
+		if command == buildSudoVCommand(path) {
+			res.Stdout = bytes.NewBufferString(out)
+			return res, nil
+		}
+	}
+	res.ExitStatus = 127
+	return res, nil
+}
+
+func newMultiSudoRuntime(t *testing.T, out map[string]string) *plugin.Runtime {
+	t.Helper()
+	fs := afero.NewMemMapFs()
+	for p := range out {
+		require.NoError(t, afero.WriteFile(fs, p, []byte("binary"), 0o755))
+	}
+	return &plugin.Runtime{
+		Connection: &multiSudoConn{sudoTestConn: sudoTestConn{fs: fs}, out: out},
+		Resources:  &syncx.Map[plugin.Resource]{},
+	}
+}
+
+func newSudoInRuntime(t *testing.T, runtime *plugin.Runtime, path string) *mqlSudo {
+	t.Helper()
+	args := map[string]*llx.RawData{}
+	if path != "" {
+		args["path"] = llx.StringData(path)
+	}
+	res, err := NewResource(runtime, "sudo", args)
+	require.NoError(t, err)
+	return res.(*mqlSudo)
+}
+
+// The default `sudo` and `sudo(path: ...)` for another binary are evaluated
+// in one runtime by a policy. Each must describe its own binary, whichever
+// is created first.
+func TestSudoPathInstancesDoNotShareCache(t *testing.T) {
+	type want struct {
+		path, impl, version string
+		policyPlugin        bool
+	}
+	sudoRs := want{path: "/usr/bin/sudo", impl: "sudo-rs", version: "0.2.14"}
+	sudoWs := want{path: "/usr/bin/sudo.ws", impl: "sudo", version: "1.9.17p2", policyPlugin: true}
+	missing := want{path: "/usr/local/bin/nosuchsudo"}
+
+	check := func(t *testing.T, s *mqlSudo, w want) {
+		t.Helper()
+		assert.Equal(t, w.path, s.GetPath().Data)
+		assert.Equal(t, w.impl != "", s.GetInstalled().Data)
+		assert.Equal(t, w.impl, s.GetImplementation().Data)
+		assert.Equal(t, w.version, s.GetVersion().Data)
+		policy := s.GetPolicyPlugin()
+		require.NoError(t, policy.Error)
+		assert.Equal(t, w.policyPlugin, policy.Data != nil)
+	}
+
+	for _, order := range [][]want{
+		{sudoRs, sudoWs, missing},
+		{sudoWs, sudoRs, missing},
+		{missing, sudoWs, sudoRs},
+	} {
+		t.Run(order[0].path+" first", func(t *testing.T) {
+			runtime := newMultiSudoRuntime(t, map[string]string{
+				"/usr/bin/sudo":    ubuntu2704SudoRsV,
+				"/usr/bin/sudo.ws": ubuntu2704SudoWsV,
+			})
+			for _, w := range order {
+				arg := w.path
+				if w == sudoRs {
+					arg = "" // the default instance, resolved to /usr/bin/sudo
+				}
+				check(t, newSudoInRuntime(t, runtime, arg), w)
+			}
+		})
+	}
+}
+
+// The default instance and an explicit path naming the binary it resolves
+// to are the same binary, so they are the same instance.
+func TestSudoDefaultSharesInstanceWithItsResolvedPath(t *testing.T) {
+	// Synthetic: sudo only in /usr/local/bin, as on a source install.
+	runtime := newMultiSudoRuntime(t, map[string]string{"/usr/local/bin/sudo": ubuntu2704SudoWsV})
+	def := newSudoInRuntime(t, runtime, "")
+	assert.Equal(t, "/usr/local/bin/sudo", def.GetPath().Data)
+	explicit := newSudoInRuntime(t, runtime, "/usr/local/bin/sudo")
+	assert.Same(t, def, explicit)
+	other := newSudoInRuntime(t, runtime, "/usr/bin/sudo")
+	assert.NotSame(t, def, other)
+	assert.False(t, other.GetInstalled().Data)
 }

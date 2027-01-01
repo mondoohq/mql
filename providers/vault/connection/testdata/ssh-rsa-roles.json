@@ -1,0 +1,1 @@
+{"request_id":"25d30823-b961-5361-84d2-bd3bc6d92c23","lease_id":"","renewable":false,"lease_duration":0,"data":{"key_info":{"hosts":{"key_type":"ca"},"otp":{"key_type":"otp"},"usha1":{"key_type":"ca"}},"keys":["hosts","otp","usha1"]},"wrap_info":null,"warnings":null,"auth":null,"mount_type":"ssh"}

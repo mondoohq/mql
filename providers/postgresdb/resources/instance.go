@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -98,6 +98,19 @@ func settingsRefusal(canReadAll bool) error {
 		llx.WithPermissions("pg_read_all_settings"))
 }
 
+// sanitizeSetting removes the password from primary_conninfo, the connection
+// string a standby uses to reach its primary, and the value of a parameter
+// whose name says it is a secret, which only an extension can define.
+func sanitizeSetting(name, value string) string {
+	switch {
+	case name == "primary_conninfo":
+		return sanitizeConnInfo(value)
+	case value != "" && isSecretKey(name):
+		return redactedValue
+	}
+	return value
+}
+
 func (r *mqlPostgresdbInstance) settings() ([]any, error) {
 	pool, err := pgPool(r.MqlRuntime, "")
 	if err != nil {
@@ -127,6 +140,7 @@ func (r *mqlPostgresdbInstance) settings() ([]any, error) {
 			&bootVal, &resetVal, &pendingRestart); err != nil {
 			return nil, err
 		}
+		setting, resetVal = sanitizeSetting(name, setting), sanitizeSetting(name, resetVal)
 		res, err := CreateResource(r.MqlRuntime, "postgresdb.setting", map[string]*llx.RawData{
 			"__id":           llx.StringData(r.SystemIdentifier.Data + "/setting/" + name),
 			"name":           llx.StringData(name),
@@ -184,14 +198,10 @@ func (r *mqlPostgresdbInstance) hbaRules() ([]any, error) {
 		"SELECT current_setting('server_version_num')::bigint").Scan(&versionNum); err != nil {
 		return nil, err
 	}
-	// pg_hba_file_rules is restricted to superusers / pg_read_all_settings;
-	// treat only a permission error as no visible rules, and propagate the rest.
+	// pg_hba_file_rules is readable by superusers only, unless granted.
 	rows, err := pool.Query(pgContext(), hbaRulesQuery(versionNum))
 	if err != nil {
-		if isPermissionDenied(err) {
-			return []any{}, nil
-		}
-		return nil, err
+		return refusedList(err, pgHbaRulesPermission)
 	}
 	defer rows.Close()
 
@@ -214,7 +224,7 @@ func (r *mqlPostgresdbInstance) hbaRules() ([]any, error) {
 			"address":    llx.StringData(address),
 			"netmask":    llx.StringData(netmask),
 			"authMethod": llx.StringData(authMethod),
-			"options":    llx.ArrayData(strSliceToAny(options), types.String),
+			"options":    llx.ArrayData(redactValues(options), types.String),
 			"error":      llx.StringData(ruleError),
 		})
 		if err != nil {
@@ -222,8 +232,14 @@ func (r *mqlPostgresdbInstance) hbaRules() ([]any, error) {
 		}
 		list = append(list, res)
 	}
-	return list, rows.Err()
+	if err := rows.Err(); err != nil {
+		return refusedList(err, pgHbaRulesPermission)
+	}
+	return list, nil
 }
+
+// pgHbaRulesPermission is the privilege a role needs to read hbaRulesQuery.
+const pgHbaRulesPermission = "SELECT ON pg_catalog.pg_hba_file_rules"
 
 // strSliceToAny converts a []string to []any for llx.ArrayData.
 func strSliceToAny(in []string) []any {

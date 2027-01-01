@@ -1,0 +1,90 @@
+lockfileVersion: 5.4
+
+importers:
+
+  .:
+    specifiers:
+      express: ^4.18.2
+      typescript: ^5.0.0
+    dependencies:
+      express: 4.18.2
+    devDependencies:
+      typescript: 5.0.0
+
+  packages/a:
+    specifiers:
+      b: workspace:*
+      cyc-a: ^1.0.0
+      react: ^18.2.0
+      react-dom: ^18.2.0
+      string-width-cjs: npm:string-width@^4.2.0
+    dependencies:
+      b: link:../b
+      react: 18.2.0
+      react-dom: 18.2.0_react@18.2.0
+      string-width-cjs: /string-width/4.2.3
+    devDependencies:
+      cyc-a: 1.0.0
+
+  packages/b:
+    specifiers:
+      git-dep: github:example/git-dep
+      typescript: ^5.0.0
+    dependencies:
+      git-dep: github.com/example/git-dep/5555555555555555555555555555555555555555
+    devDependencies:
+      typescript: 5.0.0
+
+packages:
+
+  /accepts/1.3.8:
+    resolution: {integrity: sha512-accepts==}
+    dev: false
+
+  /cyc-a/1.0.0:
+    resolution: {integrity: sha512-cyca==}
+    dependencies:
+      cyc-b: 1.0.0
+    dev: true
+
+  /cyc-b/1.0.0:
+    resolution: {integrity: sha512-cycb==}
+    dependencies:
+      cyc-a: 1.0.0
+    dev: true
+
+  /express/4.18.2:
+    resolution: {integrity: sha512-express==}
+    dependencies:
+      accepts: 1.3.8
+    dev: false
+
+  /orphan/1.0.0:
+    resolution: {integrity: sha512-orphan==}
+    dev: false
+
+  /react-dom/18.2.0_react@18.2.0:
+    resolution: {integrity: sha512-reactdom==}
+    peerDependencies:
+      react: ^18.2.0
+    dependencies:
+      react: 18.2.0
+    dev: false
+
+  /react/18.2.0:
+    resolution: {integrity: sha512-react==}
+    dev: false
+
+  /string-width/4.2.3:
+    resolution: {integrity: sha512-stringwidth==}
+    dev: false
+
+  /typescript/5.0.0:
+    resolution: {integrity: sha512-typescript==}
+    dev: true
+
+  github.com/example/git-dep/5555555555555555555555555555555555555555:
+    resolution: {tarball: https://codeload.github.com/example/git-dep/tar.gz/5555555555555555555555555555555555555555}
+    name: git-dep
+    version: 2.0.0
+    dev: false

@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package confluence
@@ -31,9 +31,11 @@ func NewConnection(id uint32, asset *inventory.Asset, conf *inventory.Config) (*
 	if host == "" {
 		host = os.Getenv("ATLASSIAN_HOST")
 	}
-	if host == "" {
-		return nil, errors.New("you must provide an Atlassian hostname via ATLASSIAN_HOST env or via the --host flag")
+	normalizedHost, err := shared.NormalizeHost(host)
+	if err != nil {
+		return nil, errors.New("you must provide a valid Atlassian host e.g. via ATLASSIAN_HOST env or via the --host flag (e.g., 'foo.atlassian.net' or 'https://foo.atlassian.net')")
 	}
+	host = normalizedHost
 
 	user := conf.Options["user"]
 	if user == "" {

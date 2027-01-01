@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package networki_test
@@ -166,6 +166,49 @@ func TestInterfacesFreeBSD(t *testing.T) {
 			assert.Equal(t, "fe80::1", ipv6.Gateway)
 		}
 	}
+}
+
+// Measured: FreeBSD 15.2, 2026-12-31. A lagg, a VLAN on it, a bridge named the
+// way vm-bhyve names it, a renamed epair with a CARP address, and tunnels.
+func TestInterfacesFreeBSDTopologies(t *testing.T) {
+	conn, err := mock.New(0, &inventory.Asset{}, mock.WithPath("./testdata/freebsd_topologies.toml"))
+	require.NoError(t, err)
+	platform, ok := detector.DetectOS(conn)
+	require.True(t, ok)
+
+	interfaces, err := subject.Interfaces(conn, platform)
+	require.NoError(t, err)
+
+	type summary struct {
+		mac, ips        string
+		active, virtual bool
+	}
+	got := map[string]summary{}
+	for _, in := range interfaces {
+		ips := ""
+		for _, ip := range in.IPAddresses {
+			if ip.IP.IsLinkLocalUnicast() {
+				continue
+			}
+			ips += ip.CIDR
+			if ip.Gateway != "" {
+				ips += ">" + ip.Gateway
+			}
+			ips += " "
+		}
+		got[in.Name] = summary{in.MACAddress, ips, in.Active != nil && *in.Active, in.Virtual != nil && *in.Virtual}
+	}
+	assert.Equal(t, map[string]summary{
+		"vtnet0":    {"52:54:00:12:34:56", "10.0.2.15/24>10.0.2.2 fec0::5054:ff:fe12:3456/64>fe80::2 ", true, false},
+		"lo0":       {"", "127.0.0.1/8 ::1/128 ", true, true},
+		"epair1b":   {"58:9c:fc:10:87:3a", "", false, true},
+		"wan":       {"58:9c:fc:10:84:50", "203.0.113.5/29 203.0.113.6/32 ", true, true},
+		"lagg0":     {"58:9c:fc:10:6e:0d", "192.0.2.10/24 2001:db8:1::10/64>2001:db8:1::1 ", true, true},
+		"lagg0.100": {"58:9c:fc:10:6e:0d", "198.51.100.10/25 ", true, true},
+		"vlan7":     {"58:9c:fc:10:6e:0d", "10.7.0.1/24 ", true, true},
+		"vm-public": {"58:9c:fc:10:e2:e3", "10.30.0.1/24 10.30.0.2/32 ", true, true},
+		"tun0":      {"", "10.8.0.1/24 fd08::1/64 ", true, true},
+	}, got)
 }
 
 func TestInterfacesOpenBSD(t *testing.T) {
@@ -706,6 +749,8 @@ func TestInterfacesDarwinPlistDoesNotAddAbsentHardware(t *testing.T) {
 	index := subject.FindInterface(interfaces, subject.Interface{Name: "en0"})
 	if assert.NotEqual(t, -1, index) {
 		en0 := interfaces[index]
+		// The plist names the interface ifconfig found; it adds nothing else.
+		assert.Equal(t, "Wi-Fi", en0.DisplayName)
 		assert.Equal(t, "80:a9:97:40:12:53", en0.MACAddress)
 		assert.Equal(t, 1500, en0.MTU)
 		if assert.NotNil(t, en0.Active) {
@@ -737,10 +782,31 @@ func TestInterfacesDarwinPlistIsTheFallbackWithoutIfconfig(t *testing.T) {
 	// With no ifconfig to describe what is attached, the plist is all there
 	// is, so both of its interfaces are reported rather than none.
 	require.Len(t, interfaces, 2)
-	for _, name := range []string{"en0", "en7"} {
-		assert.NotEqual(t, -1,
-			subject.FindInterface(interfaces, subject.Interface{Name: name}),
-			"%s should come from the plist when ifconfig cannot run", name)
+	for name, displayName := range map[string]string{
+		"en0": "Wi-Fi",
+		"en7": "USB 10/100/1000 LAN",
+	} {
+		index := subject.FindInterface(interfaces, subject.Interface{Name: name})
+		if assert.NotEqual(t, -1, index,
+			"%s should come from the plist when ifconfig cannot run", name) {
+			assert.Equal(t, displayName, interfaces[index].DisplayName)
+		}
+	}
+}
+
+// Without NetworkInterfaces.plist the interfaces have no display name, and
+// detection does not fail.
+func TestInterfacesDarwinWithoutPlistHasNoDisplayName(t *testing.T) {
+	conn, err := mock.New(0, &inventory.Asset{}, mock.WithPath("./testdata/macos.toml"))
+	require.NoError(t, err)
+	platform, ok := detector.DetectOS(conn)
+	require.True(t, ok)
+
+	interfaces, err := subject.Interfaces(conn, platform)
+	require.NoError(t, err)
+	require.NotEmpty(t, interfaces)
+	for _, iface := range interfaces {
+		assert.Empty(t, iface.DisplayName, iface.Name)
 	}
 }
 
@@ -880,4 +946,47 @@ func TestInterfacesAix(t *testing.T) {
 		assert.Equal(t, 16896, lo0.MTU)
 		assert.Equal(t, "", lo0.MACAddress)
 	}
+}
+
+// Measured: Debian 13.8 (iproute2 6.15.0, kernel 6.12.123), 2026-12-31. The commands'
+// output is copied from network namespaces set up with each kind of interface.
+func TestInterfacesLinuxTopologies(t *testing.T) {
+	conn, err := mock.New(0, &inventory.Asset{}, mock.WithPath("./testdata/linux_topologies.toml"))
+	require.NoError(t, err)
+	platform, ok := detector.DetectOS(conn)
+	require.True(t, ok)
+
+	interfaces, err := subject.Interfaces(conn, platform)
+	require.NoError(t, err)
+
+	type address struct{ cidr, gateway string }
+	got := map[string][]address{}
+	active := map[string]bool{}
+	names := []string{}
+	for _, in := range interfaces {
+		names = append(names, in.Name)
+		if assert.NotNil(t, in.Active, in.Name) {
+			active[in.Name] = *in.Active
+		}
+		for _, ip := range in.IPAddresses {
+			got[in.Name] = append(got[in.Name], address{ip.CIDR, ip.Gateway})
+		}
+	}
+
+	// No interface is made up out of a word of a route ("medium", "100").
+	assert.Equal(t, []string{"gre1", "tun0", "br0", "eth0", "eth1", "ppp9", "dumdown", "lo"}, names)
+	assert.Equal(t, map[string][]address{
+		"lo":      {{"127.0.0.1/8", ""}, {"::1/128", ""}},
+		"gre1":    {{"10.50.0.1/32", ""}, {"fd50::1/128", ""}, {"fe80::5efe:c000:20a/64", ""}},
+		"tun0":    {{"10.8.0.1/32", ""}},
+		"br0":     {{"10.30.0.1/24", ""}, {"10.30.0.2/24", ""}, {"fec0::5/64", ""}, {"fe80::6cc5:47ff:fe7d:bd73/64", ""}},
+		"eth0":    {{"10.70.0.5/24", "10.70.0.1"}, {"2001:db8:70::5/64", "2001:db8:70::1"}, {"fe80::c0c2:baff:febf:8654/64", "2001:db8:70::1"}},
+		"eth1":    {{"10.71.0.5/24", "10.71.0.1"}, {"2001:db8:71::5/64", "2001:db8:71::1"}, {"fe80::8428:daff:fe1a:805f/64", "2001:db8:71::1"}},
+		"ppp9":    {{"100.64.0.9/32", ""}, {"fe80::6823:aff:fecf:be03/64", ""}},
+		"dumdown": {{"10.60.0.1/24", ""}},
+	}, got)
+	assert.Equal(t, map[string]bool{
+		"lo": true, "gre1": true, "br0": true, "eth0": true, "eth1": true, "ppp9": true,
+		"tun0": false, "dumdown": false,
+	}, active)
 }

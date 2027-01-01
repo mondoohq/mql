@@ -1,0 +1,27 @@
+http:
+  middlewares:
+    dup:
+      stripPrefix:
+        prefixes: ["/x"]
+tls:
+  options:
+    modern:
+      minVersion: VersionTLS13
+      sniStrict: true
+    legacy:
+      minVersion: VersionTLS10
+      cipherSuites:
+        - TLS_RSA_WITH_AES_128_CBC_SHA
+      clientAuth:
+        caFiles:
+          - /etc/traefik/certs/ca.pem
+        clientAuthType: VerifyClientCertIfGiven
+  certificates:
+    - certFile: /etc/traefik/certs/shop.pem
+      keyFile: /etc/traefik/certs/shop.key
+      stores: [default]
+  stores:
+    default:
+      defaultCertificate:
+        certFile: /etc/traefik/certs/shop.pem
+        keyFile: /etc/traefik/certs/shop.key

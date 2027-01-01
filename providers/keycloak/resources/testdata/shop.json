@@ -1,0 +1,667 @@
+{
+ "clients": [
+  {
+   "clientId": "account",
+   "id": "08709d29-678e-45e7-b5c1-5ffc1c340e40",
+   "publicClient": true,
+   "serviceAccountsEnabled": false
+  },
+  {
+   "clientId": "account-console",
+   "id": "ee641e0a-5753-4ac8-abcc-ccc1bc7207dd",
+   "publicClient": true,
+   "serviceAccountsEnabled": false
+  },
+  {
+   "clientId": "admin-cli",
+   "id": "6a3ceb43-ca7c-427c-a683-f598b36a8164",
+   "publicClient": true,
+   "serviceAccountsEnabled": false
+  },
+  {
+   "clientId": "backend",
+   "id": "b743c597-fa43-48eb-aa25-9794817d7cee",
+   "publicClient": false,
+   "serviceAccountsEnabled": true
+  },
+  {
+   "clientId": "broker",
+   "id": "8d3af2b0-cc34-42a6-9bd5-26b4b8ce8e16",
+   "publicClient": false,
+   "serviceAccountsEnabled": false
+  },
+  {
+   "clientId": "https://saml.example.com/sp",
+   "id": "d9b29d97-c181-494d-bffe-add95241c00e",
+   "publicClient": false,
+   "serviceAccountsEnabled": false
+  },
+  {
+   "clientId": "off",
+   "id": "a8001a4f-e2e7-4fe4-a078-5bc0298d75a5",
+   "publicClient": false,
+   "serviceAccountsEnabled": false
+  },
+  {
+   "clientId": "realm-management",
+   "id": "10f532dc-fdd6-4ada-aa6a-d247e9d642c7",
+   "publicClient": false,
+   "serviceAccountsEnabled": false
+  },
+  {
+   "clientId": "security-admin-console",
+   "id": "a91c9df5-13d3-4fd4-ab7a-742e9ebb01b2",
+   "publicClient": true,
+   "serviceAccountsEnabled": false
+  },
+  {
+   "clientId": "spa",
+   "id": "a89944e2-a765-47a4-8e9e-a1efc9d7c619",
+   "publicClient": true,
+   "serviceAccountsEnabled": false
+  }
+ ],
+ "groups": [
+  {
+   "access": {
+    "manage": true,
+    "manageMembers": true,
+    "manageMembership": true,
+    "view": true,
+    "viewMembers": true
+   },
+   "attributes": {
+    "team": [
+     "a",
+     "b"
+    ]
+   },
+   "clientRoles": {
+    "realm-management": [
+     "realm-admin"
+    ]
+   },
+   "id": "017a154c-d1d6-4a10-aea6-ee13c3620624",
+   "name": "admins",
+   "path": "/admins",
+   "realmRoles": [],
+   "subGroupCount": 1,
+   "subGroups": []
+  },
+  {
+   "access": {
+    "manage": true,
+    "manageMembers": true,
+    "manageMembership": true,
+    "view": true,
+    "viewMembers": true
+   },
+   "attributes": {
+    "team": [
+     "a",
+     "b"
+    ]
+   },
+   "clientRoles": {},
+   "id": "dd6d5a65-cced-4904-81ff-dd7dc96769c5",
+   "name": "staff",
+   "path": "/staff",
+   "realmRoles": [
+    "writer"
+   ],
+   "subGroupCount": 1,
+   "subGroups": []
+  }
+ ],
+ "groups/017a154c-d1d6-4a10-aea6-ee13c3620624": {
+  "access": {
+   "manage": true,
+   "manageMembers": true,
+   "manageMembership": true,
+   "view": true,
+   "viewMembers": true
+  },
+  "attributes": {
+   "team": [
+    "a",
+    "b"
+   ]
+  },
+  "clientRoles": {
+   "realm-management": [
+    "realm-admin"
+   ]
+  },
+  "id": "017a154c-d1d6-4a10-aea6-ee13c3620624",
+  "name": "admins",
+  "path": "/admins",
+  "realmRoles": [],
+  "subGroupCount": 1,
+  "subGroups": []
+ },
+ "groups/017a154c-d1d6-4a10-aea6-ee13c3620624/children": [
+  {
+   "access": {
+    "manage": true,
+    "manageMembers": true,
+    "manageMembership": true,
+    "view": true,
+    "viewMembers": true
+   },
+   "attributes": {},
+   "clientRoles": {},
+   "id": "b5a3ecd6-a04f-4005-90ba-c7690055e091",
+   "name": "ops",
+   "parentId": "017a154c-d1d6-4a10-aea6-ee13c3620624",
+   "path": "/admins/ops",
+   "realmRoles": [],
+   "subGroupCount": 0,
+   "subGroups": []
+  }
+ ],
+ "groups/017a154c-d1d6-4a10-aea6-ee13c3620624/role-mappings": {
+  "clientMappings": {
+   "realm-management": {
+    "client": "realm-management",
+    "id": "10f532dc-fdd6-4ada-aa6a-d247e9d642c7",
+    "mappings": [
+     {
+      "clientRole": true,
+      "composite": true,
+      "containerId": "10f532dc-fdd6-4ada-aa6a-d247e9d642c7",
+      "description": "${role_realm-admin}",
+      "id": "546bdd4c-30f9-4149-b41c-6128e94d1d86",
+      "name": "realm-admin"
+     }
+    ]
+   }
+  }
+ },
+ "groups/4a64c3c8-19d8-461e-b994-d2437b3687a7": {
+  "access": {
+   "manage": true,
+   "manageMembers": true,
+   "manageMembership": true,
+   "view": true,
+   "viewMembers": true
+  },
+  "attributes": {},
+  "clientRoles": {},
+  "id": "4a64c3c8-19d8-461e-b994-d2437b3687a7",
+  "name": "ops",
+  "parentId": "dd6d5a65-cced-4904-81ff-dd7dc96769c5",
+  "path": "/staff/ops",
+  "realmRoles": [],
+  "subGroupCount": 0,
+  "subGroups": []
+ },
+ "groups/4a64c3c8-19d8-461e-b994-d2437b3687a7/role-mappings": {},
+ "groups/b5a3ecd6-a04f-4005-90ba-c7690055e091": {
+  "access": {
+   "manage": true,
+   "manageMembers": true,
+   "manageMembership": true,
+   "view": true,
+   "viewMembers": true
+  },
+  "attributes": {},
+  "clientRoles": {},
+  "id": "b5a3ecd6-a04f-4005-90ba-c7690055e091",
+  "name": "ops",
+  "parentId": "017a154c-d1d6-4a10-aea6-ee13c3620624",
+  "path": "/admins/ops",
+  "realmRoles": [],
+  "subGroupCount": 0,
+  "subGroups": []
+ },
+ "groups/b5a3ecd6-a04f-4005-90ba-c7690055e091/role-mappings": {},
+ "groups/dd6d5a65-cced-4904-81ff-dd7dc96769c5": {
+  "access": {
+   "manage": true,
+   "manageMembers": true,
+   "manageMembership": true,
+   "view": true,
+   "viewMembers": true
+  },
+  "attributes": {
+   "team": [
+    "a",
+    "b"
+   ]
+  },
+  "clientRoles": {},
+  "id": "dd6d5a65-cced-4904-81ff-dd7dc96769c5",
+  "name": "staff",
+  "path": "/staff",
+  "realmRoles": [
+   "writer"
+  ],
+  "subGroupCount": 1,
+  "subGroups": []
+ },
+ "groups/dd6d5a65-cced-4904-81ff-dd7dc96769c5/children": [
+  {
+   "access": {
+    "manage": true,
+    "manageMembers": true,
+    "manageMembership": true,
+    "view": true,
+    "viewMembers": true
+   },
+   "attributes": {},
+   "clientRoles": {},
+   "id": "4a64c3c8-19d8-461e-b994-d2437b3687a7",
+   "name": "ops",
+   "parentId": "dd6d5a65-cced-4904-81ff-dd7dc96769c5",
+   "path": "/staff/ops",
+   "realmRoles": [],
+   "subGroupCount": 0,
+   "subGroups": []
+  }
+ ],
+ "groups/dd6d5a65-cced-4904-81ff-dd7dc96769c5/role-mappings": {
+  "realmMappings": [
+   {
+    "clientRole": false,
+    "composite": true,
+    "containerId": "b96582ad-bcc6-4e34-a752-8951454c6c98",
+    "description": "writer role",
+    "id": "3ed6affd-49a4-40fd-a40b-898bc2bd4886",
+    "name": "writer"
+   }
+  ]
+ },
+ "roles": [
+  {
+   "attributes": {
+    "k": [
+     "v"
+    ]
+   },
+   "clientRole": false,
+   "composite": true,
+   "containerId": "b96582ad-bcc6-4e34-a752-8951454c6c98",
+   "description": "writer role",
+   "id": "3ed6affd-49a4-40fd-a40b-898bc2bd4886",
+   "name": "writer"
+  },
+  {
+   "attributes": {},
+   "clientRole": false,
+   "composite": false,
+   "containerId": "b96582ad-bcc6-4e34-a752-8951454c6c98",
+   "description": "shop floor admin, no rights in Keycloak",
+   "id": "4465f14a-32ad-45c7-bb00-267b3f756459",
+   "name": "admin"
+  },
+  {
+   "attributes": {
+    "k": [
+     "v"
+    ]
+   },
+   "clientRole": false,
+   "composite": false,
+   "containerId": "b96582ad-bcc6-4e34-a752-8951454c6c98",
+   "description": "reader role",
+   "id": "a70b4eb8-6c43-42b8-b343-b4f7fd06dd7b",
+   "name": "reader"
+  },
+  {
+   "attributes": {},
+   "clientRole": false,
+   "composite": false,
+   "containerId": "b96582ad-bcc6-4e34-a752-8951454c6c98",
+   "description": "${role_uma_authorization}",
+   "id": "969ab45a-0735-4b15-b70d-be5d223acdcc",
+   "name": "uma_authorization"
+  },
+  {
+   "attributes": {},
+   "clientRole": false,
+   "composite": true,
+   "containerId": "b96582ad-bcc6-4e34-a752-8951454c6c98",
+   "description": "${role_default-roles}",
+   "id": "d4b9b578-b0de-4695-a951-e6619551d916",
+   "name": "default-roles-shop"
+  },
+  {
+   "attributes": {},
+   "clientRole": false,
+   "composite": false,
+   "containerId": "b96582ad-bcc6-4e34-a752-8951454c6c98",
+   "description": "${role_offline-access}",
+   "id": "c3b9fc47-c1c6-4209-a447-358c450588ce",
+   "name": "offline_access"
+  }
+ ],
+ "roles-by-id/3ed6affd-49a4-40fd-a40b-898bc2bd4886": {
+  "attributes": {
+   "k": [
+    "v"
+   ]
+  },
+  "clientRole": false,
+  "composite": true,
+  "containerId": "b96582ad-bcc6-4e34-a752-8951454c6c98",
+  "description": "writer role",
+  "id": "3ed6affd-49a4-40fd-a40b-898bc2bd4886",
+  "name": "writer"
+ },
+ "roles-by-id/3ed6affd-49a4-40fd-a40b-898bc2bd4886/composites": [
+  {
+   "clientRole": false,
+   "composite": false,
+   "containerId": "b96582ad-bcc6-4e34-a752-8951454c6c98",
+   "description": "reader role",
+   "id": "a70b4eb8-6c43-42b8-b343-b4f7fd06dd7b",
+   "name": "reader"
+  }
+ ],
+ "roles-by-id/4465f14a-32ad-45c7-bb00-267b3f756459": {
+  "attributes": {},
+  "clientRole": false,
+  "composite": false,
+  "containerId": "b96582ad-bcc6-4e34-a752-8951454c6c98",
+  "description": "shop floor admin, no rights in Keycloak",
+  "id": "4465f14a-32ad-45c7-bb00-267b3f756459",
+  "name": "admin"
+ },
+ "roles-by-id/969ab45a-0735-4b15-b70d-be5d223acdcc": {
+  "attributes": {},
+  "clientRole": false,
+  "composite": false,
+  "containerId": "b96582ad-bcc6-4e34-a752-8951454c6c98",
+  "description": "${role_uma_authorization}",
+  "id": "969ab45a-0735-4b15-b70d-be5d223acdcc",
+  "name": "uma_authorization"
+ },
+ "roles-by-id/a70b4eb8-6c43-42b8-b343-b4f7fd06dd7b": {
+  "attributes": {
+   "k": [
+    "v"
+   ]
+  },
+  "clientRole": false,
+  "composite": false,
+  "containerId": "b96582ad-bcc6-4e34-a752-8951454c6c98",
+  "description": "reader role",
+  "id": "a70b4eb8-6c43-42b8-b343-b4f7fd06dd7b",
+  "name": "reader"
+ },
+ "roles-by-id/b9c7c692-117d-4de1-8544-957d143d77d9/composites": [
+  {
+   "clientRole": true,
+   "composite": false,
+   "containerId": "08709d29-678e-45e7-b5c1-5ffc1c340e40",
+   "description": "${role_manage-account-links}",
+   "id": "74f34adf-6dc6-4783-ac25-a80f6fcc5922",
+   "name": "manage-account-links"
+  }
+ ],
+ "roles-by-id/c3b9fc47-c1c6-4209-a447-358c450588ce": {
+  "attributes": {},
+  "clientRole": false,
+  "composite": false,
+  "containerId": "b96582ad-bcc6-4e34-a752-8951454c6c98",
+  "description": "${role_offline-access}",
+  "id": "c3b9fc47-c1c6-4209-a447-358c450588ce",
+  "name": "offline_access"
+ },
+ "roles-by-id/d4b9b578-b0de-4695-a951-e6619551d916": {
+  "attributes": {},
+  "clientRole": false,
+  "composite": true,
+  "containerId": "b96582ad-bcc6-4e34-a752-8951454c6c98",
+  "description": "${role_default-roles}",
+  "id": "d4b9b578-b0de-4695-a951-e6619551d916",
+  "name": "default-roles-shop"
+ },
+ "roles-by-id/d4b9b578-b0de-4695-a951-e6619551d916/composites": [
+  {
+   "clientRole": true,
+   "composite": true,
+   "containerId": "08709d29-678e-45e7-b5c1-5ffc1c340e40",
+   "description": "${role_manage-account}",
+   "id": "b9c7c692-117d-4de1-8544-957d143d77d9",
+   "name": "manage-account"
+  },
+  {
+   "clientRole": false,
+   "composite": false,
+   "containerId": "b96582ad-bcc6-4e34-a752-8951454c6c98",
+   "description": "${role_offline-access}",
+   "id": "c3b9fc47-c1c6-4209-a447-358c450588ce",
+   "name": "offline_access"
+  },
+  {
+   "clientRole": false,
+   "composite": false,
+   "containerId": "b96582ad-bcc6-4e34-a752-8951454c6c98",
+   "description": "${role_uma_authorization}",
+   "id": "969ab45a-0735-4b15-b70d-be5d223acdcc",
+   "name": "uma_authorization"
+  },
+  {
+   "clientRole": true,
+   "composite": false,
+   "containerId": "08709d29-678e-45e7-b5c1-5ffc1c340e40",
+   "description": "${role_view-profile}",
+   "id": "1022ae9a-ef3a-4576-935b-c1f0a835e865",
+   "name": "view-profile"
+  }
+ ],
+ "users": [
+  {
+   "createdTimestamp": 1797915986929,
+   "enabled": true,
+   "id": "abe9b91d-8eb7-4ce2-b28d-72f189cd27dc",
+   "username": "user002"
+  },
+  {
+   "createdTimestamp": 1797915986949,
+   "enabled": true,
+   "id": "a4be7d9b-a79e-403e-8da2-791f3b0af6c7",
+   "username": "user004"
+  },
+  {
+   "createdTimestamp": 1797915986974,
+   "enabled": true,
+   "id": "1eedf66e-ead3-459a-af3b-84be74f1b362",
+   "username": "user006"
+  },
+  {
+   "createdTimestamp": 1797915986996,
+   "enabled": true,
+   "id": "5bd45186-b479-4bef-a9d2-37f47349ab05",
+   "username": "user008"
+  }
+ ],
+ "users/1eedf66e-ead3-459a-af3b-84be74f1b362/groups": [
+  {
+   "attributes": {
+    "team": [
+     "a",
+     "b"
+    ]
+   },
+   "clientRoles": {},
+   "id": "dd6d5a65-cced-4904-81ff-dd7dc96769c5",
+   "name": "staff",
+   "path": "/staff",
+   "realmRoles": [
+    "writer"
+   ],
+   "subGroups": []
+  }
+ ],
+ "users/1eedf66e-ead3-459a-af3b-84be74f1b362/role-mappings": {
+  "realmMappings": [
+   {
+    "clientRole": false,
+    "composite": false,
+    "containerId": "b96582ad-bcc6-4e34-a752-8951454c6c98",
+    "description": "shop floor admin, no rights in Keycloak",
+    "id": "4465f14a-32ad-45c7-bb00-267b3f756459",
+    "name": "admin"
+   },
+   {
+    "clientRole": false,
+    "composite": true,
+    "containerId": "b96582ad-bcc6-4e34-a752-8951454c6c98",
+    "description": "${role_default-roles}",
+    "id": "d4b9b578-b0de-4695-a951-e6619551d916",
+    "name": "default-roles-shop"
+   }
+  ]
+ },
+ "users/5bd45186-b479-4bef-a9d2-37f47349ab05/groups": [
+  {
+   "attributes": {
+    "team": [
+     "a",
+     "b"
+    ]
+   },
+   "clientRoles": {},
+   "id": "dd6d5a65-cced-4904-81ff-dd7dc96769c5",
+   "name": "staff",
+   "path": "/staff",
+   "realmRoles": [
+    "writer"
+   ],
+   "subGroups": []
+  }
+ ],
+ "users/5bd45186-b479-4bef-a9d2-37f47349ab05/role-mappings": {
+  "realmMappings": [
+   {
+    "clientRole": false,
+    "composite": true,
+    "containerId": "b96582ad-bcc6-4e34-a752-8951454c6c98",
+    "description": "${role_default-roles}",
+    "id": "d4b9b578-b0de-4695-a951-e6619551d916",
+    "name": "default-roles-shop"
+   }
+  ]
+ },
+ "users/a4be7d9b-a79e-403e-8da2-791f3b0af6c7/groups": [
+  {
+   "attributes": {},
+   "clientRoles": {},
+   "id": "b5a3ecd6-a04f-4005-90ba-c7690055e091",
+   "name": "ops",
+   "parentId": "017a154c-d1d6-4a10-aea6-ee13c3620624",
+   "path": "/admins/ops",
+   "realmRoles": [],
+   "subGroups": []
+  },
+  {
+   "attributes": {
+    "team": [
+     "a",
+     "b"
+    ]
+   },
+   "clientRoles": {},
+   "id": "dd6d5a65-cced-4904-81ff-dd7dc96769c5",
+   "name": "staff",
+   "path": "/staff",
+   "realmRoles": [
+    "writer"
+   ],
+   "subGroups": []
+  }
+ ],
+ "users/a4be7d9b-a79e-403e-8da2-791f3b0af6c7/role-mappings": {
+  "realmMappings": [
+   {
+    "clientRole": false,
+    "composite": true,
+    "containerId": "b96582ad-bcc6-4e34-a752-8951454c6c98",
+    "description": "${role_default-roles}",
+    "id": "d4b9b578-b0de-4695-a951-e6619551d916",
+    "name": "default-roles-shop"
+   }
+  ]
+ },
+ "users/abe9b91d-8eb7-4ce2-b28d-72f189cd27dc/groups": [
+  {
+   "attributes": {
+    "team": [
+     "a",
+     "b"
+    ]
+   },
+   "clientRoles": {
+    "realm-management": [
+     "realm-admin"
+    ]
+   },
+   "id": "017a154c-d1d6-4a10-aea6-ee13c3620624",
+   "name": "admins",
+   "path": "/admins",
+   "realmRoles": [],
+   "subGroups": []
+  },
+  {
+   "attributes": {
+    "team": [
+     "a",
+     "b"
+    ]
+   },
+   "clientRoles": {},
+   "id": "dd6d5a65-cced-4904-81ff-dd7dc96769c5",
+   "name": "staff",
+   "path": "/staff",
+   "realmRoles": [
+    "writer"
+   ],
+   "subGroups": []
+  }
+ ],
+ "users/abe9b91d-8eb7-4ce2-b28d-72f189cd27dc/role-mappings": {
+  "clientMappings": {
+   "backend": {
+    "client": "backend",
+    "id": "b743c597-fa43-48eb-aa25-9794817d7cee",
+    "mappings": [
+     {
+      "clientRole": true,
+      "composite": false,
+      "containerId": "b743c597-fa43-48eb-aa25-9794817d7cee",
+      "description": "client role",
+      "id": "8f077d14-70d3-4109-a1a1-6222592ed7d3",
+      "name": "reader"
+     },
+     {
+      "clientRole": true,
+      "composite": false,
+      "containerId": "b743c597-fa43-48eb-aa25-9794817d7cee",
+      "id": "9ef45d51-e62a-46d7-a13d-11ce2e564235",
+      "name": "uma_protection"
+     }
+    ]
+   }
+  },
+  "realmMappings": [
+   {
+    "clientRole": false,
+    "composite": false,
+    "containerId": "b96582ad-bcc6-4e34-a752-8951454c6c98",
+    "description": "reader role",
+    "id": "a70b4eb8-6c43-42b8-b343-b4f7fd06dd7b",
+    "name": "reader"
+   },
+   {
+    "clientRole": false,
+    "composite": true,
+    "containerId": "b96582ad-bcc6-4e34-a752-8951454c6c98",
+    "description": "${role_default-roles}",
+    "id": "d4b9b578-b0de-4695-a951-e6619551d916",
+    "name": "default-roles-shop"
+   }
+  ]
+ }
+}

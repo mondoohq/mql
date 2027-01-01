@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package connection
@@ -22,11 +22,13 @@ const (
 
 var platformIdCassandraCluster = "//platformid.api.mondoo.app/runtime/cassandra/cluster/"
 
-// NewCassandraClusterPlatform returns the platform for a Cassandra cluster asset.
-func NewCassandraClusterPlatform(clusterID string) *inventory.Platform {
+// NewCassandraClusterPlatform returns the platform for a cluster asset. A
+// ScyllaDB cluster has the same platform name, because the same queries apply
+// to it, and its own title.
+func NewCassandraClusterPlatform(clusterID, product string) *inventory.Platform {
 	return &inventory.Platform{
 		Name:                  "cassandra",
-		Title:                 "Apache Cassandra",
+		Title:                 product,
 		Family:                []string{"cassandra"},
 		Kind:                  "api",
 		Runtime:               "cassandra",

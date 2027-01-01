@@ -1,0 +1,36 @@
+lockfileVersion: '9.0'
+
+settings:
+  autoInstallPeers: true
+  excludeLinksFromLockfile: false
+
+importers:
+
+  .:
+    dependencies:
+      '@scope/gone':
+        specifier: ^2.0.0
+        version: 2.0.0
+      express:
+        specifier: ^4.18.2
+        version: 4.18.2
+      ms:
+        specifier: ^2.1.3
+        version: 2.1.3
+
+packages:
+
+  express@4.18.2:
+    resolution: {integrity: sha512-express==}
+
+  ms@2.1.3:
+    resolution: {integrity: sha512-ms==}
+
+snapshots:
+
+  express@4.18.2:
+    dependencies:
+      accepts: 1.3.8
+      ms: 2.1.3
+
+  ms@2.1.3: {}

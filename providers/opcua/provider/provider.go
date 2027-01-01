@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package provider
@@ -6,6 +6,7 @@ package provider
 import (
 	"context"
 	"errors"
+	"net/url"
 
 	"github.com/mozillazg/go-slugify"
 	"go.mondoo.com/mql/llx"
@@ -53,6 +54,10 @@ func (s *Service) ParseCLI(req *plugin.ParseCLIReq) (*plugin.ParseCLIRes, error)
 		if x, ok := flags[flag]; ok && len(x.Value) != 0 {
 			conf.Options[option] = string(x.Value)
 		}
+	}
+
+	if x, ok := flags["force-nonce"]; ok && x.RawData().Value == true {
+		conf.Options[connection.OptionForceNonce] = "true"
 	}
 
 	username := ""
@@ -142,8 +147,20 @@ func (s *Service) connect(req *plugin.ConnectReq, callback plugin.ProviderCallba
 	return runtime.Connection.(*connection.OpcuaConnection), nil
 }
 
+// assetName names an asset after its configured host, or after the host and port
+// of its endpoint URL, which is all the command line provides.
+func assetName(host, endpoint string) string {
+	if host != "" {
+		return host
+	}
+	if u, err := url.Parse(endpoint); err == nil && u.Host != "" {
+		return u.Host
+	}
+	return endpoint
+}
+
 func (s *Service) detect(asset *inventory.Asset, conn *connection.OpcuaConnection) error {
-	asset.Name = conn.Conf.Host
+	asset.Name = assetName(conn.Conf.Host, conn.Endpoint())
 
 	asset.Platform = &inventory.Platform{}
 	PlatformByName("opcua").Apply(asset.Platform)

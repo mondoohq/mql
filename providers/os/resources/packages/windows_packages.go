@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package packages
@@ -33,6 +33,8 @@ import (
 	"go.mondoo.com/mql/providers/os/resources/powershell"
 	"go.mondoo.com/mql/providers/os/resources/purl"
 	winres "go.mondoo.com/mql/providers/os/resources/windows"
+	"go.mondoo.com/ranger-rpc/codes"
+	"go.mondoo.com/ranger-rpc/status"
 )
 
 const (
@@ -113,17 +115,11 @@ const (
 )
 
 // installedAppsScript reads the machine-wide Uninstall keys plus the calling
-// identity's own HKCU, then extends the same read to every other user profile
-// Windows knows about (HKLM\...\ProfileList) whose hive is currently live
-// under HKEY_USERS. A profile with no active logon session has no live hive to
-// read remotely -- reaching NTUSER.DAT would mean `reg load`/`reg unload` on
-// the target for a session this code does not own, so that case is simply
-// skipped rather than attempted. This is why an unattended/SYSTEM scan over a
-// remote connection still only sees software installed while a user was
-// logged in; the local native path (getLocalInstalledApps) additionally loads
-// NTUSER.DAT for logged-off users via a function-scoped userHiveHandler,
-// unloaded again as soon as that profile's two key reads are done (see
-// getProfileInstalledApps).
+// identity's own HKCU, then extends the same read to SYSTEM's hive and to every
+// other user profile Windows knows about (HKLM\...\ProfileList) whose hive is
+// currently live under HKEY_USERS. A profile with no live hive is read from
+// its NTUSER.DAT by getUnloadedProfileInstalledApps, which parses a copy of
+// the file instead of running `reg load` on the target.
 //
 // Each entry carries the InstallScope ("machine" or "user") and InstallUser
 // (SID, "user" entries only) it was read under, computed here rather than
@@ -167,6 +163,10 @@ $roots.Add(@{ Path = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\
 $roots.Add(@{ Path = 'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*'; Scope = $hkcuScope; Sid = $hkcuSid })
 $roots.Add(@{ Path = 'HKLM:\SOFTWARE\Wow6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*'; Scope = 'machine'; Sid = '' })
 $roots.Add(@{ Path = 'HKCU:\SOFTWARE\Wow6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*'; Scope = $hkcuScope; Sid = $hkcuSid })
+if ($callingSid -ne 'S-1-5-18') {
+    $roots.Add(@{ Path = "Registry::HKEY_USERS\S-1-5-18\Software\Microsoft\Windows\CurrentVersion\Uninstall\*"; Scope = 'machine'; Sid = ''; Raw = 1 })
+    $roots.Add(@{ Path = "Registry::HKEY_USERS\S-1-5-18\Software\Wow6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*"; Scope = 'machine'; Sid = ''; Raw = 1 })
+}
 
 $plKey = [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey('SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList', $false)
 if ($plKey) {
@@ -520,6 +520,13 @@ type WinPkgManager struct {
 	// windows_install_identity.go). Nil when it could not be read; packages
 	// then carry their product_code without an upgrade_code.
 	msiUpgradeCodes map[string]string
+
+	// msiInstallContexts reads Windows Installer's UserData record, each MSI
+	// ProductCode with the SIDs of the contexts it is installed in
+	// (windows_burn_scope.go), set by whichever app-listing path ran. Called
+	// only when the list holds an MSI entry. Nil, or a nil result, leaves
+	// every scope as read.
+	msiInstallContexts func() map[string][]string
 }
 
 // SetHotfixes injects Get-HotFix's already-parsed outcome, so List() reuses
@@ -546,12 +553,26 @@ func (w *WinPkgManager) getLocalInstalledApps() ([]Package, error) {
 			return registry.GetNativeRegistryKeyItems(msiUpgradeCodesKey + `\` + child)
 		},
 	)
+	w.msiInstallContexts = func() map[string][]string {
+		return msiInstallContextsFromKeys(func(sub string) ([]registry.RegistryKeyChild, error) {
+			if sub == "" {
+				return registry.GetNativeRegistryKeyChildren(msiUserDataKey)
+			}
+			return registry.GetNativeRegistryKeyChildren(msiUserDataKey + `\` + sub)
+		})
+	}
 
 	pkgs := []string{
 		"HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall",
 		"HKCU\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall",
 		"HKLM\\SOFTWARE\\Wow6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall",
 		"HKCU\\SOFTWARE\\Wow6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall",
+	}
+	if callingSid != systemSID {
+		pkgs = append(pkgs,
+			`HKEY_USERS\`+systemSID+`\Software\Microsoft\Windows\CurrentVersion\Uninstall`,
+			`HKEY_USERS\`+systemSID+`\Software\Wow6432Node\Microsoft\Windows\CurrentVersion\Uninstall`,
+		)
 	}
 	packages := []Package{}
 	for _, r := range pkgs {
@@ -637,6 +658,10 @@ func currentUserSID() string {
 	}
 	return u.Uid
 }
+
+// systemSID is LocalSystem. Its hive is always loaded and holds what software
+// installed as SYSTEM registers per user, such as a portable winget package.
+const systemSID = "S-1-5-18"
 
 // wellKnownSystemSIDs are service accounts and the profile template whose
 // registry hives are never a signal for user-installed software: LocalSystem,
@@ -753,6 +778,34 @@ func expandWindowsEnvPercent(s string) string {
 }
 
 var winEnvPercentPattern = regexp.MustCompile(`%([^%]+)%`)
+
+// nativeKeyAbsent reports whether the registry package's error says that the key
+// does not exist.
+func nativeKeyAbsent(err error) bool {
+	return status.Code(err) == codes.NotFound
+}
+
+// expandedItemString is itemString with the %VAR% references of a
+// REG_EXPAND_SZ value expanded from this process's environment, as
+// Get-ItemProperty returns it. An unknown variable stays as written, as Windows
+// leaves it. Only correct when the process runs on the scanned host.
+func expandedItemString(items []registry.RegistryKeyItem, key string) string {
+	for _, i := range items {
+		if !strings.EqualFold(i.Key, key) {
+			continue
+		}
+		if i.Value.Kind != registry.EXPAND_SZ {
+			return i.Value.String
+		}
+		return winEnvPercentPattern.ReplaceAllStringFunc(i.Value.String, func(m string) string {
+			if v, ok := os.LookupEnv(m[1 : len(m)-1]); ok {
+				return v
+			}
+			return m
+		})
+	}
+	return ""
+}
 
 // listWindowsProfiles enumerates every user profile Windows knows about,
 // skipping the well-known service SIDs and the .DEFAULT template hive: none
@@ -928,6 +981,7 @@ func (w *WinPkgManager) getProfileInstalledApps(p windowsProfile, reader nativeR
 //
 // Registry and version probes run over the active connection via PowerShell, so
 // this works for remote connections (e.g. SSH) as well as a local Windows host.
+// A local scan reads both natively when shared.WindowsNative allows it.
 //
 // This is called from the local and remote enumeration paths
 // (getLocalInstalledApps for a local Windows host, getInstalledApps for remote
@@ -972,8 +1026,7 @@ func (w *WinPkgManager) getDotNetFramework4x() (*Package, error) {
 		return nil, nil
 	}
 
-	dotNetRuntimeScript := fmt.Sprintf(dotNetClrVersionScript, installLocation)
-	version, err := w.runPwshVersion(dotNetRuntimeScript)
+	version, err := w.dotNetClrVersion(installLocation)
 	if err != nil {
 		return nil, err
 	}
@@ -1002,7 +1055,7 @@ func (w *WinPkgManager) getDotNetFramework35() (*Package, error) {
 		return nil, nil
 	}
 
-	version, err := w.runPwshVersion(dotNetClr2VersionScript)
+	version, err := w.dotNetClr2Version()
 	if err != nil {
 		return nil, err
 	}
@@ -1011,6 +1064,42 @@ func (w *WinPkgManager) getDotNetFramework35() (*Package, error) {
 	}
 
 	return newDotNetFrameworkPackage(version, installLocation, w.platform), nil
+}
+
+// errNativeVersionUnread records, for diagnostics, a native file version read
+// that yielded nothing and left the version to PowerShell.
+var errNativeVersionUnread = errors.New("native file version read yielded nothing")
+
+// dotNetClrVersion returns the version of the clr.dll under installLocation. A
+// local scan with the native paths on reads the file itself, and asks
+// PowerShell only when that yields nothing.
+func (w *WinPkgManager) dotNetClrVersion(installLocation string) (string, error) {
+	if shared.WindowsNative(w.conn) {
+		done := shared.NativeCall("packages-dotnet-clr")
+		if v, ok := fsProductVersion(w.conn.FileSystem(), installLocation+"clr.dll"); ok && strings.TrimSpace(v) != "" {
+			done(nil)
+			return strings.TrimSpace(v), nil
+		}
+		done(errNativeVersionUnread)
+		shared.NativeFallback("packages-dotnet-clr", errNativeVersionUnread)
+		log.Debug().Str("dir", installLocation).Msg("could not read the version of clr.dll natively, falling back to PowerShell")
+	}
+	return w.runPwshVersion(fmt.Sprintf(dotNetClrVersionScript, installLocation))
+}
+
+// dotNetClr2Version is dotNetClrVersion for the CLR 2.0 assemblies.
+func (w *WinPkgManager) dotNetClr2Version() (string, error) {
+	if shared.WindowsNative(w.conn) {
+		done := shared.NativeCall("packages-dotnet-clr2")
+		if v := fsDotNetClr2Version(w.conn.FileSystem(), os.Getenv("WINDIR")); v != "" {
+			done(nil)
+			return v, nil
+		}
+		done(errNativeVersionUnread)
+		shared.NativeFallback("packages-dotnet-clr2", errNativeVersionUnread)
+		log.Debug().Msg("could not read the CLR 2.0 version natively, falling back to PowerShell")
+	}
+	return w.runPwshVersion(dotNetClr2VersionScript)
 }
 
 // dotNet4xInstallPath returns the InstallPath value of the NDP\v4\Full key.
@@ -1047,11 +1136,11 @@ func newDotNetFrameworkPackage(version, installLocation string, platform *invent
 	return pkg
 }
 
-// dotNetFsClr2Dirs lists the CLR 2.0 directories, relative to the mounted
-// system volume, that dotNetClr2VersionScript scans.
+// dotNetFsClr2Dirs lists the CLR 2.0 directories, relative to the Windows
+// directory, that dotNetClr2VersionScript scans.
 var dotNetFsClr2Dirs = []string{
-	"Windows/Microsoft.NET/Framework64/v2.0.50727",
-	"Windows/Microsoft.NET/Framework/v2.0.50727",
+	"Microsoft.NET/Framework64/v2.0.50727",
+	"Microsoft.NET/Framework/v2.0.50727",
 }
 
 var windowsDirVar = regexp.MustCompile(`(?i)%(windir|systemroot)%`)
@@ -1088,7 +1177,7 @@ func (w *WinPkgManager) getFsDotNetFramework(rh nativeKeyItemsReader) []Package 
 
 	if items, err := rh.GetNativeRegistryKeyItems(registry.Software, `Microsoft\NET Framework Setup\NDP\v3.5`); err == nil {
 		if installed, installLocation := dotNet35Install(items); installed {
-			if version := fsDotNetClr2Version(fs); version != "" {
+			if version := fsDotNetClr2Version(fs, "Windows"); version != "" {
 				packages = append(packages, *newDotNetFrameworkPackage(version, installLocation, w.platform))
 			}
 		}
@@ -1108,13 +1197,15 @@ func firstToken(s string) string {
 	return ""
 }
 
-// fsDotNetClr2Version is dotNetClr2VersionScript on a mounted filesystem: the
-// highest 2.0.50727.<build> ProductVersion across the assemblies of the CLR 2.0
-// directories, cut at the first whitespace, or "" if there is none.
-func fsDotNetClr2Version(fs afero.Fs) string {
+// fsDotNetClr2Version is dotNetClr2VersionScript without PowerShell: the highest
+// 2.0.50727.<build> ProductVersion across the assemblies of the CLR 2.0
+// directories below windowsDir on fs, cut at the first whitespace, or "" if
+// there is none.
+func fsDotNetClr2Version(fs afero.Fs, windowsDir string) string {
 	best := ""
 	bestBuild := -1
 	for _, dir := range dotNetFsClr2Dirs {
+		dir = windowsDir + "/" + dir
 		entries, err := afero.ReadDir(fs, dir)
 		if err != nil {
 			continue
@@ -1181,11 +1272,23 @@ func (w *WinPkgManager) runPwshVersion(script string) (string, error) {
 }
 
 // readRegistryItems reads the values of a single registry key over the active
-// connection. It probes via PowerShell (rather than the Windows-only native
-// registry API) so it works for remote connections such as SSH as well as a
-// local Windows host. A missing key makes the probe exit non-zero, which is
-// reported as an empty result rather than an error.
+// connection: through the registry API on a local scan with the native paths
+// on, through PowerShell otherwise and when the native read fails. A missing
+// key is an empty result rather than an error.
 func (w *WinPkgManager) readRegistryItems(path string) ([]registry.RegistryKeyItem, error) {
+	if shared.WindowsNative(w.conn) {
+		done := shared.NativeCall("packages-registry")
+		items, err := registry.GetNativeRegistryKeyItems(path)
+		done(err)
+		if err == nil {
+			return items, nil
+		}
+		if nativeKeyAbsent(err) {
+			return nil, nil
+		}
+		shared.NativeFallback("packages-registry", err)
+		log.Debug().Err(err).Str("path", path).Msg("could not read registry key natively, falling back to PowerShell")
+	}
 	cmd, err := w.conn.RunCommand(powershell.Encode(registry.GetRegistryKeyItemScript(path)))
 	if err != nil {
 		return nil, err
@@ -1229,7 +1332,9 @@ func (w *WinPkgManager) getInstalledApps() ([]Package, error) {
 	if err != nil {
 		return nil, err
 	}
+	packages = append(packages, w.getUnloadedProfileInstalledApps(packages)...)
 	w.msiUpgradeCodes = w.msiUpgradeCodesRemote(packages)
+	w.msiInstallContexts = w.msiInstallContextsRemote
 	// Get-ItemProperty already returns REG_EXPAND_SZ values expanded, so
 	// there is nothing left to expand. File versions for the file-version
 	// rule are read with one more PowerShell run, only when that rule has
@@ -1351,6 +1456,13 @@ func (w *WinPkgManager) getFsInstalledApps() ([]Package, error) {
 			return rh.GetNativeRegistryKeyItems(registry.Software, msiUpgradeCodesHiveKey+`\`+child)
 		},
 	)
+	installContexts := msiInstallContextsFromKeys(func(sub string) ([]registry.RegistryKeyChild, error) {
+		if sub == "" {
+			return rh.GetNativeRegistryKeyChildren(registry.Software, msiUserDataHiveKey)
+		}
+		return rh.GetNativeRegistryKeyChildren(registry.Software, msiUserDataHiveKey+`\`+sub)
+	})
+	w.msiInstallContexts = func() map[string][]string { return installContexts }
 	pkgs := []string{
 		"Microsoft\\Windows\\CurrentVersion\\Uninstall",
 		"Wow6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall",
@@ -1554,6 +1666,7 @@ func getPackageFromRegistryKeyItems(children []registry.RegistryKeyItem, platfor
 	arch = resolveWindowsAppArch(arch, platform.Arch, displayName, installLocation, uninstallString, displayIcon)
 
 	pkg := createPackage(displayName, displayVersion, "windows/app", arch, publisher, installLocation, platform)
+	classifyChromiumWebApp(pkg, uninstallString, platform)
 	pkg.InstallDate = parseWinInstallDate(installDate)
 
 	return pkg, uninstallString
@@ -2041,6 +2154,7 @@ func parseWindowsAppPackages(platform *inventory.Platform, input io.Reader) ([]P
 		arch := resolveWindowsAppArch(archForRegistryPath(entry.PSPath, platform.Arch), platform.Arch,
 			entry.DisplayName, entry.InstallLocation, entry.UninstallString, entry.DisplayIcon)
 		pkg := createPackage(entry.DisplayName, entry.DisplayVersion, "windows/app", arch, entry.Publisher, entry.InstallLocation, platform)
+		classifyChromiumWebApp(pkg, entry.UninstallString, platform)
 		pkg.InstallDate = parseWinInstallDate(entry.InstallDate)
 		pkg.InstallScope = entry.InstallScope
 		pkg.InstallUser = entry.InstallUser

@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package sbom
@@ -83,6 +83,6 @@ func setYoctoPlatform(bom *Sbom) {
 	bom.Asset.Platform = &Platform{
 		Name:   yoctoPlatformName,
 		Title:  "Yocto",
-		Family: familyMap[yoctoPlatformName],
+		Family: platformFamily(yoctoPlatformName),
 	}
 }

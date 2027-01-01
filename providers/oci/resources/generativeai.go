@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -205,15 +205,9 @@ func (o *mqlOciAiGenerativeAi) fetchEndpoints(svc *generativeai.GenerativeAiClie
 		return nil, err
 	}
 
-	conn := o.MqlRuntime.Connection.(*connection.OciConnection)
-
 	res := make([]any, 0, len(items))
 	for i := range items {
 		e := items[i]
-
-		if conn.Filters.IsFilteredOutByTags(e.FreeformTags, e.DefinedTags) {
-			continue
-		}
 
 		var cmEnabled, piEnabled, piiEnabled bool
 		var cmMode, piMode, piiMode string
@@ -1311,4 +1305,9 @@ func ociObjectStorageSource(v *generativeai.ObjectStorageObject) ociImportedMode
 
 func (o *mqlOciAiGenerativeAiEndpoint) region() (*mqlOciRegion, error) {
 	return resolveOciRegionByKey(o.MqlRuntime, o.cacheRegion, &o.Region)
+}
+
+// createdBy reports the principal the Oracle-Tags.CreatedBy tag recorded.
+func (o *mqlOciAiGenerativeAiEndpoint) createdBy() (string, error) {
+	return ociCreatedByFromTags(o.GetDefinedTags(), &o.CreatedBy)
 }

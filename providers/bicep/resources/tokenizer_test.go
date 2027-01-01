@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -239,4 +239,13 @@ func TestTokenizeBicep_TrailingDecoratorOnly(t *testing.T) {
 	require.Len(t, stmts, 1)
 	assert.Equal(t, "", stmts[0].keyword)
 	assert.Equal(t, []string{"@description('dangling')"}, stmts[0].decorators)
+}
+
+func TestTokenizeBicep_NestedStringInInterpolation(t *testing.T) {
+	// Synthetic: a nested string holding `//` inside an interpolation; no target showed this.
+	input := "var host = '${replace(url, 'https://', '')}'\nvar next = 'x'"
+	stmts := tokenizeBicep(input)
+	require.Len(t, stmts, 2)
+	assert.Equal(t, "var host = '${replace(url, 'https://', '')}'", stmts[0].text)
+	assert.Equal(t, "var next = 'x'", stmts[1].text)
 }

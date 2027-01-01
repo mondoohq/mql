@@ -1,0 +1,44 @@
+{
+  "connectors": [
+    {
+      "name": "tencentcloud",
+      "aliases": [
+        "tencent"
+      ],
+      "flags": [
+        {
+          "long": "identity-token-file",
+          "type": "String"
+        },
+        {
+          "long": "oidc-provider-id",
+          "type": "String"
+        },
+        {
+          "long": "region",
+          "type": "String"
+        },
+        {
+          "long": "regions",
+          "type": "String"
+        },
+        {
+          "long": "role-arn",
+          "type": "String"
+        },
+        {
+          "long": "secret-id",
+          "type": "String"
+        },
+        {
+          "long": "secret-key",
+          "type": "String"
+        },
+        {
+          "long": "security-token",
+          "type": "String"
+        }
+      ]
+    }
+  ]
+}

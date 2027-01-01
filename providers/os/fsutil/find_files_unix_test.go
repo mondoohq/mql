@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 //go:build !windows
@@ -33,6 +33,12 @@ func TestFindFilesPermissionFilter(t *testing.T) {
 	mkFile(t, fs, "root/c/file4")
 	mkFile(t, fs, "root/c/d/file5")
 
+	// Start every file from the mode os.Create leaves under a 022 umask.
+	// afero's MemMapFs creates files 0o666 from v1.16, which would match the
+	// 0o002 mask below.
+	for _, name := range []string{"root/file0", "root/a/file1", "root/a/file2", "root/b/file1", "root/c/d/file5"} {
+		require.NoError(t, fs.Chmod(name, 0o644))
+	}
 	require.NoError(t, fs.Chmod("root/c/file4", 0o002))
 
 	perm := uint32(0o002)
@@ -231,4 +237,20 @@ func TestFindFilesDeniedDeviceMetadata(t *testing.T) {
 	require.ErrorContains(t, err, `filesystem boundary at "root/mount"`)
 	require.Nil(t, found, "a strict search must not succeed without proving each boundary")
 	require.NotContains(t, deviceFS.reads, "root/mount", "stat refusal does not imply ReadDir would also be denied")
+}
+
+// Synthetic files on the host's real filesystem, read through os.Stat as a
+// filesystem or device scan reads a mounted disk; no target showed this.
+func TestFindFilesSetuidOnDisk(t *testing.T) {
+	root := t.TempDir()
+	su := filepath.Join(root, "su")
+	ls := filepath.Join(root, "ls")
+	require.NoError(t, os.WriteFile(su, nil, 0o755))
+	require.NoError(t, os.WriteFile(ls, nil, 0o755))
+	require.NoError(t, os.Chmod(su, 0o755|os.ModeSetuid))
+
+	mask := uint32(0o4000)
+	found, err := FindFiles(afero.NewIOFS(afero.NewOsFs()), root, nil, "f", &mask, nil)
+	require.NoError(t, err)
+	assert.Equal(t, []string{su}, found)
 }

@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -39,11 +39,11 @@ func (r *mqlMongodbatlas) dataFederations() ([]any, error) {
 	if err != nil {
 		// An empty instance set is a real finding, so a denied read is null
 		// rather than an empty list.
-		if isAccessDenied(httpResp) {
+		if nullOnDenied(httpResp) {
 			r.DataFederations.State = plugin.StateIsSet | plugin.StateIsNull
 			return nil, nil
 		}
-		return nil, err
+		return nil, atlasError(httpResp, err)
 	}
 
 	out := []any{}

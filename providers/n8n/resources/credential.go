@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -10,6 +10,10 @@ import (
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
+
+type mqlN8nCredentialInternal struct {
+	projectID string
+}
 
 func (r *mqlN8n) credentials() ([]any, error) {
 	creds, err := n8nConnection(r.MqlRuntime).Client().Credentials(context.Background())
@@ -28,9 +32,14 @@ func (r *mqlN8n) credentials() ([]any, error) {
 		if err != nil {
 			return nil, err
 		}
+		res.(*mqlN8nCredential).projectID = c.OwnerProjectID()
 		out = append(out, res)
 	}
 	return out, nil
+}
+
+func (r *mqlN8nCredential) project() (*mqlN8nProject, error) {
+	return ownerProject(r.MqlRuntime, r.projectID, &r.Project)
 }
 
 func initN8nCredential(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {

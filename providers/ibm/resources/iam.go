@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -8,7 +8,6 @@ import (
 	"regexp"
 	"time"
 
-	"github.com/IBM/platform-services-go-sdk/accountmanagementv4"
 	"github.com/IBM/platform-services-go-sdk/iamaccessgroupsv2"
 	"github.com/IBM/platform-services-go-sdk/iamidentityv1"
 	"github.com/IBM/platform-services-go-sdk/iampolicymanagementv1"
@@ -16,6 +15,7 @@ import (
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/types"
 )
 
 // pageSize is the largest page the IAM identity APIs accept.
@@ -546,30 +546,13 @@ func (r *mqlIbm) iamUsers() ([]any, error) {
 	return out, nil
 }
 
-// accountOwnerIamID reads the IAM ID of the account's owner.
-func accountOwnerIamID(svc *accountmanagementv4.AccountManagementV4, accountID string) (string, error) {
-	res, _, err := svc.GetAccount(&accountmanagementv4.GetAccountOptions{AccountID: &accountID})
-	if err != nil {
-		return "", classifyError(err, "")
-	}
-	return derefStr(res.OwnerIamid), nil
-}
-
-// accountOwner compares the user with the account's owner, which is read once
-// per connection.
+// accountOwner compares the user with the account's owner.
 func (r *mqlIbmIamUser) accountOwner() (bool, error) {
-	c := conn(r.MqlRuntime)
-	v, err := c.Memo("accountOwnerIamId", func() (any, error) {
-		svc, err := c.AccountManagement()
-		if err != nil {
-			return nil, err
-		}
-		return accountOwnerIamID(svc, c.AccountID())
-	})
+	a, err := accountDetails(r.MqlRuntime)
 	if err != nil {
 		return false, err
 	}
-	return isAccountOwner(r.IamId.Data, v.(string)), nil
+	return isAccountOwner(r.IamId.Data, derefStr(a.OwnerIamid)), nil
 }
 
 func isAccountOwner(iamID, ownerIamID string) bool {
@@ -763,6 +746,278 @@ func (r *mqlIbmIamTrustedProfile) authenticationCount() (int64, error) {
 		return 0, err
 	}
 	return authnCount(a, &r.AuthenticationCount), nil
+}
+
+// policies scans the listed policies for the ones whose subject is the
+// profile.
+func (r *mqlIbmIamTrustedProfile) policies() ([]any, error) {
+	ns, err := root(r.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	list := ns.GetIamPolicies()
+	if list.Error != nil {
+		return nil, list.Error
+	}
+	return policiesForIamID(list.Data, r.IamId.Data), nil
+}
+
+// accessGroups scans the listed access groups for the ones that list the
+// profile as a member.
+func (r *mqlIbmIamTrustedProfile) accessGroups() ([]any, error) {
+	ns, err := root(r.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	list := ns.GetIamAccessGroups()
+	if list.Error != nil {
+		return nil, list.Error
+	}
+	return accessGroupsWithMember(list.Data, r.IamId.Data)
+}
+
+// ---- trusted profile trust: claim rules, links, identities ----
+
+// Who may assume a profile is not part of the profile list. Each of the three
+// lists is one call per profile, made only when its field is queried. None of
+// the three calls is paged: the API returns the whole list and takes no page
+// size or token.
+
+func (r *mqlIbmIamTrustedProfile) claimRules() ([]any, error) {
+	id := r.Id.Data
+	rules, err := listClaimRules(conn(r.MqlRuntime).IamIdentity(), id)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]any, 0, len(rules))
+	for _, rule := range rules {
+		res, err := CreateResource(r.MqlRuntime, "ibm.iam.trustedProfile.claimRule", claimRuleArgs(id, rule))
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, res)
+	}
+	return out, nil
+}
+
+// listClaimRules reads the claim rules of a trusted profile. A refusal is
+// returned as an error, not as a profile without rules.
+func listClaimRules(svc *iamidentityv1.IamIdentityV1, profileID string) ([]iamidentityv1.ProfileClaimRule, error) {
+	res, _, err := svc.ListClaimRules(&iamidentityv1.ListClaimRulesOptions{ProfileID: &profileID})
+	if err != nil {
+		return nil, classifyError(err, "")
+	}
+	return res.Rules, nil
+}
+
+func claimRuleArgs(profileID string, rule iamidentityv1.ProfileClaimRule) map[string]*llx.RawData {
+	conditions := make([]any, 0, len(rule.Conditions))
+	for _, c := range rule.Conditions {
+		conditions = append(conditions, map[string]any{
+			"claim":    derefStr(c.Claim),
+			"operator": derefStr(c.Operator),
+			"value":    derefStr(c.Value),
+		})
+	}
+	return map[string]*llx.RawData{
+		"__id":                     llx.StringData("ibm.iam.trustedProfile.claimRule/" + profileID + "/" + derefStr(rule.ID)),
+		"id":                       strData(rule.ID),
+		"name":                     strData(rule.Name),
+		"type":                     strData(rule.Type),
+		"realmName":                strData(rule.RealmName),
+		"crType":                   strData(rule.CrType),
+		"conditions":               llx.ArrayData(conditions, types.Dict),
+		"sessionExpirationSeconds": intPtrData(rule.Expiration),
+		"createdAt":                dateTimeData(rule.CreatedAt),
+		"modifiedAt":               dateTimeData(rule.ModifiedAt),
+	}
+}
+
+func (r *mqlIbmIamTrustedProfile) links() ([]any, error) {
+	id := r.Id.Data
+	links, err := listProfileLinks(conn(r.MqlRuntime).IamIdentity(), id)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]any, 0, len(links))
+	for _, l := range links {
+		res, err := CreateResource(r.MqlRuntime, "ibm.iam.trustedProfile.link", profileLinkArgs(id, l))
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, res)
+	}
+	return out, nil
+}
+
+// listProfileLinks reads the compute resource links of a trusted profile. A
+// refusal is returned as an error, not as a profile without links.
+func listProfileLinks(svc *iamidentityv1.IamIdentityV1, profileID string) ([]iamidentityv1.ProfileLink, error) {
+	res, _, err := svc.ListLinks(&iamidentityv1.ListLinksOptions{ProfileID: &profileID})
+	if err != nil {
+		return nil, classifyError(err, "")
+	}
+	return res.Links, nil
+}
+
+// profileLinkArgs maps a link. crossAccount stays null when the API leaves it
+// out, so an unknown answer does not read as "same account".
+func profileLinkArgs(profileID string, l iamidentityv1.ProfileLink) map[string]*llx.RawData {
+	target := l.Link
+	if target == nil {
+		target = &iamidentityv1.ProfileLinkLink{}
+	}
+	return map[string]*llx.RawData{
+		"__id":          llx.StringData("ibm.iam.trustedProfile.link/" + profileID + "/" + derefStr(l.ID)),
+		"id":            strData(l.ID),
+		"name":          strData(l.Name),
+		"crType":        strData(l.CrType),
+		"crossAccount":  llx.BoolDataPtr(l.IsCrossAccount),
+		"resourceCrn":   strData(target.CRN),
+		"namespace":     strData(target.Namespace),
+		"resourceName":  strData(target.Name),
+		"componentType": strData(target.ComponentType),
+		"componentName": strData(target.ComponentName),
+		"createdAt":     dateTimeData(l.CreatedAt),
+		"modifiedAt":    dateTimeData(l.ModifiedAt),
+	}
+}
+
+// Compute resource types of a link, as the IAM Identity API names them.
+const (
+	crTypeVSI    = "VSI"
+	crTypeIKSSA  = "IKS_SA"
+	crTypeROKSSA = "ROKS_SA"
+)
+
+// linkInstanceCRN returns the CRN of the virtual server instance a link
+// names; empty when the link names another kind of compute resource.
+func linkInstanceCRN(crType, crn string) string {
+	if crType != crTypeVSI {
+		return ""
+	}
+	return crn
+}
+
+// linkClusterID returns the ID of the cluster whose service account a link
+// names; empty when the link names another kind of compute resource. A
+// cluster's CRN carries its ID as the service instance segment.
+func linkClusterID(crType, crn string) string {
+	if crType != crTypeIKSSA && crType != crTypeROKSSA {
+		return ""
+	}
+	return crnSegment(crn, 7)
+}
+
+// instance resolves a VSI link through the listed instances.
+func (r *mqlIbmIamTrustedProfileLink) instance() (*mqlIbmVpcInstance, error) {
+	crn := linkInstanceCRN(r.CrType.Data, r.ResourceCrn.Data)
+	if crn == "" {
+		nullResource(&r.Instance)
+		return nil, nil
+	}
+	ns, err := root(r.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	return resolveOne(&r.Instance, ns.GetVpcInstances(), crn, func(i *mqlIbmVpcInstance) string { return i.Crn.Data })
+}
+
+// cluster resolves a service account link through the listed clusters.
+func (r *mqlIbmIamTrustedProfileLink) cluster() (*mqlIbmKubernetesCluster, error) {
+	id := linkClusterID(r.CrType.Data, r.ResourceCrn.Data)
+	if id == "" {
+		nullResource(&r.Cluster)
+		return nil, nil
+	}
+	ns, err := root(r.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	return resolveOne(&r.Cluster, ns.GetKubernetesClusters(), id, func(c *mqlIbmKubernetesCluster) string { return c.Id.Data })
+}
+
+func (r *mqlIbmIamTrustedProfile) identities() ([]any, error) {
+	id := r.Id.Data
+	identities, err := listProfileIdentities(conn(r.MqlRuntime).IamIdentity(), id)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]any, 0, len(identities))
+	for _, i := range identities {
+		res, err := CreateResource(r.MqlRuntime, "ibm.iam.trustedProfile.identity", profileIdentityArgs(id, i))
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, res)
+	}
+	return out, nil
+}
+
+// listProfileIdentities reads the identities that may assume a trusted
+// profile. A refusal is returned as an error, not as a profile nobody may
+// assume.
+func listProfileIdentities(svc *iamidentityv1.IamIdentityV1, profileID string) ([]iamidentityv1.ProfileIdentityResponse, error) {
+	res, _, err := svc.GetProfileIdentities(&iamidentityv1.GetProfileIdentitiesOptions{ProfileID: &profileID})
+	if err != nil {
+		return nil, classifyError(err, "")
+	}
+	return res.Identities, nil
+}
+
+func profileIdentityArgs(profileID string, i iamidentityv1.ProfileIdentityResponse) map[string]*llx.RawData {
+	return map[string]*llx.RawData{
+		"__id":        llx.StringData("ibm.iam.trustedProfile.identity/" + profileID + "/" + derefStr(i.Type) + "/" + derefStr(i.Identifier)),
+		"iamId":       strData(i.IamID),
+		"identifier":  strData(i.Identifier),
+		"type":        strData(i.Type),
+		"accounts":    stringsData(i.Accounts),
+		"description": strData(i.Description),
+	}
+}
+
+// Identity types of a trusted profile, as the IAM Identity API names them.
+const (
+	profileIdentityUser      = "user"
+	profileIdentityServiceID = "serviceid"
+)
+
+// identityIamID returns the IAM ID to look an identity up by when it is of
+// the wanted type; empty for any other type, so a CRN identity is never
+// matched against the users or service IDs.
+func identityIamID(identityType, want, iamID string) string {
+	if identityType != want {
+		return ""
+	}
+	return iamID
+}
+
+// user resolves a user identity through the listed users.
+func (r *mqlIbmIamTrustedProfileIdentity) user() (*mqlIbmIamUser, error) {
+	iamID := identityIamID(r.Type.Data, profileIdentityUser, r.IamId.Data)
+	if iamID == "" {
+		nullResource(&r.User)
+		return nil, nil
+	}
+	ns, err := root(r.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	return resolveOne(&r.User, ns.GetIamUsers(), iamID, func(u *mqlIbmIamUser) string { return u.IamId.Data })
+}
+
+// serviceId resolves a service ID identity through the listed service IDs.
+func (r *mqlIbmIamTrustedProfileIdentity) serviceId() (*mqlIbmIamServiceId, error) {
+	iamID := identityIamID(r.Type.Data, profileIdentityServiceID, r.IamId.Data)
+	if iamID == "" {
+		nullResource(&r.ServiceId)
+		return nil, nil
+	}
+	ns, err := root(r.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	return resolveOne(&r.ServiceId, ns.GetIamServiceIds(), iamID, func(s *mqlIbmIamServiceId) string { return s.IamId.Data })
 }
 
 // ---- activity ----

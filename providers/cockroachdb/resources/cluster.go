@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -6,6 +6,7 @@ package resources
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/url"
 	"strconv"
 	"strings"
@@ -122,8 +123,9 @@ func isInsecureURL(raw string) bool {
 }
 
 func (r *mqlCockroachdbCluster) settings() ([]any, error) {
-	rows, err := query(r.MqlRuntime, `SELECT variable, value, default_value, type, origin, public, sensitive, description
-		FROM crdb_internal.cluster_settings ORDER BY variable`)
+	// Each row as JSON, because the columns differ between versions:
+	// CockroachDB 24.3 has no sensitive column.
+	rows, err := query(r.MqlRuntime, `SELECT to_jsonb(s) FROM crdb_internal.cluster_settings s ORDER BY variable`)
 	if err != nil {
 		return nil, refused(err, "VIEWCLUSTERSETTING")
 	}
@@ -131,22 +133,25 @@ func (r *mqlCockroachdbCluster) settings() ([]any, error) {
 
 	list := []any{}
 	for rows.Next() {
-		var name, value, defaultValue, typ, origin, description string
-		var public, sensitive bool
-		if err := rows.Scan(&name, &value, &defaultValue, &typ, &origin, &public, &sensitive, &description); err != nil {
+		var raw []byte
+		if err := rows.Scan(&raw); err != nil {
+			return nil, err
+		}
+		row, err := parseSettingRow(raw)
+		if err != nil {
 			return nil, err
 		}
 		res, err := CreateResource(r.MqlRuntime, "cockroachdb.setting", map[string]*llx.RawData{
-			"__id":         llx.StringData(r.__id + "/setting/" + name),
-			"name":         llx.StringData(name),
-			"value":        llx.StringData(value),
-			"defaultValue": llx.StringData(defaultValue),
-			"type":         llx.StringData(settingType(typ)),
-			"origin":       llx.StringData(origin),
-			"isDefault":    llx.BoolData(origin == "default"),
-			"isDocumented": llx.BoolData(public),
-			"isSensitive":  llx.BoolData(sensitive),
-			"description":  llx.StringData(description),
+			"__id":         llx.StringData(r.__id + "/setting/" + row.Variable),
+			"name":         llx.StringData(row.Variable),
+			"value":        llx.StringData(row.Value),
+			"defaultValue": llx.StringData(row.DefaultValue),
+			"type":         llx.StringData(settingType(row.Type)),
+			"origin":       llx.StringData(row.Origin),
+			"isDefault":    llx.BoolData(row.Origin == "default"),
+			"isDocumented": llx.BoolData(row.Public),
+			"isSensitive":  llx.BoolDataPtr(row.Sensitive),
+			"description":  llx.StringData(row.Description),
 		})
 		if err != nil {
 			return nil, err
@@ -157,6 +162,27 @@ func (r *mqlCockroachdbCluster) settings() ([]any, error) {
 		return nil, refused(err, "VIEWCLUSTERSETTING")
 	}
 	return list, nil
+}
+
+// settingRow is one row of crdb_internal.cluster_settings.
+type settingRow struct {
+	Variable     string `json:"variable"`
+	Value        string `json:"value"`
+	DefaultValue string `json:"default_value"`
+	Type         string `json:"type"`
+	Origin       string `json:"origin"`
+	Public       bool   `json:"public"`
+	// Sensitive is nil on versions without the column.
+	Sensitive   *bool  `json:"sensitive"`
+	Description string `json:"description"`
+}
+
+func parseSettingRow(raw []byte) (settingRow, error) {
+	var row settingRow
+	if err := json.Unmarshal(raw, &row); err != nil {
+		return row, fmt.Errorf("cannot parse crdb_internal.cluster_settings row: %w", err)
+	}
+	return row, nil
 }
 
 // settingType names the one-letter type code crdb_internal.cluster_settings
@@ -196,13 +222,22 @@ func (r *mqlCockroachdbCluster) hbaRules() ([]any, error) {
 	}
 	defer rows.Close()
 	var conf string
+	found := false
 	for rows.Next() {
 		if err := rows.Scan(&conf); err != nil {
 			return nil, err
 		}
+		found = true
 	}
 	if err := rows.Err(); err != nil {
 		return nil, refused(err, "VIEWCLUSTERSETTING")
+	}
+	// A user with only MODIFYSQLCLUSTERSETTING sees the sql.defaults settings
+	// and no row for any other.
+	if !found {
+		return nil, llx.Forbidden(
+			errors.New("server.host_based_authentication.configuration is not visible to this user"),
+			llx.WithPermissions("VIEWCLUSTERSETTING"))
 	}
 	if conf == redactedValue {
 		return nil, llx.Forbidden(

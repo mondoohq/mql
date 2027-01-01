@@ -113,6 +113,12 @@ mql> talos.resources(type: "admissioncontrolconfig").list[0].spec["config"][0]["
 talos.resources.list[0].spec.config[0].configuration.defaults.enforce: "baseline"
 ```
 
+**Disk encryption of the volumes.** The provider and the key types need `os:reader`; the cipher, key size and key slots come from the volume configuration and need `os:admin`:
+
+```shell
+mql> talos.volumes.where(type == "partition") { id encryptionProvider encryptionCipher encryptionKeySize encryptionKeys { slot type } }
+```
+
 **The machine configuration documents** (`os:admin`):
 
 ```shell

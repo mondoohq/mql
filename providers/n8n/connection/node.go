@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package connection
@@ -50,7 +50,12 @@ func readNodeSecurity(nodeType string, typeVersion float64, params map[string]an
 		s.IPAllowlist = listParam(options, "ipWhitelist", "")
 	case NodeTypeFormTrigger:
 		s.Authentication = stringParam(params, "authentication", "none")
+		// Versions up to 2.1 keep the path at the top level, 2.2 and later
+		// under options. n8n reads the first one that is set.
 		s.Path = stringParam(params, "path", "")
+		if s.Path == "" {
+			s.Path = stringParam(options, "path", "")
+		}
 	case NodeTypeChatTrigger:
 		s.Public = boolParam(params, "public", false)
 		// A chat that is not public opens only inside the n8n editor, where

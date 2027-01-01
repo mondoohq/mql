@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -134,6 +134,7 @@ type mqlAwsEksClusterInternal struct {
 	cacheVpcId       *string
 	cacheSubnetIds   []string
 	cacheClusterSgId *string
+	cacheOidcIssuer  string
 	region           string
 	accountID        string
 }
@@ -259,6 +260,13 @@ func (a *mqlAwsEksCluster) populateFromDescribe(cluster *ekstypes.Cluster) error
 		a.IamRole = plugin.TValue[*mqlAwsIamRole]{Data: mqlIam.(*mqlAwsIamRole), State: plugin.StateIsSet}
 	} else {
 		a.IamRole = plugin.TValue[*mqlAwsIamRole]{State: plugin.StateIsSet | plugin.StateIsNull}
+	}
+
+	a.cacheOidcIssuer = eksOidcIssuer(cluster)
+	if a.cacheOidcIssuer == "" {
+		a.OidcIssuerUrl = plugin.TValue[string]{State: plugin.StateIsSet | plugin.StateIsNull}
+	} else {
+		a.OidcIssuerUrl = plugin.TValue[string]{Data: a.cacheOidcIssuer, State: plugin.StateIsSet}
 	}
 
 	healthDict, _ := convert.JsonToDict(cluster.Health)
@@ -448,6 +456,43 @@ func (a *mqlAwsEksCluster) iamRole() (*mqlAwsIamRole, error) {
 	return a.IamRole.Data, nil
 }
 
+// eksOidcIssuer returns the OIDC issuer URL of the cluster's identity block.
+// It is empty when the cluster reports no identity, no OIDC block or no
+// issuer.
+func eksOidcIssuer(cluster *ekstypes.Cluster) string {
+	if cluster == nil || cluster.Identity == nil || cluster.Identity.Oidc == nil {
+		return ""
+	}
+	return convert.ToValue(cluster.Identity.Oidc.Issuer)
+}
+
+func (a *mqlAwsEksCluster) oidcIssuerUrl() (string, error) {
+	return "", a.fetchDetail()
+}
+
+// iamOidcProvider resolves the cluster's issuer through the account's IAM
+// OIDC provider list, which is fetched once and cached, and only when the
+// cluster reports an issuer.
+func (a *mqlAwsEksCluster) iamOidcProvider() (*mqlAwsIamOidcProvider, error) {
+	if err := a.fetchDetail(); err != nil {
+		return nil, err
+	}
+	if a.cacheOidcIssuer == "" {
+		a.IamOidcProvider.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	providers, err := accountOidcProviders(a.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	provider := oidcProviderForIssuer(a.cacheOidcIssuer, providers)
+	if provider == nil {
+		a.IamOidcProvider.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return provider, nil
+}
+
 func (a *mqlAwsEksCluster) supportType() (string, error) {
 	return "", a.fetchDetail()
 }
@@ -542,6 +587,13 @@ func (a *mqlAwsEksCluster) health() (map[string]any, error) {
 
 func (a *mqlAwsEksCluster) certificateAuthority() (string, error) {
 	return "", a.fetchDetail()
+}
+
+func (a *mqlAwsEksCluster) caCertificates() ([]any, error) {
+	if err := a.fetchDetail(); err != nil {
+		return nil, err
+	}
+	return encodedCertificates(a.MqlRuntime, a.CertificateAuthority.Data)
 }
 
 func (a *mqlAwsEksCluster) activeCertificateAuthorityId() (string, error) {
@@ -1730,6 +1782,56 @@ func (a *mqlAwsEksPodIdentityAssociation) ownerArn() (string, error) {
 		return "", err
 	}
 	return convert.ToValue(assoc.OwnerArn), nil
+}
+
+func (a *mqlAwsEksPodIdentityAssociation) workloadIdentityEnabled() (bool, error) {
+	assoc, err := a.fetchDetails()
+	if err != nil {
+		return false, err
+	}
+	if assoc.WorkloadIdentityConfig == nil || assoc.WorkloadIdentityConfig.Enabled == nil {
+		a.WorkloadIdentityEnabled.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	return *assoc.WorkloadIdentityConfig.Enabled, nil
+}
+
+func (a *mqlAwsEksPodIdentityAssociation) workloadIdentityProvider() (*mqlAwsIamWorkloadIdentityProvider, error) {
+	assoc, err := a.fetchDetails()
+	if err != nil {
+		return nil, err
+	}
+	var providerArn *string
+	if assoc.WorkloadIdentityConfig != nil {
+		providerArn = assoc.WorkloadIdentityConfig.ProviderArn
+	}
+	res, err := workloadIdentityProviderByArn(a.MqlRuntime, providerArn)
+	if err != nil {
+		return nil, err
+	}
+	if res == nil {
+		a.WorkloadIdentityProvider.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return res, nil
+}
+
+func (a *mqlAwsEksPodIdentityAssociation) workloadIdentityTemplate() (*mqlAwsIamWorkloadIdentityTemplate, error) {
+	assoc, err := a.fetchDetails()
+	if err != nil {
+		return nil, err
+	}
+	var templateArn *string
+	if assoc.WorkloadIdentityConfig != nil {
+		templateArn = assoc.WorkloadIdentityConfig.TemplateArn
+	}
+	res, err := workloadIdentityTemplateByArn(a.MqlRuntime, templateArn)
+	if err != nil {
+		return nil, err
+	}
+	if res == nil {
+		a.WorkloadIdentityTemplate.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return res, nil
 }
 
 // OIDC Identity Provider Configs

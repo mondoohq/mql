@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -519,6 +519,15 @@ type mqlOciArtifactsContainerImageSignatureInternal struct {
 	cacheCompartmentID string
 	cacheImageID       string
 	cacheKmsKeyID      string
+}
+
+func (o *mqlOciArtifactsContainerImageSignature) kmsKeyVersion() (*mqlOciKmsKeyVersion, error) {
+	versionID := ocidOrEmpty(o.KmsKeyVersionId.Data)
+	if versionID == "" {
+		o.KmsKeyVersion.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return resolveOciKmsKeyVersion(*o.GetKmsKey(), versionID, &o.KmsKeyVersion)
 }
 
 func (o *mqlOciArtifacts) containerImageSignatures() ([]any, error) {

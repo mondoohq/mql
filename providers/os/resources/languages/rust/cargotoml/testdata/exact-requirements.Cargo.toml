@@ -1,0 +1,17 @@
+# From clap 4.5.20's published Cargo.toml
+# (https://github.com/clap-rs/clap/blob/v4.5.20/Cargo.toml), reduced to the
+# package and dependency tables.
+[package]
+name = "clap"
+version = "4.5.20"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+
+[dependencies]
+clap_builder = { path = "./clap_builder", version = "=4.5.20", default-features = false }
+clap_derive = { path = "./clap_derive", version = "=4.5.18", optional = true }
+
+[dev-dependencies]
+trybuild = "1.0.91"
+rustversion = "1.0.15"
+trycmd = { version = "0.15.3", default-features = false, features = ["color-auto", "diff", "examples"] }

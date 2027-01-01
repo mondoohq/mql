@@ -1,10 +1,13 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
 
 import (
+	"bytes"
+	"errors"
 	"fmt"
+	"io/fs"
 	"runtime"
 	"strings"
 	"sync"
@@ -15,6 +18,7 @@ import (
 	"go.mondoo.com/mql/providers/os/connection/shared"
 	"go.mondoo.com/mql/providers/os/registry"
 	"go.mondoo.com/mql/providers/os/resources/firefox"
+	"go.mondoo.com/mql/providers/os/resources/plist"
 	"go.mondoo.com/mql/providers/os/resources/powershell"
 	"go.mondoo.com/ranger-rpc/codes"
 	"go.mondoo.com/ranger-rpc/status"
@@ -103,7 +107,59 @@ func (f *mqlFirefoxPolicies) resolve() ([]firefox.Source, *mqlFile, error) {
 		}
 	}
 
+	// On macOS the org.mozilla.firefox preferences take the registry's place.
+	if platform == "darwin" {
+		prefSources, err := f.readPreferences()
+		if err != nil {
+			f.err = err
+			return nil, nil, err
+		}
+		f.policySources = append(f.policySources, prefSources...)
+	}
+
 	return f.policySources, f.policyFile, nil
+}
+
+// readPreferences reads the org.mozilla.firefox preference files that carry
+// policy on macOS, in increasing order of precedence, and returns one source
+// per file that declares a policy. Firefox ignores them all unless
+// EnterprisePoliciesEnabled is true, so they then contribute nothing.
+func (f *mqlFirefoxPolicies) readPreferences() ([]firefox.Source, error) {
+	afs := connectionAfs(f.MqlRuntime)
+	var paths []string
+	var layers []map[string]any
+	for _, p := range firefox.DarwinPreferenceFiles {
+		data, err := afs.ReadFile(p)
+		if err != nil {
+			if errors.Is(err, fs.ErrNotExist) {
+				continue
+			}
+			if errors.Is(err, fs.ErrPermission) {
+				if !plugin.StructuredErrors() {
+					log.Debug().Err(err).Str("path", p).Msg("firefox.policies> cannot read preferences")
+					continue
+				}
+				return nil, llx.Forbidden(err)
+			}
+			return nil, err
+		}
+		prefs, err := plist.Decode(bytes.NewReader(data))
+		if err != nil {
+			return nil, llx.MalformedData(fmt.Errorf("cannot parse %s: %w", p, err))
+		}
+		paths = append(paths, p)
+		layers = append(layers, prefs)
+	}
+	if !firefox.PreferencesEnabled(layers) {
+		return nil, nil
+	}
+	var res []firefox.Source
+	for i, layer := range layers {
+		if params := firefox.ParsePreferences(layer); params != nil {
+			res = append(res, firefox.Source{Kind: firefox.KindPreferences, Path: paths[i], Params: params})
+		}
+	}
+	return res, nil
 }
 
 // firefoxPlatform reduces the asset's platform to the three policy layouts that
@@ -313,7 +369,11 @@ func (f *mqlFirefoxPolicies) readRegistryValues(path string) ([]firefox.Registry
 // not agree on what they return — the PowerShell one enumerates recursively and
 // yields full paths, the native one yields the parent's own path once per
 // child — and neither gives the child name this walk needs.
-const firefoxRegistryChildNamesScript = `Get-ChildItem -Path ('Registry::' + '%PATH%') -ErrorAction SilentlyContinue | ForEach-Object { $_.PSChildName }`
+const firefoxRegistryChildNamesScript = `Get-ChildItem -Path ('Registry::' + %PATH%) -ErrorAction SilentlyContinue | ForEach-Object { $_.PSChildName }`
+
+func firefoxRegistryChildNamesQuery(path string) string {
+	return strings.ReplaceAll(firefoxRegistryChildNamesScript, "%PATH%", powershell.SingleQuote(path))
+}
 
 func (f *mqlFirefoxPolicies) readRegistryChildNames(conn shared.Connection, path string) ([]string, error) {
 	if conn.Type() == shared.Type_Local && runtime.GOOS == "windows" {
@@ -333,10 +393,7 @@ func (f *mqlFirefoxPolicies) readRegistryChildNames(conn shared.Connection, path
 		return names, nil
 	}
 
-	// The path goes into a single-quoted PowerShell string, where the only
-	// escape is doubling the quote.
-	quoted := strings.ReplaceAll(path, "'", "''")
-	script := powershell.Encode(strings.ReplaceAll(firefoxRegistryChildNamesScript, "%PATH%", quoted))
+	script := powershell.Encode(firefoxRegistryChildNamesQuery(path))
 	raw, err := CreateResource(f.MqlRuntime, "command", map[string]*llx.RawData{
 		"command": llx.StringData(script),
 	})

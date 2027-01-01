@@ -1,0 +1,5 @@
+active_config/time-to-full-capacity          current=100, platform=250, smf=100
+active_config/time-to-minimum-responsiveness current=0, platform=0, smf=0
+active_control/administrative-authority      current=smf, smf=smf
+suspend/suspend-enable                       current=true, smf=true
+platform-disabled                            current=false

@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package updates
@@ -21,6 +21,7 @@ func TestResolveSystemUpdateManager(t *testing.T) {
 	}{
 		{"sles", []string{"suse", "linux", "unix", "os"}, &SuseUpdateManager{}},
 		{"opensuse-microos", nil, &SuseUpdateManager{}},
+		{"opensuse-leap-micro", nil, &SuseUpdateManager{}},
 		{"rocky", []string{"redhat", "linux", "unix", "os"}, &DnfUpdateManager{}},
 		{"fedora", []string{"redhat", "linux", "unix", "os"}, &DnfUpdateManager{}},
 		{"oraclelinux", []string{"redhat", "linux", "unix", "os"}, &DnfUpdateManager{}},

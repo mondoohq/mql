@@ -1,17 +1,20 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
 
 import (
+	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/DataDog/datadog-api-client-go/v2/api/datadogV1"
 	"github.com/DataDog/datadog-api-client-go/v2/api/datadogV2"
+	"github.com/google/uuid"
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
@@ -279,6 +282,10 @@ func userArgs(u datadogV2.User) map[string]*llx.RawData {
 		"disabled":       llx.BoolData(attrs.GetDisabled()),
 		"createdAt":      llx.TimeDataPtr(timePtr(attrs.GetCreatedAt())),
 		"icon":           llx.StringData(attrs.GetIcon()),
+		// Both stay null when Datadog leaves them out, so an account whose
+		// second factor is unknown is not reported as having none.
+		"twoFactorEnabled": llx.BoolDataPtr(attrs.MfaEnabled),
+		"lastLoginAt":      llx.TimeDataPtr(attrs.LastLoginTime.Get()),
 	}
 }
 
@@ -303,7 +310,22 @@ func teamArgs(t datadogV2.Team) map[string]*llx.RawData {
 		"userCount":   llx.IntData(int64(attrs.GetUserCount())),
 		"createdAt":   llx.TimeDataPtr(timePtr(attrs.GetCreatedAt())),
 		"modifiedAt":  llx.TimeDataPtr(timePtr(attrs.GetModifiedAt())),
+		// Each is null when the team reports no value, rather than a
+		// fabricated false or empty list.
+		"openMembership": llx.BoolDataPtr(attrs.IsOpenMembership),
+		"managed":        llx.BoolDataPtr(attrs.IsManaged),
+		"provisionedBy":  llx.StringDataPtr(attrs.ProvisionedBy),
+		"handles":        stringListOrNull(attrs.Handles.Get()),
 	}
+}
+
+// stringListOrNull reports a list the API may leave out as null when it is
+// absent, so an absent list is not read as an empty one.
+func stringListOrNull(list *[]string) *llx.RawData {
+	if list == nil {
+		return llx.NilData
+	}
+	return llx.ArrayData(toAnyStrings(*list), types.String)
 }
 
 func dashboardArgs(d datadogV1.DashboardSummaryDefinition) map[string]*llx.RawData {
@@ -879,6 +901,118 @@ func userTeamUserId(membership datadogV2.UserTeam) string {
 	return data.GetId()
 }
 
+const teamHierarchyMemberPageSize = int64(100)
+
+// teamHierarchyMemberLister is the part of TeamsApi the hierarchy walk needs.
+type teamHierarchyMemberLister interface {
+	ListTeamHierarchyMembers(ctx context.Context, teamId string, o ...datadogV2.ListTeamHierarchyMembersOptionalParameters) (datadogV2.TeamHierarchyMembersResponse, *http.Response, error)
+}
+
+// listTeamHierarchyMembers walks every page of a team's direct and inherited
+// members, service accounts included. Pages are numbered from 0 and the
+// response reports the total.
+func listTeamHierarchyMembers(ctx context.Context, api teamHierarchyMemberLister, teamId string) ([]datadogV2.TeamHierarchyMember, *http.Response, error) {
+	return walkPagedList("team hierarchy members", teamHierarchyMemberPageSize,
+		func(m datadogV2.TeamHierarchyMember) string { return m.Id },
+		func(page int64) ([]datadogV2.TeamHierarchyMember, int64, *http.Response, error) {
+			resp, httpResp, err := api.ListTeamHierarchyMembers(ctx, teamId,
+				*datadogV2.NewListTeamHierarchyMembersOptionalParameters().
+					WithFilterIncludeServiceAccounts(true).
+					WithPageNumber(page).
+					WithPageSize(teamHierarchyMemberPageSize))
+			if err != nil {
+				return nil, 0, httpResp, err
+			}
+			var total int64
+			switch page := resp.Meta.Page; {
+			case page.TeamHierarchyMembersNumberPage != nil:
+				total = page.TeamHierarchyMembersNumberPage.Total
+			case page.TeamHierarchyMembersOffsetPage != nil:
+				total = page.TeamHierarchyMembersOffsetPage.Total
+			}
+			return resp.Data, total, httpResp, nil
+		})
+}
+
+// teamEffectiveMemberArgs maps one hierarchy member. The member and team
+// references are returned separately for the accessors to resolve.
+func teamEffectiveMemberArgs(teamId string, m datadogV2.TeamHierarchyMember) (args map[string]*llx.RawData, userId, sourceTeamId string) {
+	if id := m.Relationships.User.Data.Id; id != uuid.Nil {
+		userId = id.String()
+	}
+	if id := m.Relationships.Team.Data.Id; id != uuid.Nil {
+		sourceTeamId = id.String()
+	}
+	return map[string]*llx.RawData{
+		"__id":          llx.StringData("datadog.team/" + teamId + "/effectiveMember/" + m.Id),
+		"direct":        llx.BoolData(m.Attributes.IsDirect),
+		"directRole":    llx.StringDataPtr(m.Attributes.DirectRole.Get()),
+		"provisionedBy": llx.StringDataPtr(m.Attributes.ProvisionedBy.Get()),
+	}, userId, sourceTeamId
+}
+
+func (r *mqlDatadogTeam) effectiveMembers() ([]any, error) {
+	conn := r.MqlRuntime.Connection.(*connection.DatadogConnection)
+	members, httpResp, err := listTeamHierarchyMembers(conn.AuthCtx(), datadogV2.NewTeamsApi(conn.ApiClient()), r.Id.Data)
+	if err != nil {
+		if isForbidden(httpResp) {
+			return nil, llx.Forbidden(err, llx.WithPermissions("teams_read"))
+		}
+		return nil, err
+	}
+
+	out := make([]any, 0, len(members))
+	for _, m := range members {
+		args, userId, sourceTeamId := teamEffectiveMemberArgs(r.Id.Data, m)
+		res, err := CreateResource(r.MqlRuntime, "datadog.team.effectiveMember", args)
+		if err != nil {
+			return nil, err
+		}
+		member := res.(*mqlDatadogTeamEffectiveMember)
+		member.cacheUserId = userId
+		member.cacheTeamId = sourceTeamId
+		out = append(out, member)
+	}
+	return out, nil
+}
+
+type mqlDatadogTeamEffectiveMemberInternal struct {
+	cacheUserId string
+	cacheTeamId string
+}
+
+func (r *mqlDatadogTeamEffectiveMember) user() (*mqlDatadogUser, error) {
+	return resolveUserRef(r.MqlRuntime, r.cacheUserId, &r.User)
+}
+
+// team resolves the team the membership comes from against the cached team
+// list rather than one lookup per member.
+func (r *mqlDatadogTeamEffectiveMember) team() (*mqlDatadogTeam, error) {
+	if r.cacheTeamId == "" {
+		r.Team.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	root, err := datadogRoot(r.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	teams, err := root.fetchTeams()
+	if err != nil {
+		return nil, err
+	}
+	for _, t := range teams {
+		if t.GetId() == r.cacheTeamId {
+			res, err := CreateResource(r.MqlRuntime, "datadog.team", teamArgs(t))
+			if err != nil {
+				return nil, err
+			}
+			return res.(*mqlDatadogTeam), nil
+		}
+	}
+	r.Team.State = plugin.StateIsSet | plugin.StateIsNull
+	return nil, nil
+}
+
 // --- Key ownership ---
 
 func (r *mqlDatadogApiKey) createdBy() (*mqlDatadogUser, error) {
@@ -984,6 +1118,33 @@ type mqlDatadogMonitorInternal struct {
 
 type mqlDatadogDashboardInternal struct {
 	cacheAuthorHandle string
+}
+
+// archivedAt reads the archive date, which only the full dashboard carries:
+// the listing reports a summary without it. The detail call runs only when
+// the field is queried, once per dashboard.
+func (r *mqlDatadogDashboard) archivedAt() (*time.Time, error) {
+	conn := r.MqlRuntime.Connection.(*connection.DatadogConnection)
+	api := datadogV1.NewDashboardsApi(conn.ApiClient())
+
+	dashboard, httpResp, err := api.GetDashboard(conn.AuthCtx(), r.Id.Data)
+	if err != nil {
+		if isForbidden(httpResp) {
+			return nil, llx.Forbidden(err)
+		}
+		return nil, err
+	}
+	archived := dashboardArchivedAt(dashboard)
+	if archived == nil {
+		r.ArchivedAt.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return archived, nil
+}
+
+// dashboardArchivedAt returns nil for a dashboard that is not archived, so the
+// field reads null rather than the zero time.
+func dashboardArchivedAt(d datadogV1.Dashboard) *time.Time {
+	return d.ArchivedAt.Get()
 }
 
 type mqlDatadogSloInternal struct {

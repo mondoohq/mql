@@ -207,6 +207,16 @@ name {
 		assert.Contains(t, err.Error(), "missing the required blank `//` separator")
 	})
 
+	t.Run("accepts a blank separator with CRLF line endings", func(t *testing.T) {
+		src := "option provider = \"test\"\r\n\r\n" +
+			"// Resource title\r\n//\r\n// The longer description.\r\n" +
+			"name {\r\n\t// Field title\r\n\t//\r\n\t// The field description.\r\n\tfield string\r\n}\r\n"
+		ast, err := Parse(src)
+		require.NoError(t, err)
+		_, err = Schema(ast)
+		require.NoError(t, err)
+	})
+
 	t.Run("rejects multi-line field comment without blank separator", func(t *testing.T) {
 		ast, err := Parse(`
 option provider = "test"
@@ -767,7 +777,7 @@ func TestParseLR(t *testing.T) {
 				t.Fatal("failed to go-convert " + lrPath + ":" + err.Error())
 			}
 			assert.NotEmpty(t, godata)
-			assert.Equal(t, "// Copyright Mondoo, Inc. 2024, 2026\n// SPDX-License-Identifier: BUSL-1.1\n\n", godata[:75])
+			assert.Equal(t, "// Copyright Mondoo, Inc. 2024, 2027\n// SPDX-License-Identifier: BUSL-1.1\n\n", godata[:75])
 
 			schema, err := Schema(res)
 			if err != nil {

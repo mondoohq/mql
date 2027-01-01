@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -37,6 +37,7 @@ func newMqlComputeAccessConfig(runtime *plugin.Runtime, nicID string, segment st
 		"networkTier":         llx.StringData(cfg.NetworkTier),
 		"setPublicPtr":        llx.BoolData(cfg.SetPublicPtr),
 		"publicPtrDomainName": llx.StringData(cfg.PublicPtrDomainName),
+		"ipCollection":        llx.StringData(cfg.IpCollection),
 	})
 	if err != nil {
 		return nil, err

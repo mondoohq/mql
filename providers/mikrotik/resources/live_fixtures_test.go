@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -78,6 +78,8 @@ func TestLiveRowsCoverEverySchemaField(t *testing.T) {
 		{"interface.json", "mikrotik.interface", interfaceArgs},
 		{"interface-bridge.json", "mikrotik.interface.bridge", bridgeArgs},
 		{"interface-vlan.json", "mikrotik.interface.vlan", vlanArgs},
+		{"interface-list.json", "mikrotik.interface.list", interfaceListArgs},
+		{"interface-list-member.json", "mikrotik.interface.list.member", interfaceListMemberArgs},
 		{"ip-pool.json", "mikrotik.ip.pool", poolArgs},
 		{"ip-ssh.json", "mikrotik.ssh", sshArgs},
 		{"radius.json", "mikrotik.radius.client", radiusClientArgs},
@@ -90,6 +92,9 @@ func TestLiveRowsCoverEverySchemaField(t *testing.T) {
 		{"system-logging.json", "mikrotik.system.logging.rule", loggingRuleArgs},
 		{"user-settings.json", "mikrotik.user.settings", userSettingsArgs},
 		{"user.json", "mikrotik.user", userArgs},
+		{"user-ssh-keys.json", "mikrotik.user.sshKey", userSshKeyArgs},
+		{"interface-wireguard.json", "mikrotik.interface.wireguard", wireguardInterfaceArgs},
+		{"interface-wireguard-peers.json", "mikrotik.interface.wireguard.peer", wireguardPeerArgs},
 		{"system-logging-action-tls-7.25.json", "mikrotik.system.logging.action", loggingActionArgs},
 		{"tool-bandwidth-server.json", "mikrotik.tool.bandwidthServer", bandwidthServerArgs},
 		{"ip-socks.json", "mikrotik.ip.socks", socksArgs},
@@ -124,6 +129,8 @@ func TestLiveRowsDoNotPanic(t *testing.T) {
 		{"interface.json", interfaceArgs},
 		{"interface-bridge.json", bridgeArgs},
 		{"interface-vlan.json", vlanArgs},
+		{"interface-list.json", interfaceListArgs},
+		{"interface-list-member.json", interfaceListMemberArgs},
 		{"ip-pool.json", poolArgs},
 		{"ip-ssh.json", sshArgs},
 		{"radius.json", radiusClientArgs},
@@ -136,6 +143,9 @@ func TestLiveRowsDoNotPanic(t *testing.T) {
 		{"system-logging.json", loggingRuleArgs},
 		{"user-settings.json", userSettingsArgs},
 		{"user.json", userArgs},
+		{"user-ssh-keys.json", userSshKeyArgs},
+		{"interface-wireguard.json", wireguardInterfaceArgs},
+		{"interface-wireguard-peers.json", wireguardPeerArgs},
 		{"system-logging-action.json", loggingActionArgs},
 		{"system-logging-action-tls-7.25.json", loggingActionArgs},
 		{"tool-bandwidth-server.json", bandwidthServerArgs},

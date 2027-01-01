@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -88,6 +88,8 @@ func TestNewVscodeExtensionPurl(t *testing.T) {
 func TestVscodeEditorID(t *testing.T) {
 	assert.Equal(t, "cursor", vscodeEditorID("Cursor"))
 	assert.Equal(t, "vscode", vscodeEditorID("Visual Studio Code"))
+	assert.Equal(t, "vscode", vscodeEditorID("Visual Studio Code Server"))
+	assert.Equal(t, "cursor", vscodeEditorID("Cursor Server"))
 	assert.Equal(t, "", vscodeEditorID("Unknown Editor"))
 }
 
@@ -332,4 +334,86 @@ func TestVscodeExtensionsTruncatedManifestSkipped(t *testing.T) {
 	require.NoError(t, result.Error)
 	require.Len(t, result.Data, 1)
 	assert.Equal(t, "example.good", result.Data[0].(*mqlVscodeExtension).GetIdentifier().Data)
+}
+
+func TestVscodeExtensionsRemoteServer(t *testing.T) {
+	// Synthetic: the extension directories VS Code Server, Cursor and Windsurf
+	// write on a host a remote session connects to; no local editor installed.
+	mem := afero.NewMemMapFs()
+	home := "/home/alice"
+	for dir, manifest := range map[string]string{
+		".vscode-server/extensions/ms-python.python-2024.2.0":                  `{"publisher":"ms-python","name":"python","version":"2024.2.0"}`,
+		".vscode-server-insiders/extensions/github.copilot-1.250.0":            `{"publisher":"GitHub","name":"copilot","version":"1.250.0"}`,
+		".cursor-server/extensions/anysphere.cursorpyright-1.0.3":              `{"publisher":"anysphere","name":"cursorpyright","version":"1.0.3"}`,
+		".windsurf-server/extensions/codeium.windsurfpyright-1.29.0-universal": `{"publisher":"codeium","name":"windsurfPyright","version":"1.29.0"}`,
+	} {
+		writeMemFSFile(t, mem, filepath.Join(home, dir, "package.json"), []byte(manifest))
+	}
+	runtime := memFSRuntime(t, mem)
+	seedUsersCache(t, runtime, &mqlUser{Name: plugin.TValue[string]{Data: "alice", State: plugin.StateIsSet}, Home: plugin.TValue[string]{Data: home, State: plugin.StateIsSet}})
+	raw, err := CreateResource(runtime, "vscode", nil)
+	require.NoError(t, err)
+	result := raw.(*mqlVscode).GetExtensions()
+	require.NoError(t, result.Error)
+
+	got := map[string]string{}
+	for _, x := range result.Data {
+		ext := x.(*mqlVscodeExtension)
+		got[ext.Identifier.Data] = ext.Editor.Data + " " + ext.Purl.Data
+	}
+	assert.Equal(t, map[string]string{
+		"ms-python.python":        "Visual Studio Code Server pkg:vscode-extension/ms-python/python@2024.2.0?editor=vscode",
+		"GitHub.copilot":          "Visual Studio Code Insiders Server pkg:vscode-extension/GitHub/copilot@1.250.0?editor=vscode-insiders",
+		"anysphere.cursorpyright": "Cursor Server pkg:vscode-extension/anysphere/cursorpyright@1.0.3?editor=cursor",
+		"codeium.windsurfPyright": "Windsurf Server pkg:vscode-extension/codeium/windsurfPyright@1.29.0?editor=windsurf",
+	}, got)
+
+	paths := raw.(*mqlVscode).GetPaths()
+	require.NoError(t, paths.Error)
+	assert.Equal(t, []any{
+		"/home/alice/.cursor-server/extensions",
+		"/home/alice/.vscode-server-insiders/extensions",
+		"/home/alice/.vscode-server/extensions",
+		"/home/alice/.windsurf-server/extensions",
+	}, paths.Data)
+}
+
+func TestVscodeExtensionsSkipsUninstalledVersions(t *testing.T) {
+	mem := afero.NewMemMapFs()
+	home := "/Users/alice"
+	dir := filepath.Join(home, ".vscode", "extensions")
+	// Measured: VS Code on macOS 26.6.2, 2026-12-05, after installing
+	// redhat.vscode-yaml 1.14.0 and upgrading it with --force. VS Code lists
+	// the old directory in .obsolete and deletes it on its next start.
+	writeMemFSFile(t, mem, filepath.Join(dir, ".obsolete"), []byte(`{"redhat.vscode-yaml-1.14.0":true}`))
+	writeMemFSFile(t, mem, filepath.Join(dir, "redhat.vscode-yaml-1.14.0", "package.json"), []byte(`{"publisher":"redhat","name":"vscode-yaml","version":"1.14.0"}`))
+	writeMemFSFile(t, mem, filepath.Join(dir, "redhat.vscode-yaml-2.0.0", "package.json"), []byte(`{"publisher":"redhat","name":"vscode-yaml","version":"2.0.0"}`))
+	writeMemFSFile(t, mem, filepath.Join(dir, "esbenp.prettier-vscode-12.4.0", "package.json"), []byte(`{"publisher":"esbenp","name":"prettier-vscode","version":"12.4.0"}`))
+	// Synthetic: an interrupted download, extracted into a hidden directory
+	// named after a UUID before VS Code moves it into place.
+	writeMemFSFile(t, mem, filepath.Join(dir, ".2b4b7c3e-0d4f-4f5e-9d8a-7f6e5d4c3b2a", "package.json"), []byte(`{"publisher":"redhat","name":"vscode-yaml","version":"1.13.0"}`))
+
+	runtime := memFSRuntime(t, mem)
+	seedUsersCache(t, runtime, &mqlUser{Name: plugin.TValue[string]{Data: "alice", State: plugin.StateIsSet}, Home: plugin.TValue[string]{Data: home, State: plugin.StateIsSet}})
+	raw, err := CreateResource(runtime, "vscode", nil)
+	require.NoError(t, err)
+	result := raw.(*mqlVscode).GetExtensions()
+	require.NoError(t, result.Error)
+
+	got := map[string]bool{}
+	for _, x := range result.Data {
+		ext := x.(*mqlVscodeExtension)
+		got[ext.Identifier.Data+"@"+ext.Version.Data] = true
+	}
+	assert.Equal(t, map[string]bool{
+		"redhat.vscode-yaml@2.0.0":      true,
+		"esbenp.prettier-vscode@12.4.0": true,
+	}, got)
+}
+
+func TestParseVSCodeObsolete(t *testing.T) {
+	// Measured: VS Code on macOS 26.6.2, 2026-12-05.
+	assert.Equal(t, map[string]bool{"redhat.vscode-yaml-1.14.0": true}, parseVSCodeObsolete([]byte(`{"redhat.vscode-yaml-1.14.0":true}`)))
+	// Synthetic: a truncated file lists nothing rather than failing the list.
+	assert.Nil(t, parseVSCodeObsolete([]byte(`{"redhat.vscode-yaml-1.`)))
 }

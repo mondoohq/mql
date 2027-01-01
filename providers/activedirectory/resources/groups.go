@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -42,10 +42,14 @@ func parseGroupType(raw int64) (string, int64) {
 }
 
 // privilegedGroupSIDs builds the set of well-known privileged group SIDs
-// from the shared privilegedGroups definitions in privileged.go.
+// from the shared privilegedGroups definitions in privileged.go. Protected
+// Users is left out: it grants no privilege.
 func privilegedGroupSIDs(domainSID, rootDomainSID string) map[string]bool {
 	sids := make(map[string]bool, len(privilegedGroups))
 	for _, pg := range privilegedGroups {
+		if !pg.grantsPrivilege() {
+			continue
+		}
 		var sid string
 		switch pg.Base {
 		case "domain":
@@ -135,7 +139,7 @@ func (a *mqlActivedirectory) groups() ([]any, error) {
 				"description":       llx.StringData(desc),
 				"adminCount":        llx.BoolData(adminCount),
 				"isPrivileged":      llx.BoolData(isPrivileged),
-				"whenCreated":       llx.TimeData(whenCreated),
+				"whenCreated":       timeData(whenCreated),
 				"ouPath":            llx.StringData(ouPath),
 			})
 		if err != nil {
@@ -264,7 +268,7 @@ func resolveMembers(runtime *plugin.Runtime, conn *connection.ActiveDirectoryCon
 			ldap.ScopeWholeSubtree,
 			ldap.NeverDerefAliases, 0, 0, false,
 			buildDistinguishedNameFilter(batch.memberDNs),
-			[]string{"distinguishedName", "sAMAccountName", "objectSid", "objectClass"},
+			[]string{"distinguishedName", "sAMAccountName", "cn", "objectSid", "objectClass"},
 			nil,
 		))
 		if err != nil {
@@ -406,7 +410,7 @@ func resolveMember(runtime *plugin.Runtime, conn *connection.ActiveDirectoryConn
 		ldap.ScopeBaseObject,
 		ldap.NeverDerefAliases, 0, 0, false,
 		"(objectClass=*)",
-		[]string{"sAMAccountName", "objectSid", "objectClass"},
+		[]string{"sAMAccountName", "cn", "objectSid", "objectClass"},
 		nil,
 	))
 	if err != nil {
@@ -420,7 +424,11 @@ func resolveMember(runtime *plugin.Runtime, conn *connection.ActiveDirectoryConn
 }
 
 func createGroupMemberResource(runtime *plugin.Runtime, entry *ldap.Entry, memberDN string) (any, error) {
+	// Contacts and foreign security principals have no sAMAccountName.
 	name := connection.GetStringAttr(entry, "sAMAccountName")
+	if name == "" {
+		name = connection.GetStringAttr(entry, "cn")
+	}
 	sidRaw := connection.GetBinaryAttr(entry, "objectSid")
 	sid, _ := connection.DecodeSID(sidRaw)
 

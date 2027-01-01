@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -89,7 +89,7 @@ func (a *mqlAzureSubscriptionHealthBotService) bots() ([]any, error) {
 	if err != nil || res == nil {
 		return res, err
 	}
-	return keepTagMatches(a.MqlRuntime, res), nil
+	return res, nil
 }
 
 // healthBotEncryptionKeyURI returns the Key Vault key identifier of a bot's

@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -16,6 +16,7 @@ import (
 	"github.com/ProtonMail/go-crypto/openpgp/packet"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/utils/sortx"
 )
 
 func (p *mqlOpenpgpEntities) list(content string) ([]any, error) {
@@ -133,7 +134,30 @@ func pgpAlgoString(algorithm packet.PublicKeyAlgorithm) string {
 	case packet.PubKeyAlgoECDSA:
 		pubKeyAlgo = "ecdsa"
 	case packet.PubKeyAlgoEdDSA:
+		// EdDSALegacy in RFC 9580
 		pubKeyAlgo = "eddsa"
+	case packet.PubKeyAlgoX25519:
+		pubKeyAlgo = "x25519"
+	case packet.PubKeyAlgoX448:
+		pubKeyAlgo = "x448"
+	case packet.PubKeyAlgoEd25519:
+		pubKeyAlgo = "ed25519"
+	case packet.PubKeyAlgoEd448:
+		pubKeyAlgo = "ed448"
+	case packet.PubKeyAlgoMldsa65Ed25519:
+		pubKeyAlgo = "mldsa65_ed25519"
+	case packet.PubKeyAlgoMldsa87Ed448:
+		pubKeyAlgo = "mldsa87_ed448"
+	case packet.PubKeyAlgoSlhdsaShake128s:
+		pubKeyAlgo = "slhdsa_shake128s"
+	case packet.PubKeyAlgoSlhdsaShake128f:
+		pubKeyAlgo = "slhdsa_shake128f"
+	case packet.PubKeyAlgoSlhdsaShake256s:
+		pubKeyAlgo = "slhdsa_shake256s"
+	case packet.PubKeyAlgoMlkem768X25519:
+		pubKeyAlgo = "mlkem768_x25519"
+	case packet.PubKeyAlgoMlkem1024X448:
+		pubKeyAlgo = "mlkem1024_x448"
 	}
 
 	return pubKeyAlgo
@@ -178,7 +202,7 @@ func (r *mqlOpenpgpEntity) identities() ([]any, error) {
 	}
 
 	res := []any{}
-	for k := range r._identities {
+	for _, k := range sortx.Keys(r._identities) {
 		identity := r._identities[k]
 		o, err := CreateResource(r.MqlRuntime, "openpgp.identity", map[string]*llx.RawData{
 			"fingerprint": llx.StringData(fp.Data),
@@ -192,6 +216,9 @@ func (r *mqlOpenpgpEntity) identities() ([]any, error) {
 		}
 		cur := o.(*mqlOpenpgpIdentity)
 		cur._signatures = identity.Signatures
+		if created := r.PrimaryPublicKey.Data.GetCreationTime(); created.Data != nil {
+			cur._keyCreationTime = *created.Data
+		}
 
 		res = append(res, cur)
 	}
@@ -204,7 +231,8 @@ func (r *mqlOpenpgpPublicKey) id() (string, error) {
 }
 
 type mqlOpenpgpIdentityInternal struct {
-	_signatures []*packet.Signature
+	_keyCreationTime time.Time
+	_signatures      []*packet.Signature
 }
 
 func (r *mqlOpenpgpIdentity) id() (string, error) {
@@ -212,6 +240,17 @@ func (r *mqlOpenpgpIdentity) id() (string, error) {
 	// carry several user IDs that share a name but differ by email/comment, and
 	// keying on Name alone collides so the resource cache drops all but the first.
 	return "openpgp.identity/" + r.Fingerprint.Data + "/" + r.Id.Data, nil
+}
+
+// remainingLifetime is the time left at now of something created at created
+// that lasts lifetimeSecs. An absent lifetime and a lifetime of zero both mean
+// that it does not expire, which is null. So is an unknown creation time: the
+// lifetime has nothing to count from.
+func remainingLifetime(created time.Time, lifetimeSecs *uint32, now time.Time) *llx.RawData {
+	if created.IsZero() || lifetimeSecs == nil || *lifetimeSecs == 0 {
+		return llx.NilData
+	}
+	return llx.TimeData(llx.DurationToTime(created.Unix() + int64(*lifetimeSecs) - now.Unix()))
 }
 
 func (r *mqlOpenpgpIdentity) signatures() ([]any, error) {
@@ -250,30 +289,19 @@ func (r *mqlOpenpgpIdentity) signatures() ([]any, error) {
 		lifetime := int64(-1)
 		var expirationTime *llx.RawData
 		if signature.SigLifetimeSecs != nil {
-			// NOTE: this can potentially overflow
 			lifetime = int64(*signature.SigLifetimeSecs)
-
-			expiry := signature.CreationTime.Add(time.Duration(*signature.SigLifetimeSecs) * time.Second)
-			diff := expiry.Unix() - time.Now().Unix()
-			ts := llx.DurationToTime(diff)
-			expirationTime = llx.TimeData(ts)
-		} else {
-			expirationTime = llx.NilData
 		}
+		expirationTime = remainingLifetime(signature.CreationTime, signature.SigLifetimeSecs, time.Now())
 
 		keyLifetime := int64(-1)
 		var keyExpirationTime *llx.RawData
 		if signature.KeyLifetimeSecs != nil {
-			// NOTE: this can potentially overflow
 			keyLifetime = int64(*signature.KeyLifetimeSecs)
-
-			expiry := signature.CreationTime.Add(time.Duration(*signature.KeyLifetimeSecs) * time.Second)
-			diff := expiry.Unix() - time.Now().Unix()
-			ts := llx.DurationToTime(diff)
-			keyExpirationTime = llx.TimeData(ts)
-		} else {
-			keyExpirationTime = llx.NilData
 		}
+		// The key lifetime counts from the creation of the key, not of the
+		// signature that carries it (RFC 9580 section 5.2.3.13). The two differ
+		// once the owner extends the key with a new self-signature.
+		keyExpirationTime = remainingLifetime(r._keyCreationTime, signature.KeyLifetimeSecs, time.Now())
 
 		o, err := CreateResource(r.MqlRuntime, "openpgp.signature", map[string]*llx.RawData{
 			"fingerprint":     llx.StringData(r.Fingerprint.Data),

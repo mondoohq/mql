@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -263,12 +263,12 @@ func (r *mqlMongodbatlas) orgTeamsByID() (map[string]admin.TeamResponse, error) 
 				// teams; record the denial rather than failing every user's
 				// teams() through the cached error. Callers render null, since
 				// no team could be resolved rather than none being held.
-				if isAccessDenied(httpResp) {
+				if nullOnDenied(httpResp) {
 					r.teamsByID = map[string]admin.TeamResponse{}
 					r.teamsDenied = true
 					return
 				}
-				r.teamsErr = err
+				r.teamsErr = atlasError(httpResp, err)
 				return
 			}
 			results := resp.GetResults()

@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -201,6 +201,147 @@ func (a *mqlAwsDsqlCluster) witnessRegion() (string, error) {
 		return "", nil
 	}
 	return convert.ToValue(detail.MultiRegionProperties.WitnessRegion), nil
+}
+
+func (a *mqlAwsDsqlCluster) deletedAt() (*time.Time, error) {
+	detail, err := a.fetchDetail()
+	if err != nil {
+		return nil, err
+	}
+	if detail.DeletionTime == nil {
+		a.DeletedAt.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return detail.DeletionTime, nil
+}
+
+func (a *mqlAwsDsqlCluster) scheduledDeletionAt() (*time.Time, error) {
+	detail, err := a.fetchDetail()
+	if err != nil {
+		return nil, err
+	}
+	if detail.Ephemeral == nil || detail.Ephemeral.ClusterWillBeDeletedAt == nil {
+		a.ScheduledDeletionAt.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return detail.Ephemeral.ClusterWillBeDeletedAt, nil
+}
+
+func (a *mqlAwsDsqlCluster) earlyAccessFeatures() ([]any, error) {
+	detail, err := a.fetchDetail()
+	if err != nil {
+		return nil, err
+	}
+	return convert.SliceAnyToInterface(detail.EarlyAccess), nil
+}
+
+func (a *mqlAwsDsqlCluster) versions() ([]any, error) {
+	detail, err := a.fetchDetail()
+	if err != nil {
+		return nil, err
+	}
+	res := make([]any, 0, len(detail.Versions))
+	for _, v := range detail.Versions {
+		r, err := CreateResource(a.MqlRuntime, "aws.dsql.cluster.version", dsqlVersionArgs(a.Arn.Data, v))
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, r)
+	}
+	return res, nil
+}
+
+func dsqlVersionArgs(clusterArn string, v dsqltypes.VersionEntryResponse) map[string]*llx.RawData {
+	return map[string]*llx.RawData{
+		"__id":         llx.StringData(clusterArn + "/version/" + convert.ToValue(v.Version)),
+		"version":      llx.StringDataPtr(v.Version),
+		"action":       llx.StringData(string(v.Action)),
+		"status":       llx.StringData(string(v.Status)),
+		"statusReason": llx.StringDataPtr(v.StatusReason),
+	}
+}
+
+func (a *mqlAwsDsqlCluster) statusReason() (string, error) {
+	detail, err := a.fetchDetail()
+	if err != nil {
+		return "", err
+	}
+	reason := dsqlClusterStatusReason(detail.StatusReason)
+	if reason == "" {
+		a.StatusReason.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return reason, nil
+}
+
+// dsqlClusterStatusReason returns the reason code of a cluster status, empty
+// when none is reported.
+func dsqlClusterStatusReason(r *dsqltypes.ClusterStatusReason) string {
+	if r == nil {
+		return ""
+	}
+	return string(r.Error)
+}
+
+func (a *mqlAwsDsqlCluster) recoveryPeriodInDays() (int64, error) {
+	detail, err := a.fetchDetail()
+	if err != nil {
+		return 0, err
+	}
+	if detail.RecoveryDetails == nil || detail.RecoveryDetails.RecoveryPeriodInDays == nil {
+		a.RecoveryPeriodInDays.State = plugin.StateIsSet | plugin.StateIsNull
+		return 0, nil
+	}
+	return int64(*detail.RecoveryDetails.RecoveryPeriodInDays), nil
+}
+
+func (a *mqlAwsDsqlCluster) earliestRecoverableTime() (*time.Time, error) {
+	detail, err := a.fetchDetail()
+	if err != nil {
+		return nil, err
+	}
+	if detail.RecoveryDetails == nil || detail.RecoveryDetails.EarliestRecoverableTime == nil {
+		a.EarliestRecoverableTime.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return detail.RecoveryDetails.EarliestRecoverableTime, nil
+}
+
+// dsqlSourceClusterArn returns the ARN of the cluster a cluster was restored
+// from, empty when it was created empty.
+func dsqlSourceClusterArn(src dsqltypes.ClusterSourceDetails) string {
+	pit, ok := src.(*dsqltypes.ClusterSourceDetailsMemberPointInTime)
+	if !ok || pit == nil {
+		return ""
+	}
+	return convert.ToValue(pit.Value.SourceClusterArn)
+}
+
+func (a *mqlAwsDsqlCluster) sourceCluster() (*mqlAwsDsqlCluster, error) {
+	detail, err := a.fetchDetail()
+	if err != nil {
+		return nil, err
+	}
+	sourceArn := dsqlSourceClusterArn(detail.Source)
+	if sourceArn == "" {
+		a.SourceCluster.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	obj, err := CreateResource(a.MqlRuntime, ResourceAwsDsql, map[string]*llx.RawData{})
+	if err != nil {
+		return nil, err
+	}
+	clusters := obj.(*mqlAwsDsql).GetClusters()
+	if clusters.Error != nil {
+		return nil, clusters.Error
+	}
+	for _, raw := range clusters.Data {
+		if c, ok := raw.(*mqlAwsDsqlCluster); ok && c.Arn.Data == sourceArn {
+			return c, nil
+		}
+	}
+	a.SourceCluster.State = plugin.StateIsSet | plugin.StateIsNull
+	return nil, nil
 }
 
 func (a *mqlAwsDsqlCluster) tags() (map[string]any, error) {

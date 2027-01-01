@@ -1,0 +1,14 @@
+[
+  {"ID": "web", "ParentID": "", "Name": "web", "Namespace": "prod", "Datacenters": ["dc1"], "Type": "service",
+   "Priority": 50, "Periodic": false, "ParameterizedJob": false, "Stop": false, "Status": "running",
+   "StatusDescription": "", "CreateIndex": 100, "ModifyIndex": 110, "JobModifyIndex": 110,
+   "SubmitTime": 1764583200000000000, "Meta": {"team": "web"}},
+  {"ID": "backup", "ParentID": "", "Name": "backup", "Namespace": "default", "Datacenters": ["*"], "Type": "batch",
+   "Priority": 50, "Periodic": true, "ParameterizedJob": false, "Stop": false, "Status": "running",
+   "StatusDescription": "", "CreateIndex": 120, "ModifyIndex": 120, "JobModifyIndex": 120,
+   "SubmitTime": 1764586800000000000},
+  {"ID": "backup/periodic-1764590400", "ParentID": "backup", "Name": "backup/periodic-1764590400", "Namespace": "default",
+   "Datacenters": ["*"], "Type": "batch", "Priority": 50, "Periodic": false, "ParameterizedJob": false, "Stop": false,
+   "Status": "dead", "StatusDescription": "", "CreateIndex": 130, "ModifyIndex": 131, "JobModifyIndex": 130,
+   "SubmitTime": 1764590400000000000}
+]

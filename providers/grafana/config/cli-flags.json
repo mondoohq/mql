@@ -4,11 +4,24 @@
       "name": "grafana",
       "flags": [
         {
+          "long": "password",
+          "short": "p",
+          "type": "String",
+          "options": [
+            "Password"
+          ]
+        },
+        {
           "long": "token",
           "type": "String"
         },
         {
           "long": "url",
+          "type": "String"
+        },
+        {
+          "long": "user",
+          "short": "u",
           "type": "String"
         }
       ]

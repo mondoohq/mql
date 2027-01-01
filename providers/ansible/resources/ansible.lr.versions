@@ -1,4 +1,4 @@
-# Copyright Mondoo, Inc. 2024, 2026
+# Copyright Mondoo, Inc. 2024, 2027
 # SPDX-License-Identifier: BUSL-1.1
 
 ansible 10.0.0
@@ -19,9 +19,20 @@ ansible.galaxy.collection.source 13.1.2
 ansible.galaxy.collection.type 13.1.2
 ansible.galaxy.collection.version 13.1.2
 ansible.galaxy.manifest 13.1.2
+ansible.galaxy.manifest.authors 14.1.1
+ansible.galaxy.manifest.buildIgnore 14.1.1
+ansible.galaxy.manifest.dependencies 14.1.1
+ansible.galaxy.manifest.description 14.1.1
+ansible.galaxy.manifest.documentation 14.1.1
+ansible.galaxy.manifest.homepage 14.1.1
+ansible.galaxy.manifest.issues 14.1.1
+ansible.galaxy.manifest.license 14.1.1
+ansible.galaxy.manifest.licenseFile 14.1.1
 ansible.galaxy.manifest.name 13.1.2
 ansible.galaxy.manifest.namespace 13.1.2
 ansible.galaxy.manifest.path 13.1.2
+ansible.galaxy.manifest.repository 14.1.1
+ansible.galaxy.manifest.tags 14.1.1
 ansible.galaxy.manifest.version 13.1.2
 ansible.galaxy.requirements 13.1.2
 ansible.galaxy.requirements.collections 13.1.2
@@ -50,6 +61,7 @@ ansible.inventory.hosts 13.1.2
 ansible.play 10.0.0
 ansible.play.anyErrorsFatal 10.0.0
 ansible.play.become 10.0.0
+ansible.play.becomeDeclared 14.3.3
 ansible.play.becomeFlags 10.0.0
 ansible.play.becomeMethod 10.0.0
 ansible.play.becomeUser 10.0.0
@@ -59,6 +71,9 @@ ansible.play.gatherFacts 11.0.120
 ansible.play.handlers 10.0.0
 ansible.play.hosts 10.0.0
 ansible.play.ignoreUnreachable 10.0.0
+ansible.play.importPlaybook 14.2.1
+ansible.play.importedPlaybook 14.2.1
+ansible.play.line 14.3.3
 ansible.play.maxFailPercentage 10.0.0
 ansible.play.name 10.0.0
 ansible.play.postTasks 13.0.13
@@ -90,14 +105,39 @@ ansible.plugin.type 13.1.2
 ansible.project 13.1.2
 ansible.project.collections 13.1.2
 ansible.project.config 13.1.2
+ansible.project.executionEnvironment 14.1.1
+ansible.project.executionEnvironment.ansibleCore 14.1.1
+ansible.project.executionEnvironment.ansibleRunner 14.1.1
+ansible.project.executionEnvironment.baseImage 14.1.1
+ansible.project.executionEnvironment.galaxyRequirements 14.1.1
+ansible.project.executionEnvironment.galaxyRequirementsFile 14.1.1
+ansible.project.executionEnvironment.path 14.1.1
+ansible.project.executionEnvironment.pythonRequirements 14.1.1
+ansible.project.executionEnvironment.pythonRequirementsFile 14.1.1
+ansible.project.executionEnvironment.systemRequirements 14.1.1
+ansible.project.executionEnvironment.systemRequirementsFile 14.1.1
+ansible.project.executionEnvironment.version 14.1.1
 ansible.project.inventory 13.1.2
+ansible.project.lint 14.1.1
+ansible.project.lint.excludePaths 14.1.1
+ansible.project.lint.offline 14.1.1
+ansible.project.lint.path 14.1.1
+ansible.project.lint.profile 14.1.1
+ansible.project.lint.skipList 14.1.1
+ansible.project.lint.warnList 14.1.1
 ansible.project.lintConfig 13.1.2
 ansible.project.manifest 13.1.2
 ansible.project.moleculeScenarios 13.1.2
+ansible.project.navigator 14.1.1
+ansible.project.navigator.executionEnvironmentEnabled 14.1.1
+ansible.project.navigator.executionEnvironmentImage 14.1.1
+ansible.project.navigator.path 14.1.1
+ansible.project.navigator.pullPolicy 14.1.1
 ansible.project.path 13.1.2
 ansible.project.playbooks 13.1.2
 ansible.project.plugins 13.1.2
 ansible.project.requirements 13.1.2
+ansible.project.requiresAnsible 14.1.1
 ansible.project.roles 13.1.2
 ansible.project.vault 13.1.2
 ansible.role 13.1.2
@@ -110,6 +150,7 @@ ansible.role.meta 13.1.2
 ansible.role.meta.dependencies 13.1.2
 ansible.role.meta.galaxyInfo 13.1.2
 ansible.role.meta.minAnsibleVersion 13.1.2
+ansible.role.moleculeScenarios 14.1.1
 ansible.role.name 13.1.2
 ansible.role.path 13.1.2
 ansible.role.tasks 13.1.2
@@ -119,6 +160,7 @@ ansible.task 10.0.0
 ansible.task.action 10.0.0
 ansible.task.always 13.0.13
 ansible.task.become 13.0.14
+ansible.task.becomeDeclared 14.3.3
 ansible.task.becomeFlags 13.0.14
 ansible.task.becomeMethod 13.0.14
 ansible.task.becomeUser 13.0.14
@@ -134,6 +176,7 @@ ansible.task.importedPlaybook 13.1.2
 ansible.task.importedTasks 13.1.2
 ansible.task.includePlaybook 10.0.0
 ansible.task.includeTasks 10.0.0
+ansible.task.line 14.3.3
 ansible.task.loop 13.0.13
 ansible.task.loopControl 13.0.13
 ansible.task.module 13.1.2
@@ -155,6 +198,9 @@ ansible.vault.file.path 13.1.2
 ansible.vault.file.vaultId 13.1.2
 ansible.vault.files 13.1.2
 ansible.vault.variable 13.1.2
+ansible.vault.variable.cipher 14.0.16
 ansible.vault.variable.file 13.1.2
+ansible.vault.variable.format 14.0.16
 ansible.vault.variable.key 13.1.2
+ansible.vault.variable.vaultId 14.0.16
 ansible.vault.variables 13.1.2

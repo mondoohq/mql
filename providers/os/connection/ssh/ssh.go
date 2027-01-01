@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package ssh
@@ -167,6 +167,20 @@ func (c *Connection) Type() shared.ConnectionType {
 	return shared.Type_SSH
 }
 
+// NetworkHost returns the address the target was reached at, for a probe that
+// dials the target directly rather than through the session. ok is false when
+// the session runs through a local AWS SSM proxy: the host is then the
+// scanner's own loopback, not the target.
+func (c *Connection) NetworkHost() (string, bool) {
+	for _, cred := range c.conf.GetCredentials() {
+		if cred.GetType() == vault.CredentialType_aws_ec2_ssm_session {
+			return "", false
+		}
+	}
+	host := strings.TrimSuffix(strings.TrimPrefix(c.conf.GetHost(), "["), "]")
+	return host, host != ""
+}
+
 func (p *Connection) Asset() *inventory.Asset {
 	return p.asset
 }
@@ -279,6 +293,10 @@ func (c *Connection) runRawCommandContext(parent context.Context, command string
 		return nil, err
 	}
 	defer c.closeSession(session)
+	if err := ctx.Err(); err != nil {
+		// the deadline passed while the session opened: do not start the command
+		return nil, err
+	}
 
 	// start ssh call
 	session.Stdout = res.Stdout
@@ -288,7 +306,7 @@ func (c *Connection) runRawCommandContext(parent context.Context, command string
 	select {
 	case err = <-done:
 	case <-ctx.Done():
-		c.closeSession(session)
+		c.interruptSession(session)
 		if err := output.Error(); err != nil {
 			return nil, err
 		}
@@ -319,6 +337,19 @@ func (c *Connection) runRawCommandContext(parent context.Context, command string
 // newSessionContext also bounds waiting for the server to acknowledge a new
 // SSH channel. Closing the transport is required when no channel exists yet.
 func (c *Connection) newSessionContext(ctx context.Context) (*ssh.Session, error) {
+	if shared.RunOnlyCancel(ctx) {
+		// The caller's deadline is for the command, not for opening the
+		// session: giving up on a slow open closes the client, which every
+		// other command of the connection shares. Open under the normal
+		// command budget; a caller whose deadline passed meanwhile ends the
+		// command it never started.
+		budget, cancel, err := shared.CommandContext(context.WithoutCancel(ctx))
+		if err != nil {
+			return nil, err
+		}
+		defer cancel()
+		ctx = budget
+	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -349,6 +380,26 @@ func (c *Connection) newSessionContext(ctx context.Context) (*ssh.Session, error
 		_ = client.Close()
 		return nil, ctx.Err()
 	}
+}
+
+// interruptSession asks the server to end the command of a session, then closes
+// the session. Closing alone does not end the command: without a terminal
+// nothing sends it a hangup, so it keeps running on the target with no reader.
+// The request is best effort: OpenSSH accepts it from 7.9 on, refuses it for a
+// forced command, and OpenSSH for Windows ignores it. With sudo it reaches sudo
+// and the shell sudo started, which pass it on only if the command replaced that
+// shell (exec). What ends a command for certain is a limit on the target itself,
+// such as the timeout command a bounded cat read runs under. Only
+// runRawCommandContext sends it; streamed commands (command_stream.go) just close
+// their session.
+func (c *Connection) interruptSession(session *ssh.Session) {
+	done := make(chan struct{})
+	go func() { _ = session.Signal(ssh.SIGTERM); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(100 * time.Millisecond):
+	}
+	c.closeSession(session)
 }
 
 // A stalled peer can also stop reading channel-close messages. Escalate to
@@ -439,12 +490,13 @@ func (c *Connection) FileInfo(path string) (shared.FileInfoDetails, error) {
 				if !os.IsNotExist(err) {
 					return shared.FileInfoDetails{}, err
 				}
-				// Dangling symlink: target doesn't exist.
+				// Dangling symlink: target doesn't exist, use lstat info.
+				uid, gid := c.extractOwnership(linfo)
 				return shared.FileInfoDetails{
 					Mode: shared.FileModeDetails{FileMode: linfo.Mode()},
 					Size: linfo.Size(),
-					Uid:  -1,
-					Gid:  -1,
+					Uid:  uid,
+					Gid:  gid,
 				}, nil
 			}
 			uid, gid := c.extractOwnership(stat)
@@ -466,7 +518,7 @@ func (c *Connection) FileInfo(path string) (shared.FileInfoDetails, error) {
 		}, nil
 	}
 
-	// Fallback for filesystems without Lstat (cat, SCP).
+	// Fallback for filesystems without Lstat.
 	// Symlink detection handled by statutil's compound command.
 	stat, err := afs.Stat(path)
 	if err != nil {
@@ -724,7 +776,7 @@ func establishClientConnectionContext(parent context.Context, pCfg *inventory.Co
 	}
 	ctx, cancel := context.WithTimeout(parent, timeout)
 	defer cancel()
-	authMethods, closer, err := prepareConnectionContext(ctx, pCfg)
+	authMethods, closer, skipped, err := prepareConnectionContext(ctx, pCfg)
 	if err != nil {
 		return nil, closer, err
 	}
@@ -770,6 +822,11 @@ func establishClientConnectionContext(parent context.Context, pCfg *inventory.Co
 		Bool("hybrid_key_exchange", supportsHybrid).
 		Msg("connect to remote ssh")
 	conn, err := dialSSHContext(ctx, addr, sshClientConfig)
+	if err != nil && skipped != nil {
+		// the skipped credential is often why the others could not log in,
+		// such as a missing ec2-instance-connect:SendSSHPublicKey permission
+		err = fmt.Errorf("%w (credentials not used: %w)", err, skipped)
+	}
 	return conn, closer, err
 }
 
@@ -870,12 +927,18 @@ func serverSupportsHybridKEXContext(parent context.Context, addr string) (bool, 
 	return false, nil
 }
 
-func prepareConnectionContext(ctx context.Context, conf *inventory.Config) ([]ssh.AuthMethod, []io.Closer, error) {
-	auths := []ssh.AuthMethod{}
-	closer := []io.Closer{}
+// prepareConnectionContext returns the auth methods for conf. An AWS
+// credential (EC2 Instance Connect, SSM session) that fails is skipped so the
+// others can still log in; its error is returned as skipped, for the caller to
+// report if authentication then fails. When no credential yields an auth
+// method, the skipped errors are returned as err.
+func prepareConnectionContext(ctx context.Context, conf *inventory.Config) (auths []ssh.AuthMethod, closers []io.Closer, skipped error, err error) {
+	auths = []ssh.AuthMethod{}
+	closers = []io.Closer{}
 
 	// only one public auth method is allowed, therefore multiple keys need to be encapsulated into one auth method
 	sshSigners := []ssh.Signer{}
+	var skippedErrs []error
 
 	// if no credential was provided, fallback to ssh-agent and ssh-config
 	if len(conf.Credentials) == 0 {
@@ -920,121 +983,150 @@ func prepareConnectionContext(ctx context.Context, conf *inventory.Config) ([]ss
 			log.Debug().Msg("enabled ssh agent authentication")
 			sshSigners = append(sshSigners, signers.GetSignersFromSSHAgentContext(ctx)...)
 		case vault.CredentialType_aws_ec2_ssm_session:
-			// when the user establishes the ssm session we do the following
-			// 1. start websocket connection and start the session-manager-plugin to map the websocket to a local port
-			// 2. create new ssh key via instance connect so that we do not rely on any pre-existing ssh key
-			err := awsssmsession.CheckPluginContext(ctx)
+			priv, ssmConn, localPort, err := ssmSessionSigner(ctx, conf, credential.User)
 			if err != nil {
-				return nil, closer, errors.New("Local AWS Session Manager plugin is missing. See https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-install-plugin.html for information on the AWS Session Manager plugin and installation instructions")
+				if ctx.Err() != nil {
+					return nil, closers, nil, ctx.Err()
+				}
+				// When SSM cannot be set up (no session-manager-plugin, no
+				// permission), the other credentials can still log in directly.
+				skippedErrs = append(skippedErrs, fmt.Errorf("AWS SSM session: %w", err))
+				continue
 			}
-
-			loadOpts := []func(*awsconf.LoadOptions) error{}
-			if conf.Options != nil && conf.Options["region"] != "" {
-				loadOpts = append(loadOpts, awsconf.WithRegion(conf.Options["region"]))
-			}
-			profile := ""
-			if conf.Options != nil && conf.Options["profile"] != "" {
-				loadOpts = append(loadOpts, awsconf.WithSharedConfigProfile(conf.Options["profile"]))
-				profile = conf.Options["profile"]
-			}
-			log.Debug().Str("profile", conf.Options["profile"]).Str("region", conf.Options["region"]).Msg("using aws creds")
-
-			cfg, err := awsconf.LoadDefaultConfig(ctx, loadOpts...)
-			if err != nil {
-				return nil, closer, err
-			}
-
-			// we use ec2 instance connect api to create credentials for an aws instance
-			eic := awsinstanceconnect.New(cfg)
-			host := conf.Host
-			if id, ok := conf.Options["instance"]; ok {
-				host = id
-			}
-			creds, err := eic.GenerateCredentialsContext(ctx, host, credential.User)
-			if err != nil {
-				return nil, closer, err
-			}
-
-			// we use ssm session manager to connect to instance via websockets
-			sManager, err := awsssmsession.NewAwsSsmSessionManager(cfg, profile)
-			if err != nil {
-				return nil, closer, err
-			}
-
-			// prepare websocket connection and bind it to a free local port
-			localIp := "localhost"
-			remotePort := "22"
-			// NOTE: for SSM we always target the instance id
-			conf.Host = creds.InstanceId
-			localPort, err := awsssmsession.GetAvailablePort()
-			if err != nil {
-				return nil, closer, errors.New("could not find an available port to start the ssm proxy")
-			}
-			ssmConn, err := sManager.DialContext(ctx, conf, strconv.Itoa(localPort), remotePort)
-			if err != nil {
-				return nil, closer, err
-			}
-
 			// update endpoint information for ssh to connect via local ssm proxy
 			// TODO: this has a side-effect, we may need extend the struct to include resolved connection data
-			conf.Host = localIp
+			conf.Host = "localhost"
 			conf.Port = int32(localPort)
-
 			// NOTE: we need to set insecure so that ssh does not complain about the host key
 			// It is okay do that since the connection is established via aws api itself and it ensures that
 			// the instance id is okay
 			conf.Insecure = true
-
-			// use the generated ssh credentials for authentication
-			priv, err := signers.GetSignerFromPrivateKeyWithPassphrase(creds.KeyPair.PrivateKey, creds.KeyPair.Passphrase)
-			if err != nil {
-				return nil, closer, multierr.Wrap(err, "could not read generated private key")
-			}
 			sshSigners = append(sshSigners, priv)
-			closer = append(closer, ssmConn)
+			closers = append(closers, ssmConn)
 		case vault.CredentialType_aws_ec2_instance_connect:
-			log.Debug().Str("profile", conf.Options["profile"]).Str("region", conf.Options["region"]).Msg("using aws creds")
-
-			loadOpts := []func(*awsconf.LoadOptions) error{}
-			if conf.Options != nil && conf.Options["region"] != "" {
-				loadOpts = append(loadOpts, awsconf.WithRegion(conf.Options["region"]))
-			}
-			if conf.Options != nil && conf.Options["profile"] != "" {
-				loadOpts = append(loadOpts, awsconf.WithSharedConfigProfile(conf.Options["profile"]))
-			}
-			cfg, err := awsconf.LoadDefaultConfig(ctx, loadOpts...)
+			priv, publicIp, err := instanceConnectSigner(ctx, conf, credential.User)
 			if err != nil {
-				return nil, closer, err
-			}
-			log.Debug().Msg("generating instance connect credentials")
-			eic := awsinstanceconnect.New(cfg)
-			host := conf.Host
-			if id, ok := conf.Options["instance"]; ok {
-				host = id
-			}
-			creds, err := eic.GenerateCredentialsContext(ctx, host, credential.User)
-			if err != nil {
-				return nil, closer, err
-			}
-
-			priv, err := signers.GetSignerFromPrivateKeyWithPassphrase(creds.KeyPair.PrivateKey, creds.KeyPair.Passphrase)
-			if err != nil {
-				return nil, closer, multierr.Wrap(err, "could not read generated private key")
+				if ctx.Err() != nil {
+					return nil, closers, nil, ctx.Err()
+				}
+				// Instance Connect needs the AWS API and permission to push a
+				// key; when it fails, the other credentials can still log in.
+				skippedErrs = append(skippedErrs, fmt.Errorf("EC2 Instance Connect: %w", err))
+				continue
 			}
 			sshSigners = append(sshSigners, priv)
 
 			// NOTE: this creates a side-effect where the host is overwritten
-			conf.Host = creds.PublicIpAddress
+			conf.Host = publicIp
 		default:
-			return nil, closer, errors.New("unsupported authentication mechanism for ssh: " + credential.Type.String())
+			return nil, closers, nil, errors.New("unsupported authentication mechanism for ssh: " + credential.Type.String())
 		}
 	}
 
 	if len(sshSigners) > 0 {
 		auths = append(auths, ssh.PublicKeys(sshSigners...))
 	}
+	if len(auths) == 0 && len(skippedErrs) > 0 {
+		return nil, closers, nil, errors.Join(skippedErrs...)
+	}
+	for _, err := range skippedErrs {
+		log.Warn().Err(err).Msg("could not use a credential, trying the other credentials")
+	}
 
-	return auths, closer, nil
+	return auths, closers, errors.Join(skippedErrs...), nil
+}
+
+// ssmSessionSigner opens an AWS SSM port forwarding session to the instance's
+// ssh port and pushes a new key through EC2 Instance Connect:
+// 1. create a new ssh key via instance connect so that we do not rely on any pre-existing ssh key
+// 2. start the websocket connection and the session-manager-plugin to map it to a local port
+// It returns the key's signer, the session and the local port. conf is not
+// changed, so the other credentials can still use it when this fails.
+func ssmSessionSigner(ctx context.Context, conf *inventory.Config, user string) (ssh.Signer, *awsssmsession.AwsSsmSessionConnection, int, error) {
+	if err := awsssmsession.CheckPluginContext(ctx); err != nil {
+		return nil, nil, 0, errors.New("Local AWS Session Manager plugin is missing. See https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-install-plugin.html for information on the AWS Session Manager plugin and installation instructions")
+	}
+
+	loadOpts := []func(*awsconf.LoadOptions) error{}
+	if conf.Options != nil && conf.Options["region"] != "" {
+		loadOpts = append(loadOpts, awsconf.WithRegion(conf.Options["region"]))
+	}
+	profile := ""
+	if conf.Options != nil && conf.Options["profile"] != "" {
+		loadOpts = append(loadOpts, awsconf.WithSharedConfigProfile(conf.Options["profile"]))
+		profile = conf.Options["profile"]
+	}
+	log.Debug().Str("profile", conf.Options["profile"]).Str("region", conf.Options["region"]).Msg("using aws creds")
+
+	cfg, err := awsconf.LoadDefaultConfig(ctx, loadOpts...)
+	if err != nil {
+		return nil, nil, 0, err
+	}
+
+	// we use ec2 instance connect api to create credentials for an aws instance
+	eic := awsinstanceconnect.New(cfg)
+	host := conf.Host
+	if id, ok := conf.Options["instance"]; ok {
+		host = id
+	}
+	creds, err := eic.GenerateCredentialsContext(ctx, host, user)
+	if err != nil {
+		return nil, nil, 0, err
+	}
+	priv, err := signers.GetSignerFromPrivateKeyWithPassphrase(creds.KeyPair.PrivateKey, creds.KeyPair.Passphrase)
+	if err != nil {
+		return nil, nil, 0, multierr.Wrap(err, "could not read generated private key")
+	}
+
+	// we use ssm session manager to connect to instance via websockets
+	sManager, err := awsssmsession.NewAwsSsmSessionManager(cfg, profile)
+	if err != nil {
+		return nil, nil, 0, err
+	}
+	localPort, err := awsssmsession.GetAvailablePort()
+	if err != nil {
+		return nil, nil, 0, errors.New("could not find an available port to start the ssm proxy")
+	}
+	// NOTE: for SSM we always target the instance id
+	ssmConn, err := sManager.DialContext(ctx, &inventory.Config{Host: creds.InstanceId}, strconv.Itoa(localPort), "22")
+	if err != nil {
+		return nil, nil, 0, err
+	}
+	return priv, ssmConn, localPort, nil
+}
+
+// instanceConnectSigner pushes a new key to the instance through EC2 Instance
+// Connect and returns its signer and the instance's public IP.
+func instanceConnectSigner(ctx context.Context, conf *inventory.Config, user string) (ssh.Signer, string, error) {
+	log.Debug().Str("profile", conf.Options["profile"]).Str("region", conf.Options["region"]).Msg("using aws creds")
+
+	loadOpts := []func(*awsconf.LoadOptions) error{}
+	if conf.Options != nil && conf.Options["region"] != "" {
+		loadOpts = append(loadOpts, awsconf.WithRegion(conf.Options["region"]))
+	}
+	if conf.Options != nil && conf.Options["profile"] != "" {
+		loadOpts = append(loadOpts, awsconf.WithSharedConfigProfile(conf.Options["profile"]))
+	}
+	cfg, err := awsconf.LoadDefaultConfig(ctx, loadOpts...)
+	if err != nil {
+		return nil, "", err
+	}
+	log.Debug().Msg("generating instance connect credentials")
+	eic := awsinstanceconnect.New(cfg)
+	host := conf.Host
+	if id, ok := conf.Options["instance"]; ok {
+		host = id
+	}
+	creds, err := eic.GenerateCredentialsContext(ctx, host, user)
+	if err != nil {
+		return nil, "", err
+	}
+
+	priv, err := signers.GetSignerFromPrivateKeyWithPassphrase(creds.KeyPair.PrivateKey, creds.KeyPair.Passphrase)
+	if err != nil {
+		return nil, "", multierr.Wrap(err, "could not read generated private key")
+	}
+	return priv, creds.PublicIpAddress, nil
 }
 
 func (c *Connection) verify() error {

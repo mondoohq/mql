@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 import network
@@ -43,6 +43,16 @@ oci.tenancy @defaults("name") {
   // The region where the tenancy was created, where IAM changes are made
   // before they replicate to the other subscribed regions.
   homeRegion() oci.region
+  // Root compartment of the tenancy
+  //
+  // The compartment whose OCID is the tenancy OCID. Every other compartment
+  // sits beneath it, and policies attached to it apply tenancy-wide.
+  rootCompartment() oci.compartment
+  // When the tenancy was created
+  //
+  // The creation time of the root compartment, which OCI creates with the
+  // tenancy.
+  created() time
   // Event retention period duration
   retentionPeriod() time
   // Free-form tags for resource management
@@ -410,8 +420,39 @@ private oci.identity.domain.identityProvider @defaults("name type enabled") {
   jitUserProvGroupSAMLAttributeName string
   // Groups every provisioned user is added to
   jitUserProvAssignedGroups() []oci.identity.domain.group
+  // Mappings from groups asserted by the provider to domain groups
+  //
+  // One entry per explicit mapping: a user whose assertion names `idpGroup` is
+  // added to `group` when just-in-time provisioning runs. A mapping to an
+  // administrative group grants that access to whoever controls membership of
+  // the external group. Empty when the provider declares no mappings.
+  jitUserProvGroupMappings() []oci.identity.domain.identityProvider.groupMapping
+  // Signing certificate of the provider, parsed
+  //
+  // The certificate the domain verifies the provider's signed assertions
+  // with, exposing its key algorithm and size, signature algorithm, and
+  // validity window. Null when the provider has no signing certificate.
+  signingCertificate() network.certificate
+  // Encryption certificate of the provider, parsed
+  //
+  // Null when the provider has no encryption certificate.
+  encryptionCertificate() network.certificate
   // When the provider was created
   created time
+}
+
+// Group mapping of an Oracle Cloud Infrastructure (OCI) identity domain identity provider
+//
+// Mapping from one group asserted by a federated identity provider to a group
+// of the identity domain. `idpGroup` is the group name as the provider sends
+// it, and `group` is the domain group its members are added to.
+private oci.identity.domain.identityProvider.groupMapping @defaults("idpGroup") {
+  // Group name as the identity provider asserts it
+  idpGroup string
+  // Domain group that members of the asserted group are added to
+  //
+  // Null when the mapped group is no longer in the domain.
+  group() oci.identity.domain.group
 }
 
 // Oracle Cloud Infrastructure (OCI) identity domain user
@@ -549,6 +590,19 @@ private oci.identity.domain.group @defaults("displayName") {
   description string
   // Number of members in the group
   memberCount int
+  // Users that are members of the group
+  //
+  // The domain users the group lists as members, so that the holders of a
+  // privileged group such as Administrators can be audited, for example
+  // `groups.where(displayName == "Administrators") { members { userName mfaStatus } }`.
+  // Only direct members of type User are listed. A member of any other type,
+  // and a member whose user the domain's user list does not return, is left
+  // out, so `memberCount` exceeds the length of this list when that happens.
+  // Applications are granted to a group rather than added as members and are
+  // not part of this list. The service refuses to return a group's members
+  // when a group has more than 10,000 of them, and reading the domain's
+  // groups then fails rather than reporting a shortened list.
+  members() []oci.identity.domain.user
   // Whether the group can be requested through an access-request workflow
   isRequestable bool
   // When the group was created
@@ -722,7 +776,10 @@ private oci.identity.domain.authenticationFactorSettings @defaults("mfaEnrollmen
 // public, or trusted, which decides whether a client secret is expected
 // to be kept private. `allowedGrants` lists the OAuth grant types the
 // app may use, so an app permitted the resource-owner password grant is
-// distinguishable from one restricted to authorization code.
+// distinguishable from one restricted to authorization code. The OAuth client
+// configuration covers `redirectUris`, `trustScope`, `allowedScopes`,
+// `grantedAppRoles`, token lifetimes and the network perimeters token
+// requests may come from. The client secret is never exposed.
 private oci.identity.domain.app @defaults("displayName isOAuthClient active") {
   // Application SCIM identifier
   id string
@@ -749,6 +806,119 @@ private oci.identity.domain.app @defaults("displayName isOAuthClient active") {
   landingPageUrl string
   // Whether a web-tier access policy is applied to the application
   isWebTierPolicy bool
+  // Certificates the application uses as an OAuth client, parsed
+  //
+  // The client certificates registered for signed client assertions,
+  // exposing key algorithm and size, signature algorithm, and validity
+  // window. A certificate that fails to parse is skipped.
+  certificates() []network.certificate
+  // Algorithm used to encrypt ID tokens issued to the application
+  //
+  // Null when ID tokens issued to the application are not encrypted.
+  idTokenEncryptionAlgorithm string
+  // SAML signing certificate of the application, parsed
+  //
+  // The certificate that verifies the application's signed authentication
+  // requests when it acts as a SAML service provider. Null when the
+  // application is not a SAML service provider or has no signing
+  // certificate.
+  samlSigningCertificate() network.certificate
+  // SAML encryption certificate of the application, parsed
+  //
+  // The certificate the domain encrypts SAML assertions to. Null when the
+  // application has no encryption certificate.
+  samlEncryptionCertificate() network.certificate
+  // Whether SAML assertions sent to the application are encrypted
+  //
+  // Null when the application is not a SAML service provider.
+  samlEncryptAssertion bool
+  // Algorithm used to encrypt SAML assertions sent to the application
+  //
+  // One of 3DES, AES-128, AES-192, AES-256, AES-128-GCM, AES-192-GCM, or
+  // AES-256-GCM. Empty when the application is not a SAML service provider.
+  samlEncryptionAlgorithm string
+  // Algorithm used to encrypt the SAML assertion key
+  //
+  // RSA-v1.5 or RSA-OAEP. Empty when the application is not a SAML service
+  // provider.
+  samlKeyEncryptionAlgorithm string
+  // Creation time
+  createdAt time
+  // Protocol used to sign users in to the application
+  //
+  // OIDC, SAML, FORMFILL, or RADIUS. Null when the application has no sign-in
+  // protocol configured.
+  loginMechanism string
+  // Redirect URIs the application may receive authorization responses on
+  //
+  // The addresses an authorization code or token may be sent to. A URI with a
+  // wildcard, a plain http scheme, or a host the application's owner does not
+  // control lets someone else receive the response. Empty when none are
+  // registered.
+  redirectUris []string
+  // Whether redirect URIs may use any URL scheme
+  //
+  // True when the domain accepts every scheme in `redirectUris` and does not
+  // check that each value is a well-formed URI. Null when the application
+  // does not report the setting.
+  allUrlSchemesAllowed bool
+  // URIs the application may be redirected to after sign-out
+  postLogoutRedirectUris []string
+  // URI the domain calls to sign the application out during a global sign-out
+  //
+  // Null when none is registered.
+  logoutUri string
+  // Scope of resources the application is trusted to access as an OAuth client
+  //
+  // Explicit limits the application to the scopes listed in `allowedScopes`.
+  // Account lets it obtain any scope of any resource application in the
+  // account, and Tags any scope of a resource application carrying a matching
+  // tag. Default applies the trust scope configured for the whole domain.
+  // Null when the application does not report a trust scope.
+  trustScope string
+  // Fully qualified scopes the application may request as an OAuth client
+  //
+  // The scopes of this and other applications that were granted to the
+  // application, each as the audience of the resource application followed by
+  // the scope name. Only these apply when `trustScope` is Explicit.
+  allowedScopes []string
+  // Scopes the application defines as an OAuth resource
+  //
+  // Each entry carries `value` with the scope name, `fqs` with the fully
+  // qualified scope, `displayName`, `description`, and `requiresConsent`.
+  scopes []dict
+  // Application roles of other applications granted to the application
+  //
+  // The roles the application holds when it calls other applications with
+  // its own credentials. Each entry carries `id` and `name` of the role,
+  // `appId` and `appName` of the application defining it, `adminRole`
+  // telling whether the role confers administrative privilege, and `type`
+  // as direct or indirect. An application holding an administrator role with
+  // the client credentials grant can administer the domain without a user.
+  grantedAppRoles []dict
+  // Whether user consent is skipped for every scope
+  //
+  // Null when the application does not report the setting.
+  bypassConsent bool
+  // Lifetime of access tokens issued for the application, in seconds
+  //
+  // Null when the application sets no lifetime of its own.
+  accessTokenExpirySeconds int
+  // Lifetime of refresh tokens issued for the application, in seconds
+  //
+  // Null when the application sets no lifetime of its own.
+  refreshTokenExpirySeconds int
+  // Whether client addresses are checked against network perimeters
+  //
+  // anywhere accepts token requests from any address, whitelisted only from
+  // the perimeters in `allowedNetworkPerimeters`. Null when the application
+  // does not report the setting.
+  clientIpChecking string
+  // Network perimeters the application may request tokens from
+  //
+  // The perimeters applied when `clientIpChecking` is whitelisted. Empty when
+  // none are assigned.
+  allowedNetworkPerimeters() []oci.identity.domain.networkPerimeter
 }
 
 
@@ -929,6 +1099,14 @@ private oci.identity.user @defaults("name") {
   description string
   // User creation time
   created time
+  // Principal that created the user, from the `Oracle-Tags.CreatedBy` tag
+  //
+  // The value the `CreatedBy` tag default of the `Oracle-Tags` namespace
+  // recorded when the resource was created: the principal name, such as
+  // `<identity domain>/<user name>`, or the OCID of a resource principal.
+  // Null when the tenancy has no such tag default or the tag was removed.
+  // Anyone allowed to tag the resource can change the value.
+  createdBy() string
   // User lifecycle state (CREATING, ACTIVE, INACTIVE, DELETING, DELETED)
   state string
   // Whether multi-factor authentication is enabled
@@ -1080,6 +1258,14 @@ private oci.identity.policy @defaults("name description") {
   description string
   // Policy creation time
   created time
+  // Principal that created the policy, from the `Oracle-Tags.CreatedBy` tag
+  //
+  // The value the `CreatedBy` tag default of the `Oracle-Tags` namespace
+  // recorded when the resource was created: the principal name, such as
+  // `<identity domain>/<user name>`, or the OCID of a resource principal.
+  // Null when the tenancy has no such tag default or the tag was removed.
+  // Anyone allowed to tag the resource can change the value.
+  createdBy() string
   // Policy lifecycle state (CREATING, ACTIVE, INACTIVE, DELETING, DELETED)
   state string
   // Detailed status of an INACTIVE policy
@@ -1410,16 +1596,17 @@ private oci.network.exposure @defaults("internetReachable hasPublicIp") {
   // or ranges as wide, such as `0.0.0.0/1` in one rule plus `128.0.0.0/1` in
   // another). A single public `/8` is not as wide. ICMP rules do not count.
   //
-  // True also when no NSG is attached (OCI's default open posture). For compute,
-  // the subnet's internet-ingress policy is applied only to internetReachable,
-  // not here.
+  // Null when no NSG is attached, since the subnet's security lists alone then
+  // decide. An instance is true when the groups of any of its VNICs admit the
+  // internet, and otherwise null when one of its VNICs has no group. For
+  // compute, the subnet's internet-ingress policy is applied only to
+  // internetReachable, not here.
   securityGroupAllowsIngress bool
   // Whether the subnet's security list admits inbound traffic from the internet
   //
   // The ingress rules of all the subnet's security lists are judged together
   // per protocol and destination port, as for `securityGroupAllowsIngress`.
-  // True also when no security list is resolvable, matching the network
-  // security group default. OCI evaluates the union of security list and NSG
+  // True also when no security list is resolvable. OCI evaluates the union of security list and NSG
   // rules, so either layer admitting the internet opens ingress.
   securityListAllowsIngress bool
   // Whether the subnet routes a default route to an enabled internet gateway
@@ -1659,9 +1846,9 @@ private oci.compute.instance @defaults("name") {
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
   // Virtual network interface cards attached to the instance
   vnics() []oci.compute.vnic
@@ -1890,9 +2077,9 @@ private oci.compute.vnic @defaults("name") {
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -1976,9 +2163,9 @@ private oci.compute.blockVolume @defaults("name") {
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -2023,9 +2210,9 @@ private oci.compute.bootVolume @defaults("name") {
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -2209,9 +2396,9 @@ private oci.network.vcn @defaults("name") {
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
   // Subnets carved out of the VCN address space
   subnets() []oci.network.subnet
@@ -2312,9 +2499,9 @@ private oci.network.subnet @defaults("name") {
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
   // Subnet flow logs (OCI logs with service=flowlogs whose resource is this subnet)
   flowLogs() []oci.logging.log
@@ -2325,8 +2512,9 @@ private oci.network.subnet @defaults("name") {
 // Subnet-level firewall applied to every VNIC in the subnets that reference
 // it. `ingressSecurityRules` and `egressSecurityRules` hold the allowed
 // traffic; audits check these for rules that admit `0.0.0.0/0` or expose
-// sensitive ports, and `hasStatelessRules` flags stateless rules that bypass
-// connection tracking.
+// sensitive ports, `internetIngressRules` returns the ingress rules that open
+// a port to the internet, and `hasStatelessRules` flags stateless rules that
+// bypass connection tracking.
 private oci.network.securityList @defaults("name") {
   // Security list OCID
   id string
@@ -2338,6 +2526,14 @@ private oci.network.securityList @defaults("name") {
   name string
   // Security list creation time
   created time
+  // Principal that created the security list, from the `Oracle-Tags.CreatedBy` tag
+  //
+  // The value the `CreatedBy` tag default of the `Oracle-Tags` namespace
+  // recorded when the resource was created: the principal name, such as
+  // `<identity domain>/<user name>`, or the OCID of a resource principal.
+  // Null when the tenancy has no such tag default or the tag was removed.
+  // Anyone allowed to tag the resource can change the value.
+  createdBy() string
   // Security list lifecycle state (e.g., PROVISIONING, AVAILABLE, TERMINATING, TERMINATED)
   state string
   // Egress security rule dicts
@@ -2355,6 +2551,19 @@ private oci.network.securityList @defaults("name") {
   ingressRules []oci.network.securityRule
   // Outbound rules the security list permits
   egressRules []oci.network.securityRule
+  // Ingress rules of this security list that admit traffic from the internet
+  //
+  // The rules covering a port whose source CIDR blocks, taken together, admit
+  // the internet (`0.0.0.0/0`, `::/0`, or ranges as wide). ICMP rules do not
+  // count, and neither does a rule whose source is only private address space
+  // (such as `10.0.0.0/8`). The list is judged on its own: a subnet that uses
+  // several security lists can open a port between them, which the subnet's
+  // exposure reports.
+  internetIngressRules() []oci.network.securityRule
+  // Whether this security list admits inbound traffic from the internet
+  //
+  // True when internetIngressRules is not empty.
+  allowsInternetIngress() bool
   // Whether any rule (ingress or egress) is stateless
   hasStatelessRules() bool
   // VCN that this security list belongs to
@@ -2369,9 +2578,9 @@ private oci.network.securityList @defaults("name") {
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -2420,9 +2629,9 @@ private oci.network.networkSecurityGroup @defaults("name") {
   attachedVnics() []oci.compute.vnic
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -2529,9 +2738,9 @@ private oci.network.internetGateway @defaults("name") {
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -2600,9 +2809,9 @@ private oci.network.routeTable @defaults("name") {
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -3214,9 +3423,9 @@ private oci.logging.logGroup @defaults("name") {
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -3262,9 +3471,9 @@ private oci.logging.log @defaults("name") {
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -3394,7 +3603,11 @@ private oci.kms.keyVersion @defaults("id") {
   // Key version OCID
   id string
   // Master encryption key OCID
-  keyId string
+  //
+  // Deprecated in favor of key, which resolves the key this version belongs to.
+  keyId @maturity("deprecated") @replaced_by("oci.kms.keyVersion.key") string
+  // Master encryption key this version belongs to
+  key() oci.kms.key
   // Parent vault containing the key version
   vault() oci.kms.vault
   // Compartment containing the key version
@@ -3444,10 +3657,21 @@ private oci.objectStorage.bucket {
   region oci.region
   // OCID of the principal that created the bucket
   createdBy() string
-  // User that created the bucket, when the creating principal is an IAM user
+  // User that created the bucket
+  //
+  // Null when the bucket was created by a principal that is not an IAM user,
+  // for example an instance principal or a federated identity, and when the
+  // user is no longer in the tenancy.
   createdByUser() oci.identity.user
   // Public access type (NoPublicAccess, ObjectRead, ObjectReadWithoutList)
   publicAccessType() string
+  // Whether anyone on the internet can read objects without authenticating
+  //
+  // True when publicAccessType is ObjectRead or ObjectReadWithoutList. False
+  // for NoPublicAccess. Pre-authenticated requests are separate links that
+  // grant access without making the bucket public; see
+  // preauthenticatedRequests.
+  isPublic() bool
   // Storage tier (Standard or Archive)
   storageTier() string
   // Auto-tiering status (Disabled or InfrequentAccess)
@@ -3646,9 +3870,9 @@ private oci.fileStorage.fileSystem @defaults("name") {
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -3747,9 +3971,9 @@ private oci.fileStorage.mountTarget @defaults("name state availabilityDomain") {
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -3883,9 +4107,9 @@ private oci.fileStorage.snapshot @defaults("name snapshotType state") {
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -3919,9 +4143,9 @@ private oci.fileStorage.snapshotPolicy @defaults("name state availabilityDomain"
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -4005,9 +4229,9 @@ private oci.fileStorage.replication @defaults("name state replicationInterval") 
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -4055,9 +4279,9 @@ private oci.fileStorage.outboundConnector @defaults("name connectorType state") 
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -4256,9 +4480,9 @@ private oci.cloudGuard.target @defaults("name") {
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -4290,9 +4514,9 @@ private oci.cloudGuard.detectorRecipe @defaults("name") {
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -4475,9 +4699,9 @@ private oci.cloudGuard.securityZone @defaults("name") {
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -4505,9 +4729,9 @@ private oci.cloudGuard.securityZoneRecipe @defaults("name") {
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -4539,9 +4763,9 @@ private oci.cloudGuard.securityPolicy @defaults("name category") {
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -4584,9 +4808,9 @@ private oci.cloudGuard.responderRecipe @defaults("name owner state") {
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -5098,9 +5322,9 @@ private oci.serviceConnectorHub.connector @defaults("name sourceKind targetKind 
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -5166,9 +5390,9 @@ private oci.bastion.instance @defaults("name") {
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -5375,15 +5599,23 @@ private oci.vault.secret @defaults("name") {
   secretVersions() []oci.vault.secretVersion
   // Creation time
   created time
+  // Principal that created the secret, from the `Oracle-Tags.CreatedBy` tag
+  //
+  // The value the `CreatedBy` tag default of the `Oracle-Tags` namespace
+  // recorded when the resource was created: the principal name, such as
+  // `<identity domain>/<user name>`, or the OCID of a resource principal.
+  // Null when the tenancy has no such tag default or the tag was removed.
+  // Anyone allowed to tag the resource can change the value.
+  createdBy() string
   // Free-form tags for resource management
   freeformTags map[string]string
   // Defined tags for governance and cost tracking
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -5535,6 +5767,16 @@ private oci.loadBalancer.loadBalancer @defaults("name") {
   exposure() oci.network.exposure
   // Backend sets
   backendSets() []oci.loadBalancer.backendSet
+  // What decides whether the load balancer answers ICMP echo (ping) requests
+  //
+  // One of VIP (the load balancer's own address answers by its default
+  // reachability) or BACKEND_SET (the backend sets in icmpBackendSets decide).
+  // Null when the load balancer reports no ICMP configuration.
+  icmpResponseBasedOn string
+  // Backend sets that decide whether the load balancer answers ICMP echo requests
+  //
+  // Set only when icmpResponseBasedOn is BACKEND_SET; empty otherwise.
+  icmpBackendSets() []oci.loadBalancer.backendSet
   // Custom SSL cipher suites defined on the load balancer
   //
   // Only user-defined suites appear here. A listener or backend set that
@@ -5556,15 +5798,23 @@ private oci.loadBalancer.loadBalancer @defaults("name") {
   ruleSets() []oci.loadBalancer.ruleSet
   // Creation time
   created time
+  // Principal that created the load balancer, from the `Oracle-Tags.CreatedBy` tag
+  //
+  // The value the `CreatedBy` tag default of the `Oracle-Tags` namespace
+  // recorded when the resource was created: the principal name, such as
+  // `<identity domain>/<user name>`, or the OCID of a resource principal.
+  // Null when the tenancy has no such tag default or the tag was removed.
+  // Anyone allowed to tag the resource can change the value.
+  createdBy() string
   // Free-form tags for resource management
   freeformTags map[string]string
   // Defined tags for governance and cost tracking
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -6020,9 +6270,9 @@ private oci.networkLoadBalancer.loadBalancer @defaults("name isPrivate state") {
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -6284,9 +6534,9 @@ private oci.resourceManager.stack @defaults("name state terraformVersion") {
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -6497,6 +6747,21 @@ private oci.queue.queue @defaults("name state") {
   timeoutInSeconds() int
   // Delivery attempts before a message moves to the dead-letter queue
   deadLetterQueueDeliveryCount() int
+  // Queue type: STANDARD, or FIFO for ordered delivery
+  type string
+  // Whether a FIFO queue detects duplicates by the content of the message
+  //
+  // When true, a message without a deduplication ID is compared by its
+  // payload. Null for a queue that is not FIFO.
+  contentBasedDeduplicationEnabled bool
+  // How long a FIFO queue remembers a message to detect duplicates, in seconds
+  //
+  // Null for a queue that is not FIFO.
+  deduplicationWindowSeconds int
+  // Messages a FIFO queue lets be in flight at once per channel
+  //
+  // Null for a queue that is not FIFO.
+  maxInflightPerChannel int
   // Capabilities enabled on the queue (CONSUMER_GROUPS, LARGE_MESSAGES)
   capabilities []string
   // Lifecycle state (CREATING, UPDATING, ACTIVE, INACTIVE, DELETING, DELETED, FAILED)
@@ -6513,9 +6778,9 @@ private oci.queue.queue @defaults("name state") {
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -6586,9 +6851,9 @@ private oci.kafka.cluster @defaults("name kafkaVersion clusterType state") {
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -6702,9 +6967,9 @@ private oci.mysql.dbSystem @defaults("name version state") {
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -6858,9 +7123,9 @@ private oci.postgresql.dbSystem @defaults("name dbVersion state") {
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -6920,9 +7185,9 @@ private oci.nosql.table @defaults("name state") {
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -7077,6 +7342,13 @@ private oci.opensearch.cluster @defaults("name softwareVersion securityMode stat
   // Null when the cluster reports no backup policy, which is a different fact
   // from a policy that turns backups off.
   backups() oci.opensearch.backupPolicy
+  // Whether the cluster ships its service logs to a sink OpenSearch cluster
+  serviceLoggingEnabled bool
+  // Days the cluster's service logs are kept before the ISM policy deletes them
+  //
+  // The shortest retention across the configured log sinks. Null when service
+  // logging is not configured.
+  serviceLogRetentionDays int
   // Total storage allocated to the cluster, in GB
   totalStorageGB int
   // Availability domains the cluster is distributed across
@@ -7106,9 +7378,9 @@ private oci.opensearch.cluster @defaults("name softwareVersion securityMode stat
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -7227,9 +7499,9 @@ private oci.goldenGate.deployment @defaults("name isPublic state") {
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -7492,9 +7764,9 @@ private oci.networkFirewall.firewall @defaults("name") {
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -7520,9 +7792,9 @@ private oci.networkFirewall.policy @defaults("name") {
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
   // SSL/TLS decryption profiles
   //
@@ -7554,6 +7826,11 @@ private oci.networkFirewall.policy @defaults("name") {
   // Named groups of URL patterns evaluated against the HTTP(S) request target
   // of decrypted traffic.
   urlLists() []oci.networkFirewall.policy.urlList
+  // URL filtering profiles the policy's security rules apply
+  //
+  // Each profile allows, alerts on or blocks traffic by URL list and by
+  // predefined URL category. A security rule names the profile it applies.
+  urlFilteringProfiles() []oci.networkFirewall.policy.urlFilteringProfile
   // Services the policy's rules match on
   //
   // Named TCP or UDP port ranges. Together with applications these define the
@@ -7643,6 +7920,10 @@ private oci.networkFirewall.policy.securityRule @defaults("name action inspectio
   services() []oci.networkFirewall.policy.service
   // URL pattern lists the rule matches
   urlLists() []oci.networkFirewall.policy.urlList
+  // URL filtering profile the rule applies to matching traffic
+  //
+  // Null when the rule applies none.
+  urlFilteringProfile() oci.networkFirewall.policy.urlFilteringProfile
 }
 
 // Named group of addresses in a network firewall policy
@@ -7686,6 +7967,42 @@ private oci.networkFirewall.policy.urlList @defaults("name totalUrls") {
   // Each entry: {type, pattern}, where a `SIMPLE` type pattern may use `*` as
   // a leading wildcard for subdomains and a trailing wildcard for paths.
   urls() []dict
+}
+
+// OCI network firewall URL filtering profile
+//
+// What happens to web traffic by URL list and predefined URL category, along
+// with safe search enforcement and what is logged. A profile has an effect
+// only through the security rules that apply it.
+private oci.networkFirewall.policy.urlFilteringProfile @defaults("name safeSearchEnabled") {
+  // Name of the profile, unique within its policy
+  name string
+  // Description of the profile
+  description string
+  // Actions the profile takes, one for each URL list or predefined category
+  categoryActions() []oci.networkFirewall.policy.urlFilteringProfile.categoryAction
+  // Whether search results are blocked unless the strictest safe search is on
+  safeSearchEnabled() bool
+  // Whether only the main page is logged, without the pages it embeds
+  containerPageOnlyLoggingEnabled() bool
+  // HTTP request headers that are logged, for example User-Agent
+  loggedHttpHeaders() []string
+}
+
+// Action of an OCI URL filtering profile on one URL list or predefined category
+private oci.networkFirewall.policy.urlFilteringProfile.categoryAction @defaults("type name action") {
+  // What the name refers to: URL_LIST or PRE_DEFINED_CATEGORY
+  //
+  // When both match a URL, the URL_LIST entry takes precedence.
+  type string
+  // Name of the URL list or predefined category
+  name string
+  // Action on matching traffic: ALLOW, ALERT, or BLOCK
+  action string
+  // URL pattern list the action applies to
+  //
+  // Null when the action applies to a predefined category.
+  urlList() oci.networkFirewall.policy.urlList
 }
 
 // TCP or UDP service in a network firewall policy
@@ -7857,6 +8174,18 @@ private oci.networkFirewall.policy.decryptionRule @defaults("name action decrypt
   decryptionProfile string
   // Name of the mapped secret holding the certificate used to decrypt
   secret string
+  // URL pattern lists the rule matches
+  //
+  // Empty when the rule matches on none of them, which means that URL lists
+  // don't restrict the rule.
+  urlLists() []oci.networkFirewall.policy.urlList
+  // Predefined URL categories the rule matches
+  predefinedUrlCategories() []string
+  // Service lists the rule matches
+  //
+  // Empty when the rule matches on none of them, which means that the rule
+  // applies to every service.
+  serviceLists() []oci.networkFirewall.policy.serviceList
   // Position in the policy's evaluation order
   priorityOrder int
   // Rule description
@@ -8007,7 +8336,30 @@ private oci.oke.cluster @defaults("name") {
   // pod traffic is tunnelled and invisible to VCN rules.
   podNetworkTypes []string
   // Subnets the cluster provisions service load balancers into
+  //
+  // Reads the cluster's service load balancer subnet list. A cluster set up
+  // with separate public and private subnet sets has no such list, and then
+  // this field reports the union of serviceLbPublicSubnets and
+  // serviceLbPrivateSubnets.
   serviceLbSubnets() []oci.network.subnet
+  // Default subnets for internet-facing service load balancers
+  //
+  // The subnet set with PUBLIC visibility: one regional subnet, or an ordered
+  // pair of AD-local subnets whose first entry hosts network load balancers.
+  // Empty when the cluster defines no public subnet set.
+  serviceLbPublicSubnets() []oci.network.subnet
+  // Default subnets for internal service load balancers
+  //
+  // The subnet set with PRIVATE visibility: one regional subnet, or an ordered
+  // pair of AD-local subnets whose first entry hosts network load balancers.
+  // Empty when the cluster defines no private subnet set.
+  serviceLbPrivateSubnets() []oci.network.subnet
+  // Network security groups attached to the backends of service load balancers
+  //
+  // The pods, nodes and virtual pods behind each service load balancer. OKE
+  // adds the load balancer to backend rules to these groups when a service
+  // selects NSG rule management.
+  serviceLbBackendNetworkSecurityGroups() []oci.network.networkSecurityGroup
   // Subnet hosting the Kubernetes API endpoint
   //
   // Null on a cluster that predates native VCN endpoint configuration.
@@ -8054,10 +8406,18 @@ private oci.oke.cluster @defaults("name") {
   // User that created the cluster
   //
   // Null when the cluster was created by a principal that is not an IAM user,
-  // for example an instance principal or a federated identity.
+  // for example an instance principal or a federated identity, and when the
+  // user is no longer in the tenancy.
   createdByUser() oci.identity.user
   // Last time the cluster was updated
   timeUpdated time
+  // User that last updated the cluster
+  //
+  // Null when the cluster was never updated after creation, or when the
+  // updating principal is not an IAM user, for example an instance principal
+  // or a federated identity. Null also when the user is no longer in the
+  // tenancy.
+  updatedByUser() oci.identity.user
   // Expiry of the cluster's own credentials
   //
   // The point at which the control plane certificates the cluster issued to
@@ -8074,15 +8434,23 @@ private oci.oke.cluster @defaults("name") {
   addons() []oci.oke.addon
   // Creation time
   created time
+  // Principal that created the cluster, from the `Oracle-Tags.CreatedBy` tag
+  //
+  // The value the `CreatedBy` tag default of the `Oracle-Tags` namespace
+  // recorded when the resource was created: the principal name, such as
+  // `<identity domain>/<user name>`, or the OCID of a resource principal.
+  // Null when the tenancy has no such tag default or the tag was removed.
+  // Anyone allowed to tag the resource can change the value.
+  createdBy() string
   // Free-form tags for resource management
   freeformTags map[string]string
   // Defined tags for governance and cost tracking
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
   // Zero Trust Packet Routing security attributes on the cluster API endpoint
   //
@@ -8139,6 +8507,13 @@ private oci.oke.nodePool @defaults("name") {
   bootVolumeSizeInGBs int
   // SSH public key on nodes (should be empty for security)
   sshPublicKey string
+  // SSH public keys authorized on the nodes, parsed
+  //
+  // One entry per key in sshPublicKey. Each entry carries the key
+  // `algorithm` (for example ssh-rsa, ecdsa-sha2-nistp256, ssh-ed25519),
+  // key size in `bits`, the raw `publicKey`, and any trailing `comment`.
+  // Empty when no key is set.
+  sshAuthorizedKeys []dict
   // Subnets where Kubernetes nodes are placed (per-placement-config on newer node pools; node-pool-level fallback on older ones)
   subnets() []oci.network.subnet
   // Network Security Groups attached to the node VNICs (empty when nodes are governed only by subnet security lists)
@@ -8193,9 +8568,9 @@ private oci.oke.nodePool @defaults("name") {
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -8299,9 +8674,9 @@ private oci.waf.firewall @defaults("name") {
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -8353,9 +8728,9 @@ private oci.waf.policy @defaults("name") {
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -8734,10 +9109,19 @@ private oci.containerInstances.instance @defaults("name") {
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
+  // Volumes the instance offers to its containers
+  //
+  // Each entry has `name` and `type` (EMPTYDIR, CONFIGFILE or
+  // OCI_FSS_FILE_SYSTEM). An EMPTYDIR volume adds `backingStore`
+  // (EPHEMERAL_STORAGE or MEMORY). A CONFIGFILE volume adds `configFiles`, a
+  // list of `fileName` and `path` for each file it holds. The file contents
+  // are never read, since configuration files often hold secrets. An
+  // OCI_FSS_FILE_SYSTEM volume adds `isEncryptedInTransit`.
+  volumes() []dict
   // Containers running on this instance
   containers() []oci.containerInstances.container
 }
@@ -8816,6 +9200,29 @@ private oci.containerInstances.container @defaults("name") {
   addedCapabilities []string
   // Linux capabilities dropped from the container's default set
   droppedCapabilities []string
+  // Names of the environment variables set on the container
+  //
+  // Variable names only, sorted. The values often hold secrets such as
+  // passwords and API keys, so they are never read into a query result. A
+  // name such as `DB_PASSWORD` shows that a credential is passed in plain
+  // text instead of through a vault secret.
+  environmentVariableNames() []string
+  // Command that replaces the image's ENTRYPOINT
+  //
+  // Empty when the container runs the ENTRYPOINT its image defines.
+  command() []string
+  // Arguments passed to the container's ENTRYPOINT process
+  arguments() []string
+  // Working directory of the container process
+  //
+  // Null when the container uses the working directory its image defines.
+  workingDirectory() string
+  // Volumes mounted into the container
+  //
+  // Each entry has `mountPath`, `volumeName` (a volume of the container
+  // instance), `subPath`, `isReadOnly` and `partition`. An `isReadOnly` that
+  // is null or false means the volume is mounted with write access.
+  volumeMounts() []dict
   // Creation time
   created time
   // Last update time
@@ -8826,9 +9233,9 @@ private oci.containerInstances.container @defaults("name") {
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -8878,6 +9285,12 @@ oci.database {
   // The container databases running on DB systems and VM clusters, each with
   // its automatic backup configuration and the key that encrypts it.
   databases() []oci.database.database
+  // Pluggable databases in every container database
+  //
+  // The PDBs hosted by container databases on DB systems and VM clusters, with
+  // their open mode on each node, restricted mode, encryption key, and the
+  // cloud workload identities each PDB may assume.
+  pluggableDatabases() []oci.database.pluggableDatabase
 }
 
 // Encryption key of an Autonomous Database
@@ -9132,6 +9545,13 @@ private oci.database.dbSystem @defaults("name") {
   // authentication that governs the data. Empty when no key was supplied at
   // launch.
   sshPublicKeys []string
+  // SSH public keys authorized on the DB system hosts, parsed
+  //
+  // One entry per key in sshPublicKeys. Each entry carries the key
+  // `algorithm` (for example ssh-rsa, ecdsa-sha2-nistp256, ssh-ed25519),
+  // key size in `bits`, the raw `publicKey`, and any trailing `comment`.
+  // Empty when no key was supplied at launch.
+  sshAuthorizedKeys []dict
   // Fault domains the DB system nodes are placed across
   faultDomains []string
   // Operating system version on the DB system hosts
@@ -9203,9 +9623,9 @@ private oci.database.dbSystem @defaults("name") {
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -9247,9 +9667,9 @@ private oci.database.dbHome @defaults("name dbVersion") {
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
   // Databases running from the home
   databases() []oci.database.database
@@ -9343,12 +9763,80 @@ private oci.database.database @defaults("name dbUniqueName state") {
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
   // Backups taken of the database
   backups() []oci.database.backup
+  // Pluggable databases hosted by this container database
+  pluggableDatabases() []oci.database.pluggableDatabase
+}
+
+// Pluggable database in a container database
+//
+// A PDB hosted by a container database on a DB system or VM cluster.
+// `nodeOpenModes` gives the open mode on each database node (READ_WRITE,
+// READ_ONLY, MOUNTED, MIGRATE), `isRestricted` whether only users holding the
+// RESTRICTED SESSION privilege may connect, and `kmsKey` the customer-managed
+// key used for transparent data encryption. `workloadIdentityProviders` lists
+// the cloud providers whose workload identity the PDB is configured to assume,
+// which decides what cloud resources code running in the database can reach
+// without stored credentials.
+private oci.database.pluggableDatabase @defaults("name state") {
+  // Pluggable database OCID
+  id string
+  // Pluggable database name
+  name string
+  // Compartment containing the pluggable database
+  compartment() oci.compartment
+  // Container database hosting the pluggable database
+  containerDatabase() oci.database.database
+  // Open mode on each database node
+  //
+  // Keyed by node name, with the open mode (READ_WRITE, READ_ONLY, MOUNTED,
+  // MIGRATE) as the value. Empty when the service reports no node details.
+  nodeOpenModes map[string]string
+  // Whether the pluggable database is open in restricted mode
+  //
+  // A user needs both the CREATE SESSION and RESTRICTED SESSION privileges to
+  // connect to a database in restricted mode.
+  isRestricted bool
+  // Connection strings for the pluggable database
+  //
+  // Keyed by connection type, for example `pdbDefault` for the host name-based
+  // string and `pdbIpDefault` for the IP-based one. The strings name the host,
+  // port and service, never a credential.
+  connectionStrings map[string]string
+  // Customer-managed KMS key used for transparent data encryption
+  //
+  // Null when the pluggable database uses an Oracle-managed key.
+  kmsKey() oci.kms.key
+  // Workload identity configuration by cloud provider
+  //
+  // Keyed by provider (for example OCI), with the desired state ENABLED or
+  // DISABLED as the value. An ENABLED provider lets code running in the PDB
+  // authenticate to that cloud as the database's own identity. Null when the
+  // pluggable database has no workload identity configuration.
+  workloadIdentityProviders map[string]string
+  // Data Safe registration state (ENABLED, DISABLED, FAILED)
+  dataSafeState string
+  // Release update applied to the pluggable database
+  patchVersion string
+  // Lifecycle state (for example PROVISIONING, AVAILABLE, UPDATING, TERMINATED, FAILED, RELOCATED)
+  state string
+  // Detail behind the lifecycle state
+  lifecycleDetails string
+  // Creation time
+  created time
+  // Free-form tags for resource management
+  freeformTags map[string]string
+  // Defined tags for governance and cost tracking
+  definedTags map[string]map[string]string
+  // System tags
+  //
+  // Tags applied automatically by Oracle, keyed by namespace.
+  systemTags map[string]dict
 }
 
 // Maintenance window of a database system
@@ -9603,6 +10091,77 @@ private oci.database.autonomousDatabase @defaults("name") {
   // public internet. Non-null is itself the exposure signal: it means those
   // consoles answer from outside the tenancy's network.
   publicManagementUrls() oci.database.autonomousDatabase.consoleUrls
+  // Private endpoint host name
+  //
+  // The fully qualified domain name clients inside the virtual cloud network
+  // connect to. Null when the database has no private endpoint.
+  privateEndpointFqdn string
+  // Connection string profiles the database offers
+  //
+  // Each entry describes one way a client can connect: {name, protocol,
+  // tlsAuthentication, consumerGroup, hostFormat, sessionMode, syntaxFormat,
+  // isRegional, value}. `protocol` is TCP or TCPS. `tlsAuthentication` is
+  // MUTUAL when the client must present a certificate from the database
+  // wallet, and SERVER when one-way TLS without a wallet is accepted, so an
+  // entry with SERVER means the database can be reached with a user name and
+  // password alone. `consumerGroup` is the service level, such as HIGH,
+  // MEDIUM, LOW, TP, or TPURGENT. `value` is the connect descriptor, which
+  // names the host, port and service and carries no credentials. A key is
+  // null when OCI does not report it. Null when OCI reports no profiles,
+  // which says nothing about which connections are accepted.
+  connectionProfiles []dict
+  // Built-in database tools and whether each is enabled
+  //
+  // Each entry: {name, isEnabled, computeCount, maxIdleTimeInMinutes}. `name`
+  // identifies the tool, for example APEX, DATABASE_ACTIONS, GRAPH_STUDIO,
+  // OML, DATA_TRANSFORMS, ORDS, MONGODB_API, or SPATIAL_STUDIO. Read it with
+  // publicManagementUrls to see which enabled tools have an interface on the
+  // public endpoint. `isEnabled` is null when OCI does not report it, which
+  // is not the same as disabled. Null when OCI reports no tool list.
+  databaseTools []dict
+  // Email addresses Oracle notifies about this database
+  //
+  // The customer contacts that receive Oracle's operational notices, such as
+  // maintenance announcements and security bulletins. An empty list means no
+  // one is notified. Null when OCI does not report the contacts.
+  customerContacts []string
+  // Maintenance schedule the database follows
+  //
+  // EARLY applies patches ahead of the regular cycle, REGULAR follows it.
+  // Applies to serverless databases. Null when OCI does not report a
+  // schedule type.
+  maintenanceScheduleType string
+  // Status of Operations Insights for the database
+  //
+  // One of ENABLING, ENABLED, DISABLING, NOT_ENABLED, FAILED_ENABLING, or
+  // FAILED_DISABLING. Null when OCI does not report a status.
+  operationsInsightsStatus string
+  // Status of Database Management for the database
+  //
+  // One of ENABLING, ENABLED, DISABLING, NOT_ENABLED, FAILED_ENABLING, or
+  // FAILED_DISABLING. Null when OCI does not report a status.
+  databaseManagementStatus string
+  // Whether storage auto-scaling is enabled
+  //
+  // When true the database grows its allocated storage on its own. Null
+  // when OCI does not report the setting.
+  storageAutoScalingEnabled bool
+  // Local disaster recovery type
+  //
+  // ADG keeps an Autonomous Data Guard standby in the same region for fast
+  // failover, BACKUP_BASED recovers from backups with a longer recovery time.
+  // Null when OCI does not report a type.
+  localDisasterRecoveryType string
+  // Whether the database runs a preview version
+  //
+  // Preview versions are released for evaluation ahead of general
+  // availability. Null when OCI does not report it.
+  preview bool
+  // Security attributes applied to this resource, resolved
+  //
+  // Each labelling as a row carrying its namespace, its definition and whether
+  // that namespace enforces or only audits.
+  appliedSecurityAttributes() []oci.securityAttributes.applied
   // Lifecycle state
   //
   // For example: PROVISIONING, AVAILABLE, STOPPING, STOPPED, STARTING, TERMINATING, TERMINATED, UNAVAILABLE, RESTORE_IN_PROGRESS, RESTORE_FAILED, BACKUP_IN_PROGRESS, SCALE_IN_PROGRESS, AVAILABLE_NEEDS_ATTENTION, UPDATING, MAINTENANCE_IN_PROGRESS, RESTARTING, RECREATING, ROLE_CHANGE_IN_PROGRESS, UPGRADING, INACCESSIBLE, STANDBY.
@@ -9615,9 +10174,9 @@ private oci.database.autonomousDatabase @defaults("name") {
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
   // Backups taken of this autonomous database
   backups() []oci.database.autonomousDatabaseBackup
@@ -9695,9 +10254,9 @@ private oci.apigateway.gateway @defaults("name") {
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -9755,7 +10314,7 @@ private oci.apigateway.deployment @defaults("name pathPrefix") {
   corsAllowedOrigins() []string
   // Whether CORS requests may include credentials
   corsAllowCredentials() bool
-  // Maximum number of requests per second allowed (0 if rate limiting is not configured)
+  // Maximum number of requests per second allowed (null if rate limiting is not configured)
   rateLimitPerSecond() int
   // Rate limiting grouping key (e.g., CLIENT_IP); empty when not configured
   rateLimitKey() string
@@ -9768,6 +10327,14 @@ private oci.apigateway.deployment @defaults("name pathPrefix") {
   routes() []oci.apigateway.deployment.route
   // Creation time
   created time
+  // Principal that created the deployment, from the `Oracle-Tags.CreatedBy` tag
+  //
+  // The value the `CreatedBy` tag default of the `Oracle-Tags` namespace
+  // recorded when the resource was created: the principal name, such as
+  // `<identity domain>/<user name>`, or the OCID of a resource principal.
+  // Null when the tenancy has no such tag default or the tag was removed.
+  // Anyone allowed to tag the resource can change the value.
+  createdBy() string
   // Last update time
   timeUpdated time
   // Free-form tags for resource management
@@ -9776,9 +10343,9 @@ private oci.apigateway.deployment @defaults("name pathPrefix") {
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -9839,9 +10406,15 @@ private oci.apigateway.certificate @defaults("name") {
   // Compartment containing the certificate
   compartment() oci.compartment
   // Subject names secured by the certificate (CN plus SANs)
-  subjectNames []string
+  subjectNames() []string
   // Certificate expiration time
   timeNotValidAfter time
+  // Certificates the gateway presents, parsed
+  //
+  // The leaf certificate followed by its intermediates, exposing subject,
+  // issuer, key algorithm and size, signature algorithm, and validity
+  // window. A certificate that fails to parse is skipped.
+  certificates() []network.certificate
   // Lifecycle state (e.g., CREATING, ACTIVE, UPDATING, DELETING, DELETED, FAILED)
   state string
   // Creation time
@@ -9854,9 +10427,9 @@ private oci.apigateway.certificate @defaults("name") {
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -9910,6 +10483,13 @@ private oci.certificates.certificate @defaults("name") {
   profileType string
   // Current certificate version number
   currentVersion int
+  // Current certificate version, parsed
+  //
+  // The leaf certificate followed by its issuing chain, exposing subject,
+  // issuer, key algorithm and size, signature algorithm, and validity
+  // window. A certificate that fails to parse is skipped. Empty while the
+  // certificate is being created, or after it failed or was deleted.
+  certificates() []network.certificate
   // Whether auto-renewal is enabled (true when a CERTIFICATE_RENEWAL_RULE is present)
   autoRenewalEnabled bool
   // Renewal interval (ISO 8601 duration, e.g., P365D); empty when auto-renewal is not configured
@@ -9950,6 +10530,13 @@ private oci.certificates.certificateAuthority @defaults("name") {
   validityNotAfter time
   // Signing algorithm used by this CA to sign certificates (e.g., SHA256_WITH_RSA)
   signingAlgorithm string
+  // Current CA certificate version, parsed
+  //
+  // The CA certificate followed by its issuing chain, exposing subject,
+  // issuer, key algorithm and size, signature algorithm, and validity
+  // window. A certificate that fails to parse is skipped. Empty while the
+  // CA is being created, or after it failed or was deleted.
+  certificates() []network.certificate
   // KMS key used to encrypt this CA's private material
   kmsKey() oci.kms.key
   // Lifecycle state (e.g., CREATING, ACTIVE, UPDATING, DELETING, DELETED, FAILED, PENDING_DELETION, SCHEDULING_DELETION, CANCELLING_DELETION)
@@ -9972,6 +10559,13 @@ private oci.certificates.caBundle @defaults("name") {
   description string
   // Compartment containing the ca bundle
   compartment() oci.compartment
+  // Trusted CA certificates in the bundle, parsed
+  //
+  // Each certificate exposes subject, issuer, key algorithm and size,
+  // signature algorithm, and validity window. A certificate that fails to
+  // parse is skipped. Empty while the bundle is being created, or after it
+  // failed or was deleted.
+  certificates() []network.certificate
   // Lifecycle state (e.g., CREATING, ACTIVE, UPDATING, DELETING, DELETED, FAILED)
   state string
   // Creation time
@@ -10068,12 +10662,37 @@ private oci.redis.cluster @defaults("name softwareVersion state") {
   discoveryFqdn string
   // Private IP of the sharded cluster discovery endpoint
   discoveryEndpointIpAddress string
+  // IPv6 address of the primary node API endpoint
+  //
+  // Null when the cluster has no IPv6 endpoint.
+  primaryEndpointIpv6Address string
+  // IPv6 address of the replica nodes API endpoint
+  //
+  // Null when the cluster has no IPv6 endpoint.
+  replicasEndpointIpv6Address string
+  // IPv6 address of the sharded cluster discovery endpoint
+  //
+  // Null when the cluster has no IPv6 endpoint.
+  discoveryEndpointIpv6Address string
+  // Nodes of the cluster
+  //
+  // Each entry: {name, privateEndpointFqdn, privateEndpointIpAddress}. Every
+  // node endpoint is a private address in the cluster's subnet.
+  nodes() []dict
   // Cluster lifecycle state (e.g., CREATING, UPDATING, ACTIVE, DELETING, DELETED, FAILED)
   state string
   // Detail message describing the current lifecycle state
   lifecycleDetails string
   // Creation time
   created time
+  // Principal that created the cluster, from the `Oracle-Tags.CreatedBy` tag
+  //
+  // The value the `CreatedBy` tag default of the `Oracle-Tags` namespace
+  // recorded when the resource was created: the principal name, such as
+  // `<identity domain>/<user name>`, or the OCID of a resource principal.
+  // Null when the tenancy has no such tag default or the tag was removed.
+  // Anyone allowed to tag the resource can change the value.
+  createdBy() string
   // Last update time
   timeUpdated time
   // Free-form tags for resource management
@@ -10082,9 +10701,9 @@ private oci.redis.cluster @defaults("name softwareVersion state") {
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -10128,9 +10747,9 @@ private oci.redis.user @defaults("name authenticationType status") {
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -10222,9 +10841,9 @@ private oci.integration.instance @defaults("name integrationInstanceType state n
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -10303,9 +10922,9 @@ private oci.analytics.instance @defaults("name featureSet state networkEndpointT
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -10321,7 +10940,10 @@ private oci.analytics.instance @defaults("name featureSet state networkEndpointT
 // through its `findings`;
 // `sensitiveDataModels` and `sensitiveTypes` make up the data-discovery
 // catalog; `maskingPolicies` defines how sensitive columns are masked;
-// and `configurations` reports per-region service enablement.
+// `auditProfiles` holds each target's audit collection and retention
+// settings; `securityPolicyDeployments` records which security policy is
+// applied to each target; and `configurations` reports per-region service
+// enablement.
 oci.dataSafe {
   // Per-region Data Safe service enablement records, with the URL, lifecycle state, and global settings of each region where Data Safe has been turned on
   configurations() []oci.dataSafe.configuration
@@ -10337,6 +10959,10 @@ oci.dataSafe {
   sensitiveTypes() []oci.dataSafe.sensitiveType
   // Masking policies that define how columns are masked during a sensitive-data masking job
   maskingPolicies() []oci.dataSafe.maskingPolicy
+  // Audit profiles that control audit collection and retention for each target database and target database group
+  auditProfiles() []oci.dataSafe.auditProfile
+  // Security policy deployments that apply a security policy to a target database or target database group
+  securityPolicyDeployments() []oci.dataSafe.securityPolicyDeployment
 }
 
 // Oracle Data Safe service enablement configuration for a single region
@@ -10416,9 +11042,9 @@ private oci.dataSafe.targetDatabase @defaults("displayName databaseType lifecycl
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -10675,6 +11301,172 @@ private oci.dataSafe.finding @defaults("title severity category") {
   lifecycleDetails string
   // Time the severity of the finding was last updated
   timeUpdated time
+}
+
+// Oracle Data Safe audit profile
+//
+// Audit collection and retention settings of one target database or target
+// database group. `onlineMonths` and `offlineMonths` are the retention periods
+// in force, `isOverrideGlobalRetentionSetting` whether they were set here
+// rather than inherited, and `onlineMonthsSource`, `offlineMonthsSource` and
+// `paidUsageSource` name where each setting comes from. `isPaidUsageEnabled`
+// says whether collection continues past the free monthly limit, so a target
+// without it stops collecting audit records once `auditCollectedVolume`
+// reaches that limit. `auditTrails` lists the trails collecting records for
+// the profile with the status of each.
+private oci.dataSafe.auditProfile @defaults("displayName targetType lifecycleState region") {
+  // OCID of the audit profile
+  id string
+  // Compartment containing the audit profile
+  compartment() oci.compartment
+  // OCI region the audit profile is hosted in
+  region string
+  // Display name of the audit profile
+  displayName string
+  // Description of the audit profile
+  description string
+  // Whether the profile belongs to a target database (TARGET_DATABASE) or a target database group (TARGET_DATABASE_GROUP)
+  targetType string
+  // Target database the profile belongs to
+  //
+  // Null for a target database group profile, or when the target is not
+  // readable.
+  targetDatabase() oci.dataSafe.targetDatabase
+  // OCID of the target database group the profile belongs to
+  //
+  // Null for a target database profile.
+  targetDatabaseGroupId string
+  // Whether paid usage is enabled, continuing audit collection past the free monthly limit
+  isPaidUsageEnabled bool
+  // Whether the paid usage setting here overrides the global and target group settings
+  isOverrideGlobalPaidUsage bool
+  // Months audit records are kept online
+  onlineMonths int
+  // Months audit records are kept in offline archive
+  offlineMonths int
+  // Whether the retention settings here override the global and target group settings
+  isOverrideGlobalRetentionSetting bool
+  // Global setting or target database group the online retention is taken from
+  onlineMonthsSource() string
+  // Global setting or target database group the offline retention is taken from
+  offlineMonthsSource() string
+  // Global setting or target database group the paid usage setting is taken from
+  paidUsageSource() string
+  // Whether audit collection continues on a member's audit trail after the member leaves the target database group
+  //
+  // Only set on target database group profiles; null on a target database profile.
+  isAuditTrailCollectionContinuedAfterMemberRemoval() bool
+  // Audit records collected in the current calendar month
+  //
+  // Records of the Data Safe service account are not counted.
+  auditCollectedVolume int
+  // Audit trails collecting records for the profile
+  auditTrails() []oci.dataSafe.auditTrail
+  // Lifecycle state (CREATING, UPDATING, ACTIVE, DELETING, FAILED, NEEDS_ATTENTION, DELETED)
+  lifecycleState string
+  // Details of the current lifecycle state
+  lifecycleDetails string
+  // Time the audit profile was created
+  created time
+  // Time the audit profile was last updated
+  timeUpdated time
+  // Free-form tags on the audit profile
+  freeformTags map[string]string
+  // Defined tags on the audit profile
+  definedTags map[string]map[string]string
+}
+
+// Oracle Data Safe audit trail
+private oci.dataSafe.auditTrail @defaults("displayName status") {
+  // OCID of the audit trail
+  id string
+  // Display name of the audit trail
+  displayName string
+  // Description of the audit trail
+  description string
+  // Target database the trail collects audit records from
+  targetDatabase() oci.dataSafe.targetDatabase
+  // Collection status (for example COLLECTING, IDLE, STOPPED, NOT_STARTED, STOPPED_NEEDS_ATTN, STOPPED_FAILED)
+  //
+  // Anything other than COLLECTING, IDLE, RECOVERING or RETRYING means audit
+  // records are not being collected from the trail.
+  status string
+  // Location of the trail on the target database, for example UNIFIED_AUDIT_TRAIL
+  trailLocation string
+  // Whether the trail is read from a database table (TABLE) or from audit files (FILE)
+  trailSource string
+  // Whether records are purged from the target database once Data Safe has collected them
+  isAutoPurgeEnabled bool
+  // Date from which audit records are collected
+  auditCollectionStart time
+  // Time audit records were last collected
+  lastCollected time
+  // Lifecycle state (for example ACTIVE, INACTIVE, NEEDS_ATTENTION, FAILED)
+  lifecycleState string
+  // Details of the current lifecycle state
+  lifecycleDetails string
+  // Time the audit trail was created
+  created time
+  // Time the audit trail was last updated
+  timeUpdated time
+}
+
+// Oracle Data Safe security policy deployment
+//
+// Deployment of a security policy (SQL firewall and unified audit policies)
+// to one target database or target database group. `securityPolicyId` and
+// `securityPolicyName` identify the policy deployed, `deployed` when it was
+// last pushed to the target, and `overridePolicyConditions` the policy
+// conditions the target may override at deployment, for example
+// UNIFIED_AUDIT_POLICY, where the conditions set on the target replace those
+// of the policy.
+private oci.dataSafe.securityPolicyDeployment @defaults("displayName lifecycleState region") {
+  // OCID of the security policy deployment
+  id string
+  // Compartment containing the deployment
+  compartment() oci.compartment
+  // OCI region the deployment is hosted in
+  region string
+  // Display name of the deployment
+  displayName string
+  // Description of the deployment
+  description string
+  // Whether the deployment is for a target database (TARGET_DATABASE) or a target database group (TARGET_DATABASE_GROUP)
+  targetType string
+  // Target database the policy is deployed to
+  //
+  // Null for a target database group deployment, or when the target is not
+  // readable.
+  targetDatabase() oci.dataSafe.targetDatabase
+  // OCID of the target database group the policy is deployed to
+  //
+  // Null for a target database deployment.
+  targetDatabaseGroupId string
+  // OCID of the deployed security policy
+  securityPolicyId string
+  // Display name of the deployed security policy
+  //
+  // Null when the policy could not be listed.
+  securityPolicyName string
+  // Policy conditions the target may override during deployment
+  //
+  // For example UNIFIED_AUDIT_POLICY. Empty when the deployment enforces the
+  // policy as defined.
+  overridePolicyConditions []string
+  // Lifecycle state (CREATING, UPDATING, DEPLOYED, PENDING_DEPLOYMENT, NEEDS_ATTENTION, FAILED, DELETING, DELETED)
+  lifecycleState string
+  // Details of the current lifecycle state
+  lifecycleDetails string
+  // Time the security policy was last deployed
+  deployed time
+  // Time the deployment was created
+  created time
+  // Time the deployment was last updated
+  timeUpdated time
+  // Free-form tags on the deployment
+  freeformTags map[string]string
+  // Defined tags on the deployment
+  definedTags map[string]map[string]string
 }
 
 // Oracle Cloud Vulnerability Scanning Service
@@ -11654,7 +12446,9 @@ private oci.ai.agents.tool @defaults("name toolType state") {
 // configuration), `models` and `modelVersionSets` are the model catalog,
 // `modelDeployments` are the models served as HTTP endpoints (with their
 // endpoint URL and logging configuration), and `jobs` and `pipelines`
-// are the batch and orchestration workloads.
+// are the batch and orchestration workloads. `schedules` are the recurring
+// triggers that start those workloads unattended, and `jobRuns` and
+// `pipelineRuns` are their recent executions.
 oci.ai.dataScience {
   // Data Science projects
   projects() []oci.ai.dataScience.project
@@ -11670,6 +12464,18 @@ oci.ai.dataScience {
   jobs() []oci.ai.dataScience.job
   // Pipelines
   pipelines() []oci.ai.dataScience.pipeline
+  // Schedules that start jobs, pipelines, and ML application triggers
+  schedules() []oci.ai.dataScience.schedule
+  // Most recent job runs
+  //
+  // At most the 100 most recently created runs of each region and
+  // compartment. Older runs are left out.
+  jobRuns() []oci.ai.dataScience.jobRun
+  // Most recent pipeline runs
+  //
+  // At most the 100 most recently accepted runs of each region and
+  // compartment. Older runs are left out.
+  pipelineRuns() []oci.ai.dataScience.pipelineRun
   // Private endpoints that place notebook sessions and model deployments in a customer subnet
   privateEndpoints() []oci.ai.dataScience.privateEndpoint
 }
@@ -11753,6 +12559,10 @@ private oci.ai.dataScience.notebookSession @defaults("name state") {
   //
   // Null when the session is not reached through a private endpoint.
   privateEndpoint() oci.ai.dataScience.privateEndpoint
+  // Public keys, in OpenSSH format, that may open an SSH connection to the session
+  sshPublicKeys() []string
+  // Ports of the session exposed over its URL, keyed by URI path prefix
+  portMappings() map[string]int
   // URL used to access the session
   notebookSessionUrl string
   // Lifecycle state (e.g., CREATING, ACTIVE, DELETING, DELETED, FAILED, INACTIVE, UPDATING)
@@ -12050,6 +12860,186 @@ private oci.ai.dataScience.pipeline @defaults("name state") {
   definedTags map[string]map[string]string
 }
 
+// Oracle Cloud Infrastructure (OCI) Data Science schedule
+//
+// Recurring trigger that starts Data Science work without anyone acting.
+// Select a schedule by its OCID, for example
+// `oci.ai.dataScience.schedule(id: "ocid1.datascienceschedule.oc1...")`.
+// The schedule reports who created it, when it fires (a cron expression, an
+// interval, or an iCalendar recurrence), what it starts, and when it last ran
+// and runs next. The parameters, environment variables, and commands passed to
+// the started work are not included.
+private oci.ai.dataScience.schedule @defaults("name state triggerType") {
+  init(id? string)
+  // Schedule OCID
+  id string
+  // Schedule display name
+  name string
+  // Description of the schedule
+  description() string
+  // Compartment containing the schedule
+  compartment() oci.compartment
+  // Project the schedule belongs to
+  project() oci.ai.dataScience.project
+  // OCID of the principal that created the schedule
+  //
+  // This is the creator. The API reports no identity that the started work
+  // runs as.
+  createdBy string
+  // IAM user that created the schedule
+  //
+  // Null when the schedule was created by a principal that is not an IAM user,
+  // for example a resource principal, and when the user is no longer in the
+  // tenancy.
+  createdByUser() oci.identity.user
+  // Lifecycle state (e.g., CREATING, ACTIVE, INACTIVE, UPDATING, DELETING, DELETED, FAILED)
+  state string
+  // Detail message describing the current lifecycle state
+  lifecycleDetails() string
+  // Kind of trigger that fires the schedule
+  //
+  // One of CRON, INTERVAL, or ICAL. A kind this provider does not know is
+  // reported as the API names it. Null when the API reports no trigger.
+  triggerType string
+  // Cron expression of a CRON trigger, null for other kinds
+  cronExpression string
+  // Number of frequency units between two runs of an INTERVAL trigger
+  //
+  // Counted in the unit intervalFrequency names. Null for other kinds.
+  interval int
+  // Unit of the interval, HOURLY or DAILY, null for other kinds
+  intervalFrequency string
+  // Recurrence rule of an ICAL trigger, null for other kinds
+  //
+  // An RFC 5545 rule.
+  icalRecurrence string
+  // When the trigger starts to apply
+  //
+  // Null when none is set, in which case the trigger applies from the creation
+  // of the schedule.
+  triggerStartsAt time
+  // When the trigger stops, null when the schedule never expires
+  triggerEndsAt time
+  // Kind of work the schedule starts
+  //
+  // One of CREATE_JOB_RUN, CREATE_PIPELINE_RUN, or
+  // INVOKE_ML_APPLICATION_PROVIDER_TRIGGER. A kind this provider does not know
+  // is reported as the API names it. Null when the API reports no action.
+  actionType() string
+  // OCID of the job, pipeline, or ML application instance view acted on
+  //
+  // Still names a target that was deleted. Null when the kind of action is not
+  // known.
+  targetId() string
+  // Job the schedule runs
+  //
+  // Null when the schedule starts another kind of work, and when the job is not
+  // among the jobs that can be listed, for example because it was deleted.
+  job() oci.ai.dataScience.job
+  // Pipeline the schedule runs
+  //
+  // Null when the schedule starts another kind of work, and when the pipeline
+  // is not among the pipelines that can be listed, for example because it was
+  // deleted.
+  pipeline() oci.ai.dataScience.pipeline
+  // When the schedule last ran, null when it has not run
+  lastRunAt() time
+  // What the last run did, null when the schedule has not run
+  lastRunDetails() string
+  // When the schedule runs next, null when no further run is planned
+  nextRunAt() time
+  // Creation time
+  created time
+  // Last update time
+  timeUpdated time
+  // Free-form tags for resource management
+  freeformTags map[string]string
+  // Defined tags for governance and cost tracking
+  definedTags map[string]map[string]string
+}
+
+// Oracle Cloud Infrastructure (OCI) Data Science job run
+//
+// One execution of a Data Science job: who created it, which job it ran,
+// and when it was accepted, started, and finished. Parameters, environment
+// variables, and log output are not included.
+private oci.ai.dataScience.jobRun @defaults("name state startedAt") {
+  // Job run OCID
+  id string
+  // Job run display name
+  name string
+  // Compartment containing the job run
+  compartment() oci.compartment
+  // Project the job run belongs to
+  project() oci.ai.dataScience.project
+  // Job the run executes
+  //
+  // Null when the job is not among the jobs that can be listed, for
+  // example because it was deleted after the run.
+  job() oci.ai.dataScience.job
+  // OCID of the principal that created the job run
+  createdBy string
+  // IAM user that created the job run
+  //
+  // Null when the job run was created by a principal that is not an IAM user,
+  // for example a resource principal, and when the user is no longer in the
+  // tenancy.
+  createdByUser() oci.identity.user
+  // Lifecycle state (e.g., ACCEPTED, IN_PROGRESS, FAILED, SUCCEEDED, CANCELING, CANCELED, DELETED, NEEDS_ATTENTION)
+  state string
+  // When the run was accepted
+  acceptedAt time
+  // When the run started, null when it has not started
+  startedAt time
+  // When the run finished, null when it has not finished
+  finishedAt time
+  // Free-form tags for resource management
+  freeformTags map[string]string
+  // Defined tags for governance and cost tracking
+  definedTags map[string]map[string]string
+}
+
+// Oracle Cloud Infrastructure (OCI) Data Science pipeline run
+//
+// One execution of a Data Science pipeline: who created it, which pipeline it ran,
+// and when it was accepted, started, and finished. Parameters, environment
+// variables, and log output are not included.
+private oci.ai.dataScience.pipelineRun @defaults("name state startedAt") {
+  // Pipeline run OCID
+  id string
+  // Pipeline run display name
+  name string
+  // Compartment containing the pipeline run
+  compartment() oci.compartment
+  // Project the pipeline run belongs to
+  project() oci.ai.dataScience.project
+  // Pipeline the run executes
+  //
+  // Null when the pipeline is not among the pipelines that can be listed, for
+  // example because it was deleted after the run.
+  pipeline() oci.ai.dataScience.pipeline
+  // OCID of the principal that created the pipeline run
+  createdBy string
+  // IAM user that created the pipeline run
+  //
+  // Null when the pipeline run was created by a principal that is not an IAM user,
+  // for example a resource principal, and when the user is no longer in the
+  // tenancy.
+  createdByUser() oci.identity.user
+  // Lifecycle state (e.g., ACCEPTED, IN_PROGRESS, FAILED, SUCCEEDED, CANCELING, CANCELED, DELETED)
+  state string
+  // When the run was accepted
+  acceptedAt time
+  // When the run started, null when it has not started
+  startedAt time
+  // When the run finished, null when it has not finished
+  finishedAt time
+  // Free-form tags for resource management
+  freeformTags map[string]string
+  // Defined tags for governance and cost tracking
+  definedTags map[string]map[string]string
+}
+
 // Oracle Cloud Infrastructure (OCI) Data Science private endpoint
 //
 // Private access point in a customer subnet through which Data Science
@@ -12301,6 +13291,14 @@ private oci.ai.generativeAi.endpoint @defaults("name state") {
   lifecycleDetails string
   // Creation time
   created time
+  // Principal that created the endpoint, from the `Oracle-Tags.CreatedBy` tag
+  //
+  // The value the `CreatedBy` tag default of the `Oracle-Tags` namespace
+  // recorded when the resource was created: the principal name, such as
+  // `<identity domain>/<user name>`, or the OCID of a resource principal.
+  // Null when the tenancy has no such tag default or the tag was removed.
+  // Anyone allowed to tag the resource can change the value.
+  createdBy() string
   // Last update time
   timeUpdated time
   // Free-form tags for resource management
@@ -12309,9 +13307,9 @@ private oci.ai.generativeAi.endpoint @defaults("name state") {
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -13271,9 +14269,9 @@ private oci.artifacts.containerRepository @defaults("name isPublic imageCount") 
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
   // Repository type
   //
@@ -13362,9 +14360,9 @@ private oci.artifacts.containerImage @defaults("name digest state") {
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -13386,11 +14384,14 @@ private oci.artifacts.containerImageSignature @defaults("name signingAlgorithm")
   image() oci.artifacts.containerImage
   // Vault key the signature was produced with
   kmsKey() oci.kms.key
-  // Version of the vault key used
+  // Version of the vault key used, as an identifier
   //
-  // Reported as an identifier because a key version is reachable only through
-  // the key that owns it, which `kmsKey` resolves.
-  kmsKeyVersionId string
+  // Deprecated in favor of kmsKeyVersion, which resolves the key version.
+  kmsKeyVersionId @maturity("deprecated") @replaced_by("oci.artifacts.containerImageSignature.kmsKeyVersion") string
+  // Version of the vault key the signature was produced with
+  //
+  // Null when the key or the version cannot be read.
+  kmsKeyVersion() oci.kms.keyVersion
   // How the signature was produced
   //
   // One of SHA_224_RSA_PKCS_PSS, SHA_256_RSA_PKCS_PSS,
@@ -13410,9 +14411,9 @@ private oci.artifacts.containerImageSignature @defaults("name signingAlgorithm")
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -13716,9 +14717,9 @@ private oci.delegateAccessControl.delegationControl @defaults("name resourceType
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -13753,9 +14754,9 @@ private oci.delegateAccessControl.delegationSubscription @defaults("name subscri
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -13816,9 +14817,9 @@ private oci.delegateAccessControl.accessRequest @defaults("name resourceName sta
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -13855,9 +14856,9 @@ private oci.delegateAccessControl.serviceProvider @defaults("name serviceProvide
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -13906,9 +14907,9 @@ private oci.apiAccessControl.privilegedApiControl @defaults("name resourceType n
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -13966,9 +14967,9 @@ private oci.apiAccessControl.privilegedApiRequest @defaults("name resourceName s
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -14034,9 +15035,9 @@ private oci.lockbox.lockbox @defaults("name lockboxPartner state") {
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -14075,9 +15076,9 @@ private oci.lockbox.approvalTemplate @defaults("name autoApprovalState state") {
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -14121,9 +15122,9 @@ private oci.lockbox.accessRequest @defaults("name state accessDuration") {
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -14868,7 +15869,8 @@ private oci.cloudGuard.managedList @defaults("name listType feedProvider") {
 // A session of a bastion, keyed by its OCID: managed SSH to an instance, port
 // forwarding to a private IP address and port, or dynamic port forwarding
 // (a SOCKS proxy into the target subnet), with its target, operating system
-// user, time to live, and state.
+// user, time to live, expiry, state, and the type and fingerprint of the SSH
+// public key allowed to use it.
 private oci.bastion.session @defaults("name sessionType state") {
   // Session OCID
   id string
@@ -14890,4 +15892,50 @@ private oci.bastion.session @defaults("name sessionType state") {
   targetUser string
   // Creation time
   created time
+  // Message describing the lifecycle state
+  //
+  // The service's explanation of the current state, such as the reason a
+  // session failed. Null when the service reports none.
+  stateDetails string
+  // Last update time
+  //
+  // Null when the service reports none.
+  updatedAt time
+  // Time the session expires
+  //
+  // The creation time plus the time to live. A session in the ACTIVE state
+  // whose expiry is still ahead is a tunnel that can be used right now, for
+  // example `sessions.where(state == "ACTIVE" && expiresAt > time.now)`. Null
+  // when the service reports no creation time or no time to live.
+  expiresAt time
+  // Display name of the target resource
+  //
+  // The name of the instance the session connects to, as recorded on the
+  // session. Null when the target is an IP address or a domain name, or the
+  // session is dynamic port forwarding.
+  targetDisplayName string
+  // Fully qualified domain name the session connects to
+  //
+  // Null unless a port forwarding session names its target by domain name.
+  targetFqdn string
+  // User name for connecting to the bastion
+  //
+  // The user name of the SSH connection to the bastion itself, which is not
+  // the operating system user on the target. Null when the service reports
+  // none.
+  bastionUserName() string
+  // Algorithm of the SSH public key of the session
+  //
+  // The key algorithm named in the OpenSSH public key registered for the
+  // session, for example ssh-rsa or ssh-ed25519. Only the public half of the
+  // key pair is ever read; the private key stays with the person who opened
+  // the session. Null when the key does not parse.
+  sshPublicKeyType() string
+  // SHA-256 fingerprint of the SSH public key of the session
+  //
+  // The fingerprint in the form OpenSSH prints, `SHA256:` followed by the
+  // unpadded base64 digest, which identifies the key pair that may use the
+  // session and matches the same key across sessions. A fingerprint of a
+  // public key is not a secret. Null when the key does not parse.
+  sshPublicKeyFingerprint() string
 }

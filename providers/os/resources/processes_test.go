@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -9,8 +9,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/spf13/afero"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/os/connection/mock"
@@ -158,4 +160,83 @@ func TestIndexSockets(t *testing.T) {
 		3: {Data: []int64{30}},
 	})
 	assert.Equal(t, map[int64]*mqlProcess{10: p1, 11: p1}, res)
+}
+
+// Synthetic: a container image has no processes. Without the check the Linux
+// process manager failed on the missing /proc and the scan logged it as a
+// warning for every image.
+func TestProcessesListWithoutRunningSystem(t *testing.T) {
+	pf := &inventory.Platform{Name: "alpine", Family: []string{"linux", "unix", "os"}}
+	procs := &mqlProcesses{MqlRuntime: memFSRuntimeOn(t, afero.NewMemMapFs(), pf)}
+
+	_, err := procs.list()
+	assert.ErrorIs(t, err, llx.ErrNotApplicable)
+}
+
+func TestProcessSelinuxContext(t *testing.T) {
+	rocky := &inventory.Asset{
+		Platform: &inventory.Platform{Name: "rocky", Version: "9.5", Family: []string{"redhat", "linux", "unix"}},
+	}
+	newProcess := func(t *testing.T, files map[string]*mock.MockFileData) *mqlProcess {
+		conn, err := mock.New(0, rocky, mock.WithData(&mock.TomlData{Files: files}))
+		require.NoError(t, err)
+		rt := &plugin.Runtime{Connection: conn, Resources: &syncx.Map[plugin.Resource]{}}
+		res, err := CreateResource(rt, "process", map[string]*llx.RawData{
+			"pid":        llx.IntData(812),
+			"state":      llx.StringData("sleeping"),
+			"executable": llx.StringData("sshd"),
+			"command":    llx.StringData("/usr/sbin/sshd -D"),
+		})
+		require.NoError(t, err)
+		return res.(*mqlProcess)
+	}
+
+	// Measured: Rocky Linux 9.9 (enforcing), sshd's context, 2026-12-15.
+	p := newProcess(t, map[string]*mock.MockFileData{
+		"/sys/fs/selinux/enforce": {Content: "1"},
+		"/proc/812/attr/current":  {Content: "system_u:system_r:sshd_t:s0-s0:c0.c1023\x00"},
+	})
+	ctx := p.GetSelinuxContext()
+	require.NoError(t, ctx.Error)
+	require.NotNil(t, ctx.Data)
+	assert.Equal(t, "sshd_t", ctx.Data.Type.Data)
+	assert.Equal(t, "s0-s0:c0.c1023", ctx.Data.Level.Data)
+
+	// Synthetic: an AppArmor host has the same file with AppArmor's label, and no selinuxfs.
+	// (Measured on Amazon Linux 2, which has no LSM: no selinuxfs, and the file reads EINVAL.)
+	p = newProcess(t, map[string]*mock.MockFileData{
+		"/proc/812/attr/current": {Content: "unconfined\n"},
+	})
+	ctx = p.GetSelinuxContext()
+	require.NoError(t, ctx.Error)
+	assert.Nil(t, ctx.Data)
+	assert.True(t, p.SelinuxContext.IsNull())
+}
+
+// Synthetic: accounts for the user IDs in the macOS ps fixture, which has
+// root processes. The users are looked up in the cached list.
+func TestProcessUser(t *testing.T) {
+	rt := newMacosProcessRuntime(t)
+	root := &mqlUser{
+		Name: plugin.TValue[string]{Data: "root", State: plugin.StateIsSet},
+		Uid:  plugin.TValue[int64]{Data: 0, State: plugin.StateIsSet},
+	}
+	seedUsersCache(t, rt, root)
+
+	proc := &mqlProcess{MqlRuntime: rt}
+	proc.Pid = plugin.TValue[int64]{Data: 1, State: plugin.StateIsSet}
+	user := proc.GetUser()
+	require.NoError(t, user.Error)
+	assert.Same(t, root, user.Data)
+
+	set := plugin.TValue[string]{Data: "x", State: plugin.StateIsSet}
+	for name, uid := range map[string]*int64{"no user ID": nil, "no such account": new(int64(4242))} {
+		t.Run(name, func(t *testing.T) {
+			proc := &mqlProcess{MqlRuntime: rt, State: set, Executable: set, Command: set}
+			proc.uid = uid
+			user := proc.GetUser()
+			require.NoError(t, user.Error)
+			assert.True(t, user.IsNull())
+		})
+	}
 }

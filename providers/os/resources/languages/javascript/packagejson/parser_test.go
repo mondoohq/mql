@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package packagejson
@@ -262,8 +262,8 @@ func TestPackageJson(t *testing.T) {
 		{
 			Fixture: "./testdata/workspaces.json",
 			Expected: packageJson{
-				Name: "workspace-example",
-				// we do not parse workspaces so it should be empty
+				Name:       "workspace-example",
+				Workspaces: workspacesField{"./packages/*"},
 			},
 		},
 		{

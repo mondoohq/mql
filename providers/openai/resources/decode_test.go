@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -7,7 +7,7 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/openai/openai-go/v3"
+	"github.com/openai/openai-go/v4"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -416,6 +416,19 @@ func TestMapProjectResidency(t *testing.T) {
 	args := mapProject(p)
 	assert.Equal(t, "EU_STORAGE_PROCESSING", args["residency"].Value,
 		"a project pinned to a region must report that region, not the SDK's typed wrapper")
+}
+
+func TestMapProjectCyberAccessProgram(t *testing.T) {
+	decode := func(t *testing.T, payload string) any {
+		t.Helper()
+		var p openai.Project
+		require.NoError(t, json.Unmarshal([]byte(payload), &p))
+		return mapProject(p)["cyberAccessProgram"].Value
+	}
+	// Synthetic: value from the API reference; no target showed this.
+	assert.Equal(t, "daybreak_red", decode(t, `{"id":"proj_0001","access_programs":{"cyber":"daybreak_red"}}`))
+	// Synthetic: a response without the block; no target showed this.
+	assert.Nil(t, decode(t, `{"id":"proj_0001"}`), "an unreported access program must not read as an empty one")
 }
 
 // A project with no residency configuration must read as null. The SDK types

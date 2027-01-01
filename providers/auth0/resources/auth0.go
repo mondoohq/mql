@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -182,6 +182,35 @@ func mapString(m map[string]any, key string) *string {
 		return &v
 	}
 	return nil
+}
+
+// mapStrings extracts a list of strings from a loosely typed JSON map,
+// returning nil when the key is absent or not a list. Non-string elements are
+// skipped.
+func mapStrings(m map[string]any, key string) []any {
+	if m == nil {
+		return nil
+	}
+	list, ok := m[key].([]any)
+	if !ok {
+		return nil
+	}
+	res := make([]any, 0, len(list))
+	for _, v := range list {
+		if s, ok := v.(string); ok {
+			res = append(res, s)
+		}
+	}
+	return res
+}
+
+// stringListData converts a list from mapStrings into an MQL string list,
+// preserving nil as null.
+func stringListData(v []any) *llx.RawData {
+	if v == nil {
+		return llx.NilData
+	}
+	return llx.ArrayData(v, types.String)
 }
 
 // extraProperties is implemented by SDK types that keep the response keys they

@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 package config
 
@@ -14,10 +14,12 @@ var Config = plugin.Provider{
 	// A connection reports the concrete kind through ConnectRes.Root.
 	Root:    "cloudflare",
 	ID:      "go.mondoo.com/mql/providers/cloudflare",
-	Version: "14.7.0",
-	// Every root carries `asset`, which core owns (ADR 042).
+	Version: "14.11.2",
+	// Every root carries `asset`, which core owns (ADR 042). Parsed
+	// certificates are network.certificate resources.
 	Requires: []plugin.ProviderDep{
 		{ID: "go.mondoo.com/mql/providers/core", Name: "core", MinVersion: "13.0.0"},
+		{ID: "go.mondoo.com/mql/providers/network", Name: "network", MinVersion: "13.0.0"},
 	},
 	ConnectionTypes: []string{provider.DefaultConnectionType},
 	Platforms:       connection.Platforms,
@@ -33,7 +35,9 @@ Examples:
   cnspec scan cloudflare --token <access_token>
 
 Notes:
-  If you set the CLOUDFLARE_TOKEN environment variable, you can omit the token flag.
+  If you set the CLOUDFLARE_API_TOKEN environment variable, you can omit the token flag.
+  Without either, the provider uses the login of the wrangler CLI (wrangler login).
+  CLOUDFLARE_TOKEN is deprecated and will be removed in Mondoo 16.
 `,
 			Discovery: []string{
 				connection.DiscoveryAll,
@@ -46,7 +50,7 @@ Notes:
 					Long:    "token",
 					Type:    plugin.FlagType_String,
 					Default: "",
-					Desc:    "Cloudflare API token for authentication",
+					Desc:    "Cloudflare API token for authentication (defaults to CLOUDFLARE_API_TOKEN, then the wrangler login)",
 				},
 			},
 		},

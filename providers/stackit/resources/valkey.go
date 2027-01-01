@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -104,6 +104,9 @@ func initStackitValkeyInstance(runtime *plugin.Runtime, args map[string]*llx.Raw
 		return args, nil, nil
 	}
 	id, ok := idArg(args, "id")
+	if !ok {
+		id, ok = conn(runtime).AssetObjectID("valkey")
+	}
 	if !ok {
 		return nil, nil, fmt.Errorf("stackit.valkey.instance requires an id")
 	}

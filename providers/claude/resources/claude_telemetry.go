@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -24,8 +24,8 @@ func (r *mqlClaudeOrganization) telemetryDestinations() ([]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	destinations, err := collectCursorPages(client.Beta.Organization.TelemetryDestinations.List(
-		context.Background(), anthropic.BetaOrganizationTelemetryDestinationListParams{Limit: anthropic.Int(100)}))
+	destinations, err := collectCursorPages(client.Organization.TelemetryDestinations.List(
+		context.Background(), anthropic.OrganizationTelemetryDestinationListParams{Limit: anthropic.Int(100)}))
 	if err != nil {
 		return nil, classifyAdminError(fmt.Errorf("listing telemetry destinations: %w", err), endpointUnavailable)
 	}
@@ -45,7 +45,7 @@ func (r *mqlClaudeOrganization) telemetryDestinations() ([]any, error) {
 // telemetryDestinationArgs maps a telemetry destination onto resource
 // arguments. Endpoint URLs lose their userinfo, query and fragment, which can
 // carry a credential; header values are never returned by the API.
-func telemetryDestinationArgs(d anthropic.BetaTelemetryDestination) map[string]*llx.RawData {
+func telemetryDestinationArgs(d anthropic.TelemetryDestination) map[string]*llx.RawData {
 	headerNames := make([]any, 0, len(d.HeaderNames))
 	for _, h := range d.HeaderNames {
 		headerNames = append(headerNames, h)
@@ -61,24 +61,31 @@ func telemetryDestinationArgs(d anthropic.BetaTelemetryDestination) map[string]*
 		maxContentBytes = llx.IntData(d.Traces.MaxContentBytes)
 	}
 
+	// The API no longer sends top-level delivery results, so the deprecated
+	// fields read the traces results.
+	traces := d.DeliveryHealth.Traces
+
 	return map[string]*llx.RawData{
-		"__id":              llx.StringData(d.ID),
-		"id":                llx.StringData(d.ID),
-		"displayName":       llx.StringDataPtr(nullableString(d.DisplayName)),
-		"endpointUrl":       llx.StringDataPtr(nullableString(endpointWithoutCredentials(d.EndpointURL))),
-		"headerNames":       llx.ArrayData(headerNames, types.String),
-		"state":             llx.StringDataPtr(nullableString(d.State.Type)),
-		"disabledReason":    disabledReason,
-		"tracesEnabled":     llx.BoolData(d.Traces.Enabled),
-		"tracesContentMode": llx.StringDataPtr(nullableString(string(d.Traces.ContentMode))),
-		"tracesEndpointUrl": llx.StringDataPtr(nullableString(endpointWithoutCredentials(d.Traces.EndpointURL))),
-		"maxContentBytes":   maxContentBytes,
-		"workspaceScope":    llx.StringDataPtr(nullableString(d.Workspaces.Type)),
-		"lastError":         llx.StringDataPtr(nullableString(d.DeliveryHealth.LastError)),
-		"lastErrorAt":       llx.TimeDataPtr(nullableTime(d.DeliveryHealth.LastErrorAt)),
-		"lastSuccessAt":     llx.TimeDataPtr(nullableTime(d.DeliveryHealth.LastSuccessAt)),
-		"createdAt":         llx.TimeDataPtr(nullableTime(d.CreatedAt)),
-		"updatedAt":         llx.TimeDataPtr(nullableTime(d.UpdatedAt)),
+		"__id":                llx.StringData(d.ID),
+		"id":                  llx.StringData(d.ID),
+		"displayName":         llx.StringDataPtr(nullableString(d.DisplayName)),
+		"endpointUrl":         llx.StringDataPtr(nullableString(endpointWithoutCredentials(d.EndpointURL))),
+		"headerNames":         llx.ArrayData(headerNames, types.String),
+		"state":               llx.StringDataPtr(nullableString(d.State.Type)),
+		"disabledReason":      disabledReason,
+		"tracesEnabled":       llx.BoolData(d.Traces.Enabled),
+		"tracesContentMode":   llx.StringDataPtr(nullableString(string(d.Traces.ContentMode))),
+		"tracesEndpointUrl":   llx.StringDataPtr(nullableString(endpointWithoutCredentials(d.Traces.EndpointURL))),
+		"maxContentBytes":     maxContentBytes,
+		"workspaceScope":      llx.StringDataPtr(nullableString(d.Workspaces.Type)),
+		"lastError":           llx.StringDataPtr(nullableString(traces.LastError)),
+		"lastErrorAt":         llx.TimeDataPtr(nullableTime(traces.LastErrorAt)),
+		"lastSuccessAt":       llx.TimeDataPtr(nullableTime(traces.LastSuccessAt)),
+		"tracesLastError":     llx.StringDataPtr(nullableString(traces.LastError)),
+		"tracesLastErrorAt":   llx.TimeDataPtr(nullableTime(traces.LastErrorAt)),
+		"tracesLastSuccessAt": llx.TimeDataPtr(nullableTime(traces.LastSuccessAt)),
+		"createdAt":           llx.TimeDataPtr(nullableTime(d.CreatedAt)),
+		"updatedAt":           llx.TimeDataPtr(nullableTime(d.UpdatedAt)),
 	}
 }
 
@@ -115,8 +122,8 @@ func (r *mqlClaudeOrganizationTelemetryDestination) workspaces() ([]any, error) 
 	if err != nil {
 		return nil, err
 	}
-	listed, err := collectCursorPages(client.Beta.Organization.TelemetryDestinations.Workspaces.List(
-		context.Background(), r.Id.Data, anthropic.BetaOrganizationTelemetryDestinationWorkspaceListParams{Limit: anthropic.Int(100)}))
+	listed, err := collectCursorPages(client.Organization.TelemetryDestinations.Workspaces.List(
+		context.Background(), r.Id.Data, anthropic.OrganizationTelemetryDestinationWorkspaceListParams{Limit: anthropic.Int(100)}))
 	if err != nil {
 		return nil, classifyAdminError(fmt.Errorf("listing workspaces of telemetry destination %s: %w", r.Id.Data, err), parentMissing)
 	}

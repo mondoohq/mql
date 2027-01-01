@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 // The black-box MQL suite: every test here drives a real query through the
@@ -303,6 +303,27 @@ func TestListResource_Assertions(t *testing.T) {
 	})
 }
 
+// Mapping a list of resources that turns out to be empty gives an empty list
+// of what the block gives, as mapping a full one does: its first element is a
+// null of that type, and what the type has can be asked of it.
+func TestResource_MapOfAnEmptyListKeepsItsType(t *testing.T) {
+	none := "users.where(uid > 99999)"
+	x := testutils.InitTester(testutils.LinuxMock())
+	x.TestSimple(t, []testutils.SimpleTest{
+		{Code: none + ".map(name)", ResultIndex: 0, Expectation: []any{}},
+		{Code: none + ".map(name).unique", ResultIndex: 0, Expectation: []any{}},
+		{Code: none + ".map(name).first == null", ResultIndex: 1, Expectation: true},
+		{Code: none + ".map(name).first != null", ResultIndex: 1, Expectation: false},
+		{Code: none + `.map(name).first == "root"`, ResultIndex: 1, Expectation: false},
+		{Code: none + `.map(name).last == ""`, ResultIndex: 1, Expectation: false},
+		{Code: none + ".map(uid).first > 0", ResultIndex: 1, Expectation: false},
+		{Code: none + ".map(uid).unique.length == 0", ResultIndex: 1, Expectation: true},
+		// and one that is not empty is what it was
+		{Code: "users.where(uid == 0).map(name).first == \"root\"", ResultIndex: 1, Expectation: true},
+		{Code: "users.where(uid == 0).map(name).unique", ResultIndex: 0, Expectation: []any{"root"}},
+	})
+}
+
 // duplicates(field) returns every user that shares its uid or gid with another
 // user, for every duplicated value: the recording has two users with UID 0
 // (root, toor) and two with UID 4251, and gid groups 0, 1001 and 4251 (alice
@@ -471,6 +492,44 @@ func TestDict_Ordering(t *testing.T) {
 				})
 			}
 		}
+	}
+}
+
+// A null that comes out of + - * / has the type of the operation, so that
+// what follows it is found: a comparison of a null string is false, it is not
+// an error about a time.
+func TestNullResultsHaveTheTypeOfTheOperation(t *testing.T) {
+	doc := `parse.json(content: '{"n": 1}').params`
+	x := testutils.InitTester(testutils.LinuxMock())
+	for _, query := range []string{
+		// a string that is not there: the shell of root in this recording
+		`user(uid: 0).shell + "x" == "x"`,
+		`"x" + user(uid: 0).shell == "x"`,
+		`(user(uid: 0).shell + "x").length == 1`,
+		doc + `["missing"] + "x" == "x"`,
+		// numbers out of a dict that are not there
+		doc + `["missing"] + 1 == 1`,
+		doc + `["missing"] - 1 < 1`,
+		doc + `["missing"] * 2 == 2`,
+		doc + `["missing"] / 2 == 2`,
+		doc + `["missing"] + 1.5 == 1.5`,
+		`1 + ` + doc + `["missing"] == 1`,
+		`1 - ` + doc + `["missing"] > 1`,
+		`2 * ` + doc + `["missing"] == 2`,
+		`1.5 + ` + doc + `["missing"] == 1.5`,
+		`1.5 / ` + doc + `["missing"] == 1.5`,
+	} {
+		t.Run(query, func(t *testing.T) {
+			answered := false
+			for _, res := range x.TestQuery(t, query) {
+				require.NoError(t, res.Data.Error)
+				if res.Data.Type == types.Bool {
+					assert.Equal(t, false, res.Data.Value)
+					answered = true
+				}
+			}
+			assert.True(t, answered, "no answer")
+		})
 	}
 }
 
@@ -900,6 +959,22 @@ func TestDict_Methods_Map(t *testing.T) {
 	})
 }
 
+// A map has no order of its own. What `keys` and `values` give is in the
+// order of the keys, the same on every run, and the two go together.
+func TestDict_KeysAndValuesComeInTheOrderOfTheKeys(t *testing.T) {
+	doc := `parse.json(content: '{"m": {"d": 4, "b": 2, "e": 5, "a": 1, "c": 3}}').params["m"]`
+	x := testutils.InitTester(testutils.LinuxMock())
+	for range 20 {
+		x.TestSimple(t, []testutils.SimpleTest{
+			{Code: doc + ".keys", ResultIndex: 0, Expectation: []any{"a", "b", "c", "d", "e"}},
+			{Code: doc + ".values", ResultIndex: 0, Expectation: []any{float64(1), float64(2), float64(3), float64(4), float64(5)}},
+			{Code: doc + ".keys.first", ResultIndex: 0, Expectation: "a"},
+			{Code: doc + ".values.last", ResultIndex: 0, Expectation: float64(5)},
+			{Code: "sshd.config.params.keys.first", ResultIndex: 0, Expectation: "AddressFamily"},
+		})
+	}
+}
+
 func TestDict_Methods_Array(t *testing.T) {
 	p := "parse.json('/dummy.array.json')."
 
@@ -933,6 +1008,23 @@ func TestDict_Methods_Array(t *testing.T) {
 			Code:        p + "params.where(-1).last",
 			Expectation: nil,
 		},
+	})
+}
+
+// What `flat` gives for a list out of a dict is a list like any other: it can
+// be filtered, mapped, counted and put next to other values.
+func TestDict_FlatGivesAList(t *testing.T) {
+	doc := `parse.json(content: '{"l": [1, 2, 3], "n": [[1, 2], [3], []], "s": ["a", "b"]}').params`
+	x := testutils.InitTester(testutils.LinuxMock())
+	x.TestSimple(t, []testutils.SimpleTest{
+		{Code: doc + `["n"].flat`, ResultIndex: 0, Expectation: []any{float64(1), float64(2), float64(3)}},
+		{Code: doc + `["n"].flat.length`, ResultIndex: 0, Expectation: int64(3)},
+		{Code: doc + `["l"].flat.any(_ == 1.0)`, ResultIndex: 1, Expectation: true},
+		{Code: doc + `["l"].flat.all(_ > 0)`, ResultIndex: 1, Expectation: true},
+		{Code: doc + `["n"].flat.where(_ > 1)`, ResultIndex: 0, Expectation: []any{float64(2), float64(3)}},
+		{Code: doc + `["n"].flat.map(_ == 3)`, ResultIndex: 0, Expectation: []any{false, false, true}},
+		{Code: doc + `["s"].flat.contains("b")`, ResultIndex: 1, Expectation: true},
+		{Code: doc + `["s"].flat.first`, ResultIndex: 0, Expectation: "a"},
 	})
 }
 
@@ -3270,22 +3362,22 @@ func TestParseIniMissingFile(t *testing.T) {
 		{
 			Code:        `parse.ini("/etc/security/pwquality.conf").content`,
 			ResultIndex: 0,
-			Expectation: "",
+			Expectation: nil,
 		},
 		{
 			Code:        `parse.ini("/etc/security/pwquality.conf").sections`,
 			ResultIndex: 0,
-			Expectation: map[string]any{},
+			Expectation: nil,
 		},
 		{
 			Code:        `parse.ini("/etc/security/pwquality.conf").params`,
 			ResultIndex: 0,
-			Expectation: map[string]any{},
+			Expectation: nil,
 		},
 		{
 			Code:        `parse.ini("/etc/audit/does-not-exist.conf").params`,
 			ResultIndex: 0,
-			Expectation: map[string]any{},
+			Expectation: nil,
 		},
 	})
 }

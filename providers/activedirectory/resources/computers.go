@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -25,6 +25,16 @@ func parseADGeneralizedTime(s string) time.Time {
 		return time.Time{}
 	}
 	return t.UTC()
+}
+
+// timeData returns a time, or null for the zero time, which stands for a
+// timestamp the directory does not hold (a password that was never set, an
+// account that never logged on) or that the scan account may not read.
+func timeData(t time.Time) *llx.RawData {
+	if t.IsZero() {
+		return llx.NilData
+	}
+	return llx.TimeData(t)
 }
 
 func (a *mqlActivedirectoryComputer) id() (string, error) {
@@ -73,7 +83,9 @@ func (a *mqlActivedirectory) computers() ([]any, error) {
 	for _, entry := range result {
 		samAccountName := connection.GetStringAttr(entry, "sAMAccountName")
 		dn := connection.GetStringAttr(entry, "distinguishedName")
-		uac := parseInt64Attr(connection.GetStringAttr(entry, "userAccountControl"))
+		// A scan account that may not read userAccountControl gets no value;
+		// the flags are then null, not "enabled with no flags".
+		uac := parseUAC(connection.GetStringAttr(entry, "userAccountControl"))
 
 		// Use dNSHostName as the display name, falling back to sAMAccountName.
 		name := connection.GetStringAttr(entry, "dNSHostName")
@@ -114,11 +126,6 @@ func (a *mqlActivedirectory) computers() ([]any, error) {
 		}
 
 		isStale := daysSinceLastLogon >= 0 && daysSinceLastLogon > 90
-
-		enabled := !uacHasFlag(uac, UACAccountDisable)
-		unconstrainedDelegation := uacHasFlag(uac, UACTrustedForDelegation)
-		isDomainController := uacHasFlag(uac, UACServerTrustAccount)
-		protocolTransition := uacHasFlag(uac, UACTrustedToAuthForDelegation)
 
 		// Constrained delegation
 		delegateTargets := connection.GetStringSliceAttr(entry, "msDS-AllowedToDelegateTo")
@@ -167,29 +174,29 @@ func (a *mqlActivedirectory) computers() ([]any, error) {
 				"name":                         llx.StringData(name),
 				"distinguishedName":            llx.StringData(dn),
 				"sid":                          llx.StringData(sid),
-				"enabled":                      llx.BoolData(enabled),
+				"enabled":                      uacEnabledData(uac),
 				"operatingSystem":              llx.StringData(osName),
 				"operatingSystemVersion":       llx.StringData(osVersion),
 				"operatingSystemServicePack":   llx.StringData(osSP),
-				"pwdLastSet":                   llx.TimeData(pwdLastSet),
-				"lastLogonTimestamp":           llx.TimeData(lastLogon),
-				"whenCreated":                  llx.TimeData(whenCreated),
+				"pwdLastSet":                   timeData(pwdLastSet),
+				"lastLogonTimestamp":           timeData(lastLogon),
+				"whenCreated":                  timeData(whenCreated),
 				"passwordAgeDays":              llx.IntData(passwordAgeDays),
 				"daysSinceLastLogon":           llx.IntData(daysSinceLastLogon),
 				"isStale":                      llx.BoolData(isStale),
-				"userAccountControl":           llx.IntData(uac),
-				"unconstrainedDelegation":      llx.BoolData(unconstrainedDelegation),
+				"userAccountControl":           llx.IntDataPtr(uac),
+				"unconstrainedDelegation":      uacFlagData(uac, UACTrustedForDelegation),
 				"constrainedDelegation":        llx.BoolData(constrainedDelegation),
 				"constrainedDelegationTargets": llx.ArrayData(delegateTargetsRaw, types.String),
 				"rbcd":                         llx.BoolData(rbcd),
 				"rbcdPrincipals":               llx.ArrayData(rbcdPrincipalsRaw, types.String),
 				"servicePrincipalNames":        llx.ArrayData(spnsRaw, types.String),
 				"lapsEnabled":                  llx.BoolData(lapsEnabled),
-				"lapsExpirationTime":           llx.TimeData(lapsExpirationTime),
+				"lapsExpirationTime":           timeData(lapsExpirationTime),
 				"description":                  llx.StringData(desc),
 				"ouPath":                       llx.StringData(ouPath),
-				"isDomainController":           llx.BoolData(isDomainController),
-				"protocolTransition":           llx.BoolData(protocolTransition),
+				"isDomainController":           uacFlagData(uac, UACServerTrustAccount),
+				"protocolTransition":           uacFlagData(uac, UACTrustedToAuthForDelegation),
 			})
 		if err != nil {
 			return nil, err

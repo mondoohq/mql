@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -18,10 +18,14 @@ type mqlCockroachdbBackupScheduleInternal struct {
 // encryptedBackupOption matches the BACKUP options that encrypt a backup.
 var encryptedBackupOption = regexp.MustCompile(`(?i)\b(encryption_passphrase|kms)\s*=`)
 
+// quotedText matches string literals and quoted identifiers.
+var quotedText = regexp.MustCompile(`'(?:[^'\\]|\\.|'')*'|"(?:[^"]|"")*"`)
+
 // isEncryptedBackup reports whether a BACKUP statement writes encrypted
-// backups.
+// backups. Quoted text is left out, because a destination URI can have a kms
+// parameter of its own.
 func isEncryptedBackup(statement string) bool {
-	return encryptedBackupOption.MatchString(statement)
+	return encryptedBackupOption.MatchString(quotedText.ReplaceAllString(statement, "''"))
 }
 
 func (r *mqlCockroachdbCluster) backupSchedules() ([]any, error) {
@@ -29,7 +33,7 @@ func (r *mqlCockroachdbCluster) backupSchedules() ([]any, error) {
 		command->>'backup_statement', next_run, created
 		FROM [SHOW SCHEDULES] WHERE command->>'backup_statement' IS NOT NULL ORDER BY id`)
 	if err != nil {
-		return nil, refused(err, "admin role (SELECT ON system.scheduled_jobs)")
+		return nil, refused(err, "VIEWJOB")
 	}
 	defer rows.Close()
 
@@ -59,7 +63,7 @@ func (r *mqlCockroachdbCluster) backupSchedules() ([]any, error) {
 		list = append(list, res)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, refused(err, "admin role (SELECT ON system.scheduled_jobs)")
+		return nil, refused(err, "VIEWJOB")
 	}
 	return list, nil
 }

@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package llx
@@ -9,6 +9,8 @@ import (
 	"errors"
 	"math"
 	"testing"
+	"time"
+	"unicode"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -58,6 +60,27 @@ func TestRawDataJson_nevertime(t *testing.T) {
 	require.True(t, json.Valid(res.Bytes()))
 }
 
+// Synthetic: a time the RFC 3339 format has no form for; no target showed
+// this. The other values of the list must stay.
+func TestRawDataJson_yearAbove9999(t *testing.T) {
+	late := time.Date(10000, 1, 1, 0, 0, 0, 0, time.UTC)
+	early := time.Date(2024, 1, 2, 3, 4, 5, 0, time.UTC)
+	want := `["2024-01-02T03:04:05Z","10000-01-01T00:00:00Z"]`
+	assert.Equal(t, want, string(ArrayData([]any{&early, &late}, types.Time).JSON("", nil)))
+	assert.Equal(t, want, string(DictData([]any{early, late}).JSON("", nil)))
+}
+
+// Synthetic: the score kinds; the vector is an example, no target showed it.
+func TestRawDataJson_score(t *testing.T) {
+	cvss, err := scoreString("CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H")
+	require.NoError(t, err)
+	for want, value := range map[string]any{
+		`80`: []byte{scoreTypeMondoo, 80}, `"9.80 (CVSSv3)"`: cvss, `null`: []byte{},
+	} {
+		assert.Equal(t, want, string((&RawData{Type: types.Score, Value: value}).JSON("", nil)))
+	}
+}
+
 func TestRawDataJson_duration(t *testing.T) {
 	const mins = 60         // 1 minute in seconds
 	const hours = 60 * mins // 1 hour in seconds
@@ -67,6 +90,16 @@ func TestRawDataJson_duration(t *testing.T) {
 	require.NoError(t, rawDataJSON(types.Time, &dur, "", &CodeBundle{}, &res))
 	require.Equal(t, res.String(), "\"4 days 13 hours 42 minutes\"")
 	require.True(t, json.Valid(res.Bytes()))
+}
+
+func TestRawDataJson_epochTime(t *testing.T) {
+	// Measured: ubuntu:tenacious (Ubuntu 27.04 daily, 2026-12-10) records its
+	// image config "created" as 1970-01-01T00:00:00Z, and docker.image
+	// createdAt exported "719528 days".
+	epoch := time.Unix(0, 0).UTC()
+	var res bytes.Buffer
+	require.NoError(t, rawDataJSON(types.Time, &epoch, "", &CodeBundle{}, &res))
+	require.Equal(t, "\"1970-01-01T00:00:00Z\"", res.String())
 }
 
 func TestRawDataJson_Umlauts(t *testing.T) {
@@ -296,4 +329,45 @@ func TestRawDataJson_shadowEntryBlock(t *testing.T) {
 	var got map[string]any
 	require.NoError(t, json.Unmarshal(res.Bytes(), &got))
 	assert.Equal(t, map[string]any{"user": "root", "maxdays": float64(99999), "inactivedays": "Infinity"}, got)
+}
+
+// Synthetic: DEL, the C1 range, and the characters just outside of it, in every
+// place a string can be.
+func TestRawDataJson_controlCharacters(t *testing.T) {
+	value := "a\x7f\u0080\u009b2J\u009f\u00a0é\u20ac\u0430"
+	bundle := &CodeBundle{Labels: &Labels{Labels: map[string]string{"abc": value}}}
+
+	for name, data := range map[string]*RawData{
+		"string":  StringData(value),
+		"version": {Type: types.Version, Value: value},
+		"dict":    DictData(map[string]any{value: value}),
+		"map":     MapData(map[string]any{value: value}, types.String),
+		"error":   {Error: errors.New(value)},
+	} {
+		t.Run(name, func(t *testing.T) {
+			field := string(data.JSONfield("abc", bundle))
+			assert.Contains(t, field, `a\u007f\u0080\u009b2J\u009f`+"\u00a0é\u20ac\u0430")
+			for _, r := range field {
+				assert.False(t, unicode.IsControl(r), "%U is not escaped", r)
+			}
+
+			var got map[string]any
+			require.NoError(t, json.Unmarshal([]byte("{"+field+"}"), &got))
+			switch name {
+			case "string", "version":
+				assert.Equal(t, value, got[value])
+			case "error":
+				assert.Equal(t, map[string]any{"error": value}, got[value])
+			default:
+				assert.Equal(t, map[string]any{value: value}, got[value])
+			}
+		})
+	}
+}
+
+// Synthetic: 0xc2 without a continuation byte, which encoding/json never writes.
+// Only 0xc2 followed by 0x80 to 0x9f is a C1 control character.
+func TestEscapeControlJSON_loneLeadByte(t *testing.T) {
+	assert.Equal(t, "\"\xc2a\"", string(escapeControlJSON([]byte("\"\xc2a\""))))
+	assert.Equal(t, `"\u0080"`, string(escapeControlJSON([]byte("\"\xc2\x80\""))))
 }

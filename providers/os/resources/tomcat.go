@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -47,6 +47,10 @@ type mqlTomcatWebappInternal struct {
 }
 
 func initTomcat(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
+	if len(args) == 0 {
+		res, err := discoveredResource(runtime, "tomcat")
+		return nil, res, err
+	}
 	for _, key := range []string{"home", "base"} {
 		if x, ok := args[key]; ok {
 			if _, ok := x.Value.(string); !ok {
@@ -135,7 +139,7 @@ func initTomcatWebxml(runtime *plugin.Runtime, args map[string]*llx.RawData) (ma
 }
 
 func tomcatInstallation(runtime *plugin.Runtime) (*mqlTomcat, error) {
-	raw, err := CreateResource(runtime, "tomcat", map[string]*llx.RawData{})
+	raw, err := discoveredResource(runtime, "tomcat")
 	if err != nil {
 		return nil, err
 	}
@@ -950,7 +954,7 @@ func newTomcatServer(runtime *plugin.Runtime, srv *tomcat.Server, f *mqlFile, id
 		service := srv.Services[i]
 		serviceID := id + "/service/" + strconv.Itoa(i) + "/" + service.Name
 
-		connectors, err := newTomcatConnectors(runtime, service.Connectors, serviceID)
+		connectors, err := newTomcatConnectors(runtime, service.Connectors, serviceID, paths)
 		if err != nil {
 			return nil, err
 		}
@@ -1002,7 +1006,7 @@ func newTomcatListeners(runtime *plugin.Runtime, listeners []tomcat.Listener, ow
 	return res, nil
 }
 
-func newTomcatConnectors(runtime *plugin.Runtime, connectors []tomcat.Connector, ownerID string) ([]any, error) {
+func newTomcatConnectors(runtime *plugin.Runtime, connectors []tomcat.Connector, ownerID string, paths tomcat.Paths) ([]any, error) {
 	res := make([]any, 0, len(connectors))
 	for i := range connectors {
 		c := connectors[i]
@@ -1035,6 +1039,7 @@ func newTomcatConnectors(runtime *plugin.Runtime, connectors []tomcat.Connector,
 		if err != nil {
 			return nil, err
 		}
+		obj.(*mqlTomcatConnector).tlsFiles = tomcat.ConnectorTLSFiles(c, paths)
 		res = append(res, obj)
 	}
 	return res, nil
@@ -1361,4 +1366,41 @@ func (w *mqlTomcatWebapp) exists(filePath string) bool {
 		return false
 	}
 	return fileExistsOn(&afero.Afero{Fs: conn.FileSystem()}, filePath)
+}
+
+// --- connector key material --------------------------------------------------
+
+type mqlTomcatConnectorInternal struct {
+	tlsFiles tomcat.TLSFiles
+}
+
+func (c *mqlTomcatConnector) certificates() ([]any, error) {
+	return certificatesFromFiles(c.MqlRuntime, c.tlsFiles.Certificates)
+}
+
+func (c *mqlTomcatConnector) caCertificates() ([]any, error) {
+	return certificatesFromFiles(c.MqlRuntime, c.tlsFiles.CACertificates)
+}
+
+func (c *mqlTomcatConnector) keystores() ([]any, error) {
+	return javaKeystores(c.MqlRuntime, c.tlsFiles.Keystores)
+}
+
+func (c *mqlTomcatConnector) truststores() ([]any, error) {
+	return javaKeystores(c.MqlRuntime, c.tlsFiles.Truststores)
+}
+
+// javaKeystores returns a java.keystore for each path.
+func javaKeystores(runtime *plugin.Runtime, paths []string) ([]any, error) {
+	res := make([]any, 0, len(paths))
+	for _, p := range paths {
+		ks, err := NewResource(runtime, "java.keystore", map[string]*llx.RawData{
+			"path": llx.StringData(p),
+		})
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, ks)
+	}
+	return res, nil
 }

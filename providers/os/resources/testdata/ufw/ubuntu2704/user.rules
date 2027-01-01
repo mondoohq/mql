@@ -1,0 +1,88 @@
+*filter
+:ufw-user-input - [0:0]
+:ufw-user-output - [0:0]
+:ufw-user-forward - [0:0]
+:ufw-before-logging-input - [0:0]
+:ufw-before-logging-output - [0:0]
+:ufw-before-logging-forward - [0:0]
+:ufw-user-logging-input - [0:0]
+:ufw-user-logging-output - [0:0]
+:ufw-user-logging-forward - [0:0]
+:ufw-after-logging-input - [0:0]
+:ufw-after-logging-output - [0:0]
+:ufw-after-logging-forward - [0:0]
+:ufw-logging-deny - [0:0]
+:ufw-logging-allow - [0:0]
+:ufw-user-limit - [0:0]
+:ufw-user-limit-accept - [0:0]
+### RULES ###
+
+### tuple ### allow any any 0.0.0.0/0 any 0.0.0.0/0 in_lo
+-A ufw-user-input -i lo -j ACCEPT
+
+### tuple ### allow any any 0.0.0.0/0 any 0.0.0.0/0 out_lo
+-A ufw-user-output -o lo -j ACCEPT
+
+### tuple ### deny any any 0.0.0.0/0 any 127.0.0.0/8 in
+-A ufw-user-input -s 127.0.0.0/8 -j DROP
+
+### tuple ### route:allow any any 0.0.0.0/0 any 0.0.0.0/0 in_eth0!out_lo
+-A ufw-user-forward -i eth0 -o lo -j ACCEPT
+
+### tuple ### route:deny tcp 25 0.0.0.0/0 any 0.0.0.0/0 out_eth0
+-A ufw-user-forward -o eth0 -p tcp --dport 25 -j DROP
+
+### tuple ### allow udp 53 0.0.0.0/0 any 0.0.0.0/0 out
+-A ufw-user-output -p udp --dport 53 -j ACCEPT
+
+### tuple ### limit tcp 22 0.0.0.0/0 any 0.0.0.0/0 in
+-A ufw-user-input -p tcp --dport 22 -m conntrack --ctstate NEW -m recent --set
+-A ufw-user-input -p tcp --dport 22 -m conntrack --ctstate NEW -m recent --update --seconds 30 --hitcount 6 -j ufw-user-limit
+-A ufw-user-input -p tcp --dport 22 -j ufw-user-limit-accept
+
+### tuple ### allow udp 123 0.0.0.0/0 123 0.0.0.0/0 in
+-A ufw-user-input -p udp --dport 123 --sport 123 -j ACCEPT
+
+### tuple ### allow tcp 22 0.0.0.0/0 any 0.0.0.0/0 OpenSSH - in
+-A ufw-user-input -p tcp --dport 22 -j ACCEPT -m comment --comment 'dapp_OpenSSH'
+
+### tuple ### allow tcp 22 0.0.0.0/0 any 10.0.0.0/8 OpenSSH - in
+-A ufw-user-input -p tcp --dport 22 -s 10.0.0.0/8 -j ACCEPT -m comment --comment 'dapp_OpenSSH'
+
+### tuple ### allow_log-all tcp 443 0.0.0.0/0 any 0.0.0.0/0 in comment=6874747073
+-A ufw-user-logging-input -p tcp --dport 443 -m limit --limit 3/min --limit-burst 10 -j LOG --log-prefix "[UFW ALLOW] "
+-A ufw-user-logging-input -p tcp --dport 443 -j RETURN
+-A ufw-user-input -p tcp --dport 443 -j ufw-user-logging-input
+-A ufw-user-input -p tcp --dport 443 -j ACCEPT
+
+### tuple ### allow_log tcp 80 0.0.0.0/0 any 0.0.0.0/0 in comment=7765622074c3bc72
+-A ufw-user-logging-input -p tcp --dport 80 -m conntrack --ctstate NEW -m limit --limit 3/min --limit-burst 10 -j LOG --log-prefix "[UFW ALLOW] "
+-A ufw-user-logging-input -p tcp --dport 80 -j RETURN
+-A ufw-user-input -p tcp --dport 80 -j ufw-user-logging-input
+-A ufw-user-input -p tcp --dport 80 -j ACCEPT
+
+### tuple ### allow tcp any 0.0.0.0/0 22 0.0.0.0/0 - OpenSSH in
+-A ufw-user-input -p tcp --sport 22 -j ACCEPT -m comment --comment 'sapp_OpenSSH'
+
+### tuple ### allow tcp 6000:6007 0.0.0.0/0 any 0.0.0.0/0 in
+-A ufw-user-input -p tcp -m multiport --dports 6000:6007 -j ACCEPT
+
+### tuple ### reject tcp 3306 0.0.0.0/0 any 0.0.0.0/0 in_ens5
+-A ufw-user-input -i ens5 -p tcp --dport 3306 -j REJECT --reject-with tcp-reset
+
+### END RULES ###
+
+### LOGGING ###
+-A ufw-after-logging-input -j LOG --log-prefix "[UFW BLOCK] " -m limit --limit 3/min --limit-burst 10
+-A ufw-after-logging-forward -j LOG --log-prefix "[UFW BLOCK] " -m limit --limit 3/min --limit-burst 10
+-I ufw-logging-deny -m conntrack --ctstate INVALID -j RETURN -m limit --limit 3/min --limit-burst 10
+-A ufw-logging-deny -j LOG --log-prefix "[UFW BLOCK] " -m limit --limit 3/min --limit-burst 10
+-A ufw-logging-allow -j LOG --log-prefix "[UFW ALLOW] " -m limit --limit 3/min --limit-burst 10
+### END LOGGING ###
+
+### RATE LIMITING ###
+-A ufw-user-limit -m limit --limit 3/minute -j LOG --log-prefix "[UFW LIMIT BLOCK] "
+-A ufw-user-limit -j REJECT
+-A ufw-user-limit-accept -j ACCEPT
+### END RATE LIMITING ###
+COMMIT

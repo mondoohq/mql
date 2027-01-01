@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -80,6 +80,12 @@ func (a *mqlAzureSubscriptionContainerRegistryServiceRegistry) id() (string, err
 	return a.Id.Data, nil
 }
 
+// roleAssignments lists the role assignments ARM reports for the registry scope.
+// See roleAssignmentsForScope for what that covers.
+func (a *mqlAzureSubscriptionContainerRegistryServiceRegistry) roleAssignments() ([]any, error) {
+	return roleAssignmentsForScope(a.MqlRuntime, a.Id.Data, &a.RoleAssignments)
+}
+
 func initAzureSubscriptionContainerRegistryServiceRegistry(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
 	if len(args) > 1 {
 		return args, nil, nil
@@ -120,10 +126,6 @@ func initAzureSubscriptionContainerRegistryServiceRegistry(runtime *plugin.Runti
 		}
 	}
 
-	if filtered := tagFilteredOut(runtime, ResourceAzureSubscriptionContainerRegistryServiceRegistry, id); filtered != nil {
-		return args, filtered, nil
-	}
-
 	return nil, nil, errors.New("azure container registry does not exist")
 }
 
@@ -160,7 +162,7 @@ func (a *mqlAzureSubscriptionContainerRegistryService) registries() ([]any, erro
 			res = append(res, mqlReg)
 		}
 	}
-	return keepTagMatches(a.MqlRuntime, res), nil
+	return res, nil
 }
 
 func createRegistryResource(runtime *plugin.Runtime, reg *armcontainerregistry.Registry) (*mqlAzureSubscriptionContainerRegistryServiceRegistry, error) {
@@ -235,6 +237,9 @@ func createRegistryResource(runtime *plugin.Runtime, reg *armcontainerregistry.R
 			"loginServer":                      llx.StringDataPtr(props.LoginServer),
 			"creationDate":                     creationDate,
 			"provisioningState":                llx.StringData(provisioningState),
+			"endpointProtocol":                 llx.StringDataPtr(stringEnumPtr(props.EndpointProtocol)),
+			"regionalEndpointsEnabled":         enabledDisabledToBool(props.RegionalEndpoints),
+			"regionalEndpointHostNames":        llx.ArrayData(strPtrsToAny(props.RegionalEndpointHostNames), types.String),
 		})
 	if err != nil {
 		return nil, err
@@ -329,6 +334,63 @@ func (a *mqlAzureSubscriptionContainerRegistryServiceRegistryNetworkRuleSet) ipR
 
 func (a *mqlAzureSubscriptionContainerRegistryServiceRegistryNetworkRuleSetIpRule) id() (string, error) {
 	return a.Id.Data, nil
+}
+
+// enabledDisabledToBool maps the two-state RegionalEndpoints enum onto a bool.
+// An absent value stays null rather than reading as disabled.
+func enabledDisabledToBool(v *armcontainerregistry.RegionalEndpoints) *llx.RawData {
+	if v == nil {
+		return llx.NilData
+	}
+	return llx.BoolData(strings.EqualFold(string(*v), string(armcontainerregistry.RegionalEndpointsEnabled)))
+}
+
+type mqlAzureSubscriptionContainerRegistryServiceRegistryNetworkRuleSetVirtualNetworkRuleInternal struct {
+	cacheSubnetID string
+}
+
+// virtualNetworkRules returns the subnet rules from the parent registry's
+// cached network rule set.
+func (a *mqlAzureSubscriptionContainerRegistryServiceRegistryNetworkRuleSet) virtualNetworkRules() ([]any, error) {
+	registryID := strings.TrimSuffix(a.Id.Data, "/networkRuleSet")
+	cached, ok := a.MqlRuntime.Resources.Get(ResourceAzureSubscriptionContainerRegistryServiceRegistry + "\x00" + registryID)
+	if !ok {
+		return []any{}, nil
+	}
+	nrs := cached.(*mqlAzureSubscriptionContainerRegistryServiceRegistry).cacheNetworkRuleSet
+	if nrs == nil {
+		return []any{}, nil
+	}
+	return registryVirtualNetworkRulesToMql(a.MqlRuntime, a.Id.Data, nrs.VirtualNetworkRules)
+}
+
+// registryVirtualNetworkRulesToMql builds the rules keyed by the subnet they
+// admit, which is unique within a rule set. A rule without a subnet ID admits
+// nothing and has no stable key, so it is skipped.
+func registryVirtualNetworkRulesToMql(runtime *plugin.Runtime, ruleSetID string, rules []*armcontainerregistry.VirtualNetworkRule) ([]any, error) {
+	res := []any{}
+	for _, rule := range rules {
+		if rule == nil || rule.VirtualNetworkSubnetResourceID == nil || *rule.VirtualNetworkSubnetResourceID == "" {
+			continue
+		}
+		subnetID := *rule.VirtualNetworkSubnetResourceID
+		r, err := CreateResource(runtime, ResourceAzureSubscriptionContainerRegistryServiceRegistryNetworkRuleSetVirtualNetworkRule,
+			map[string]*llx.RawData{
+				"__id":   llx.StringData(ruleSetID + "/virtualNetworkRules/" + strings.ToLower(subnetID)),
+				"action": llx.StringDataPtr(stringEnumPtr(rule.Action)),
+			})
+		if err != nil {
+			return nil, err
+		}
+		mqlRule := r.(*mqlAzureSubscriptionContainerRegistryServiceRegistryNetworkRuleSetVirtualNetworkRule)
+		mqlRule.cacheSubnetID = subnetID
+		res = append(res, mqlRule)
+	}
+	return res, nil
+}
+
+func (a *mqlAzureSubscriptionContainerRegistryServiceRegistryNetworkRuleSetVirtualNetworkRule) subnet() (*mqlAzureSubscriptionNetworkServiceSubnet, error) {
+	return cognitiveServicesResolveSubnet(a.MqlRuntime, &a.Subnet, a.cacheSubnetID)
 }
 
 // policies builds the flattened policies sub-resource from cached data.

@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -152,4 +152,24 @@ func newDomainFederationConfigurationArgs(domainID string, configuration models.
 		"signingCertificateUpdateLastRunDateTime": certificateUpdateLastRun,
 		"systemBrowserEnabledOn":                  llx.ArrayData(systemBrowserEnabledOnList(configuration.GetSystemBrowserEnabledOn()), types.String),
 	}
+}
+
+// certificate parses the current token-signing certificate of the federated
+// provider.
+func (a *mqlMicrosoftDomainFederationConfiguration) certificate() (plugin.Resource, error) {
+	res, err := certificateFromBase64(a.MqlRuntime, a.SigningCertificate.Data, "signing certificate of federation configuration "+a.Id.Data)
+	if err != nil || res != nil {
+		return res, err
+	}
+	return setNullCertificate(&a.Certificate)
+}
+
+// nextCertificate parses the token-signing certificate staged for the next
+// rotation.
+func (a *mqlMicrosoftDomainFederationConfiguration) nextCertificate() (plugin.Resource, error) {
+	res, err := certificateFromBase64(a.MqlRuntime, a.NextSigningCertificate.Data, "next signing certificate of federation configuration "+a.Id.Data)
+	if err != nil || res != nil {
+		return res, err
+	}
+	return setNullCertificate(&a.NextCertificate)
 }

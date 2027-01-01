@@ -1,10 +1,11 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 package resources
 
 import (
 	"context"
 	"fmt"
+	"sort"
 	"time"
 
 	cloudflare "github.com/cloudflare/cloudflare-go/v7"
@@ -93,7 +94,108 @@ func (c *mqlCloudflareOne) gatewayConfiguration() (*mqlCloudflareOneGatewayConfi
 		return nil, err
 	}
 
-	return res.(*mqlCloudflareOneGatewayConfiguration), nil
+	cfg := res.(*mqlCloudflareOneGatewayConfiguration)
+	cfg.cacheInterceptionCertID = interceptionCertID
+	cfg.cacheRegions = s.Regions
+	cfg.parent = c
+	return cfg, nil
+}
+
+// gatewayRegionSetting is one region's TLS decryption override, flattened out
+// of the Gateway configuration's regions map.
+type gatewayRegionSetting struct {
+	Region     string
+	TLSDecrypt *bool
+	// CertificateID is empty when the region names no certificate, or names
+	// the Cloudflare Root CA.
+	CertificateID string
+}
+
+// gatewayRegionSettings flattens the regions map into a list sorted by region
+// key, so the list order is stable across scans.
+func gatewayRegionSettings(in map[string]zero_trust.GatewayConfigurationSettingsRegion) []gatewayRegionSetting {
+	keys := make([]string, 0, len(in))
+	for k := range in {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	out := make([]gatewayRegionSetting, 0, len(keys))
+	for _, k := range keys {
+		r := in[k]
+		item := gatewayRegionSetting{Region: k}
+		if !r.TLSDecrypt.JSON.Enabled.IsNull() && !r.JSON.TLSDecrypt.IsNull() {
+			enabled := r.TLSDecrypt.Enabled
+			item.TLSDecrypt = &enabled
+		}
+		if id := r.Certificate.ID; id != nilUUID {
+			item.CertificateID = id
+		}
+		out = append(out, item)
+	}
+	return out
+}
+
+func (c *mqlCloudflareOneGatewayConfiguration) regionalSettings() ([]any, error) {
+	settings := gatewayRegionSettings(c.cacheRegions)
+	result := make([]any, 0, len(settings))
+	accountID := ""
+	if c.parent != nil {
+		accountID = c.parent.AccountID
+	}
+	for _, rs := range settings {
+		res, err := CreateResource(c.MqlRuntime, ResourceCloudflareOneGatewayConfigurationRegionSetting, map[string]*llx.RawData{
+			"__id":              llx.StringData("cloudflare.one.gatewayConfiguration.regionSetting@" + accountID + "/" + rs.Region),
+			"region":            llx.StringData(rs.Region),
+			"tlsDecryptEnabled": llx.BoolDataPtr(rs.TLSDecrypt),
+		})
+		if err != nil {
+			return nil, err
+		}
+		r := res.(*mqlCloudflareOneGatewayConfigurationRegionSetting)
+		r.cacheCertID = rs.CertificateID
+		r.parent = c.parent
+		result = append(result, r)
+	}
+	return result, nil
+}
+
+type mqlCloudflareOneGatewayConfigurationRegionSettingInternal struct {
+	cacheCertID string
+	parent      *mqlCloudflareOne
+}
+
+// interceptionCertificate resolves the region's interception certificate out
+// of the account's Gateway certificates. It is null when the region names no
+// certificate, or the account does not list it.
+func (c *mqlCloudflareOneGatewayConfigurationRegionSetting) interceptionCertificate() (*mqlCloudflareOneGatewayCertificate, error) {
+	cert, err := findGatewayCertificate(c.parent, c.cacheCertID)
+	if err != nil {
+		return nil, err
+	}
+	if cert == nil {
+		c.InterceptionCertificate.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return cert, nil
+}
+
+// findGatewayCertificate returns the account's Gateway certificate with the
+// given id, or nil when the id is empty or the account does not list it.
+func findGatewayCertificate(parent *mqlCloudflareOne, id string) (*mqlCloudflareOneGatewayCertificate, error) {
+	if id == "" || parent == nil {
+		return nil, nil
+	}
+	certs := parent.GetGatewayCertificates()
+	if certs.Error != nil {
+		return nil, certs.Error
+	}
+	for _, item := range certs.Data {
+		cert, ok := item.(*mqlCloudflareOneGatewayCertificate)
+		if ok && cert.Id.Data == id {
+			return cert, nil
+		}
+	}
+	return nil, nil
 }
 
 // nilUUID is the all-zero UUID Cloudflare returns for a Gateway interception
@@ -389,4 +491,104 @@ func (c *mqlCloudflareOne) dlpProfiles() ([]any, error) {
 	}
 
 	return result, nil
+}
+
+type mqlCloudflareOneGatewayConfigurationInternal struct {
+	// cacheInterceptionCertID is the identifier of the configured interception
+	// certificate, empty when the Cloudflare Root CA is in use.
+	cacheInterceptionCertID string
+	// cacheRegions holds the per-region overrides from the same response.
+	cacheRegions map[string]zero_trust.GatewayConfigurationSettingsRegion
+	// parent resolves the interception certificate through the parent's
+	// gatewayCertificates list, which the runtime caches after the first call.
+	parent *mqlCloudflareOne
+}
+
+// interceptionCertificate resolves the configured interception certificate
+// out of the account's Gateway certificates. It is null when the Cloudflare
+// Root CA handles interception, or when the account does not list the
+// configured certificate.
+func (c *mqlCloudflareOneGatewayConfiguration) interceptionCertificate() (*mqlCloudflareOneGatewayCertificate, error) {
+	cert, err := findGatewayCertificate(c.parent, c.cacheInterceptionCertID)
+	if err != nil {
+		return nil, err
+	}
+	if cert == nil {
+		c.InterceptionCertificate.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return cert, nil
+}
+
+type mqlCloudflareOneGatewayCertificateInternal struct {
+	cachePem string
+}
+
+// gatewayCertificate mirrors a Gateway certificate, decoded via the client's
+// generic Get.
+type gatewayCertificate struct {
+	ID            string     `json:"id"`
+	BindingStatus string     `json:"binding_status"`
+	Certificate   string     `json:"certificate"`
+	Fingerprint   string     `json:"fingerprint"`
+	InUse         bool       `json:"in_use"`
+	IssuerOrg     string     `json:"issuer_org"`
+	IssuerRaw     string     `json:"issuer_raw"`
+	Region        string     `json:"region"`
+	Type          string     `json:"type"`
+	CreatedAt     *time.Time `json:"created_at"`
+	UpdatedAt     *time.Time `json:"updated_at"`
+	UploadedOn    *time.Time `json:"uploaded_on"`
+	ExpiresOn     *time.Time `json:"expires_on"`
+}
+
+func (c *mqlCloudflareOne) gatewayCertificates() ([]any, error) {
+	conn := c.MqlRuntime.Connection.(*connection.CloudflareConnection)
+
+	if c.AccountID == "" {
+		return nil, errNoAccountBound
+	}
+
+	records, err := cfGetPaged[gatewayCertificate](conn, fmt.Sprintf("accounts/%s/gateway/certificates", c.AccountID))
+	if err != nil {
+		return degradedList(err)
+	}
+
+	result := make([]any, 0, len(records))
+	for i := range records {
+		rec := records[i]
+		res, err := CreateResource(c.MqlRuntime, ResourceCloudflareOneGatewayCertificate, map[string]*llx.RawData{
+			"__id":          llx.StringData("cloudflare.one.gatewayCertificate@" + c.AccountID + "/" + rec.ID),
+			"id":            llx.StringData(rec.ID),
+			"type":          llx.StringData(rec.Type),
+			"bindingStatus": llx.StringData(rec.BindingStatus),
+			"inUse":         llx.BoolData(rec.InUse),
+			"issuerOrg":     llx.StringData(rec.IssuerOrg),
+			"issuer":        llx.StringData(rec.IssuerRaw),
+			"fingerprint":   llx.StringData(rec.Fingerprint),
+			"region":        llx.StringData(rec.Region),
+			"createdAt":     llx.TimeDataPtr(rec.CreatedAt),
+			"updatedAt":     llx.TimeDataPtr(rec.UpdatedAt),
+			"uploadedOn":    llx.TimeDataPtr(rec.UploadedOn),
+			"expiresOn":     llx.TimeDataPtr(rec.ExpiresOn),
+		})
+		if err != nil {
+			return nil, err
+		}
+		res.(*mqlCloudflareOneGatewayCertificate).cachePem = rec.Certificate
+		result = append(result, res)
+	}
+	return result, nil
+}
+
+func (c *mqlCloudflareOneGatewayCertificate) certificate() (plugin.Resource, error) {
+	cert, err := firstCertificate(c.MqlRuntime, c.cachePem)
+	if err != nil {
+		return nil, err
+	}
+	if cert == nil {
+		c.Certificate.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return cert, nil
 }

@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -38,14 +38,16 @@ func rightTypeLabel(ace aceEntry) string {
 	}
 
 	switch {
-	case ace.mask&rightGenericAll != 0:
+	case ace.mask&rightGenericAll != 0, ace.mask&rightFullControl == rightFullControl:
 		return "GenericAll"
 	case ace.mask&rightWriteOwner != 0:
 		return "WriteOwner"
 	case ace.mask&rightWriteDACL != 0:
 		return "WriteDACL"
-	case ace.mask&rightGenericWrite != 0:
+	case ace.mask&rightGenericWrite != 0, writesAllProperties(ace):
 		return "GenericWrite"
+	case grantsAllExtendedRights(ace):
+		return "AllExtendedRights"
 	default:
 		return fmt.Sprintf("0x%08x", ace.mask)
 	}
@@ -175,16 +177,11 @@ func scanTargetACL(conn *connection.ActiveDirectoryConnection, target criticalTa
 			switch ace.objectGUID {
 			case guidDSReplicationGetChanges, guidDSReplicationGetChangesAll, guidForceChangePassword:
 				dangerous = true
-			case "": // Empty objectGUID = All Extended Rights (includes replication)
-				if ace.mask&rightDSControlAccess != 0 {
-					dangerous = true
-				}
 			}
-			if !dangerous && hasDangerousRights(ace.mask) {
-				dangerous = true
-			}
-		case 0x00: // Basic ACE
-			dangerous = hasDangerousRights(ace.mask)
+		}
+		// All extended rights include directory replication (DCSync).
+		if hasDangerousACE(ace) || grantsAllExtendedRights(ace) {
+			dangerous = true
 		}
 
 		if !dangerous {

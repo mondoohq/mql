@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package windows
@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"io"
 	"strings"
+
+	"go.mondoo.com/mql/providers/os/resources/powershell"
 )
 
 // SCHEDULED_TASKS projects every registered Task Scheduler task into a stable
@@ -30,6 +32,14 @@ import (
 // Mode and JEA, which is exactly where this resource is used.
 const SCHEDULED_TASKS = `
 $ErrorActionPreference = 'Stop'
+$sids = @{}
+function Get-Sid($n) {
+  if (!$n -or $n -like 'S-1-*') { return $n }
+  if (!$sids.ContainsKey($n)) {
+    $sids[$n] = try { ([Security.Principal.NTAccount]$n.TrimStart('\')).Translate([Security.Principal.SecurityIdentifier]).Value } catch { $null }
+  }
+  $sids[$n]
+}
 Get-ScheduledTask | ForEach-Object {
   $t = $_
   $p = $t.Principal
@@ -47,6 +57,8 @@ Get-ScheduledTask | ForEach-Object {
     Date = $t.Date
     Principal = if ($p) {
       $p | Select-Object UserId, GroupId, DisplayName,
+        @{ Name = 'UserSid'; Expression = { Get-Sid $_.UserId } },
+        @{ Name = 'GroupSid'; Expression = { Get-Sid $_.GroupId } },
         @{ Name = 'LogonType'; Expression = { "$($_.LogonType)" } },
         @{ Name = 'RunLevel'; Expression = { "$($_.RunLevel)" } }
     } else { $null }
@@ -95,9 +107,16 @@ type WindowsScheduledTask struct {
 	Settings           *WindowsScheduledTaskSettings  `json:"Settings"`
 }
 
+// WindowsScheduledTaskPrincipal is the task's principal. UserId and GroupId are
+// account names as Task Scheduler reports them, in the display language of the
+// host (NT-AUTORITÄT\SYSTEM on a German host). UserSid and GroupSid are the
+// same accounts translated to SIDs on the host, empty when the account is unset
+// or does not resolve.
 type WindowsScheduledTaskPrincipal struct {
 	UserId      string `json:"UserId"`
 	GroupId     string `json:"GroupId"`
+	UserSid     string `json:"UserSid"`
+	GroupSid    string `json:"GroupSid"`
 	DisplayName string `json:"DisplayName"`
 	LogonType   string `json:"LogonType"`
 	RunLevel    string `json:"RunLevel"`
@@ -175,24 +194,17 @@ type WindowsScheduledTaskInfo struct {
 // round-trip ("o") for stable parsing.
 func ScheduledTaskInfoScript(taskPath, taskName string) string {
 	var b strings.Builder
-	b.WriteString("Get-ScheduledTaskInfo -TaskPath '")
-	b.WriteString(escapePSSingleQuote(taskPath))
-	b.WriteString("' -TaskName '")
-	b.WriteString(escapePSSingleQuote(taskName))
-	b.WriteString("' | ForEach-Object { [PSCustomObject]@{")
+	b.WriteString("Get-ScheduledTaskInfo -TaskPath ")
+	b.WriteString(powershell.SingleQuote(taskPath))
+	b.WriteString(" -TaskName ")
+	b.WriteString(powershell.SingleQuote(taskName))
+	b.WriteString(" | ForEach-Object { [PSCustomObject]@{")
 	b.WriteString(" LastRunTime = if ($_.LastRunTime) { $_.LastRunTime.ToString('o') } else { $null };")
 	b.WriteString(" NextRunTime = if ($_.NextRunTime) { $_.NextRunTime.ToString('o') } else { $null };")
 	b.WriteString(" LastTaskResult = $_.LastTaskResult;")
 	b.WriteString(" NumberOfMissedRuns = $_.NumberOfMissedRuns")
 	b.WriteString(" } } | ConvertTo-Json")
 	return b.String()
-}
-
-// escapePSSingleQuote escapes a value for inclusion inside a PowerShell
-// single-quoted string literal, where the only metacharacter is the single
-// quote itself (doubled to escape).
-func escapePSSingleQuote(s string) string {
-	return strings.ReplaceAll(s, "'", "''")
 }
 
 // ParseWindowsScheduledTaskInfo decodes the JSON emitted by

@@ -1,0 +1,4 @@
+[
+  {"Name": "restrict-docker-privileged", "Description": "No privileged containers", "Scope": "submit-job",
+   "EnforcementLevel": "hard-mandatory", "CreateIndex": 300, "ModifyIndex": 300}
+]

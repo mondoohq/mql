@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Copyright Mondoo, Inc. 2024, 2026
+# Copyright Mondoo, Inc. 2024, 2027
 # SPDX-License-Identifier: BUSL-1.1
 """Probe (and optionally apply) SDK upgrades for mql providers.
 
@@ -89,6 +89,7 @@ PROVIDER_PREFIXES = {
     "alicloud":       ("github.com/alibabacloud-go/", "github.com/aliyun/"),
     "digitalocean":   ("github.com/digitalocean/godo",),
     "hetzner":        ("github.com/hetznercloud/hcloud-go",),
+    "ovhcloud":       ("github.com/ovh/go-ovh",),
     "openstack":      ("github.com/gophercloud/",),
     "stackit":        ("github.com/stackitcloud/stackit-sdk-go",),
     "hcp":            ("github.com/hashicorp/hcp-sdk-go",),
@@ -119,6 +120,7 @@ PROVIDER_PREFIXES = {
     "databricks":     ("github.com/databricks/databricks-sdk-go",),
     "datadog":        ("github.com/DataDog/",),
     "cloudflare":     ("github.com/cloudflare/cloudflare-go",),
+    "launchdarkly":   ("github.com/launchdarkly/api-client-go",),
     "tailscale":      ("tailscale.com/",),
 
     # --- data platforms ---

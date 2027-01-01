@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package vsimulator
@@ -12,6 +12,8 @@ import (
 	// certificate management) so connections exercising the REST client work
 	// against the simulator, not just the SOAP/vim25 API.
 	_ "github.com/vmware/govmomi/vapi/simulator"
+	// Registers the appliance access endpoints (SSH, shell, DCUI, console CLI).
+	_ "github.com/vmware/govmomi/vapi/appliance/simulator"
 )
 
 const (
@@ -22,7 +24,11 @@ const (
 // start vsphere simulator
 // see https://pkg.go.dev/github.com/vmware/govmomi/simulator#pkg-overview
 func New() (*VsphereSimulator, error) {
-	model := simulator.VPX()
+	return NewModel(simulator.VPX())
+}
+
+// NewModel starts a simulator with the given inventory.
+func NewModel(model *simulator.Model) (*VsphereSimulator, error) {
 	defer model.Remove()
 	err := model.Create()
 	if err != nil {

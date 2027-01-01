@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -254,10 +254,6 @@ func (o *mqlOciApigateway) deployments() ([]any, error) {
 			for i := range items {
 				d := items[i]
 
-				if conn.Filters.IsFilteredOutByTags(d.FreeformTags, d.DefinedTags) {
-					continue
-				}
-
 				var created, updated *time.Time
 				if d.TimeCreated != nil {
 					created = &d.TimeCreated.Time
@@ -510,16 +506,13 @@ func flattenCors(rp *apigateway.ApiSpecificationRequestPolicies) (bool, []any) {
 }
 
 // flattenRateLimiting returns the configured requests-per-second and rate
-// key. nil-safe; missing config yields (0, "").
-func flattenRateLimiting(rp *apigateway.ApiSpecificationRequestPolicies) (int64, string) {
+// key. nil-safe; missing config yields (nil, ""), since a rate of 0 would read
+// as a limit that admits nothing.
+func flattenRateLimiting(rp *apigateway.ApiSpecificationRequestPolicies) (*int, string) {
 	if rp == nil || rp.RateLimiting == nil {
-		return 0, ""
+		return nil, ""
 	}
-	var rate int64
-	if rp.RateLimiting.RateInRequestsPerSecond != nil {
-		rate = int64(*rp.RateLimiting.RateInRequestsPerSecond)
-	}
-	return rate, string(rp.RateLimiting.RateKey)
+	return rp.RateLimiting.RateInRequestsPerSecond, string(rp.RateLimiting.RateKey)
 }
 
 // hasDynamicAuthentication reports whether request-level dynamic
@@ -605,7 +598,11 @@ func (o *mqlOciApigatewayDeployment) rateLimitPerSecond() (int64, error) {
 		return 0, err
 	}
 	rate, _ := flattenRateLimiting(rp)
-	return rate, nil
+	if rate == nil {
+		o.RateLimitPerSecond.State = plugin.StateIsSet | plugin.StateIsNull
+		return 0, nil
+	}
+	return int64(*rate), nil
 }
 
 func (o *mqlOciApigatewayDeployment) rateLimitKey() (string, error) {
@@ -668,12 +665,9 @@ func (o *mqlOciApigateway) certificates() ([]any, error) {
 					notValidAfter = &c.TimeNotValidAfter.Time
 				}
 
-				subjectNames := convert.SliceAnyToInterface(c.SubjectNames)
-
 				mqlInstance, err := createOciResourceInCompartment(o.MqlRuntime, "oci.apigateway.certificate", stringValue(c.CompartmentId), map[string]*llx.RawData{
 					"id":                llx.StringDataPtr(c.Id),
 					"name":              llx.StringDataPtr(c.DisplayName),
-					"subjectNames":      llx.ArrayData(subjectNames, types.String),
 					"timeNotValidAfter": llx.TimeDataPtr(notValidAfter),
 					"state":             llx.StringData(string(c.LifecycleState)),
 					"created":           llx.TimeDataPtr(created),
@@ -685,6 +679,9 @@ func (o *mqlOciApigateway) certificates() ([]any, error) {
 				if err != nil {
 					return nil, err
 				}
+				mqlCert := mqlInstance.(*mqlOciApigatewayCertificate)
+				mqlCert.cacheRegion = region
+				mqlCert.cacheSubjectNames = c.SubjectNames
 				res = append(res, mqlInstance)
 			}
 			return res, nil
@@ -724,6 +721,67 @@ func (o *mqlOciApigatewayCertificate) id() (string, error) {
 
 type mqlOciApigatewayCertificateInternal struct {
 	ociCompartmentRef
+	cacheRegion       string
+	cacheSubjectNames []string
+	detail            ociLazy[*apigateway.Certificate]
+}
+
+// getDetail reads the certificate with GetCertificate, once per certificate.
+// It carries the PEM and intermediates, which the listing never returns, and
+// the subject names, which the listing returns as null.
+func (o *mqlOciApigatewayCertificate) getDetail() (*apigateway.Certificate, error) {
+	return o.detail.get(func() (*apigateway.Certificate, error) {
+		conn := o.MqlRuntime.Connection.(*connection.OciConnection)
+		svc, err := conn.ApiGatewayClient(o.cacheRegion)
+		if err != nil {
+			return nil, err
+		}
+		resp, err := svc.GetCertificate(context.Background(), apigateway.GetCertificateRequest{
+			CertificateId: new(o.Id.Data),
+		})
+		if err != nil {
+			return nil, err
+		}
+		return &resp.Certificate, nil
+	})
+}
+
+func (o *mqlOciApigatewayCertificate) subjectNames() ([]any, error) {
+	names, err := apigatewayCertificateSubjectNames(o.cacheSubjectNames, o.cacheRegion != "", func() ([]string, error) {
+		detail, err := o.getDetail()
+		if err != nil {
+			return nil, err
+		}
+		return detail.SubjectNames, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return convert.SliceAnyToInterface(names), nil
+}
+
+// apigatewayCertificateSubjectNames returns the listing's subject names, or
+// the ones GetCertificate returns when the listing has none. ListCertificates
+// returns subjectNames as null although the SDK marks the field mandatory.
+func apigatewayCertificateSubjectNames(listed []string, canFetch bool, fetch func() ([]string, error)) ([]string, error) {
+	if len(listed) > 0 || !canFetch {
+		return listed, nil
+	}
+	return fetch()
+}
+
+// certificates reads the certificate's PEM, which the listing leaves out, and
+// parses the leaf together with its intermediates.
+func (o *mqlOciApigatewayCertificate) certificates() ([]any, error) {
+	if !ociStateHasContent(o.State.Data) || o.cacheRegion == "" {
+		return []any{}, nil
+	}
+	detail, err := o.getDetail()
+	if err != nil {
+		return nil, err
+	}
+	return ociNetworkCertificates(o.MqlRuntime,
+		ociCertificateBundle(stringValue(detail.Certificate), stringValue(detail.IntermediateCertificates)))
 }
 
 func (o *mqlOciApigatewayDeployment) region() (*mqlOciRegion, error) {
@@ -883,4 +941,9 @@ func (r *ociApiRoute) addHTTPBackend(b apigateway.HttpBackend) {
 	if disabled {
 		*r.IsSslVerifyDisabled = true
 	}
+}
+
+// createdBy reports the principal the Oracle-Tags.CreatedBy tag recorded.
+func (o *mqlOciApigatewayDeployment) createdBy() (string, error) {
+	return ociCreatedByFromTags(o.GetDefinedTags(), &o.CreatedBy)
 }

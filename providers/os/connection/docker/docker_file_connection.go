@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package docker
@@ -92,14 +92,8 @@ func NewDockerfileConnection(_ uint32,
 	filename := filepath.Base(absSrc)
 	conf.Path = absSrc
 
-	asset.Platform = &inventory.Platform{
-		Name:                  "dockerfile",
-		Title:                 "Dockerfile",
-		Family:                []string{"docker"},
-		Kind:                  "code",
-		Runtime:               "docker",
-		TechnologyUrlSegments: []string{"iac", "dockerfile"},
-	}
+	asset.Platform = &inventory.Platform{TechnologyUrlSegments: []string{"iac", "dockerfile"}}
+	shared.DockerfilePlatform.Apply(asset.Platform)
 
 	if url, ok := conf.Options["ssh-url"]; ok {
 		domain, org, repo, err := urlx.ParseGitSshUrl(url)
@@ -127,6 +121,12 @@ func NewDockerfileConnection(_ uint32,
 		conf.PlatformId = platformID
 		asset.PlatformIds = []string{platformID}
 		asset.Name = "Dockerfile " + filename
+	}
+
+	// Labels only: the platform ID stays the one above, so a Dockerfile that
+	// was scanned before remains the same asset.
+	if gc, found := plugin.ReadGitCheckout(absSrc); found {
+		gc.SetLabels(asset)
 	}
 
 	conn := &DockerfileConnection{

@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -52,6 +52,8 @@ type mqlSnowflakeAccountInternal struct {
 	cachedNetworkPolicyIndex memoIndex[*mqlSnowflakeNetworkPolicy]
 	cachedNetworkRuleIndex   memoIndex[*mqlSnowflakeNetworkRule]
 	cachedSecretIndex        memoIndex[*mqlSnowflakeSecret]
+
+	cachedNotificationIntegrationIndex memoIndex[*mqlSnowflakeNotificationIntegration]
 
 	policyAttachmentsOnce      sync.Once
 	cachedPolicyAttachments    *policyAttachments

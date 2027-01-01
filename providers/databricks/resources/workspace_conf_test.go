@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -40,10 +40,12 @@ func TestConfBoolFrom(t *testing.T) {
 			want: false,
 		},
 		{
-			name: "empty value is false, not null",
-			conf: map[string]string{"k": ""},
-			key:  "k",
-			want: false,
+			// Synthetic: a JSON null decodes to the empty string. The key is
+			// unset, which is not the same as off.
+			name:    "empty value is null, not false",
+			conf:    map[string]string{"k": ""},
+			key:     "k",
+			wantNil: true,
 		},
 	}
 

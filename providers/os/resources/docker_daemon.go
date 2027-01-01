@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -11,6 +11,7 @@ import (
 	"maps"
 	"os"
 	"path"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -19,6 +20,7 @@ import (
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers/os/connection/shared"
 	"go.mondoo.com/mql/providers/os/resources/users"
 )
 
@@ -67,11 +69,108 @@ var (
 	}
 )
 
+// Docker Desktop for Mac runs dockerd inside its Linux VM, so dockerd keeps
+// its Linux defaults for the listener and the data root. Its configuration
+// is the per-user file Settings > Docker Engine edits,
+// ~/.docker/daemon.json, which Docker Desktop hands to the VM's dockerd
+// (docs.docker.com/engine/daemon: "Docker Desktop: $HOME/.docker/daemon.json").
+// /etc/docker/daemon.json on the Mac is not read by anything.
+const (
+	dockerDesktopConfigFile = ".docker/daemon.json"
+	dockerDesktopMacBackend = "/Applications/Docker.app/Contents/MacOS/com.docker.backend"
+)
+
 func dockerdPlatformFor(osFamily string) dockerdPlatform {
 	if osFamily == "windows" {
 		return dockerdWindows
 	}
 	return dockerdLinux
+}
+
+// dockerdDarwin is Docker Desktop for Mac's layout for a user whose
+// configuration file is configFile.
+func dockerdDarwin(configFile string) dockerdPlatform {
+	p := dockerdLinux
+	p.configFile = configFile
+	p.binaries = []string{dockerDesktopMacBackend}
+	return p
+}
+
+// dockerDesktopUserCommand lists who runs which program and who is logged in
+// to the desktop, the two ways to tell whose Docker Desktop this is.
+const dockerDesktopUserCommand = "ps -axo uid=,comm= && echo --- && stat -f %u /dev/console"
+
+// parseDockerDesktopUser returns the user Docker Desktop's configuration
+// belongs to, from the output of dockerDesktopUserCommand and the users'
+// homes by uid. That is the user logged in to the desktop, who starts Docker
+// Desktop. A running Docker Desktop backend only confirms it: only the
+// backend at its installed path counts (/Applications/Docker.app, or
+// ~/Applications/Docker.app in its own user's home), since anyone can run a
+// program of that name. Without a console user, the backend's owner is
+// used. It reports false rather than guess when backends run for more than
+// one user, when the backend's owner is not the console user, or when
+// neither is known.
+func parseDockerDesktopUser(out string, homes map[int64]string) (int64, bool) {
+	ps, consoleOut, _ := strings.Cut(out, "---")
+	backends := map[int64]struct{}{}
+	for line := range strings.SplitSeq(ps, "\n") {
+		uidStr, comm, ok := strings.Cut(strings.TrimSpace(line), " ")
+		if !ok {
+			continue
+		}
+		uid, err := strconv.ParseInt(uidStr, 10, 64)
+		if err != nil {
+			continue
+		}
+		comm = strings.TrimSpace(comm)
+		home, hasHome := homes[uid]
+		if comm == dockerDesktopMacBackend || (hasHome && comm == path.Join(home, dockerDesktopMacBackend)) {
+			backends[uid] = struct{}{}
+		}
+	}
+	if len(backends) > 1 {
+		return -1, false
+	}
+	console, err := strconv.ParseInt(strings.TrimSpace(consoleOut), 10, 64)
+	if err == nil && console > 0 {
+		if _, ok := backends[console]; len(backends) == 1 && !ok {
+			return -1, false
+		}
+		return console, true
+	}
+	for uid := range backends {
+		return uid, true
+	}
+	return -1, false
+}
+
+// dockerDesktopConfigPath returns the Docker Desktop configuration file on a
+// Mac: ~/.docker/daemon.json of the user parseDockerDesktopUser names. Other
+// users' files are never used, since any user can write one. It returns ""
+// when that user cannot be determined, as on a mounted disk where no command
+// runs.
+func (d *mqlDockerDaemon) dockerDesktopConfigPath() string {
+	out, ok := runCommandQuiet(d.MqlRuntime, dockerDesktopUserCommand)
+	if !ok {
+		return ""
+	}
+	users, err := targetUserHomes(d.MqlRuntime)
+	if err != nil {
+		log.Debug().Err(err).Msg("docker.daemon> cannot list user homes")
+		return ""
+	}
+	homes := make(map[int64]string, len(users))
+	for _, u := range users {
+		homes[u.uid] = u.home
+	}
+	uid, ok := parseDockerDesktopUser(out, homes)
+	if !ok {
+		return ""
+	}
+	if home, ok := homes[uid]; ok {
+		return path.Join(home, dockerDesktopConfigFile)
+	}
+	return ""
 }
 
 type mqlDockerDaemonInternal struct {
@@ -112,7 +211,11 @@ func (d *mqlDockerDaemon) load() {
 	}
 	d.loaded = true
 	d.cmdline = dockerdCommandLine{settings: map[string]any{}}
-	d.platform = dockerdPlatformFor(runtimeOSFamily(d.MqlRuntime))
+	osFamily := runtimeOSFamily(d.MqlRuntime)
+	d.platform = dockerdPlatformFor(osFamily)
+	if osFamily == "darwin" {
+		d.platform = dockerdDarwin(d.dockerDesktopConfigPath())
+	}
 
 	if proc := findDockerdProcess(d.MqlRuntime); proc != nil {
 		d.installed = true
@@ -127,6 +230,9 @@ func (d *mqlDockerDaemon) load() {
 	if !d.installed {
 		afs := connectionAfs(d.MqlRuntime)
 		for _, p := range append([]string{d.configFilePath()}, d.platform.binaries...) {
+			if p == "" {
+				continue
+			}
 			if ok, _ := afs.Exists(p); ok {
 				d.installed = true
 				break
@@ -189,6 +295,11 @@ func (d *mqlDockerDaemon) process() (*mqlProcess, error) {
 
 func (d *mqlDockerDaemon) configFile() (*mqlFile, error) {
 	d.load()
+	if d.configFilePath() == "" {
+		// Docker Desktop on a Mac whose user cannot be determined
+		d.ConfigFile.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
 	f, err := CreateResource(d.MqlRuntime, "file", map[string]*llx.RawData{
 		"path": llx.StringData(d.configFilePath()),
 	})
@@ -200,6 +311,14 @@ func (d *mqlDockerDaemon) configFile() (*mqlFile, error) {
 
 func (d *mqlDockerDaemon) configuration() (map[string]any, error) {
 	d.load()
+	if d.configFilePath() == "" {
+		if !d.installed {
+			return map[string]any{}, nil
+		}
+		// Reading some user's file instead would let any user decide what
+		// this reports.
+		return nil, errors.New("cannot determine which user's Docker Desktop configuration applies: nobody is logged in to the desktop and no single user runs Docker Desktop, or the user running it is not the one logged in")
+	}
 	f := d.GetConfigFile()
 	if f.Error != nil {
 		return nil, f.Error
@@ -212,7 +331,41 @@ func (d *mqlDockerDaemon) configuration() (map[string]any, error) {
 	if err != nil {
 		return nil, llx.MalformedData(fmt.Errorf("cannot parse %s: %w", f.Data.Path.Data, err))
 	}
-	return mergeDockerDaemonConfig(file, d.cmdline.settings), nil
+	return redactDockerSettings(mergeDockerDaemonConfig(file, d.cmdline.settings)), nil
+}
+
+// redactDockerSettings returns a copy of the daemon's settings without the
+// credentials they can hold: logging driver options such as splunk-token and
+// logentries-token, and passwords in the URL of a proxy, a registry mirror or
+// a logging endpoint.
+func redactDockerSettings(cfg map[string]any) map[string]any {
+	res := redactSettings(cfg)
+
+	// syslog-tls-key names a key file, it does not hold the key.
+	if raw, ok := cfg["log-opts"].(map[string]any); ok {
+		if keyFile, ok := raw["syslog-tls-key"]; ok {
+			res["log-opts"].(map[string]any)["syslog-tls-key"] = keyFile
+		}
+	}
+
+	// daemon.json has the proxies under "proxies", the --http-proxy and
+	// --https-proxy flags set them at the top level.
+	redactDockerProxies(res)
+	if proxies, ok := res["proxies"].(map[string]any); ok {
+		redactDockerProxies(proxies)
+	}
+	return res
+}
+
+// redactDockerProxies redacts the proxies written without a scheme, which
+// dockerd takes as http://. Parsed as they are, the user in
+// "user:password@proxy:3128" would be the scheme.
+func redactDockerProxies(m map[string]any) {
+	for _, key := range []string{"http-proxy", "https-proxy"} {
+		if s, ok := m[key].(string); ok && !strings.Contains(s, "://") {
+			m[key] = strings.TrimPrefix(redactURL("http://"+s), "http://")
+		}
+	}
 }
 
 // parseDockerDaemonJSON decodes a daemon.json. An empty file sets nothing.
@@ -390,7 +543,212 @@ func (d *mqlDockerDaemon) hosts() ([]any, error) {
 	if err != nil {
 		return nil, err
 	}
+	if d.proc == nil && len(dockerStringList(cfg["hosts"])) == 0 {
+		// no command line to read: what docker.service starts dockerd with
+		// says where it listens once it runs, and which socket systemd holds
+		// open for it meanwhile
+		if hosts := d.serviceUnitHosts(); len(hosts) > 0 {
+			return hosts, nil
+		}
+	}
 	return dockerHosts(cfg, d.platform.host), nil
+}
+
+// dockerServiceUnit is the systemd unit Docker's packages run dockerd from.
+const dockerServiceUnit = "docker.service"
+
+// serviceUnitHosts returns the --host flags of the dockerd command line in
+// docker.service's ExecStart, with the unit's drop-ins and environment
+// applied. It returns nil when the target has no such unit or the unit does
+// not start dockerd.
+func (d *mqlDockerDaemon) serviceUnitHosts() []any {
+	if runtimeOSFamily(d.MqlRuntime) == "windows" {
+		return nil
+	}
+	afs := connectionAfs(d.MqlRuntime)
+	argv := systemdServiceArgv(afs, systemdDropInDirs(d.MqlRuntime, afs), dockerServiceUnit)
+	if len(argv) == 0 || !isDockerdExecutable(argv[0]) {
+		return nil
+	}
+	return dockerStringList(parseDockerdCommandLine(strings.Join(argv, " ")).settings["hosts"])
+}
+
+func (d *mqlDockerDaemon) sockets() ([]any, error) {
+	if notInstalled(d, &d.Sockets) {
+		return nil, nil
+	}
+	if runtimeOSFamily(d.MqlRuntime) == "windows" {
+		// dockerd listens on a named pipe and TCP there, neither of them a file
+		return []any{}, nil
+	}
+	hosts := d.GetHosts()
+	if hosts.Error != nil {
+		return nil, hosts.Error
+	}
+	paths, err := dockerSocketPaths(hosts.Data, func() ([]string, error) {
+		return systemdActivationSocketPaths(d.MqlRuntime, dockerServiceUnit)
+	})
+	if err != nil {
+		return nil, err
+	}
+	files, err := socketFiles(d.MqlRuntime, paths)
+	if err != nil {
+		return nil, err
+	}
+	res := make([]any, len(files))
+	for i, f := range files {
+		res[i] = f
+	}
+	return res, nil
+}
+
+// dockerSocketPaths returns the unix socket paths of the addresses dockerd
+// listens on: the path of a unix:// address (dockerd's default socket for a
+// bare "unix://"), and for fd://, the sockets systemd passes in, which
+// unitPaths reads. Other addresses (tcp://, ssh://, npipe://) are not files.
+func dockerSocketPaths(hosts []any, unitPaths func() ([]string, error)) ([]string, error) {
+	defaultSocket := strings.TrimPrefix(dockerdLinux.host, "unix://")
+	res := []string{}
+	seen := map[string]bool{}
+	add := func(p string) {
+		if !seen[p] {
+			seen[p] = true
+			res = append(res, p)
+		}
+	}
+	fdDone := false
+	for _, h := range hosts {
+		host, _ := h.(string)
+		switch {
+		case strings.HasPrefix(host, "unix://"):
+			p := strings.TrimPrefix(host, "unix://")
+			if p == "" {
+				p = defaultSocket
+			}
+			add(p)
+		case strings.HasPrefix(host, "fd://"):
+			if fdDone {
+				continue
+			}
+			fdDone = true
+			paths, err := unitPaths()
+			if err != nil {
+				return nil, err
+			}
+			for _, p := range paths {
+				add(p)
+			}
+		}
+	}
+	return res, nil
+}
+
+// systemdActivationSocketPaths returns the file system paths the socket units
+// that activate a service listen on: the sockets systemd holds open and
+// passes to the service, whether it runs or not. Every socket unit counts,
+// since any of them may name the service in Service=. Ports, IP addresses and
+// abstract sockets are not files and are left out. It is an error when no
+// socket unit activates the service, since the sockets a daemon listening on
+// fd:// gets are unknown then.
+func systemdActivationSocketPaths(runtime *plugin.Runtime, service string) ([]string, error) {
+	all, err := sharedSystemdSockets(runtime)
+	if err != nil {
+		return nil, err
+	}
+	list := all.GetList()
+	if list.Error != nil {
+		return nil, list.Error
+	}
+	paths := []string{}
+	found := false
+	for _, e := range list.Data {
+		socket := e.(*mqlSystemdSocket)
+		activates := socket.GetActivates()
+		if activates.Error != nil {
+			return nil, activates.Error
+		}
+		if !slices.Contains(strings.Fields(activates.Data), service) {
+			continue
+		}
+		found = true
+		addrs := socket.GetListenAddresses()
+		if addrs.Error != nil {
+			return nil, addrs.Error
+		}
+		for _, a := range addrs.Data {
+			if p, _ := a.(string); strings.HasPrefix(p, "/") {
+				paths = append(paths, p)
+			}
+		}
+	}
+	if !found {
+		return nil, llx.NotFound(errors.New("no systemd socket unit activates " + service + ", which is configured to take its sockets from systemd (fd://)"))
+	}
+	return paths, nil
+}
+
+// socketFiles returns the sockets at the given paths, once each: paths that
+// name the same file through a symlink (/var/run/docker.sock and
+// /run/docker.sock) give one entry, under the path with every link resolved.
+func socketFiles(runtime *plugin.Runtime, paths []string) ([]*mqlFile, error) {
+	real := resolveTruststorePaths(runtime.Connection.(shared.Connection), paths)
+	res := []*mqlFile{}
+	seen := map[string]bool{}
+	for _, p := range paths {
+		if r, ok := real[p]; ok && strings.HasPrefix(r, "/") {
+			p = r
+		}
+		if seen[p] {
+			continue
+		}
+		seen[p] = true
+		f, err := socketFile(runtime, p)
+		if err != nil {
+			return nil, err
+		}
+		if f != nil {
+			res = append(res, f)
+		}
+	}
+	return res, nil
+}
+
+// socketFile returns the unix socket at a path a runtime's configuration
+// names, or nil when no socket is there: nothing at all, as when the runtime
+// is not running, or a file of another type, which nothing listens on. A
+// path that cannot be checked is an error, so that an unprivileged scan does
+// not read as a runtime without a socket.
+func socketFile(runtime *plugin.Runtime, p string) (*mqlFile, error) {
+	if !strings.HasPrefix(p, "/") {
+		return nil, llx.MalformedData(fmt.Errorf("socket path %q is not absolute", p))
+	}
+	info, err := connectionAfs(runtime).Stat(p)
+	if err != nil {
+		if isAbsentPath(err) {
+			return nil, nil
+		}
+		return nil, classifyFsError(fmt.Errorf("cannot stat %s: %w", p, err))
+	}
+	if info.Mode()&os.ModeSocket == 0 {
+		return nil, nil
+	}
+	f, err := CreateResource(runtime, "file", map[string]*llx.RawData{
+		"path": llx.StringData(p),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return f.(*mqlFile), nil
+}
+
+// singleSocketFile returns the socket at one path, with its symlinks
+// resolved, or nil when no socket is there.
+func singleSocketFile(runtime *plugin.Runtime, p string) (*mqlFile, error) {
+	files, err := socketFiles(runtime, []string{p})
+	if err != nil || len(files) == 0 {
+		return nil, err
+	}
+	return files[0], nil
 }
 
 // dockerHosts returns the addresses dockerd listens on: the configured ones,
@@ -1064,4 +1422,30 @@ func (c *dockerdCommandLine) subMap(key string) map[string]any {
 		c.settings[key] = m
 	}
 	return m
+}
+
+func (d *mqlDockerDaemon) tlsCertificates() ([]any, error) {
+	return d.settingCertificates(&d.TlsCertificates, "tlscert")
+}
+
+func (d *mqlDockerDaemon) tlsCaCertificates() ([]any, error) {
+	return d.settingCertificates(&d.TlsCaCertificates, "tlscacert")
+}
+
+// settingCertificates parses the certificate file a setting names. Null when
+// dockerd is not installed, empty when the setting is unset or its file does
+// not exist.
+func (d *mqlDockerDaemon) settingCertificates(field *plugin.TValue[[]any], key string) ([]any, error) {
+	if notInstalled(d, field) {
+		return nil, nil
+	}
+	cfg, err := d.settings()
+	if err != nil {
+		return nil, err
+	}
+	p := dockerString(cfg, key, "")
+	if p == "" {
+		return []any{}, nil
+	}
+	return readCertificatesFromPath(d.MqlRuntime, p)
 }

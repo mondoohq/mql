@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -8,11 +8,12 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore"
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore/arm"
-	"github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/cognitiveservices/armcognitiveservices/v3"
+	"github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/cognitiveservices/armcognitiveservices/v4"
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
@@ -546,6 +547,7 @@ func (a *mqlAzureSubscriptionCognitiveServicesServiceAccount) capabilityHosts() 
 				description:              description,
 				provisioningState:        provisioningState,
 				customerSubnetId:         customerSubnetId,
+				publicHosting:            orZero(host.Properties).EnablePublicHostingEnvironment,
 				threadStorageConnections: threadStorage,
 				storageConnections:       storage,
 				vectorStoreConnections:   vectorStore,
@@ -662,22 +664,24 @@ type capabilityHostFields struct {
 	vectorStoreConnections   []any
 	aiServicesConnections    []any
 	tags                     map[string]*string
+	publicHosting            *bool
 	systemData               *armcognitiveservices.SystemData
 }
 
 func newMqlCapabilityHost(runtime *plugin.Runtime, f capabilityHostFields) (*mqlAzureSubscriptionCognitiveServicesServiceAccountCapabilityHost, error) {
 	res, err := CreateResource(runtime, "azure.subscription.cognitiveServicesService.account.capabilityHost", map[string]*llx.RawData{
-		"id":                       llx.StringDataPtr(f.id),
-		"name":                     llx.StringDataPtr(f.name),
-		"kind":                     llx.StringData(f.kind),
-		"description":              llx.StringData(f.description),
-		"provisioningState":        llx.StringData(f.provisioningState),
-		"customerSubnetId":         llx.StringData(f.customerSubnetId),
-		"threadStorageConnections": llx.ArrayData(f.threadStorageConnections, types.String),
-		"storageConnections":       llx.ArrayData(f.storageConnections, types.String),
-		"vectorStoreConnections":   llx.ArrayData(f.vectorStoreConnections, types.String),
-		"aiServicesConnections":    llx.ArrayData(f.aiServicesConnections, types.String),
-		"tags":                     llx.MapData(convert.PtrMapStrToInterface(f.tags), types.String),
+		"id":                              llx.StringDataPtr(f.id),
+		"name":                            llx.StringDataPtr(f.name),
+		"kind":                            llx.StringData(f.kind),
+		"description":                     llx.StringData(f.description),
+		"provisioningState":               llx.StringData(f.provisioningState),
+		"customerSubnetId":                llx.StringData(f.customerSubnetId),
+		"publicHostingEnvironmentEnabled": llx.BoolDataPtr(f.publicHosting),
+		"threadStorageConnections":        llx.ArrayData(f.threadStorageConnections, types.String),
+		"storageConnections":              llx.ArrayData(f.storageConnections, types.String),
+		"vectorStoreConnections":          llx.ArrayData(f.vectorStoreConnections, types.String),
+		"aiServicesConnections":           llx.ArrayData(f.aiServicesConnections, types.String),
+		"tags":                            llx.MapData(convert.PtrMapStrToInterface(f.tags), types.String),
 	})
 	if err != nil {
 		return nil, err
@@ -716,4 +720,48 @@ func (a *mqlAzureSubscriptionCognitiveServicesServiceAccountCapabilityHost) syst
 
 func (a *mqlAzureSubscriptionCognitiveServicesServiceAccountCapabilityHost) customerSubnet() (*mqlAzureSubscriptionNetworkServiceSubnet, error) {
 	return cognitiveServicesResolveSubnet(a.MqlRuntime, &a.CustomerSubnet, a.CustomerSubnetId.Data)
+}
+
+func (a *mqlAzureSubscriptionCognitiveServicesServiceAccountEncryptionScope) key() (*mqlAzureSubscriptionKeyVaultServiceKey, error) {
+	return keyVaultKeyField(a.MqlRuntime, keyVaultKeyURI(a.KeyVaultUri.Data, a.KeyVaultKeyName.Data, a.KeyVaultKeyVersion.Data), &a.Key)
+}
+
+// managedComputeOffer names the offer whose capacity is listed. The API
+// requires one, and has no call that lists the offers. This is the only offer
+// that the SDK and its examples name.
+const managedComputeOffer = "MaaP"
+
+func (a *mqlAzureSubscriptionCognitiveServicesService) managedComputeCapacities() ([]any, error) {
+	conn, err := azureConn(a.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	client, err := armcognitiveservices.NewManagedComputeCapacitiesClient(a.SubscriptionId.Data, conn.Token(), &arm.ClientOptions{
+		ClientOptions: conn.ClientOptions(),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return listPagedWithPermission(a.MqlRuntime, &a.ManagedComputeCapacities, "managed compute capacities",
+		"Microsoft.CognitiveServices/managedComputeCapacities/read",
+		client.NewListPager(managedComputeOffer, nil),
+		func(page armcognitiveservices.ManagedComputeCapacitiesClientListResponse) []*armcognitiveservices.ManagedComputeCapacity {
+			return page.Value
+		},
+		managedComputeCapacityToMql)
+}
+
+func managedComputeCapacityToMql(runtime *plugin.Runtime, c *armcognitiveservices.ManagedComputeCapacity) (plugin.Resource, error) {
+	p := orZero(c.Properties)
+	// One accelerator type is reported once per scope, so the ID alone may not
+	// tell two records apart.
+	id := strings.Join([]string{convert.ToValue(c.ID), convert.ToValue(p.AcceleratorType), convert.ToValue(p.OfferScope), convert.ToValue(p.ScopeID)}, "/")
+	return CreateResource(runtime, ResourceAzureSubscriptionCognitiveServicesServiceManagedComputeCapacity, map[string]*llx.RawData{
+		"__id":                       llx.StringData(id),
+		"acceleratorType":            llx.StringDataPtr(p.AcceleratorType),
+		"offerScope":                 llx.StringDataPtr(p.OfferScope),
+		"scopeId":                    llx.StringDataPtr(p.ScopeID),
+		"availableAccelerators":      llx.IntDataPtr(p.AvailableAccelerators),
+		"totalAvailableAccelerators": llx.IntDataPtr(p.TotalAvailableAccelerators),
+	})
 }

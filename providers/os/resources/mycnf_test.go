@@ -1,10 +1,11 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
 
 import (
 	"errors"
+	"os"
 	"testing"
 
 	"github.com/spf13/afero"
@@ -14,6 +15,7 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/os/connection/mock"
+	"go.mondoo.com/mql/providers/os/connection/shared"
 	"go.mondoo.com/mql/utils/syncx"
 )
 
@@ -143,4 +145,148 @@ func TestUserOptionFiles_ListsEveryReadableFile(t *testing.T) {
 	list, err := userOptionFiles(runtime, "mysql.conf.userOptionFile")
 	require.NoError(t, err)
 	assert.ElementsMatch(t, []string{"/root/.my.cnf", "/home/alice/.my.cnf"}, userOptionFilePaths(t, list))
+}
+
+// alpineMariadbRuntime is Alpine 3.25 with mariadb 11.8.10 running under
+// OpenRC, its server binary at serverBin. The option files are the package's
+// /etc/my.cnf and /etc/my.cnf.d/mariadb-server.cnf with a fragment that sets
+// a few options.
+// Measured: Alpine 3.25, mariadb 11.8.10-r0, 2026-12-05 (banner, help output,
+// stock files; the fragment is the audit's).
+func alpineMariadbRuntime(t *testing.T, serverBin string) *plugin.Runtime {
+	t.Helper()
+	file := func(p, content string) *mock.MockFileData {
+		return &mock.MockFileData{Path: p, Content: content, StatData: mock.FileInfo{Mode: 0o644}}
+	}
+	data := &mock.TomlData{
+		Files: map[string]*mock.MockFileData{
+			serverBin:       file(serverBin, "ELF"),
+			"/etc/my.cnf":   file("/etc/my.cnf", "[client-server]\n[mysqld]\nsymbolic-links=0\n!includedir /etc/my.cnf.d\n"),
+			"/etc/my.cnf.d": {Path: "/etc/my.cnf.d", StatData: mock.FileInfo{Mode: os.ModeDir | 0o755, IsDir: true}},
+			"/etc/my.cnf.d/mariadb-server.cnf": file("/etc/my.cnf.d/mariadb-server.cnf",
+				"[server]\n[mysqld]\nskip-networking\n[galera]\n[embedded]\n[mariadb]\n[mariadb-10.5]\n"),
+			"/etc/my.cnf.d/99-sweep.cnf": file("/etc/my.cnf.d/99-sweep.cnf",
+				"[mysqld]\nbind-address = 127.0.0.1\nmax_connections = 120\nlocal-infile = 0\n"),
+		},
+		Commands: map[string]*mock.Command{
+			"mariadbd --version": {Stdout: serverBin + "  Ver 11.8.10-MariaDB-log for Linux on x86_64 (Alpine Linux)\n"},
+			"mariadbd --verbose --help": {Stdout: "Default options are read from the following files in the given order:\n" +
+				"/etc/my.cnf /etc/mysql/my.cnf ~/.my.cnf \n" +
+				"The following groups are read: mysqld server mysqld-11.8 mariadb mariadb-11.8 mariadb-11 mariadbd mariadbd-11.8 mariadbd-11 client-server galera\n"},
+		},
+	}
+	conn, err := mock.New(0, &inventory.Asset{Platform: &inventory.Platform{Name: "alpine", Family: []string{"linux", "unix"}}}, mock.WithData(data))
+	require.NoError(t, err)
+	return &plugin.Runtime{Connection: conn, Resources: &syncx.Map[plugin.Resource]{}}
+}
+
+func TestMariadbConf_ReadsServerDefaultsWhereverTheBinaryIs(t *testing.T) {
+	for _, tc := range []struct {
+		name, bin string
+	}{
+		// Measured: Alpine 3.25 installs the server at /usr/bin/mariadbd.
+		{"alpine /usr/bin", "/usr/bin/mariadbd"},
+		// Synthetic: a server on PATH at no known install path; its banner
+		// already names the product. No target showed this.
+		{"elsewhere on PATH", "/usr/local/bin/mariadbd"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			raw, err := CreateResource(alpineMariadbRuntime(t, tc.bin), "mariadb.conf", nil)
+			require.NoError(t, err)
+			conf := raw.(*mqlMariadbConf)
+
+			files := conf.GetFiles()
+			require.NoError(t, files.Error)
+			paths := []string{}
+			for _, x := range files.Data {
+				paths = append(paths, x.(*mqlFile).Path.Data)
+			}
+			assert.Equal(t, []string{"/etc/my.cnf", "/etc/my.cnf.d/99-sweep.cnf", "/etc/my.cnf.d/mariadb-server.cnf"}, paths)
+
+			skip := conf.GetSkipNetworking()
+			require.NoError(t, skip.Error)
+			assert.True(t, skip.Data)
+
+			bind := conf.GetBindAddress()
+			require.NoError(t, bind.Error)
+			assert.Equal(t, []any{"127.0.0.1"}, bind.Data)
+
+			maxConn := conf.GetMaxConnections()
+			require.NoError(t, maxConn.Error)
+			assert.Equal(t, int64(120), maxConn.Data)
+
+			infile := conf.GetLocalInfile()
+			require.NoError(t, infile.Error)
+			assert.False(t, infile.Data)
+			assert.False(t, infile.IsNull())
+		})
+	}
+}
+
+// aixMariadbFiles are the AIX Toolbox's MariaDB 10.4.26 option files, trimmed
+// to their settings. /etc/my.cnf links to /opt/freeware/etc/my.cnf.
+// Measured: AIX 7.3 TL4 SP2 (7300-04-02-2633), 2026-12-05.
+var aixMariadbFiles = map[string]string{
+	"/opt/freeware/etc/my.cnf":              "[client-server]\n!includedir /opt/freeware/etc/my.cnf.d\n[server]\n[client]\n",
+	"/etc/my.cnf":                           "[client-server]\n!includedir /opt/freeware/etc/my.cnf.d\n[server]\n[client]\n",
+	"/opt/freeware/etc/my.cnf.d/client.cnf": "[client]\nsocket=/opt/freeware/var/lib/mysql/mysql.sock\n[client-mariadb]\n",
+	"/opt/freeware/etc/my.cnf.d/server.cnf": "[mysqld]\ndatadir=/opt/freeware/var/lib/mysql/data\nsocket=/opt/freeware/var/lib/mysql/mysql.sock\n" +
+		"log-error=/opt/freeware/var/log/mysql/mysqld.log\npid-file=/opt/freeware/var/lib/mysql/mysqld.pid\n[server]\n[embedded]\n[mariadb]\n[mariadb-10.4]\n",
+}
+
+// aixMariadbCommands are what the Toolbox's server answers. It is not on the
+// PATH, so the bare names are not found.
+// Measured: AIX 7.3 TL4 SP2 (7300-04-02-2633), 2026-12-05.
+var aixMariadbCommands = map[string]string{
+	"/opt/freeware/libexec/mysqld --version": "/opt/freeware/libexec/mysqld  Ver 10.4.26-MariaDB for AIX7.1 on powerpc (Source distribution)\n",
+	"/opt/freeware/libexec/mysqld --verbose --help": "/opt/freeware/libexec/mysqld  Ver 10.4.26-MariaDB for AIX7.1 on powerpc (Source distribution)\n" +
+		"Default options are read from the following files in the given order:\n/opt/freeware/etc/my.cnf ~/.my.cnf \n" +
+		"The following groups are read: mysqld server mysqld-10.4 mariadb mariadb-10.4 mariadbd mariadbd-10.4 client-server\n",
+}
+
+// AIX has no pgrep and no command lines in /proc, so running servers are
+// read from ps, in one command. The Toolbox's mysqld runs as mysql, which a
+// root scan does not trust (see trustedServerProcess); one root runs is
+// read. Fails if runningServerArgs still reads /proc for pgrep's pids.
+func TestRunningServerArgsAix(t *testing.T) {
+	// Measured: aixPsWithDatabases.
+	rt := aixRuntime(t, nil, nil, nil)
+	afs := &afero.Afero{Fs: rt.Connection.(shared.Connection).FileSystem()}
+	assert.Empty(t, runningServerArgs(rt, afs))
+
+	// Synthetic: the same server run by root.
+	rt = aixRuntime(t, nil, nil, map[string]string{"ps -o uid= -p 18743664": "    0\n"})
+	afs = &afero.Afero{Fs: rt.Connection.(shared.Connection).FileSystem()}
+	assert.Equal(t, [][]string{{"/opt/freeware/libexec/mysqld"}}, runningServerArgs(rt, afs))
+}
+
+// The Toolbox's server is /opt/freeware/libexec/mysqld, not on the PATH, so
+// without it in the known binaries no banner names the product and the
+// option files are not read as MariaDB's. Fails if the path is not listed.
+func TestMariadbConfAixToolbox(t *testing.T) {
+	rt := aixRuntime(t, aixMariadbFiles, nil, aixMariadbCommands)
+	raw, err := CreateResource(rt, "mariadb.conf", nil)
+	require.NoError(t, err)
+	conf := raw.(*mqlMariadbConf)
+	file := conf.GetFile()
+	require.NoError(t, file.Error)
+	require.NotNil(t, file.Data)
+	datadir := conf.GetDatadir()
+	require.NoError(t, datadir.Error)
+	assert.Equal(t, "/opt/freeware/var/lib/mysql/data", datadir.Data)
+
+	raw, err = CreateResource(rt, "mariadb", nil)
+	require.NoError(t, err)
+	assert.Equal(t, "10.4.26", raw.(*mqlMariadb).GetVersion().Data)
+}
+
+// A root scan does not run a server binary another account could replace.
+// Synthetic: the Toolbox's mysqld made writable by its group.
+func TestMariadbVersionSkipsUnrunnableBinary(t *testing.T) {
+	rt := aixRuntime(t, aixMariadbFiles, map[string]mock.FileInfo{
+		"/opt/freeware/libexec/mysqld": {Uid: 0, Mode: 0o775, Size: 41343316},
+	}, aixMariadbCommands)
+	raw, err := CreateResource(rt, "mariadb", nil)
+	require.NoError(t, err)
+	assert.Empty(t, raw.(*mqlMariadb).GetVersion().Data)
 }

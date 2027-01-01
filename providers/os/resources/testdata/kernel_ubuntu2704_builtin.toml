@@ -1,0 +1,64 @@
+# Measured: Ubuntu 27.04 daily on EC2, kernel 7.3.0-9-generic, kmod 34.2,
+# 2026-12-10. squashfs, vfat and ext4 are compiled in (CONFIG_SQUASHFS=y),
+# cramfs is a loadable module. /proc/modules, modules.builtin and
+# modules.dep are trimmed to the lines the test reads. `modprobe -v squashfs`
+# exits 0 without running the install command; `modprobe -n -v cramfs`
+# prints `install /bin/false`.
+
+[commands."kmod --version"]
+stdout = """kmod version 34.2
++ZSTD +XZ -ZLIB +OPENSSL
+"""
+
+[files."/proc/cmdline"]
+path = "/proc/cmdline"
+content = "BOOT_IMAGE=/vmlinuz-7.3.0-9-generic root=LABEL=cloudimg-rootfs ro console=tty1 console=ttyS0\n"
+
+[files."/proc/version"]
+path = "/proc/version"
+content = "Linux version 7.3.0-9-generic (buildd@lcy02-amd64-053) (x86_64-linux-gnu-gcc (Ubuntu 15.3.0-4ubuntu1) 15.3.0, GNU ld (GNU Binutils for Ubuntu) 2.47) #9-Ubuntu SMP PREEMPT_DYNAMIC Mon Oct  5 10:38:02 UTC 2026\n"
+
+[files."/proc/modules"]
+path = "/proc/modules"
+content = """nf_nat_ftp 16384 0 - Live 0x0000000000000000
+nf_conntrack_ftp 24576 3 nf_nat_ftp, Live 0x0000000000000000
+xt_hl 12288 0 - Live 0x0000000000000000
+"""
+
+[files."/lib/modules/7.3.0-9-generic/modules.builtin"]
+path = "/lib/modules/7.3.0-9-generic/modules.builtin"
+content = """kernel/fs/mbcache.ko
+kernel/fs/configfs/configfs.ko
+kernel/fs/ext4/ext4.ko
+kernel/fs/jbd2/jbd2.ko
+kernel/fs/squashfs/squashfs.ko
+kernel/fs/fat/fat.ko
+kernel/fs/fat/vfat.ko
+"""
+
+[files."/lib/modules/7.3.0-9-generic/modules.dep"]
+path = "/lib/modules/7.3.0-9-generic/modules.dep"
+content = """kernel/fs/cramfs/cramfs.ko.zst: kernel/drivers/mtd/mtd.ko.zst
+kernel/fs/hfs/hfs.ko.zst:
+kernel/fs/udf/udf.ko.zst: kernel/lib/crc/crc-itu-t.ko.zst
+"""
+
+[files."/etc/modprobe.d"]
+path = "/etc/modprobe.d"
+[files."/etc/modprobe.d".stat]
+isdir = true
+
+[files."/etc/modprobe.d/sweep.conf"]
+path = "/etc/modprobe.d/sweep.conf"
+content = """install cramfs /bin/false
+blacklist cramfs
+install squashfs exec /bin/false
+"""
+
+# Synthetic: a blacklist for a compiled-in module and for a loadable one;
+# the measured host had neither.
+[files."/etc/modprobe.d/synthetic.conf"]
+path = "/etc/modprobe.d/synthetic.conf"
+content = """blacklist vfat
+blacklist hfs
+"""

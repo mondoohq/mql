@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -33,7 +33,7 @@ import (
 	"go.mondoo.com/mql/types"
 )
 
-var defaultNpmPaths = []string{
+var unixNpmPaths = []string{
 	// Linux
 	"/usr/local/lib",
 	// Amazon Linux Node streams installed side by side, e.g. nodejs22
@@ -44,15 +44,16 @@ var defaultNpmPaths = []string{
 	"/usr/lib64",
 	// Fedora and RHEL 10 nodejs streams, e.g. nodejs24-npm
 	"/usr/lib/node_modules_*",
+	// yarn and corepack in the Alpine-based Docker Hardened Images
+	"/usr/share/node_modules",
 	// Debian and Ubuntu packaged modules (node-*, npm)
 	"/usr/share/nodejs",
 	"/usr/lib/nodejs",
 	"/usr/lib/*/nodejs",
 	"/home/*/.npm-global/lib",
-	// Windows
-	"C:\\Users\\*\\AppData\\Roaming\\npm",
-	"C:\\Program Files\\nodejs\\node_modules\\npm",
-	"C:\\Users\\*\\node_modules",
+	// Solaris 11 Node streams (runtime/nodejs/nodejs-22): `npm root -g` is
+	// /usr/nodejs/22/lib/node_modules
+	"/usr/nodejs/*/lib",
 	// macOS
 	"/Users/*/.npm-global/lib",
 	// Container app paths
@@ -62,6 +63,25 @@ var defaultNpmPaths = []string{
 	// Global packages of the Node versions nvm installs
 	"/root/.nvm/versions/node/*/lib",
 	"/home/*/.nvm/versions/node/*/lib",
+}
+
+var windowsNpmPaths = []string{
+	"C:\\Users\\*\\AppData\\Roaming\\npm",
+	// npm install -g run as LocalSystem (e.g. by a software deployment tool)
+	// uses the SYSTEM profile's AppData, which is not under C:\Users
+	"C:\\Windows\\System32\\config\\systemprofile\\AppData\\Roaming\\npm",
+	"C:\\Program Files\\nodejs\\node_modules\\npm",
+	"C:\\Users\\*\\node_modules",
+}
+
+// npmSearchPaths returns the default search paths for the scanned asset. The
+// Unix paths must not be searched on Windows, which resolves /Users/* and
+// /home/* to C:\Users and probes every profile, one round trip each over WinRM.
+func npmSearchPaths(windows bool) []string {
+	if windows {
+		return windowsNpmPaths
+	}
+	return unixNpmPaths
 }
 
 func initNpmPackages(_ *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
@@ -90,13 +110,24 @@ func initNpmPackages(_ *plugin.Runtime, args map[string]*llx.RawData) (map[strin
 }
 
 func (r *mqlNpmPackages) id() (string, error) {
+	// The default search, with neither path nor paths, is "npm.packages"
+	// whatever the defaults expand to on this filesystem. An imported SBOM's
+	// recording stores its npm packages under that id (providers/sbom.go).
+	// While the id hashed the expanded defaults, the lookup missed the
+	// recording and every npm package of an imported SBOM was dropped.
+	if !r.Paths.IsSet() && r.Path.Error == nil && r.Path.Data == "" {
+		return "npm.packages", nil
+	}
+
 	entries, err := r.getPaths()
 	if err != nil {
 		return "", err
 	}
 
 	if len(entries) == 0 {
-		return "npm.packages", nil
+		// paths: [] searches nothing, so it must not share the default
+		// search's id and its cached answer.
+		return "npm.packages/[]", nil
 	} else if len(entries) == 1 {
 		return "npm.packages/" + entries[0], nil
 	} else {
@@ -139,6 +170,19 @@ func collectNpmPackagesInPaths(runtime *plugin.Runtime, fs afero.Fs, paths []str
 			transitivePackageList = append(transitivePackageList, transitive...)
 		}
 	}
+	// a package's own node_modules holds the dependencies npm could not
+	// hoist. They are installed packages, but nothing at the search location
+	// depends on them directly.
+	addNested := func(pkgDir string) {
+		for _, pkg := range nestedNodeModulePackages(fs, pkgDir) {
+			bom, err := (&packagejson.Extractor{Installed: true}).Parse(bytes.NewReader(pkg.manifest), pkg.manifestPath)
+			if err != nil {
+				log.Debug().Err(err).Str("path", pkg.manifestPath).Msg("could not parse package.json")
+				continue
+			}
+			transitivePackageList = append(transitivePackageList, bom.Transitive()...)
+		}
+	}
 	handler := func(nodeModulesPath string) {
 		bom, err := collectNpmPackages(runtime, fs, nodeModulesPath)
 		if err != nil {
@@ -162,6 +206,15 @@ func collectNpmPackagesInPaths(runtime *plugin.Runtime, fs afero.Fs, paths []str
 			walkPaths = append(walkPaths, p)
 			continue
 		}
+		// Debian's module directories (/usr/share/nodejs, over 1,500
+		// packages) are not searched below each package: every package there
+		// belongs to a Debian package, and one more round trip per package
+		// would double the time a scan over SSH takes. The exception is a
+		// package whose manifest says it ships its dependencies inside it,
+		// such as the npm that Docker Hardened Images install in
+		// /usr/lib/nodejs: those dependencies belong to no other package and
+		// are on disk only there.
+		nested := isNodeModulesDir(p)
 		for _, pkg := range nodeModuleRootPackages(fs, p) {
 			bom, err := (&packagejson.Extractor{Installed: true}).Parse(bytes.NewReader(pkg.manifest), pkg.manifestPath)
 			if err != nil {
@@ -169,6 +222,9 @@ func collectNpmPackagesInPaths(runtime *plugin.Runtime, fs afero.Fs, paths []str
 				continue
 			}
 			addBom(bom)
+			if nested || declaresBundledDependencies(pkg.manifest) {
+				addNested(filepath.Dir(pkg.manifestPath))
+			}
 		}
 	}
 	paths = walkPaths
@@ -220,10 +276,12 @@ func collectNpmPackagesInPaths(runtime *plugin.Runtime, fs afero.Fs, paths []str
 							continue
 						}
 						handler(filepath.Join(scopePath, scopedPkg))
+						addNested(filepath.Join(scopePath, scopedPkg))
 					}
 				} else {
 					log.Debug().Str("path", p).Msg("checking for package-lock.json or package.json file")
 					handler(filepath.Join(nodeModulesPath, p))
+					addNested(filepath.Join(nodeModulesPath, p))
 				}
 			}
 			return nil
@@ -390,7 +448,7 @@ func (r *mqlNpmPackages) getPaths() ([]string, error) {
 	// system-wide inventory.
 	if len(paths) == 0 && !r.Paths.IsSet() {
 		conn := r.MqlRuntime.Connection.(shared.Connection)
-		paths = expandNodeStreamPrefixes(conn.FileSystem(), defaultNpmPaths, resolveConnectionPath(conn))
+		paths = expandNodeStreamPrefixes(conn.FileSystem(), npmSearchPaths(isWindowsAsset(conn)), resolveConnectionPath(conn))
 	}
 	return paths, nil
 }

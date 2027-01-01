@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package mqlc
@@ -178,6 +178,9 @@ func compileComparable(c *compiler, id string, call *parser.Call) (types.Type, e
 	leftRef, leftOrg, right, assertionMsg, err := compileABOperation(c, id, call)
 	if err != nil {
 		return types.Nil, errors.New("failed to compile: " + err.Error())
+	}
+	if err := c.checkFieldValues(leftRef, right); err != nil {
+		return types.Nil, err
 	}
 
 	// find specialized or generalized builtin function

@@ -1,13 +1,15 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 package resources
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sync"
 
 	cloudflare "github.com/cloudflare/cloudflare-go/v7"
+	"github.com/cloudflare/cloudflare-go/v7/basin_catalog"
 	"github.com/cloudflare/cloudflare-go/v7/r2"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
@@ -87,6 +89,25 @@ func (c *mqlCloudflareR2Bucket) id() (string, error) {
 // bucket list response doesn't surface the pagination cursor, so we call the
 // endpoint directly via the client's generic Get and follow
 // `result_info.cursor` to walk every page.
+// r2NotEnabledCode is the 403 of an account that has not turned R2 on ("Please
+// enable R2 through the Cloudflare Dashboard").
+const r2NotEnabledCode = 10042
+
+// unreadR2List is unreadList for the lists of R2, which an account has to turn
+// on. An account without R2 has nothing in it, so that answer is an empty list.
+// The API answers it with a 403, as it does a token that may not read R2.
+func unreadR2List(err error, field *plugin.TValue[[]any], permissions ...string) ([]any, error) {
+	var apiErr *cloudflare.Error
+	if errors.As(err, &apiErr) {
+		for _, e := range apiErr.Errors {
+			if e.Code == r2NotEnabledCode {
+				return []any{}, nil
+			}
+		}
+	}
+	return unreadList(err, field, permissions...)
+}
+
 func (c *mqlCloudflareR2) buckets() ([]any, error) {
 	conn := c.MqlRuntime.Connection.(*connection.CloudflareConnection)
 
@@ -119,10 +140,7 @@ func (c *mqlCloudflareR2) buckets() ([]any, error) {
 			} `json:"result_info"`
 		}
 		if err := conn.Cf.Get(context.TODO(), uri, nil, &env); err != nil {
-			// R2 is a gated add-on; an account without it returns 403
-			// ("Please enable R2 through the Cloudflare Dashboard"). Degrade
-			// to empty like the other add-on-gated list accessors.
-			return degradedList(err)
+			return unreadR2List(err, &c.Buckets, "Workers R2 Storage Read")
 		}
 
 		for i := range env.Result.Buckets {
@@ -266,7 +284,8 @@ func (c *mqlCloudflareR2Bucket) customDomains() ([]any, error) {
 		return nil, err
 	}
 	if !available {
-		return []any{}, nil
+		c.CustomDomains.State = plugin.StateIsNull | plugin.StateIsSet
+		return nil, nil
 	}
 
 	result := make([]any, 0, len(domains))
@@ -327,4 +346,71 @@ func (c *mqlCloudflareR2Bucket) isPublic() (bool, error) {
 		return false, nil
 	}
 	return false, nil
+}
+
+type mqlCloudflareR2DataCatalogInternal struct {
+	parent      *mqlCloudflareR2
+	cacheBucket string
+}
+
+// dataCatalogArgs maps an R2 Data Catalog list entry onto resource fields.
+func dataCatalogArgs(accountID string, w basin_catalog.BasinCatalogListResponseWarehouse) map[string]*llx.RawData {
+	return map[string]*llx.RawData{
+		"__id":             llx.StringData("cloudflare.r2.dataCatalog@" + accountID + "/" + w.ID),
+		"id":               llx.StringData(w.ID),
+		"name":             llx.StringData(w.Name),
+		"status":           llx.StringData(string(w.Status)),
+		"catalogUri":       stringOrNil(w.CatalogURI, w.JSON.CatalogURI.IsNull() || w.CatalogURI == ""),
+		"credentialStatus": stringOrNil(string(w.CredentialStatus), w.JSON.CredentialStatus.IsNull() || w.CredentialStatus == ""),
+		"jurisdiction":     llx.StringData(w.Jurisdiction),
+	}
+}
+
+func (c *mqlCloudflareR2) dataCatalogs() ([]any, error) {
+	accountID := c.AccountID
+	if accountID == "" {
+		return nil, errNoAccountBound
+	}
+	conn := c.MqlRuntime.Connection.(*connection.CloudflareConnection)
+
+	resp, err := conn.Cf.BasinCatalog.List(context.TODO(), basin_catalog.BasinCatalogListParams{
+		AccountID: cloudflare.F(accountID),
+	})
+	if err != nil {
+		return unreadR2List(err, &c.DataCatalogs)
+	}
+
+	result := make([]any, 0, len(resp.Warehouses))
+	for _, w := range resp.Warehouses {
+		res, err := CreateResource(c.MqlRuntime, ResourceCloudflareR2DataCatalog, dataCatalogArgs(accountID, w))
+		if err != nil {
+			return nil, err
+		}
+		catalog := res.(*mqlCloudflareR2DataCatalog)
+		catalog.parent = c
+		catalog.cacheBucket = w.Bucket
+		result = append(result, catalog)
+	}
+	return result, nil
+}
+
+// bucket resolves the catalog's bucket against the account's already listed
+// buckets.
+func (c *mqlCloudflareR2DataCatalog) bucket() (*mqlCloudflareR2Bucket, error) {
+	if c.cacheBucket == "" || c.parent == nil {
+		c.Bucket.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	list := c.parent.GetBuckets()
+	if list.Error != nil {
+		return nil, list.Error
+	}
+	for _, item := range list.Data {
+		b, ok := item.(*mqlCloudflareR2Bucket)
+		if ok && b.Name.Data == c.cacheBucket {
+			return b, nil
+		}
+	}
+	c.Bucket.State = plugin.StateIsSet | plugin.StateIsNull
+	return nil, nil
 }

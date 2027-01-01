@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -12,6 +12,7 @@ import (
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/hetzner/connection"
+	"go.mondoo.com/mql/types"
 )
 
 type mqlHetznerFirewallInternal struct {
@@ -29,10 +30,7 @@ func (r *mqlHetznerFirewall) id() (string, error) {
 }
 
 func (h *mqlHetzner) firewalls() ([]any, error) {
-	c := conn(h.MqlRuntime)
-	items, err := paginate(func(opts hcloud.ListOpts) ([]*hcloud.Firewall, *hcloud.Response, error) {
-		return c.Client().Firewall.List(ctx(), hcloud.FirewallListOpts{ListOpts: opts})
-	})
+	items, err := h.selectedFirewalls()
 	if err != nil {
 		return nil, err
 	}
@@ -87,6 +85,31 @@ func firewallRuleDicts(rules []hcloud.FirewallRule) []any {
 	return out
 }
 
+// firewallAppliedServerIDs returns the ID of every server the firewall applies
+// to, attached directly or matched by a label selector. A server covered both
+// ways, or by several selectors, is listed once.
+func firewallAppliedServerIDs(fw *hcloud.Firewall) []any {
+	out := []any{}
+	seen := map[int64]struct{}{}
+	add := func(server *hcloud.FirewallResourceServer) {
+		if server == nil {
+			return
+		}
+		if _, ok := seen[server.ID]; ok {
+			return
+		}
+		seen[server.ID] = struct{}{}
+		out = append(out, server.ID)
+	}
+	for _, binding := range fw.AppliedTo {
+		add(binding.Server)
+		for _, matched := range binding.AppliedToResources {
+			add(matched.Server)
+		}
+	}
+	return out
+}
+
 func newMqlHetznerFirewall(runtime *plugin.Runtime, fw *hcloud.Firewall) (*mqlHetznerFirewall, error) {
 	rules := firewallRuleDicts(fw.Rules)
 
@@ -117,13 +140,14 @@ func newMqlHetznerFirewall(runtime *plugin.Runtime, fw *hcloud.Firewall) (*mqlHe
 	}
 
 	res, err := CreateResource(runtime, "hetzner.firewall", map[string]*llx.RawData{
-		"__id":           llx.StringData(fmt.Sprintf("hetzner.firewall/%d", fw.ID)),
-		"id":             llx.IntData(fw.ID),
-		"name":           llx.StringData(fw.Name),
-		"created":        llx.TimeDataPtr(timePtr(fw.Created)),
-		"rules":          dictArrayData(rules),
-		"labelSelectors": stringArrayData(labelSelectors),
-		"labels":         labelData(fw.Labels),
+		"__id":             llx.StringData(fmt.Sprintf("hetzner.firewall/%d", fw.ID)),
+		"id":               llx.IntData(fw.ID),
+		"name":             llx.StringData(fw.Name),
+		"created":          llx.TimeDataPtr(timePtr(fw.Created)),
+		"rules":            dictArrayData(rules),
+		"labelSelectors":   stringArrayData(labelSelectors),
+		"appliedServerIds": llx.ArrayData(firewallAppliedServerIDs(fw), types.Int),
+		"labels":           labelData(fw.Labels),
 	})
 	if err != nil {
 		return nil, err
@@ -136,14 +160,9 @@ func newMqlHetznerFirewall(runtime *plugin.Runtime, fw *hcloud.Firewall) (*mqlHe
 }
 
 func initHetznerFirewall(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
-	id, ok := idArg(args, "id")
-	if !ok {
-		// Fall back to a connected hetzner-firewall asset, whose id the
-		// discovery step stamped on the connection options.
-		id, ok = connection.AssetID(conn(runtime).Conf, connection.OptionFirewall)
-		if !ok {
-			return nil, nil, missingIDErr("firewall")
-		}
+	id, err := assetIDArg(runtime, args, connection.OptionFirewall, "firewall")
+	if err != nil {
+		return nil, nil, err
 	}
 	fw, _, err := conn(runtime).Client().Firewall.GetByID(ctx(), id)
 	if err != nil {

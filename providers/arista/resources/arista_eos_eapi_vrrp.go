@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -38,6 +38,8 @@ func (a *mqlAristaEos) eapi() (*mqlAristaEosEapi, error) {
 	}
 	eapi := res.(*mqlAristaEosEapi)
 	eapi.cacheVrfs = status.Vrfs
+	eapi.cacheTlsProtocol = status.TlsProtocol
+	eapi.cacheFipsEnabled = status.FipsEnabled
 	return eapi, nil
 }
 

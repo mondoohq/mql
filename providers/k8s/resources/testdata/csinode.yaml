@@ -1,0 +1,41 @@
+# Synthetic: a node with two registered CSI drivers, one of them backed by a
+# CSIDriver object and reporting a volume limit, one driver registered with
+# only its node ID, and a CSINode whose node is gone. No live cluster showed
+# this exact mix.
+apiVersion: v1
+kind: Node
+metadata:
+  name: node-a
+---
+apiVersion: storage.k8s.io/v1
+kind: CSIDriver
+metadata:
+  name: ebs.csi.aws.com
+spec:
+  attachRequired: true
+---
+apiVersion: storage.k8s.io/v1
+kind: CSINode
+metadata:
+  name: node-a
+spec:
+  drivers:
+    - name: ebs.csi.aws.com
+      nodeID: i-0123456789abcdef0
+      topologyKeys:
+        - topology.ebs.csi.aws.com/zone
+      allocatable:
+        count: 25
+    - name: secrets-store.csi.k8s.io
+      nodeID: node-a
+      topologyKeys: null
+  driverRegistrations:
+    - name: nfs.csi.example.com
+      nodeID: node-a-nfs
+---
+apiVersion: storage.k8s.io/v1
+kind: CSINode
+metadata:
+  name: node-gone
+spec:
+  drivers: []

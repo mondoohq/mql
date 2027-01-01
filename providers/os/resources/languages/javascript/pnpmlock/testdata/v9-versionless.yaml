@@ -1,0 +1,61 @@
+lockfileVersion: '9.0'
+
+settings:
+  autoInstallPeers: true
+  excludeLinksFromLockfile: false
+
+importers:
+
+  .:
+    dependencies:
+      consumer:
+        specifier: ^1.0.0
+        version: 1.0.0
+      git-https:
+        specifier: git+https://github.com/example/git-https.git
+        version: git+https://github.com/example/git-https.git#1111111111111111111111111111111111111111
+      git-ssh:
+        specifier: git+ssh://git@example.com/example/git-ssh.git
+        version: git+ssh://git@example.com/example/git-ssh.git#2222222222222222222222222222222222222222
+      shorthand:
+        specifier: github:example/shorthand
+        version: https://codeload.github.com/example/shorthand/tar.gz/3333333333333333333333333333333333333333
+      tarball:
+        specifier: https://example.com/tarball.tgz
+        version: https://example.com/tarball.tgz
+
+packages:
+
+  consumer@1.0.0:
+    resolution: {integrity: sha512-consumer==}
+
+  git-https@git+https://github.com/example/git-https.git#1111111111111111111111111111111111111111:
+    resolution: {commit: 1111111111111111111111111111111111111111, repo: https://github.com/example/git-https.git, type: git}
+
+  git-ssh@git+ssh://git@example.com/example/git-ssh.git#2222222222222222222222222222222222222222:
+    resolution: {commit: 2222222222222222222222222222222222222222, repo: ssh://git@example.com/example/git-ssh.git, type: git}
+
+  helper@git+https://github.com/example/helper.git#4444444444444444444444444444444444444444:
+    resolution: {commit: 4444444444444444444444444444444444444444, repo: https://github.com/example/helper.git, type: git}
+
+  shorthand@https://codeload.github.com/example/shorthand/tar.gz/3333333333333333333333333333333333333333:
+    resolution: {tarball: https://codeload.github.com/example/shorthand/tar.gz/3333333333333333333333333333333333333333}
+
+  tarball@https://example.com/tarball.tgz:
+    resolution: {tarball: https://example.com/tarball.tgz}
+
+snapshots:
+
+  consumer@1.0.0:
+    dependencies:
+      helper: git+https://github.com/example/helper.git#4444444444444444444444444444444444444444
+
+  git-https@git+https://github.com/example/git-https.git#1111111111111111111111111111111111111111: {}
+
+  git-ssh@git+ssh://git@example.com/example/git-ssh.git#2222222222222222222222222222222222222222: {}
+
+  helper@git+https://github.com/example/helper.git#4444444444444444444444444444444444444444: {}
+
+  shorthand@https://codeload.github.com/example/shorthand/tar.gz/3333333333333333333333333333333333333333: {}
+
+  tarball@https://example.com/tarball.tgz: {}

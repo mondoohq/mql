@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -8,6 +8,7 @@ import (
 	"sync"
 
 	"github.com/rs/zerolog/log"
+	"github.com/spf13/afero"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/os/connection/shared"
@@ -182,7 +183,8 @@ func (x *mqlPackage) windows() (*mqlPackageWindows, error) {
 
 // installUser resolves the SID that reported this package (installScope ==
 // "user") to a local user account, or on macOS the account name whose home
-// directory holds the application bundle. Matched on SID only -- the same
+// directory holds the application bundle, or for a nix package from a devenv
+// shell the account name that built the shell. A SID is matched on SID only -- the same
 // precedent as windows.logonSession.user (windows_logonsession.go): an
 // account name is not unique across a machine and the domains it trusts.
 // Null when installUserSid is empty (machine-scope, or a backend with no
@@ -209,10 +211,11 @@ func (x *mqlPackage) installUser() (*mqlUser, error) {
 		return nil, list.Error
 	}
 
-	// A macOS bundle is attributed to the home directory it is in, so its
-	// backing value is an account name rather than a SID; macOS accounts
-	// carry no SID to match on.
-	byName := x.Format.Data == packages.MacosPkgFormat
+	// A macOS bundle is attributed to the home directory it is in, and a nix
+	// package from a devenv shell to the account that built the shell, so
+	// their backing value is an account name rather than a SID; macOS and
+	// Linux accounts carry no SID to match on.
+	byName := x.Format.Data == packages.MacosPkgFormat || x.Format.Data == packages.NixPkgFormat
 	for _, entry := range list.Data {
 		usr, ok := entry.(*mqlUser)
 		if !ok {
@@ -362,6 +365,9 @@ func (p *mqlPackage) source() (*mqlPackageSource, error) {
 		p.Source.State = plugin.StateIsSet | plugin.StateIsNull
 		return nil, nil
 	}
+	if src.Err != nil {
+		return nil, src.Err
+	}
 	res, err := CreateResource(p.MqlRuntime, ResourcePackageSource, map[string]*llx.RawData{
 		"__id":    llx.StringData(p.__id + "/source"),
 		"channel": llx.StringData(src.Channel),
@@ -500,6 +506,11 @@ type mqlPackagesInternal struct {
 	pyOwners        []*pkgPythonOwners
 	pyOwnershipOnce sync.Once
 	pyOwnership     *packages.PythonOwnership
+
+	// pyLookupFs is the filesystem the index resolves directory links on,
+	// see packages.PythonLookupFs. Set once, the first time it is needed.
+	pyLookupFsOnce sync.Once
+	pyLookupFs     afero.Fs
 }
 
 // pkgPythonOwners is one package manager's Python ownership lookup, kept
@@ -550,6 +561,17 @@ func (x *mqlPackages) pythonOwnership() *packages.PythonOwnership {
 		x.pyOwnership = packages.MergePythonOwnerships(parts...)
 	})
 	return x.pyOwnership
+}
+
+// pythonLookupFs returns the filesystem Python metadata paths are resolved on
+// before they are looked up in the ownership index, built once.
+func (x *mqlPackages) pythonLookupFs() afero.Fs {
+	x.pyLookupFsOnce.Do(func() {
+		if conn, ok := x.MqlRuntime.Connection.(shared.Connection); ok {
+			x.pyLookupFs = packages.PythonLookupFs(conn.FileSystem(), conn)
+		}
+	})
+	return x.pyLookupFs
 }
 
 // managers returns the asset's package managers, resolved once per runtime.

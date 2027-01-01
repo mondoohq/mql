@@ -15,7 +15,7 @@ Arguments:
 - `--scheme` - `http` or `https` (default `https`; Elasticsearch 8+ enables HTTPS by default).
 - `--user` (`-u`) - the user for basic authentication.
 - `--password` (`-p`) - the password, or `--ask-pass` to be prompted.
-- `--api-key` - an API key to authenticate with instead of basic auth (base64 of `id:api_key`).
+- `--api-key` - an API key to authenticate with instead of basic auth (base64 of `id:api_key`). In an inventory file it is a `bearer` credential whose secret is the encoded key; the older `api-key` connection option is still read when no such credential is given.
 - `--tls-ca` - path to a CA certificate to verify an `https` cluster with a private CA.
 - `--tls-insecure` - skip TLS certificate verification (testing only).
 
@@ -23,9 +23,9 @@ Arguments:
 mql shell elasticsearch localhost --user elastic --ask-pass
 ```
 
-> Prefer a least-privileged account for auditing. A user with the `monitor` cluster privilege plus `read_security` can read everything the resources below need.
+> Prefer a least-privileged account for auditing. A user with the `monitor` cluster privilege plus `read_security` can read everything the resources below need, except `snapshotRepositories`, which needs `monitor_snapshot`.
 >
-> In mql 14, a collection the account cannot read comes back empty, and health and `security` come back null, so a check over them can pass on a cluster the scanner could not read. With the `StructuredErrors` feature enabled (the default from mql 15), a 403 errors and names the missing privilege instead: `users`, `roles`, `roleMappings`, and `apiKeys` (`read_security`), and `healthStatus`, `nodeCount`, `dataNodeCount`, and `security` (`monitor`). A 401 is reported as an authentication error.
+> In mql 14, a collection the account cannot read comes back empty, and health and `security` come back null, so a check over them can pass on a cluster the scanner could not read. With the `StructuredErrors` feature enabled (the default from mql 15), a 403 errors and names the missing privilege instead: `users`, `roles`, `roleMappings`, `apiKeys`, and `serviceAccounts` (`read_security`), `snapshotRepositories` (`monitor_snapshot`), and `healthStatus`, `nodeCount`, `dataNodeCount`, and `security` (`monitor`). A 401 is reported as an authentication error. `nodes`, `indexCount`, `indexStoreSizeBytes`, and `unassignedReplicaShardCount` (`monitor`) report the refusal in both versions.
 
 ## Usage
 

@@ -4,6 +4,10 @@
       "name": "vercel",
       "flags": [
         {
+          "long": "elevated-token",
+          "type": "String"
+        },
+        {
           "long": "team",
           "type": "String"
         },

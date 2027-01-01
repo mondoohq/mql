@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package connection
@@ -41,6 +41,7 @@ type KeycloakConnection struct {
 	authRealm string
 	client    *http.Client
 	tokens    *tokenSource
+	peer      *peerCapture
 }
 
 func NewKeycloakConnection(id uint32, asset *inventory.Asset, conf *inventory.Config) (*KeycloakConnection, error) {
@@ -54,6 +55,8 @@ func NewKeycloakConnection(id uint32, asset *inventory.Asset, conf *inventory.Co
 	if err != nil {
 		return nil, err
 	}
+	conn.peer = &peerCapture{}
+	httpClient.Transport = &capturingTransport{base: httpClient.Transport, capture: conn.peer}
 	conn.client = httpClient
 
 	rawURL := option(conf, "url")

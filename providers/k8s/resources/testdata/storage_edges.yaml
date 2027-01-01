@@ -253,6 +253,9 @@ spec:
         claimName: deleted
     - name: tmp
       emptyDir: {}
+    - name: sticky
+      emptyDir:
+        mode: 01777
   resourceClaims:
     - name: gpu
       resourceClaimName: shared-gpu

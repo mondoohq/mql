@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package config
@@ -10,12 +10,13 @@ import (
 	"go.mondoo.com/mql/providers/os/detector"
 	"go.mondoo.com/mql/providers/os/resources/discovery/docker_engine"
 	"go.mondoo.com/mql/providers/os/resources/discovery/mcp_servers"
+	"go.mondoo.com/mql/providers/os/resources/discovery/websites"
 )
 
 var Config = plugin.Provider{
 	Name:    "os",
 	ID:      "go.mondoo.com/mql/providers/os",
-	Version: "14.58.1",
+	Version: "14.82.0",
 	Requires: []plugin.ProviderDep{
 		{ID: "go.mondoo.com/mql/providers/core", Name: "core", MinVersion: "13.0.0"},
 		{ID: "go.mondoo.com/mql/providers/network", Name: "network", MinVersion: "13.4.0"},
@@ -31,6 +32,12 @@ var Config = plugin.Provider{
 	// compiles against any platform and the compiler narrows the requirement to
 	// the roots it actually touched.
 	Root: "os.any",
+	// A local or SSH root with --discover container or all hands its children
+	// to one container engine and one disk: each running container is read
+	// through the engine's exec API, and each image is saved into temporary
+	// files on the scanning machine. Kept below the cloud providers so that
+	// load stays modest. Hosts from an inventory are independent targets.
+	DefaultParallelism: 4,
 	ConnectionTypes: []string{
 		shared.Type_Local.String(),
 		shared.Type_SSH.String(),
@@ -67,6 +74,7 @@ Examples:
 				// advertising the target in --discover help does NOT enable it
 				// (opt-in only).
 				mcp_servers.DiscoveryMCPServers,
+				websites.DiscoveryWebsites,
 			},
 			Flags: []plugin.Flag{
 				{
@@ -97,6 +105,9 @@ Examples:
 `,
 			MinArgs: 1,
 			MaxArgs: 1,
+			Discovery: []string{
+				websites.DiscoveryWebsites,
+			},
 			Flags: []plugin.Flag{
 				{
 					Long:    "sudo",
@@ -151,9 +162,16 @@ Examples:
 Examples:
   cnspec scan winrm USER@HOST --ask-pass
   cnspec shell winrm USER@HOST --ask-pass
+
+Domain accounts use the down-level logon name or the user principal name:
+  cnspec scan winrm 'DOMAIN\USER@HOST' --ask-pass
+  cnspec scan winrm USER@DOMAIN.EXAMPLE@HOST --ask-pass
 `,
 			MinArgs: 1,
 			MaxArgs: 1,
+			Discovery: []string{
+				websites.DiscoveryWebsites,
+			},
 			Flags: []plugin.Flag{
 				{
 					Long:    "insecure",
@@ -235,10 +253,11 @@ Scan a container registry:
   Docker Hub:
     cnspec scan container registry index.docker.io/NAMESPACE/REPOSITORY
 
-  Amazon Elastic Container Registry (ECR), using your AWS credentials:
+  Amazon Elastic Container Registry (ECR) (log in with aws ecr get-login-password,
+  or configure docker-credential-ecr-login):
     cnspec scan container registry 123456789012.dkr.ecr.us-east-1.amazonaws.com/REPOSITORY
 
-  Azure Container Registry (ACR), using your Azure credentials:
+  Azure Container Registry (ACR) (log in with az acr login):
     cnspec scan container registry NAME.azurecr.io
     cnspec scan container registry NAME.azurecr.io/REPOSITORY
 
@@ -288,6 +307,12 @@ Scan a container registry:
 					Default: "",
 					Desc:    "HTTP proxy to use for container pulls",
 				},
+				{
+					Long:    "platform",
+					Type:    plugin.FlagType_String,
+					Default: "",
+					Desc:    "Platform of a multi-platform image to scan, as os/arch[/variant] (e.g. linux/arm64), or 'all' to scan every platform. Without it, linux/amd64 is scanned",
+				},
 			},
 		},
 		{
@@ -336,6 +361,12 @@ Examples:
 					Type:    plugin.FlagType_String,
 					Default: "",
 					Desc:    "HTTP proxy to use for container pulls",
+				},
+				{
+					Long:    "platform",
+					Type:    plugin.FlagType_String,
+					Default: "",
+					Desc:    "Platform of a multi-platform image to scan, as os/arch[/variant] (e.g. linux/arm64), or 'all' to scan every platform. Without it, linux/amd64 is scanned",
 				},
 			},
 		},
@@ -486,5 +517,7 @@ Examples:
 			PathSegments: []string{"technology=iac", "category=dockerfile"},
 		},
 	},
-	Platforms: detector.CatalogPlatforms(),
+	// The operating systems, and the one platform of this provider that is
+	// not an operating system: a Dockerfile.
+	Platforms: append(detector.CatalogPlatforms(), shared.DockerfilePlatform),
 }

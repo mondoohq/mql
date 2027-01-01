@@ -1,0 +1,4 @@
+apiVersion: v2
+name: demo
+description: Minimal chart used by the kustomize provider tests
+version: 0.1.0

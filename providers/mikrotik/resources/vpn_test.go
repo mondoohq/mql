@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -34,6 +34,15 @@ func TestL2tpServerArgs(t *testing.T) {
 	assert.Equal(t, []any{"mschap2", "mschap1", "chap", "pap"}, args["authentication"].Value)
 	assert.Equal(t, int64(1450), args["maxMtu"].Value)
 	assert.Equal(t, int64(0), args["maxSessions"].Value)
+}
+
+func TestL2tpServerArgsUnlimitedSessions(t *testing.T) {
+	// Measured: RouterOS 7.23.2 CHR default, which reports
+	// max-sessions=unlimited. Unlimited is not a limit of 0 sessions.
+	args := l2tpServerArgs(liveRows(t, "interface-l2tp-server-server.json")[0])
+
+	assert.Nil(t, args["maxSessions"].Value)
+	assert.Equal(t, int64(1450), args["maxMtu"].Value)
 }
 
 func TestL2tpServerArgsWithIpsec(t *testing.T) {
@@ -107,6 +116,9 @@ func TestSstpServerArgs(t *testing.T) {
 	// field that duplicates it
 	assert.NotContains(t, args, "certificate")
 	assert.Equal(t, false, args["pfs"].Value)
+
+	// Measured: RouterOS 7.25.3 CHR, 2026-12-23, `set pfs=required`.
+	assert.Equal(t, true, sstpServerArgs(map[string]string{"pfs": "required"})["pfs"].Value)
 }
 
 func TestSstpServerArgsAbsentMenu(t *testing.T) {

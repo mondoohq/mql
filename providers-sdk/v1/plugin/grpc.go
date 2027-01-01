@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package plugin
@@ -14,6 +14,7 @@ import (
 	plugin "github.com/hashicorp/go-plugin"
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/diagnostics"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/encoding"
@@ -119,6 +120,20 @@ func (m *GRPCClient) ResolveAsset(req *ResolveAssetReq) (*ResolveAssetRes, error
 	return m.client.ResolveAsset(context.Background(), req)
 }
 
+// diagnosticsTimeout bounds a Diagnostics call. Stopping writes the profiles
+// to disk, which can take a few seconds for a large heap; a provider that
+// does not answer in this time is reported without diagnostics rather than
+// holding up the caller's shutdown.
+const diagnosticsTimeout = 30 * time.Second
+
+// Diagnostics implements DiagnosticsClient. A provider built before the RPC
+// existed answers with codes.Unimplemented.
+func (m *GRPCClient) Diagnostics(req *DiagnosticsReq) (*DiagnosticsRes, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), diagnosticsTimeout)
+	defer cancel()
+	return m.client.Diagnostics(ctx, req)
+}
+
 // recoverPanic converts a panic into a gRPC Internal error. The full stack
 // trace is logged locally; only a short message is sent over the wire.
 // The message is prefixed with "panic in provider " so the caller can
@@ -172,6 +187,14 @@ func (m *GRPCServer) ResolveAsset(ctx context.Context, req *ResolveAssetReq) (re
 	return m.Impl.ResolveAsset(req)
 }
 
+// Diagnostics is answered here for the whole process rather than by the
+// provider implementation: counters and profiles belong to the process.
+func (m *GRPCServer) Diagnostics(ctx context.Context, req *DiagnosticsReq) (resp *DiagnosticsRes, err error) {
+	defer recoverPanic("Diagnostics", &err)
+	defer m.trackRequest()()
+	return HandleDiagnostics(req), nil
+}
+
 func (m *GRPCServer) ParseCLI(ctx context.Context, req *ParseCLIReq) (resp *ParseCLIRes, err error) {
 	defer m.trackRequest()()
 	defer recoverPanic("ParseCLI", &err)
@@ -182,7 +205,7 @@ func (m *GRPCServer) Connect(ctx context.Context, req *ConnectReq) (resp *Connec
 	defer m.trackRequest()()
 	defer recoverPanic("Connect", &err)
 	ReadFeatures(req.Features)
-	conn, err := m.broker.Dial(req.CallbackServer)
+	conn, err := m.dialCallback(req.CallbackServer)
 	if err != nil {
 		return nil, err
 	}
@@ -190,7 +213,7 @@ func (m *GRPCServer) Connect(ctx context.Context, req *ConnectReq) (resp *Connec
 	// Note: we do not close the connection from this side. It will get closed
 	// when the plugin caller decides to kill the process.
 
-	a := &GRPCProviderCallbackClient{NewProviderCallbackClient(conn)}
+	a := &GRPCProviderCallbackClient{client: NewProviderCallbackClient(conn), findingStreams: req.FindingStreams}
 	res, err := m.Impl.Connect(req, a)
 	if err != nil {
 		// Normalize here rather than trusting every provider to wrap in a fixed
@@ -199,6 +222,21 @@ func (m *GRPCServer) Connect(ctx context.Context, req *ConnectReq) (resp *Connec
 		return nil, normalizeConnectError(err)
 	}
 	return res, nil
+}
+
+// errNoCallbackBroker is returned when a server has no broker to dial the
+// caller's callback server through.
+var errNoCallbackBroker = errors.New("provider has no broker for the callback connection")
+
+// dialCallback opens the connection to the caller's callback server. A
+// missing broker is an error, not a nil dereference: on Windows the runtime
+// turns that fault into a panic only through the exception handler, which
+// can crash the process instead.
+func (m *GRPCServer) dialCallback(id uint32) (*grpc.ClientConn, error) {
+	if m.broker == nil {
+		return nil, errNoCallbackBroker
+	}
+	return m.broker.Dial(id)
 }
 
 func (m *GRPCServer) Disconnect(ctx context.Context, req *DisconnectReq) (resp *DisconnectRes, err error) {
@@ -211,7 +249,7 @@ func (m *GRPCServer) MockConnect(ctx context.Context, req *ConnectReq) (resp *Co
 	defer m.trackRequest()()
 	defer recoverPanic("MockConnect", &err)
 	ReadFeatures(req.Features)
-	conn, err := m.broker.Dial(req.CallbackServer)
+	conn, err := m.dialCallback(req.CallbackServer)
 	if err != nil {
 		return nil, err
 	}
@@ -219,7 +257,7 @@ func (m *GRPCServer) MockConnect(ctx context.Context, req *ConnectReq) (resp *Co
 	// Note: we do not close the connection from this side. It will get closed
 	// when the plugin caller decides to kill the process.
 
-	a := &GRPCProviderCallbackClient{NewProviderCallbackClient(conn)}
+	a := &GRPCProviderCallbackClient{client: NewProviderCallbackClient(conn), findingStreams: req.FindingStreams}
 	res, err := m.Impl.MockConnect(req, a)
 	if err != nil {
 		// Normalize here rather than trusting every provider to wrap in a fixed
@@ -232,7 +270,16 @@ func (m *GRPCServer) MockConnect(ctx context.Context, req *ConnectReq) (resp *Co
 
 func (m *GRPCServer) Shutdown(ctx context.Context, req *ShutdownReq) (resp *ShutdownRes, err error) {
 	defer recoverPanic("Shutdown", &err)
-	return m.Impl.Shutdown(req)
+	resp, err = m.Impl.Shutdown(req)
+	// The caller kills the process right after Shutdown returns. Stop
+	// diagnostics here, after the provider's own shutdown work, so a CPU
+	// profile that is still running is flushed to disk instead of left
+	// truncated. A caller that wanted the counters has already asked for
+	// them; this only matters for the profiles.
+	if diagnostics.Enabled() {
+		diagnostics.Stop()
+	}
+	return resp, err
 }
 
 func (m *GRPCServer) GetData(ctx context.Context, req *DataReq) (resp *DataRes, err error) {
@@ -252,8 +299,42 @@ func (m *GRPCServer) StoreData(ctx context.Context, req *StoreReq) (resp *StoreR
 	return StoreDataContext(ctx, m.Impl, req)
 }
 
-// GRPCClient is an implementation of ProviderCallback that talks over RPC.
-type GRPCProviderCallbackClient struct{ client ProviderCallbackClient }
+// GRPCProviderCallbackClient is an implementation of ProviderCallback that
+// talks over RPC. It also implements FindingsCallback.
+type GRPCProviderCallbackClient struct {
+	client ProviderCallbackClient
+	// findingStreams is the host's ConnectReq.FindingStreams: the host
+	// implements the finding stream calls. Without it, OpenFindings does not
+	// call the host, which may not implement the call at all. With it, the
+	// host answers each OpenFindings for the sink it has at that moment, so a
+	// refusal (no sink yet) is not remembered: a sink the host installs later
+	// takes the next stream, at the cost of one refused call per OpenFindings
+	// on a host that never installs one.
+	findingStreams bool
+}
+
+// NewGRPCProviderCallbackClient wraps a callback connection. findingStreams
+// is what the host advertised in ConnectReq.FindingStreams.
+func NewGRPCProviderCallbackClient(client ProviderCallbackClient, findingStreams bool) *GRPCProviderCallbackClient {
+	return &GRPCProviderCallbackClient{client: client, findingStreams: findingStreams}
+}
+
+var _ FindingsCallback = &GRPCProviderCallbackClient{}
+
+func (m *GRPCProviderCallbackClient) OpenFindings(req *OpenFindingsReq) (*OpenFindingsRes, error) {
+	if !m.findingStreams {
+		return nil, ErrFindingsUnsupported
+	}
+	return m.client.OpenFindings(context.Background(), req)
+}
+
+func (m *GRPCProviderCallbackClient) EmitFindings(req *EmitFindingsReq) (*EmitFindingsRes, error) {
+	return m.client.EmitFindings(context.Background(), req)
+}
+
+func (m *GRPCProviderCallbackClient) CloseFindings(req *CloseFindingsReq) (*CloseFindingsRes, error) {
+	return m.client.CloseFindings(context.Background(), req)
+}
 
 func (m *GRPCProviderCallbackClient) Collect(req *DataRes) error {
 	_, err := m.client.Collect(context.Background(), req)
@@ -297,6 +378,40 @@ func (m *GRPCProviderCallbackServer) GetData(ctx context.Context, req *DataReq) 
 	}
 	sanitizeDataRes(resp)
 	return resp, nil
+}
+
+// findings returns the implementation's FindingsCallback, or an Unimplemented
+// status when it has none, which is what a provider reads as "no stream".
+func (m *GRPCProviderCallbackServer) findings() (FindingsCallback, error) {
+	fc, ok := m.Impl.(FindingsCallback)
+	if !ok || fc == nil {
+		return nil, status.Error(codes.Unimplemented, "this host does not accept finding streams")
+	}
+	return fc, nil
+}
+
+func (m *GRPCProviderCallbackServer) OpenFindings(ctx context.Context, req *OpenFindingsReq) (*OpenFindingsRes, error) {
+	fc, err := m.findings()
+	if err != nil {
+		return nil, err
+	}
+	return fc.OpenFindings(req)
+}
+
+func (m *GRPCProviderCallbackServer) EmitFindings(ctx context.Context, req *EmitFindingsReq) (*EmitFindingsRes, error) {
+	fc, err := m.findings()
+	if err != nil {
+		return nil, err
+	}
+	return fc.EmitFindings(req)
+}
+
+func (m *GRPCProviderCallbackServer) CloseFindings(ctx context.Context, req *CloseFindingsReq) (*CloseFindingsRes, error) {
+	fc, err := m.findings()
+	if err != nil {
+		return nil, err
+	}
+	return fc.CloseFindings(req)
 }
 
 func sanitizeDataRes(res *DataRes) {

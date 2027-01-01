@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -50,7 +50,7 @@ func TestNpmDefaultPathsFindSecondNodeStream(t *testing.T) {
 		}
 		return "", false
 	}
-	paths := expandNodeStreamPrefixes(mockFS, defaultNpmPaths, resolve)
+	paths := expandNodeStreamPrefixes(mockFS, unixNpmPaths, resolve)
 	assert.Contains(t, paths, "/usr/lib/nodejs22/lib")
 	assert.NotContains(t, paths, "/usr/lib/nodejs18/lib", "the selected stream is read through /usr/lib/node_modules")
 

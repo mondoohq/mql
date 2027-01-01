@@ -1,10 +1,11 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 
 	v3 "github.com/exoscale/egoscale/v3"
@@ -31,13 +32,12 @@ func (r *mqlExoscale) securityGroups() ([]any, error) {
 	if err != nil {
 		return nil, classifyError(err, "list-security-groups")
 	}
-	// Security groups carry no labels, so a label include filter drops them.
-	// A group referenced by an instance still resolves: the init fetches a
-	// group the list does not hold.
+	// A group referenced by an instance still resolves when the label filters
+	// drop it here: the init fetches a group the list does not hold.
 	filters := conn(r.MqlRuntime).Filters
 	out := make([]any, 0, len(res.SecurityGroups))
 	for _, sg := range res.SecurityGroups {
-		if filters.IsFilteredOut(nil) {
+		if filters.IsFilteredOut(sg.Labels) {
 			continue
 		}
 		m, err := newMqlExoscaleSecurityGroup(r.MqlRuntime, sg)
@@ -56,6 +56,7 @@ func newMqlExoscaleSecurityGroup(runtime *plugin.Runtime, sg v3.SecurityGroup) (
 		"name":            llx.StringData(sg.Name),
 		"description":     llx.StringData(sg.Description),
 		"externalSources": stringArrayData(sg.ExternalSources),
+		"labels":          labelData(sg.Labels),
 	})
 	if err != nil {
 		return nil, err
@@ -144,6 +145,38 @@ func (r *mqlExoscaleSecurityGroup) rules() ([]any, error) {
 
 type mqlExoscaleSecurityGroupRuleInternal struct {
 	cachePeerSecurityGroupID string
+}
+
+func (r *mqlExoscaleSecurityGroup) organization() (*mqlExoscaleOrganization, error) {
+	return organizationResource(r.MqlRuntime)
+}
+
+// instances scans the listed instances for the ones this group is attached
+// to. The instance list already carries each instance's groups.
+func (r *mqlExoscaleSecurityGroup) instances() ([]any, error) {
+	ns, err := root(r.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	list := ns.GetInstances()
+	if list.Error != nil {
+		return nil, list.Error
+	}
+	out := []any{}
+	for _, e := range list.Data {
+		if i, ok := e.(*mqlExoscaleComputeInstance); ok && slices.Contains(i.cacheSecurityGroupIDs, r.Id.Data) {
+			out = append(out, i)
+		}
+	}
+	return out, nil
+}
+
+func (r *mqlExoscaleSecurityGroup) openToInternet() (bool, error) {
+	open, err := openIngressRules([]any{r})
+	if err != nil {
+		return false, err
+	}
+	return len(open) > 0, nil
 }
 
 func (r *mqlExoscaleSecurityGroupRule) securityGroup() (*mqlExoscaleSecurityGroup, error) {

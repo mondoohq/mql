@@ -1,0 +1,4 @@
+{"ID": "f7476465-4d6e-c0de-26d0-e383c49be941", "Name": "client-1", "Datacenter": "dc1", "HTTPAddr": "10.0.0.21:4646",
+ "TLSEnabled": true, "Attributes": {"kernel.name": "linux", "os.name": "ubuntu"}, "Meta": {"rack": "r1"},
+ "NodePool": "prod", "Status": "ready", "SchedulingEligibility": "eligible",
+ "HostVolumes": {"tls-certs": {"Path": "/etc/ssl/web", "ReadOnly": true}, "scratch": {"Path": "/srv/scratch", "ReadOnly": false}}}

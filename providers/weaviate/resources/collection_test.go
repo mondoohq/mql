@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -14,7 +14,6 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/weaviate/weaviate/entities/models"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
@@ -60,21 +59,22 @@ func testInstance(t *testing.T, runtime *plugin.Runtime, modules ...string) *mql
 		mods = append(mods, m)
 	}
 	res, err := CreateResource(runtime, "weaviate.instance", map[string]*llx.RawData{
-		"__id":    llx.StringData("http://weaviate.test:8080"),
-		"modules": llx.ArrayData(mods, types.String),
+		"__id":        llx.StringData("http://weaviate.test:8080"),
+		"modules":     llx.ArrayData(mods, types.String),
+		"rbacEnabled": llx.BoolData(true),
 	})
 	require.NoError(t, err)
 	return res.(*mqlWeaviateInstance)
 }
 
-func decodeClass(t *testing.T, body string) *models.Class {
+func decodeClass(t *testing.T, body string) *connection.Class {
 	t.Helper()
-	var class models.Class
+	var class connection.Class
 	require.NoError(t, json.Unmarshal([]byte(body), &class))
 	return &class
 }
 
-// Synthetic: a class shaped after models.Class JSON tags and the settings the
+// Synthetic: a class shaped after the server's class JSON and the settings the
 // generative-openai, reranker-cohere, and text2vec-openai modules accept; no
 // live server was checked.
 const ragClassBody = `{
@@ -208,7 +208,7 @@ func TestTenantsSkipsSingleTenantCollection(t *testing.T) {
 	assert.Equal(t, int32(0), calls.Load())
 }
 
-// Synthetic: a GET /v1/schema/Article/tenants body shaped after models.Tenant;
+// Synthetic: a GET /v1/schema/Article/tenants body shaped after the server's tenant JSON;
 // no live server was checked.
 func TestTenants(t *testing.T) {
 	srv := newTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -230,6 +230,35 @@ func TestTenants(t *testing.T) {
 	assert.Equal(t, "OFFLOADED", b.ActivityStatus.Data)
 	assert.NotEqual(t, a.MqlID(), b.MqlID())
 	assert.Equal(t, "http://weaviate.test:8080/collection/Article/tenant/tenantA", a.MqlID())
+}
+
+// Measured: the tenants of a collection on Weaviate 1.41.3 and 1.29.0 in Docker,
+// 2026-12-23, one created ACTIVE and one INACTIVE. Both answer HOT and COLD.
+// Synthetic: the other statuses; no server showed them.
+func TestTenantStatus(t *testing.T) {
+	for sent, want := range map[string]string{
+		"HOT": "ACTIVE", "COLD": "INACTIVE",
+		"FROZEN": "OFFLOADED", "FREEZING": "OFFLOADING", "UNFREEZING": "ONLOADING",
+		"ACTIVE": "ACTIVE", "SOMETHING_NEW": "SOMETHING_NEW",
+	} {
+		assert.Equal(t, want, tenantStatus(sent), sent)
+	}
+}
+
+// Measured: a collection with named vectors and no module configuration of its
+// own on Weaviate 1.41.3 in Docker, 2026-12-23, trimmed to the vectorizers. The
+// second Ollama vector is synthetic.
+func TestCollectionModulesOfNamedVectors(t *testing.T) {
+	args := collectionArgs("http://weaviate.test:8080", decodeClass(t, `{"class": "Named", "vectorConfig": {
+		"local": {"vectorizer": {"text2vec-ollama": {"apiEndpoint": "http://ollama:11434", "model": "nomic"}}},
+		"second": {"vectorizer": {"text2vec-ollama": {"apiEndpoint": "http://second:11434"}}},
+		"own": {"vectorizer": {"none": {}}},
+		"title": {"vectorizer": {"text2vec-openai": {"baseURL": "https://api.openai.com"}}}}}`))
+	assert.Equal(t, []any{"text2vec-ollama", "text2vec-openai"}, args["modules"].Value)
+	assert.Equal(t, map[string]any{
+		"text2vec-ollama": "http://ollama:11434",
+		"text2vec-openai": "https://api.openai.com",
+	}, args["moduleEndpoints"].Value)
 }
 
 // Measured: GET /v1/schema/Legacy and /v1/schema/Named on Weaviate 1.38.9 in
@@ -329,4 +358,70 @@ func TestTenantsRefused(t *testing.T) {
 		require.NoError(t, err)
 		return res.(*mqlWeaviateCollection).tenants()
 	}, "read_tenants")
+}
+
+// Synthetic: classes shaped after the server's class JSON; no live server was
+// checked. Each read-only-when-configured block reads null or false when the
+// server leaves it out, and by value when it sends it.
+func TestCollectionArgsNullCases(t *testing.T) {
+	t.Run("asyncEnabled not reported", func(t *testing.T) {
+		args := collectionArgs("http://weaviate.test:8080", decodeClass(t, `{"class": "A", "replicationConfig": {"factor": 2}}`))
+		assert.Nil(t, args["asyncReplicationEnabled"].Value)
+		assert.Equal(t, int64(2), args["replicationFactor"].Value)
+	})
+	t.Run("asyncEnabled without asyncConfig", func(t *testing.T) {
+		args := collectionArgs("http://weaviate.test:8080", decodeClass(t, `{"class": "A", "replicationConfig": {"factor": 3, "asyncEnabled": true}}`))
+		assert.Equal(t, true, args["asyncReplicationEnabled"].Value)
+	})
+	t.Run("asyncConfig with asyncEnabled off", func(t *testing.T) {
+		args := collectionArgs("http://weaviate.test:8080", decodeClass(t, `{"class": "A", "replicationConfig": {"factor": 3, "asyncEnabled": false, "asyncConfig": {"maxWorkers": 4}}}`))
+		assert.Equal(t, false, args["asyncReplicationEnabled"].Value)
+	})
+	t.Run("single replica", func(t *testing.T) {
+		args := collectionArgs("http://weaviate.test:8080", decodeClass(t, `{"class": "A", "replicationConfig": {"factor": 1, "asyncEnabled": true}}`))
+		assert.Equal(t, false, args["asyncReplicationEnabled"].Value)
+	})
+	t.Run("no replicationConfig", func(t *testing.T) {
+		args := collectionArgs("http://weaviate.test:8080", decodeClass(t, `{"class": "A"}`))
+		assert.Nil(t, args["asyncReplicationEnabled"].Value)
+		assert.Equal(t, int64(0), args["replicationFactor"].Value)
+		assert.Nil(t, args["replicationDeletionStrategy"].Value)
+	})
+	t.Run("no objectTtlConfig", func(t *testing.T) {
+		args := collectionArgs("http://weaviate.test:8080", decodeClass(t, `{"class": "A"}`))
+		assert.Equal(t, false, args["objectTtlEnabled"].Value)
+		assert.Nil(t, args["objectTtlDefault"].Value)
+		assert.Nil(t, args["objectTtlDeleteOn"].Value)
+	})
+	t.Run("objectTtlConfig with a zero default", func(t *testing.T) {
+		args := collectionArgs("http://weaviate.test:8080", decodeClass(t, `{"class": "A", "objectTtlConfig": {"enabled": false, "defaultTtl": 0, "deleteOn": ""}}`))
+		assert.Equal(t, int64(0), args["objectTtlDefault"].Value, "a sent default of 0 is a value, not null")
+		assert.Nil(t, args["objectTtlDeleteOn"].Value)
+	})
+	t.Run("no vectorizer", func(t *testing.T) {
+		args := collectionArgs("http://weaviate.test:8080", decodeClass(t, `{"class": "A", "moduleConfig": {"text2vec-openai": {"model": "m"}}}`))
+		assert.Equal(t, "", args["vectorizer"].Value)
+		assert.Nil(t, args["vectorizerModel"].Value)
+		assert.Equal(t, "", args["vectorIndexType"].Value)
+		assert.Nil(t, args["vectorIndexDistance"].Value)
+		assert.Nil(t, args["vectorIndexQuantization"].Value)
+		assert.Equal(t, []any{"text2vec-openai"}, args["modules"].Value, "every configured module is listed, not only generative and reranker ones")
+	})
+	t.Run("vectorizer none", func(t *testing.T) {
+		args := collectionArgs("http://weaviate.test:8080", decodeClass(t, `{"class": "A", "vectorizer": "none", "moduleConfig": {"none": {"model": "m"}}}`))
+		assert.Equal(t, "none", args["vectorizer"].Value)
+		assert.Nil(t, args["vectorizerModel"].Value)
+	})
+}
+
+// Synthetic: no target showed two generative modules on one collection. The
+// first in name order is reported, whatever order the server sent them in.
+func TestCollectionGenerativeModuleIsDeterministic(t *testing.T) {
+	body := `{"class": "A", "moduleConfig": {"generative-openai": {"model": "gpt-4o"}, "generative-cohere": {"model": "command-r"}, "reranker-voyageai": {}, "reranker-cohere": {}}}`
+	for range 20 {
+		args := collectionArgs("http://weaviate.test:8080", decodeClass(t, body))
+		assert.Equal(t, "generative-cohere", args["generativeModule"].Value)
+		assert.Equal(t, "command-r", args["generativeModel"].Value)
+		assert.Equal(t, "reranker-cohere", args["rerankerModule"].Value)
+	}
 }

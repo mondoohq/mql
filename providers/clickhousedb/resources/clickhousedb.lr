@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 import core
@@ -18,7 +18,8 @@ clickhousedb @root {
 // ClickHouse server
 //
 // The connected ClickHouse server: its version, plus the users, roles, grants,
-// settings profiles, quotas, clusters, and server settings reached from here.
+// settings profiles, quotas, clusters, server settings, and trusted CA
+// certificates reached from here.
 // Populated from the system.* tables, which the connecting user needs SELECT
 // on.
 clickhousedb.instance @defaults("version") {
@@ -43,18 +44,76 @@ clickhousedb.instance @defaults("version") {
   // through this list.
   serverSettings() []clickhousedb.serverSetting
   // Native protocol port, or 0 when the plaintext listener is disabled
+  //
+  // Null when the server refuses to report it.
   tcpPort() int
   // Native protocol port with TLS, or 0 when the secure listener is disabled
+  //
+  // Null when the server refuses to report it.
   tcpPortSecure() int
   // HTTP interface port, or 0 when the plaintext listener is disabled
+  //
+  // Null when the server refuses to report it.
   httpPort() int
   // HTTPS interface port, or 0 when the secure listener is disabled
+  //
+  // Null when the server refuses to report it.
   httpsPort() int
   // Whether a TLS listener is bound, on either the native or the HTTP interface
   //
-  // False means every interface the server exposes is cleartext, so credentials
-  // and query results cross the network in the clear.
+  // False means neither tcp_port_secure nor https_port is set, so credentials and
+  // query results cross the network in the clear on those interfaces. A TLS
+  // listener declared under protocols is not counted, because the server has no
+  // query that lists those. Null when no TLS listener was found but the server
+  // refused to report one of the two ports.
   tlsEnabled() bool
+  // CA certificates the server trusts to verify client certificates on its TLS listeners
+  //
+  // Read from system.certificates. Lists the certificates named by caConfig in
+  // the openSSL.server section, the ones in the default CA location when
+  // loadDefaultCAFile is on (often the whole operating system trust store, see
+  // defaultLocation), and those of TLS listeners declared under protocols.
+  // Certificates the server trusts when it connects out as a client
+  // (openSSL.client) are not listed. Empty on a server with no TLS server
+  // configuration.
+  trustedCertificates() []clickhousedb.certificate
+}
+
+// CA certificate trusted by the ClickHouse server
+//
+// A CA certificate the server trusts for TLS: its subject and issuer, serial
+// number, signature and public key algorithms, validity window, the file it was
+// loaded from, and whether it comes from the default CA location. The
+// algorithms show which trust anchors are RSA or elliptic curve, for example
+// clickhousedb.instance.trustedCertificates.where(publicKeyAlgorithm == "rsaEncryption").
+// The server exposes these parsed fields only, not the certificate itself.
+clickhousedb.certificate @defaults("subject notAfter") {
+  // X.509 version, 3 for a version 3 certificate
+  version int
+  // Serial number in hexadecimal
+  serialNumber string
+  // Algorithm the issuer signed the certificate with, for example "sha256WithRSAEncryption" or "ecdsa-with-SHA384"
+  signatureAlgorithm string
+  // Algorithm of the certificate's public key, for example "rsaEncryption" or "id-ecPublicKey"
+  publicKeyAlgorithm string
+  // Distinguished name of the issuer, for example "/C=US/O=Internet Security Research Group/CN=ISRG Root X1"
+  issuer string
+  // Distinguished name of the certificate's owner, in the same form as issuer
+  subject string
+  // Start of the validity period
+  notBefore time
+  // End of the validity period
+  notAfter time
+  // File the certificate was loaded from, or "(embedded)" for the CA bundle built into the server binary
+  path string
+  // Whether the certificate comes from the default CA location
+  //
+  // True for the operating system trust store and the bundle built into the
+  // server binary, which the server loads when loadDefaultCAFile is on. False
+  // for a CA configured explicitly with caConfig.
+  defaultLocation bool
+  // Name of the TLS listener under protocols that trusts the certificate, empty for the openSSL.server configuration
+  protocol string
 }
 
 // ClickHouse user
@@ -143,7 +202,10 @@ clickhousedb.user @defaults("name") {
   // Privileges the user holds through a role are listed on the role, see roles.
   // A partial revoke reads "REVOKE <privilege> ON <scope>", and a revoked grant
   // option reads "REVOKE GRANT OPTION FOR <privilege> ON <scope>", which leaves
-  // the privilege itself in place.
+  // the privilege itself in place. The scope is "<database>.<table>", with "*"
+  // for all of them and for a name prefix, for example "SELECT ON app*.*". A
+  // privilege on a named object has that object as its scope, for example
+  // "ALTER USER ON backup" or "TABLE ENGINE ON S3".
   grants() []string
   // Roles granted to the user, whether or not they are applied by default
   roles() []clickhousedb.role
@@ -163,7 +225,8 @@ clickhousedb.role @defaults("name") {
   // Privileges granted directly to the role, each rendered as "<privilege> ON <scope>"
   //
   // Privileges the role holds through another role are listed on that role,
-  // see roles. Partial revokes are rendered as on clickhousedb.user.grants.
+  // see roles. Scopes and partial revokes are rendered as on
+  // clickhousedb.user.grants.
   grants() []string
   // Roles granted to the role
   roles() []clickhousedb.role

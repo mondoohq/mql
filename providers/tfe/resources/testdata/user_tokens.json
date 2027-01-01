@@ -1,0 +1,28 @@
+{
+  "data": [
+    {
+      "id": "at-QmATJea6aWj1xR2t",
+      "type": "authentication-tokens",
+      "attributes": {
+        "created-at": "2023-08-16T21:52:49.622Z",
+        "last-used-at": null,
+        "description": null,
+        "token": null,
+        "expired-at": null
+      },
+      "relationships": { "created-by": { "data": null } }
+    },
+    {
+      "id": "at-6yEmxNAhaoQLH1Da",
+      "type": "authentication-tokens",
+      "attributes": {
+        "created-at": "2023-08-18T16:38:29.398Z",
+        "last-used-at": "2023-08-19T10:12:45.104Z",
+        "description": "api",
+        "token": null,
+        "expired-at": "2023-04-06T12:00:00.000Z"
+      },
+      "relationships": { "created-by": { "data": { "id": "user-MA4GL63FmYRpSFxa", "type": "users" } } }
+    }
+  ]
+}

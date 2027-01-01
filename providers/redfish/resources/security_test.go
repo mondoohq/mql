@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -167,6 +167,33 @@ func TestParseManagerNetworkProtocolLink(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			if got := parseManagerNetworkProtocolLink([]byte(tt.raw)); got != tt.want {
 				t.Errorf("got %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestParseManagerLink(t *testing.T) {
+	// Measured: DMTF Redfish-Mockup-Server public-rackmount1, fetched
+	// 2026-12-09. The BMC manager links its security policy.
+	mockup := `{"@odata.id":"/redfish/v1/Managers/BMC","SecurityPolicy":{"@odata.id":"/redfish/v1/Managers/BMC/SecurityPolicy"}}`
+	if got := parseManagerLink([]byte(mockup), "SecurityPolicy"); got != "/redfish/v1/Managers/BMC/SecurityPolicy" {
+		t.Errorf("got %q, want /redfish/v1/Managers/BMC/SecurityPolicy", got)
+	}
+
+	// Synthetic: link shapes no target showed.
+	tests := []struct {
+		name string
+		raw  string
+	}{
+		{name: "manager without link", raw: `{"Id":"1"}`},
+		{name: "null link", raw: `{"SecurityPolicy":null}`},
+		{name: "link that is not an object", raw: `{"SecurityPolicy":"/redfish/v1/Managers/1/SecurityPolicy"}`},
+		{name: "other property only", raw: `{"NetworkProtocol":{"@odata.id":"/redfish/v1/Managers/1/NetworkProtocol"}}`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := parseManagerLink([]byte(tt.raw), "SecurityPolicy"); got != "" {
+				t.Errorf("got %q, want no link", got)
 			}
 		})
 	}

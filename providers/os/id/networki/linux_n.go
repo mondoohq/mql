@@ -1,11 +1,13 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package networki
 
 import (
 	"bufio"
-	"path/filepath"
+	"fmt"
+	"io"
+	"path"
 	"regexp"
 	"slices"
 	"strconv"
@@ -18,10 +20,14 @@ import (
 
 // Compiled once: these are matched against every line of `ip addr` output.
 var (
-	interfaceRegex = regexp.MustCompile(`^\d+: ([^:]+): <([^>]+)> mtu (\d+)`)
+	// An interface that is down can have no flags at all: "<>".
+	interfaceRegex = regexp.MustCompile(`^\d+: ([^:]+): <([^>]*)> mtu (\d+)`)
+	stateRegex     = regexp.MustCompile(` state ([A-Z]+)`)
 	macRegex       = regexp.MustCompile(`link/ether ([0-9a-fA-F:]+) `)
-	ipRegex        = regexp.MustCompile(`inet ([0-9\.]+)/([0-9]+)`)
-	ip6Regex       = regexp.MustCompile(`inet6 ([0-9a-fA-F:]+)/([0-9]+) scope (global|link|host)`)
+	// A point-to-point address names the other end before the prefix length:
+	// "inet 10.8.0.1 peer 10.8.0.2/32".
+	ipRegex  = regexp.MustCompile(`^inet ([0-9.]+)(?: peer [0-9.]+)?/([0-9]+)`)
+	ip6Regex = regexp.MustCompile(`^inet6 ([0-9a-fA-F:.]+)(?: peer [0-9a-fA-F:.]+)?/([0-9]+)`)
 )
 
 // detectLinuxInterfaces detects network interfaces on Linux.
@@ -119,64 +125,122 @@ func (n *neti) detectLinuxInterfaces() ([]Interface, error) {
 	return interfaces, nil
 }
 
-func (n *neti) getLinuxIPv4GatewayDetails() (interfaces []Interface, err error) {
-	output, err := n.RunCommand("ip route show")
-	log.Debug().Msg("os.network.interface> run command ip route show")
-	if err != nil {
-		log.Debug().Msg("os.network.interface> failed running ip route show")
-		return nil, err
-	}
+// linuxIPBinaries are the names `ip` is tried under. It lives in /usr/sbin or
+// /sbin on several distributions, which a non-root user often does not have on
+// the PATH.
+var linuxIPBinaries = []string{"ip", "/usr/sbin/ip", "/sbin/ip"}
 
-	scanner := bufio.NewScanner(strings.NewReader(string(output)))
-	for scanner.Scan() {
-		// we are looking for lines like this one
-		//
-		// default via 172.31.16.1 dev enX0
-		fields := strings.Fields(strings.TrimSpace(scanner.Text()))
-		if len(fields) > 4 && isDefaultRoute(fields[0]) {
-			interfaces = append(interfaces, Interface{
-				Name: fields[4],
-				enrichments: func(in *Interface) {
-					for i := range in.IPAddresses {
-						if version, ok := in.IPAddresses[i].Version(); ok && version == IPv4 {
-							in.IPAddresses[i].Gateway = fields[2]
-						}
-					}
-				},
-			})
+// runLinuxIP runs the first installed `ip` with the given arguments.
+func (n *neti) runLinuxIP(args string) (string, error) {
+	for _, bin := range linuxIPBinaries {
+		cmd, err := n.connection.RunCommand(bin + " " + args)
+		if err != nil {
+			return "", err
 		}
+		stdout, err := io.ReadAll(cmd.Stdout)
+		if err != nil {
+			return "", err
+		}
+		// Shells exit with 127 for a missing command, sudo with 1 and a message.
+		if cmd.ExitStatus != 0 && len(stdout) == 0 {
+			stderr, _ := io.ReadAll(cmd.Stderr)
+			if cmd.ExitStatus == 127 || strings.Contains(string(stderr), "command not found") {
+				continue
+			}
+			return "", fmt.Errorf("%s %s: exit status %d: %s", bin, args, cmd.ExitStatus, strings.TrimSpace(string(stderr)))
+		}
+		return strings.TrimSpace(string(stdout)), nil
 	}
-	return
+	return "", errors.New("ip is not installed")
 }
 
-func (n *neti) getLinuxIPv6GatewayDetails() (interfaces []Interface, err error) {
-	output, err := n.RunCommand("ip -6 route show")
-	log.Debug().Msg("os.network.interface> run command ip -6 route show")
+func (n *neti) getLinuxIPv4GatewayDetails() ([]Interface, error) {
+	return n.getLinuxGatewayDetails("route show", IPv4)
+}
+
+func (n *neti) getLinuxIPv6GatewayDetails() ([]Interface, error) {
+	return n.getLinuxGatewayDetails("-6 route show", IPv6)
+}
+
+// getLinuxGatewayDetails reads the default gateway of each interface for one
+// IP version, as enrichments that set it on the interface's addresses.
+func (n *neti) getLinuxGatewayDetails(args string, version IPVersion) ([]Interface, error) {
+	output, err := n.runLinuxIP(args)
 	if err != nil {
-		log.Debug().Msg("os.network.interface> failed running ip -6 route show")
+		log.Debug().Err(err).Str("args", args).Msg("os.network.interface> failed running ip")
 		return nil, err
 	}
 
-	scanner := bufio.NewScanner(strings.NewReader(string(output)))
-	for scanner.Scan() {
-		// we are looking for lines like this one
-		//
-		// default via 2001:db8::1 dev enX1
-		fields := strings.Fields(strings.TrimSpace(scanner.Text()))
-		if len(fields) > 4 && isDefaultRoute(fields[0]) {
-			interfaces = append(interfaces, Interface{
-				Name: fields[4],
-				enrichments: func(in *Interface) {
-					for i := range in.IPAddresses {
-						if version, ok := in.IPAddresses[i].Version(); ok && version == IPv6 {
-							in.IPAddresses[i].Gateway = fields[2]
-						}
+	interfaces := []Interface{}
+	for _, gw := range parseLinuxDefaultGateways(output) {
+		interfaces = append(interfaces, Interface{
+			Name: gw.iface,
+			enrichments: func(in *Interface) {
+				for i := range in.IPAddresses {
+					if v, ok := in.IPAddresses[i].Version(); ok && v == version {
+						in.IPAddresses[i].Gateway = gw.gateway
 					}
-				},
-			})
-		}
+				}
+			},
+		})
 	}
-	return
+	return interfaces, nil
+}
+
+type linuxGateway struct {
+	iface   string
+	gateway string
+}
+
+// parseLinuxDefaultGateways reads the default gateway of each interface out of
+// `ip route show`. A default route takes several forms:
+//
+//	default via 172.31.16.1 dev enX0
+//	default via inet6 fd05::1 dev eth0          IPv4 through an IPv6 router
+//	default dev ppp0 scope link                 no gateway at all
+//	default proto static metric 100             several, one per line below it
+//		nexthop via 10.70.0.1 dev eth0 weight 1
+//		nexthop via 10.71.0.1 dev eth1 weight 1
+//
+// ip prints the routes ordered by metric, so the first default route of an
+// interface is the one in use.
+func parseLinuxDefaultGateways(output string) []linuxGateway {
+	var gateways []linuxGateway
+	seen := map[string]bool{}
+	inDefault := false
+
+	scanner := bufio.NewScanner(strings.NewReader(output))
+	for scanner.Scan() {
+		fields := strings.Fields(scanner.Text())
+		if len(fields) == 0 {
+			continue
+		}
+		if fields[0] != "nexthop" {
+			inDefault = isDefaultRoute(fields[0])
+		}
+		if !inDefault {
+			continue
+		}
+
+		var gw linuxGateway
+		for i := 1; i+1 < len(fields); i++ {
+			switch fields[i] {
+			case "via":
+				gw.gateway = fields[i+1]
+				if (gw.gateway == "inet" || gw.gateway == "inet6") && i+2 < len(fields) {
+					gw.gateway = fields[i+2]
+				}
+			case "dev":
+				gw.iface = fields[i+1]
+			}
+		}
+		if gw.iface == "" || gw.gateway == "" || seen[gw.iface] {
+			continue
+		}
+		seen[gw.iface] = true
+		gateways = append(gateways, gw)
+	}
+	return gateways
 }
 
 func (n *neti) getLinuxSysfsInterfaces() (interfaces []Interface, err error) {
@@ -216,7 +280,7 @@ func (n *neti) getLinuxSysfsInterfaces() (interfaces []Interface, err error) {
 		// too, all zeros or an IPv4 address, which is no MAC.
 		macAddress, err := afero.ReadFile(
 			n.connection.FileSystem(),
-			filepath.Join("/sys/class/net/", ifaceName, "address"),
+			path.Join("/sys/class/net/", ifaceName, "address"),
 		)
 		if err == nil && linuxInterfaceIsEther(n.connection.FileSystem(), ifaceName) {
 			iinterface.SetMAC(strings.TrimSpace(string(macAddress)))
@@ -225,7 +289,7 @@ func (n *neti) getLinuxSysfsInterfaces() (interfaces []Interface, err error) {
 		// Read MTU
 		mtu, err := afero.ReadFile(
 			n.connection.FileSystem(),
-			filepath.Join("/sys/class/net/", ifaceName, "mtu"),
+			path.Join("/sys/class/net/", ifaceName, "mtu"),
 		)
 		if err == nil {
 			iinterface.MTU = parseInt(strings.TrimSpace(string(mtu)))
@@ -236,7 +300,7 @@ func (n *neti) getLinuxSysfsInterfaces() (interfaces []Interface, err error) {
 		// Read Flags
 		flags, err := afero.ReadFile(
 			n.connection.FileSystem(),
-			filepath.Join("/sys/class/net/", ifaceName, "flags"),
+			path.Join("/sys/class/net/", ifaceName, "flags"),
 		)
 		flagBits, flagsOK := int64(0), false
 		if err == nil {
@@ -249,7 +313,7 @@ func (n *neti) getLinuxSysfsInterfaces() (interfaces []Interface, err error) {
 		// `ip` prints that as LOWER_UP; flags never carries it.
 		if carrier, err := afero.ReadFile(
 			n.connection.FileSystem(),
-			filepath.Join("/sys/class/net/", ifaceName, "carrier"),
+			path.Join("/sys/class/net/", ifaceName, "carrier"),
 		); err == nil && strings.TrimSpace(string(carrier)) == "1" {
 			iinterface.Flags = insertLinuxFlag(iinterface.Flags, "LOWER_UP")
 		}
@@ -257,13 +321,13 @@ func (n *neti) getLinuxSysfsInterfaces() (interfaces []Interface, err error) {
 		// Read Status
 		operstate, err := afero.ReadFile(
 			n.connection.FileSystem(),
-			filepath.Join("/sys/class/net/", ifaceName, "operstate"),
+			path.Join("/sys/class/net/", ifaceName, "operstate"),
 		)
 		if err == nil {
 			switch strings.TrimSpace(strings.ToLower(string(operstate))) {
 			case "up":
 				iinterface.Active = new(true)
-			case "down":
+			case "down", "lowerlayerdown":
 				iinterface.Active = new(false)
 			case "unknown":
 				// Drivers that don't track carrier (loopback, tun/tap, vxlan,
@@ -303,7 +367,7 @@ const linuxArphrdEther = "1"
 // linuxInterfaceIsEther reports whether an interface is an Ethernet link, and
 // true when its type can't be read.
 func linuxInterfaceIsEther(fs afero.Fs, name string) bool {
-	typ, err := afero.ReadFile(fs, filepath.Join("/sys/class/net", name, "type"))
+	typ, err := afero.ReadFile(fs, path.Join("/sys/class/net", name, "type"))
 	if err != nil {
 		return true
 	}
@@ -318,7 +382,7 @@ func (n *neti) getLinuxSysfsReceiveFlags(names []string) ([]Interface, error) {
 	for _, name := range names {
 		// `ip addr` names a veth inside a container eth0@if104
 		base, _, _ := strings.Cut(name, "@")
-		raw, err := afero.ReadFile(n.connection.FileSystem(), filepath.Join("/sys/class/net", base, "flags"))
+		raw, err := afero.ReadFile(n.connection.FileSystem(), path.Join("/sys/class/net", base, "flags"))
 		if err != nil {
 			continue
 		}
@@ -420,7 +484,7 @@ func hexFlagNames(bits int64) []string {
 func (n *neti) getLinuxCmdInterfaces() ([]Interface, error) {
 	log.Debug().Msg("os.network.interface> detecting interfaces via command line")
 
-	output, err := n.RunCommand("ip addr show")
+	output, err := n.runLinuxIP("addr show")
 	log.Debug().Msg("os.network.interface> run command ip addr show")
 	if err != nil {
 		log.Debug().Msg("os.network.interface> failed running ip addr show")
@@ -447,8 +511,18 @@ func (n *neti) getLinuxCmdInterfaces() ([]Interface, error) {
 				interfaces = append(interfaces, *currentInterface)
 			}
 			mtu := parseInt(matches[3])
-			flags := strings.Split(matches[2], ",")
-			active := strings.Contains(matches[2], "UP")
+			flags := []string{}
+			if matches[2] != "" {
+				flags = strings.Split(matches[2], ",")
+			}
+			// LOWER_UP is about the carrier, only UP says the interface is up.
+			active := slices.Contains(flags, "UP")
+			// An interface that is up without a carrier (an unplugged cable, a
+			// tunnel nothing is attached to) is down, which is what the sysfs
+			// detector reads from operstate.
+			if m := stateRegex.FindStringSubmatch(line); m != nil && (m[1] == "DOWN" || m[1] == "LOWERLAYERDOWN") {
+				active = false
+			}
 			// Virtual is deliberately left unset. `ip addr` does not report
 			// it, and the name it prints does not imply it, so it is filled
 			// from sysfs by getLinuxSysfsVirtual below -- one source of truth
@@ -529,7 +603,7 @@ func (n *neti) getLinuxSysfsVirtual() ([]Interface, error) {
 // the directory holds carries either, because nothing else is a directory.
 func isLinuxNetworkInterface(fs afero.Fs, name string) bool {
 	for _, marker := range []string{"ifindex", "address"} {
-		if ok, err := afero.Exists(fs, filepath.Join("/sys/class/net", name, marker)); err == nil && ok {
+		if ok, err := afero.Exists(fs, path.Join("/sys/class/net", name, marker)); err == nil && ok {
 			return true
 		}
 	}
@@ -554,17 +628,17 @@ func isLinuxNetworkInterface(fs afero.Fs, name string) bool {
 // /sys/devices/virtual, while a virtio NIC has one and resolves under
 // /sys/devices/platform.
 func linuxInterfaceVirtual(fs afero.Fs, name string) *bool {
-	base := filepath.Join("/sys/class/net", name)
+	base := path.Join("/sys/class/net", name)
 
 	// TrimSpace matters: sysfs ends the value with a newline, so an untrimmed
 	// read matched no case at all and every devtype fell through to nil.
-	if devtype, err := afero.ReadFile(fs, filepath.Join(base, "device/devtype")); err == nil {
+	if devtype, err := afero.ReadFile(fs, path.Join(base, "device/devtype")); err == nil {
 		if virtual := isVirtualDevice(strings.TrimSpace(string(devtype))); virtual != nil {
 			return virtual
 		}
 	}
 
-	hasDevice, err := afero.Exists(fs, filepath.Join(base, "device"))
+	hasDevice, err := afero.Exists(fs, path.Join(base, "device"))
 	if err != nil {
 		return nil
 	}

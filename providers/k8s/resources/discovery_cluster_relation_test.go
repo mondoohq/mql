@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -93,6 +93,6 @@ func TestDiscoverWithoutClusterTargetRelatesNoCluster(t *testing.T) {
 
 func TestRelateNamespacesToClusterWithoutCluster(t *testing.T) {
 	ns := &inventory.Asset{Name: "team-a"}
-	relateNamespacesToCluster(nil, []*inventory.Asset{ns})
+	relateToCluster(nil, []*inventory.Asset{ns})
 	assert.Empty(t, ns.RelatedAssets)
 }

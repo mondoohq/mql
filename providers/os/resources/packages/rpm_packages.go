@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package packages
@@ -371,8 +371,12 @@ func cleanupVendorName(vendor string) string {
 // filesystem to run a local rpm command to extract the data. The static analysis is always slower than using the running
 // one since more data need to copied. Therefore the runtime check should be preferred over the static analysis
 type RpmPkgManager struct {
-	conn          shared.Connection
-	platform      *inventory.Platform
+	conn     shared.Connection
+	platform *inventory.Platform
+	// purlPlatform, when set, names the packages' purls instead of platform.
+	// It is the distribution of a Bottlerocket host container, whose rpm
+	// database belongs to the container image, not to the host.
+	purlPlatform  *inventory.Platform
 	staticChecked bool
 	static        bool
 
@@ -388,6 +392,14 @@ type RpmPkgManager struct {
 	// needs no second parse. Nil until staticList has read a database.
 	staticOwnersMu sync.Mutex
 	staticOwners   *PythonOwnership
+}
+
+// purlPf is the platform that names this manager's packages in purls.
+func (rpm *RpmPkgManager) purlPf() *inventory.Platform {
+	if rpm.purlPlatform != nil {
+		return rpm.purlPlatform
+	}
+	return rpm.platform
 }
 
 func (rpm *RpmPkgManager) Name() string {
@@ -446,13 +458,17 @@ func (rpm *RpmPkgManager) List() ([]Package, error) {
 	if err != nil {
 		return nil, err
 	}
-	locks, lockErr := rpm.lockedPackages()
+	store, lockErr := rpm.lockedPackages()
+	var locks lockSet
+	if store != nil {
+		locks = store.bind(pkgs)
+	}
 	return markPinned(pkgs, locks, lockErr), nil
 }
 
 // lockedPackages reads the versionlock store. Overridden by SusePkgManager,
 // which locks through zypper instead.
-func (rpm *RpmPkgManager) lockedPackages() (lockedNames, error) {
+func (rpm *RpmPkgManager) lockedPackages() (versionlockStore, error) {
 	return readVersionlock(rpm.conn.FileSystem())
 }
 
@@ -511,13 +527,20 @@ func (rpm *RpmPkgManager) queryFormat() string {
 	return format
 }
 
+// rpmUTF8Locale runs rpm in a UTF-8 locale. Under C or POSIX, the locale of a
+// container exec or a non-interactive SSH session, rpm 4.18 prints every
+// non-ASCII character of a header as "?" (liblzma5's summary reads
+// "Lempel?Ziv?Markov"). rpm on a system without the C.UTF-8 locale (CentOS 7)
+// ignores the variable and prints the same output as without it.
+const rpmUTF8Locale = "LC_ALL=C.UTF-8"
+
 func (rpm *RpmPkgManager) runtimeList() ([]Package, error) {
-	command := fmt.Sprintf("rpm -qa --queryformat '%s'", rpm.queryFormat())
+	command := fmt.Sprintf(rpmUTF8Locale+" rpm -qa --queryformat '%s'", rpm.queryFormat())
 	cmd, err := rpm.conn.RunCommand(command)
 	if err != nil {
 		return nil, errors.Wrap(err, "could not read rpm package list")
 	}
-	return ParseRpmPackages(rpm.platform, cmd.Stdout), nil
+	return ParseRpmPackages(rpm.purlPf(), cmd.Stdout), nil
 }
 
 // fetch all available packages, is that working with centos 6?
@@ -534,12 +557,34 @@ func (rpm *RpmPkgManager) runtimeList() ([]Package, error) {
 // `check-update` is the supported interface on both, and yum keeps it as an
 // alias for compatibility, so one command covers dnf and yum hosts.
 //
+// yum 3 (RHEL and CentOS 7, Amazon Linux 2) takes the yum lock for
+// check-update when it runs as root, and by default waits for as long as
+// another yum holds it: yum-cron, an admin's `yum update`, PackageKit. The
+// scan then never finished. exit_on_lock makes it give up at once instead
+// ("Another app is currently holding the yum lock; exiting as configured by
+// exit_on_lock", exit status 1), which reads as a failed check. A yum that
+// does not know the option warns and runs the check as before. dnf takes no
+// lock for check-update.
+//
 // Exit status 100 means "updates are available" and 0 means "none"; any
 // other status is a failure, see parseRpmCheckUpdateResult.
-const rpmCheckUpdateCommand = "if command -v dnf >/dev/null 2>&1; then dnf -q check-update; else yum -q check-update; fi"
+const rpmCheckUpdateCommand = "if command -v dnf >/dev/null 2>&1; then dnf -q check-update; else yum -q --setopt=exit_on_lock=True check-update; fi"
+
+// aixToolboxPathPrefix puts /opt/freeware/bin, where the AIX Toolbox installs
+// dnf and yum, on the PATH. It is not on root's PATH for a non-login command,
+// so a bare `dnf` exited 127 there and the rpm updates were never checked.
+const aixToolboxPathPrefix = "PATH=\"$PATH:/opt/freeware/bin\"; export PATH; "
+
+// checkUpdateCommand returns the check-update command for the platform.
+func (rpm *RpmPkgManager) checkUpdateCommand() string {
+	if rpm.platform != nil && rpm.platform.Name == "aix" {
+		return aixToolboxPathPrefix + rpmCheckUpdateCommand
+	}
+	return rpmCheckUpdateCommand
+}
 
 func (rpm *RpmPkgManager) runtimeAvailable() (map[string]PackageUpdate, error) {
-	cmd, err := rpm.conn.RunCommand(rpmCheckUpdateCommand)
+	cmd, err := rpm.conn.RunCommand(rpm.checkUpdateCommand())
 	if err != nil {
 		log.Debug().Err(err).Msg("mql[packages]> could not read rpm package updates")
 		return nil, fmt.Errorf("%w: %w", ErrUpdateCheckFailed, err)
@@ -605,7 +650,7 @@ func (rpm *RpmPkgManager) staticList() ([]Package, error) {
 		if f, err := fs.Open(rpmManifestPath); err == nil {
 			defer f.Close()
 			log.Debug().Str("path", rpmManifestPath).Msg("found rpm manifest")
-			return parseRpmManifest(rpm.platform, f)
+			return parseRpmManifest(rpm.purlPf(), f)
 		}
 		// err was nil here, so errors.Wrap returned nil and an image without
 		// an rpm database listed no packages and no error
@@ -689,7 +734,7 @@ func (rpm *RpmPkgManager) readRpmDB(path string) ([]Package, error) {
 	resultList := []Package{}
 	owners := NewPythonOwnership(OwnershipComplete)
 	for _, pkg := range pkgList {
-		resultList = append(resultList, newRpmPackageFromDB(rpm.platform, pkg, path))
+		resultList = append(resultList, newRpmPackageFromDB(rpm.purlPf(), pkg, path))
 		if !addRpmDBPythonOwners(owners, pkg) {
 			// a header whose file tables do not line up: its paths are
 			// unknown, so a missing path can no longer be called not owned
@@ -902,7 +947,7 @@ func modularitySupportedByPlatform(platform *inventory.Platform) bool {
 	// The names are the detector's platform names, not os-release IDs: Rocky Linux
 	// is "rockylinux" (its os-release ID "rocky" is renamed during detection).
 	switch platform.Name {
-	case "oraclelinux", "almalinux", "redhat", "centos", "centos-stream", "rockylinux":
+	case "oraclelinux", "almalinux", "redhat", "centos", "centos-stream", "rockylinux", "cloudlinux":
 		// The window is [8, 10): modularity was introduced with RHEL 8 and
 		// removed again in RHEL 10. Do not widen it. On RHEL 7 and older rpm is
 		// 4.11, which has no %{MODULARITYLABEL} tag: it writes an error per

@@ -1,0 +1,197 @@
+{
+    "objectClassName": "domain",
+    "handle": "1923953326_DOMAIN_COM-VRSN",
+    "ldhName": "MONDOO.COM",
+    "links": [
+        {
+            "value": "https://rdap.verisign.com/com/v1/domain/mondoo.com",
+            "rel": "self",
+            "href": "https://rdap.verisign.com/com/v1/domain/mondoo.com",
+            "type": "application/rdap+json"
+        },
+        {
+            "value": "https://rdap.verisign.com/com/v1/domain/mondoo.com",
+            "rel": "related",
+            "href": "https://rdap.domrobot.com/domain/MONDOO.COM",
+            "type": "application/rdap+json"
+        }
+    ],
+    "status": [
+        "client transfer prohibited"
+    ],
+    "entities": [
+        {
+            "objectClassName": "entity",
+            "handle": "1420",
+            "roles": [
+                "registrar"
+            ],
+            "links": [
+                {
+                    "href": "http://www.inwx.com",
+                    "type": "text/html",
+                    "value": "https://rdap.domrobot.com/",
+                    "rel": "about"
+                }
+            ],
+            "publicIds": [
+                {
+                    "type": "IANA Registrar ID",
+                    "identifier": "1420"
+                }
+            ],
+            "vcardArray": [
+                "vcard",
+                [
+                    [
+                        "version",
+                        {},
+                        "text",
+                        "4.0"
+                    ],
+                    [
+                        "fn",
+                        {},
+                        "text",
+                        "INWX GmbH"
+                    ]
+                ]
+            ],
+            "entities": [
+                {
+                    "objectClassName": "entity",
+                    "roles": [
+                        "abuse"
+                    ],
+                    "vcardArray": [
+                        "vcard",
+                        [
+                            [
+                                "version",
+                                {},
+                                "text",
+                                "4.0"
+                            ],
+                            [
+                                "fn",
+                                {},
+                                "text",
+                                ""
+                            ],
+                            [
+                                "tel",
+                                {
+                                    "type": "voice"
+                                },
+                                "uri",
+                                "tel:+49.30983212123"
+                            ],
+                            [
+                                "email",
+                                {},
+                                "text",
+                                "abuse@inwx.com"
+                            ]
+                        ]
+                    ]
+                }
+            ]
+        }
+    ],
+    "events": [
+        {
+            "eventAction": "registration",
+            "eventDate": "2015-04-27T19:13:04Z"
+        },
+        {
+            "eventAction": "expiration",
+            "eventDate": "2029-04-27T19:13:04Z"
+        },
+        {
+            "eventAction": "last changed",
+            "eventDate": "2026-12-16T13:42:03Z"
+        },
+        {
+            "eventAction": "last update of RDAP database",
+            "eventDate": "2026-12-18T05:24:30Z"
+        }
+    ],
+    "secureDNS": {
+        "delegationSigned": true,
+        "dsData": [
+            {
+                "keyTag": 10312,
+                "algorithm": 8,
+                "digestType": 2,
+                "digest": "880261080446F512E785B1C746B946D4AC0CB1BEE6BF6D7C9133E5BDD6A90590"
+            }
+        ]
+    },
+    "nameservers": [
+        {
+            "objectClassName": "nameserver",
+            "ldhName": "NS-CLOUD-C1.GOOGLEDOMAINS.COM"
+        },
+        {
+            "objectClassName": "nameserver",
+            "ldhName": "NS-CLOUD-C2.GOOGLEDOMAINS.COM"
+        },
+        {
+            "objectClassName": "nameserver",
+            "ldhName": "NS-CLOUD-C3.GOOGLEDOMAINS.COM"
+        },
+        {
+            "objectClassName": "nameserver",
+            "ldhName": "NS-CLOUD-C4.GOOGLEDOMAINS.COM"
+        }
+    ],
+    "rdapConformance": [
+        "rdap_level_0",
+        "icann_rdap_technical_implementation_guide_1",
+        "icann_rdap_response_profile_1"
+    ],
+    "notices": [
+        {
+            "title": "Terms of Service",
+            "description": [
+                "Service subject to Terms of Use."
+            ],
+            "links": [
+                {
+                    "href": "https://www.verisign.com/domain-names/registration-data-access-protocol/terms-service/index.xhtml",
+                    "type": "text/html",
+                    "value": "https://rdap.verisign.com/com/v1/domain/mondoo.com",
+                    "rel": "terms-of-service"
+                }
+            ]
+        },
+        {
+            "title": "Status Codes",
+            "description": [
+                "For more information on domain status codes, please visit https://icann.org/epp"
+            ],
+            "links": [
+                {
+                    "href": "https://icann.org/epp",
+                    "type": "text/html",
+                    "value": "https://rdap.verisign.com/com/v1/domain/mondoo.com",
+                    "rel": "glossary"
+                }
+            ]
+        },
+        {
+            "title": "RDDS Inaccuracy Complaint Form",
+            "description": [
+                "URL of the ICANN RDDS Inaccuracy Complaint Form: https://icann.org/wicf"
+            ],
+            "links": [
+                {
+                    "href": "https://icann.org/wicf",
+                    "type": "text/html",
+                    "value": "https://rdap.verisign.com/com/v1/domain/mondoo.com",
+                    "rel": "help"
+                }
+            ]
+        }
+    ]
+}

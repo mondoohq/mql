@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package packages
@@ -562,7 +562,7 @@ func TestRedHatModularParser(t *testing.T) {
 // empty list, with no error, on a host with a fully populated rpm database.
 func TestModularitySupportedByPlatform(t *testing.T) {
 	// the platform names the detector emits for these distros
-	modularDistros := []string{"oraclelinux", "almalinux", "redhat", "centos", "centos-stream", "rockylinux"}
+	modularDistros := []string{"oraclelinux", "almalinux", "redhat", "centos", "centos-stream", "rockylinux", "cloudlinux"}
 
 	versions := []struct {
 		version string
@@ -574,6 +574,7 @@ func TestModularitySupportedByPlatform(t *testing.T) {
 		{"8.10", true},
 		{"9", true},
 		{"9.4", true},
+		{"9.6", true},
 		{"10", false}, // modularity removed in RHEL 10
 		{"10.1", false},
 		{"", false}, // unparseable version must not enable the tag
@@ -721,6 +722,15 @@ func TestRpmQueryFormatCentosStream(t *testing.T) {
 			assert.Contains(t, mgr.queryFormat(), "%{EPOCHNUM}")
 		})
 	}
+}
+
+// The live scan asks rpm for the module label only when the platform is listed
+// in modularitySupportedByPlatform, so check the format it actually builds.
+func TestRpmQueryFormatCloudLinuxModularity(t *testing.T) {
+	mgr := &RpmPkgManager{platform: &inventory.Platform{
+		Name: "cloudlinux", Version: "8.10", Arch: "x86_64",
+	}}
+	assert.Contains(t, mgr.queryFormat(), "%{MODULARITYLABEL}")
 }
 
 func TestNormalizeRpmEpoch(t *testing.T) {
@@ -977,4 +987,59 @@ func TestRpmPythonMetadataOwners_Static(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, OwnershipComplete, idx.Completeness())
 	assert.Empty(t, conn.ran)
+}
+
+// Measured: registry.opensuse.org/opensuse/leap-micro/6.1/toolbox, rpm 4.18.0,
+// 2026-12-05. `rpm -q --qf` printed this line under LC_ALL=C.UTF-8 and
+// "Lempel?Ziv?Markov" under the container's default C locale.
+func TestRpmRuntimeListUsesUTF8Locale(t *testing.T) {
+	pf := &inventory.Platform{
+		Name:    "suse-microos",
+		Version: "6.1",
+		Arch:    "aarch64",
+		Family:  []string{"suse", "linux", "unix", "os"},
+	}
+	mgr := &RpmPkgManager{platform: pf}
+	command := "LC_ALL=C.UTF-8 rpm -qa --queryformat '" + mgr.queryFormat() + "'"
+	line := "liblzma5 (none):5.4.3-slfo.1.1_1.4 aarch64" + rpmFieldSep + "SUSE LLC <https://www.suse.com/>" + rpmFieldSep +
+		"Lempel–Ziv–Markov chain algorithm compression library" + rpmFieldSep + "SUSE-Public-Domain" + rpmFieldSep +
+		"1727384556" + rpmFieldSep + rpmSourceTag + "xz-5.4.3-slfo.1.1_1.4.src.rpm\n"
+	conn, err := mock.New(0, &inventory.Asset{}, mock.WithData(&mock.TomlData{
+		Commands: map[string]*mock.Command{command: {Stdout: line}},
+	}))
+	require.NoError(t, err)
+	mgr.conn = conn
+
+	pkgs, err := mgr.runtimeList()
+	require.NoError(t, err)
+	require.Len(t, pkgs, 1)
+	assert.Equal(t, "liblzma5", pkgs[0].Name)
+	assert.Equal(t, "Lempel–Ziv–Markov chain algorithm compression library", pkgs[0].Description)
+}
+
+// Measured: AIX 7.3 TL4 SP2 (7300-04-02) with the AIX Toolbox, 2026-12-05.
+// dnf is /opt/freeware/bin/dnf, which is not on root's PATH for a non-login
+// command, so the bare check-update exited 127 and no rpm update was read.
+// With /opt/freeware/bin appended, `dnf -q check-update` exits 100 and
+// prints these lines (first three of 60).
+func TestRpmRuntimeAvailableAix(t *testing.T) {
+	const stdout = "bzip2.ppc                            1.0.8-3                  AIX_Toolbox       \n" +
+		"cloud-init.noarch                    22.1-10                  AIX_Toolbox_noarch\n" +
+		"dnf.ppc                              4.23.0-64_50             AIX_Toolbox_73    \n"
+	aix := &inventory.Platform{Name: "aix", Version: "7.3", Arch: "powerpc", Family: []string{"unix", "os"}}
+	conn, err := mock.New(0, &inventory.Asset{Platform: aix}, mock.WithData(&mock.TomlData{Commands: map[string]*mock.Command{
+		"PATH=\"$PATH:/opt/freeware/bin\"; export PATH; " + rpmCheckUpdateCommand: {Stdout: stdout, ExitStatus: 100},
+	}}))
+	require.NoError(t, err)
+	rpm := &RpmPkgManager{conn: conn, platform: aix}
+
+	m, err := rpm.runtimeAvailable()
+	require.NoError(t, err)
+	assert.Equal(t, "4.23.0-64_50", m["dnf.ppc"].Available)
+	assert.Equal(t, "22.1-10", m["cloud-init.noarch"].Available)
+	assert.Len(t, m, 3)
+
+	// Synthetic: other platforms keep the plain command.
+	rhel := &RpmPkgManager{platform: &inventory.Platform{Name: "redhat", Version: "9"}}
+	assert.Equal(t, rpmCheckUpdateCommand, rhel.checkUpdateCommand())
 }

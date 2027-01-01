@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -246,4 +246,118 @@ func TestOtelEnrichmentArgs(t *testing.T) {
 		b := otelEnrichmentArgs("111122223333", "us-west-2", &cloudwatch.GetOTelEnrichmentOutput{})
 		assert.NotEqual(t, a["__id"].Value, b["__id"].Value)
 	})
+}
+
+// Synthetic: OTLP destinations as the CloudWatch Logs API documents them; no live filter was read.
+func TestSubscriptionFilterOtlpOf(t *testing.T) {
+	t.Run("no OTLP destination", func(t *testing.T) {
+		got := subscriptionFilterOtlpOf(nil)
+		assert.Nil(t, got.host)
+		assert.Nil(t, got.scheme)
+		assert.Nil(t, got.authType)
+		assert.Empty(t, got.secretArn)
+	})
+
+	t.Run("base endpoint with API key", func(t *testing.T) {
+		got := subscriptionFilterOtlpOf(&cloudwatchlogstypes.OtlpDestinationConfiguration{
+			Endpoint:     aws.String("https://user:pw@OTLP.Example.com:4318/base?token=x"),
+			LogsEndpoint: aws.String("https://logs.example.net/v1/logs"),
+			Authentication: &cloudwatchlogstypes.HttpAuthenticationMemberApiKey{
+				Value: cloudwatchlogstypes.ApiKeyAuthentication{
+					HeaderName: aws.String("x-api-key"),
+					SecretArn:  aws.String("arn:aws:secretsmanager:us-east-1:111111111111:secret:otlp-AbCdEf"),
+				},
+			},
+		})
+		require.NotNil(t, got.host)
+		assert.Equal(t, "otlp.example.com", *got.host)
+		require.NotNil(t, got.scheme)
+		assert.Equal(t, "https", *got.scheme)
+		require.NotNil(t, got.authType)
+		assert.Equal(t, "API_KEY", *got.authType)
+		assert.Equal(t, "arn:aws:secretsmanager:us-east-1:111111111111:secret:otlp-AbCdEf", got.secretArn)
+	})
+
+	t.Run("logs endpoint only with bearer token", func(t *testing.T) {
+		got := subscriptionFilterOtlpOf(&cloudwatchlogstypes.OtlpDestinationConfiguration{
+			LogsEndpoint: aws.String("https://logs.example.net/v1/logs"),
+			Authentication: &cloudwatchlogstypes.HttpAuthenticationMemberBearerToken{
+				Value: cloudwatchlogstypes.BearerTokenAuthentication{SecretArn: aws.String("arn:secret:bearer")},
+			},
+		})
+		require.NotNil(t, got.host)
+		assert.Equal(t, "logs.example.net", *got.host)
+		require.NotNil(t, got.authType)
+		assert.Equal(t, "BEARER_TOKEN", *got.authType)
+		assert.Equal(t, "arn:secret:bearer", got.secretArn)
+	})
+
+	t.Run("HTTP basic", func(t *testing.T) {
+		got := subscriptionFilterOtlpOf(&cloudwatchlogstypes.OtlpDestinationConfiguration{
+			Endpoint: aws.String("https://otlp.example.com"),
+			Authentication: &cloudwatchlogstypes.HttpAuthenticationMemberHttpBasic{
+				Value: cloudwatchlogstypes.HttpBasicAuthentication{SecretArn: aws.String("arn:secret:basic"), Username: aws.String("u")},
+			},
+		})
+		require.NotNil(t, got.authType)
+		assert.Equal(t, "HTTP_BASIC", *got.authType)
+		assert.Equal(t, "arn:secret:basic", got.secretArn)
+	})
+}
+
+// Synthetic: URL shapes, including ones that must not yield a host.
+func TestUrlHostScheme(t *testing.T) {
+	host, scheme := urlHostScheme("HTTPS://Collector.Example.com:443/v1?k=v")
+	require.NotNil(t, host)
+	require.NotNil(t, scheme)
+	assert.Equal(t, "collector.example.com", *host)
+	assert.Equal(t, "https", *scheme)
+
+	host, scheme = urlHostScheme("")
+	assert.Nil(t, host)
+	assert.Nil(t, scheme)
+
+	host, scheme = urlHostScheme("not a url")
+	assert.Nil(t, host)
+	assert.Nil(t, scheme)
+
+	host, scheme = urlHostScheme("://bad")
+	assert.Nil(t, host)
+	assert.Nil(t, scheme)
+}
+
+func TestAlarmsForMetricInput(t *testing.T) {
+	dim := func(name, value string) any {
+		return &mqlAwsCloudwatchMetricdimension{
+			Name:  plugin.TValue[string]{Data: name, State: plugin.StateIsSet},
+			Value: plugin.TValue[string]{Data: value, State: plugin.StateIsSet},
+		}
+	}
+
+	got := alarmsForMetricInput("AWS/EC2", "CPUUtilization", []any{dim("InstanceId", "i-1"), dim("Zone", "a")})
+	assert.Equal(t, "AWS/EC2", *got.Namespace)
+	assert.Equal(t, "CPUUtilization", *got.MetricName)
+	assert.Equal(t, []cloudwatchtypes.Dimension{
+		{Name: aws.String("InstanceId"), Value: aws.String("i-1")},
+		{Name: aws.String("Zone"), Value: aws.String("a")},
+	}, got.Dimensions)
+
+	assert.Empty(t, alarmsForMetricInput("App", "Errors", nil).Dimensions)
+}
+
+func TestMetricFilterMetricArgs(t *testing.T) {
+	mt := cloudwatchlogstypes.MetricTransformation{
+		MetricName:      aws.String("RootLogins"),
+		MetricNamespace: aws.String("CloudTrail"),
+	}
+
+	args := metricFilterMetricArgs("us-east-1", mt)
+	assert.Equal(t, "RootLogins", args["name"].Value)
+	assert.Equal(t, "CloudTrail", args["namespace"].Value)
+	assert.Equal(t, "us-east-1", args["region"].Value)
+	assert.Equal(t, []any{}, args["dimensions"].Value)
+
+	// The values of these dimensions come from the log events.
+	mt.Dimensions = map[string]string{"User": "$.userIdentity.userName"}
+	assert.NotContains(t, metricFilterMetricArgs("us-east-1", mt), "dimensions")
 }

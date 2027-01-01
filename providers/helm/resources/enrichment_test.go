@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -39,31 +39,6 @@ func TestParseHookAnnotations(t *testing.T) {
 		assert.True(t, isHook)
 		assert.Zero(t, weight)
 	})
-}
-
-func TestMergeMaps(t *testing.T) {
-	dst := map[string]any{
-		"a": 1,
-		"nested": map[string]any{
-			"keep":     "yes",
-			"override": "old",
-		},
-	}
-	src := map[string]any{
-		"b": 2,
-		"nested": map[string]any{
-			"override": "new",
-		},
-	}
-	out := mergeMaps(dst, src)
-
-	assert.Equal(t, 1, out["a"])
-	assert.Equal(t, 2, out["b"])
-	nested := out["nested"].(map[string]any)
-	assert.Equal(t, "yes", nested["keep"], "untouched nested keys survive")
-	assert.Equal(t, "new", nested["override"], "src wins on conflict")
-	// dst must not be mutated.
-	assert.Equal(t, "old", dst["nested"].(map[string]any)["override"])
 }
 
 func TestTemplateUsesLookup(t *testing.T) {

@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -89,4 +89,19 @@ func TestSqlFlagOn(t *testing.T) {
 			assert.Equal(t, tt.want, sqlFlagOn(tt.flags, want))
 		})
 	}
+}
+
+// TestSqlFlagOnAiFlags covers the flags behind googleMlIntegrationFlagEnabled
+// and vectorSearchEnabled, spelled as the Cloud SQL docs spell them.
+func TestSqlFlagOnAiFlags(t *testing.T) {
+	// Synthetic: flag maps shaped after the instances.get databaseFlags list.
+	pg := map[string]any{"cloudsql.enable_google_ml_integration": "on"}
+	assert.True(t, sqlFlagOn(pg, "cloudsql.enable_google_ml_integration"))
+	assert.False(t, sqlFlagOn(pg, "cloudsql_vector"))
+
+	mysql := map[string]any{"cloudsql_vector": "on"}
+	assert.True(t, sqlFlagOn(mysql, "cloudsql_vector"))
+	assert.False(t, sqlFlagOn(mysql, "cloudsql.enable_google_ml_integration"))
+
+	assert.False(t, sqlFlagOn(map[string]any{"cloudsql_vector": "off"}, "cloudsql_vector"))
 }

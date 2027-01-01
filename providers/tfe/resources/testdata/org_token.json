@@ -1,0 +1,16 @@
+{
+  "data": {
+    "id": "4111756",
+    "type": "authentication-tokens",
+    "attributes": {
+      "created-at": "2017-11-29T19:11:28.075Z",
+      "last-used-at": null,
+      "description": null,
+      "token": "FIXTURE-TOKEN-VALUE-MUST-NOT-SURFACE",
+      "expired-at": "2023-04-06T12:00:00.000Z"
+    },
+    "relationships": {
+      "created-by": { "data": { "id": "user-62goNpx1ThQf689e", "type": "users" } }
+    }
+  }
+}

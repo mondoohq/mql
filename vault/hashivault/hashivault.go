@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package hashivault
@@ -154,7 +154,7 @@ func secretData(s *api.Secret) ([]byte, error) {
 	for k, v := range data {
 		typed, ok := v.(string)
 		if !ok {
-			return nil, fmt.Errorf("unable to convert data value %v to string", v)
+			return nil, fmt.Errorf("unable to convert field %q of type %T to string", k, v)
 		}
 		secretData[k] = typed
 	}

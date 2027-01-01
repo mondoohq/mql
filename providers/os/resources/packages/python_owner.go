@@ -1,16 +1,19 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package packages
 
 import (
+	"os"
 	pathpkg "path"
 	"regexp"
 	"slices"
 	"strings"
 	"sync"
 
+	"github.com/kballard/go-shellquote"
 	"github.com/spf13/afero"
+	"go.mondoo.com/mql/providers/os/connection/shared"
 )
 
 // Completeness says how much of the package database an ownership index read.
@@ -256,6 +259,40 @@ func dpkgStderrIsBenign(stderr string) bool {
 	return true
 }
 
+// dpkgPythonListsCmd prints every line of the dpkg file lists that names the
+// metadata file of a dist-info, the PKG-INFO of an egg-info directory, or a
+// single-file egg-info, prefixed with the list it came from. dpkg -S reads
+// the same lists, but loads the whole package database first: on a Debian 13
+// host with 1,350 packages it took 0.39s where grep took 0.03s, for the same
+// owners. grep exits 1 when no line matches and 2 when it cannot read a list,
+// or when the glob matched no list at all.
+const dpkgPythonListsCmd = `grep -H -E '\.(dist-info/METADATA|egg-info/PKG-INFO|egg-info)$' ` + dpkgInfoDir + `/*.list`
+
+// ParseDpkgPythonListMatches reads dpkgPythonListsCmd output:
+// "/var/lib/dpkg/info/<pkg>[:<arch>].list:/path". The list's name is the
+// package that owns the path; the qualifier is dropped to match List().
+func ParseDpkgPythonListMatches(output string) *PythonOwnership {
+	idx := NewPythonOwnership(OwnershipComplete)
+	idx.noDistInfoDirs = true
+	for line := range strings.SplitSeq(output, "\n") {
+		list, path, ok := strings.Cut(strings.TrimRight(line, "\r"), ".list:/")
+		if !ok {
+			continue
+		}
+		path = "/" + path
+		if !IsPythonMetadataPath(path) {
+			continue
+		}
+		// a list outside the info directory keeps a slash and is skipped
+		name := stripDebArchQualifier(strings.TrimPrefix(list, dpkgInfoDir+"/"))
+		if name == "" || strings.ContainsAny(name, " \t/") {
+			continue
+		}
+		idx.Add(path, name)
+	}
+	return idx
+}
+
 // dpkgPythonOwnersCmd asks dpkg which packages own the metadata file of a
 // dist-info, the PKG-INFO of an egg-info directory, and a single-file
 // egg-info. dpkg exits 1 when one pattern matches nothing, even though the
@@ -368,6 +405,52 @@ func (o *PythonOwnership) LookupPaths(fs afero.Fs, path string) []string {
 		}
 	}
 	return paths
+}
+
+// commandRunner runs a command on the scanned system.
+type commandRunner interface {
+	RunCommand(command string) (*shared.Command, error)
+}
+
+// commandLinkFs reads links by running readlink on the scanned system, for a
+// filesystem that cannot read them itself (SSH's sftp, scp and sudo cat
+// filesystems).
+type commandLinkFs struct {
+	afero.Fs
+	runner commandRunner
+}
+
+func (c commandLinkFs) ReadlinkIfPossible(name string) (string, error) {
+	cmd, err := c.runner.RunCommand(shellquote.Join("readlink", name))
+	if err != nil {
+		return "", &os.PathError{Op: "readlink", Path: name, Err: err}
+	}
+	if cmd.ExitStatus != 0 {
+		return "", &os.PathError{Op: "readlink", Path: name, Err: os.ErrInvalid}
+	}
+	return strings.TrimSuffix(readCommandOutput(cmd.Stdout), "\n"), nil
+}
+
+// PythonLookupFs returns the filesystem LookupPaths resolves directory links
+// on. A filesystem that reads links is returned as it is. One that cannot,
+// over SSH, reads them with readlink on the scanned system when it has one:
+// without it a site-packages directory that is a link (/usr/lib64/python ->
+// python2.7 on SLES 12) never reaches the path rpm records, and its packages
+// read as not owned.
+func PythonLookupFs(fs afero.Fs, runner commandRunner) afero.Fs {
+	if fs == nil || runner == nil {
+		return fs
+	}
+	if _, ok := fs.(afero.LinkReader); ok {
+		return fs
+	}
+	// "/" is never a link: readlink exits 1 without a word. A missing
+	// readlink fails with a message, from the shell or from sudo.
+	cmd, err := runner.RunCommand("readlink /")
+	if err != nil || (cmd.ExitStatus != 0 && cmd.ExitStatus != 1) || strings.TrimSpace(readCommandOutput(cmd.Stderr)) != "" {
+		return fs
+	}
+	return commandLinkFs{Fs: fs, runner: runner}
 }
 
 // maxLinkDepth bounds symlink chains followed while resolving a directory.

@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package mqlc
@@ -292,6 +292,14 @@ type CompilerConfig struct {
 	// is set per compile. Off by default, which reproduces today's behavior
 	// exactly: nothing is marked and the runtime keeps propagating null.
 	Strict bool
+
+	// FieldValues limits the values of a field, by the label of the field as
+	// the compiler writes it for a result, for example "asset.platform". The compile fails when the MQL uses such a
+	// field with a raw value that is not one of them: in an operator, in
+	// contains, in, notIn, and in the contains functions of a list. Empty by
+	// default: the compiler then accepts each value, as it always did. A lint
+	// uses it to find a name that no provider sets.
+	FieldValues map[string]FieldValues
 
 	// Translations is the downgrade catalog of the loaded providers, and
 	// DowngradeFloor the oldest version of each provider this compile should
@@ -1307,8 +1315,17 @@ func (c *compiler) resourceArgs(resource *resources.ResourceInfo, args []*parser
 	res := make([]*llx.Primitive, len(args)*2)
 	for idx := range args {
 		arg := args[idx]
-		field, ok := resource.Fields[arg.Name]
-		if !ok {
+		// A named argument is either a field or one of the resource's init
+		// parameters, e.g. sudoers(path: "/etc/sudoers"), where path is not a
+		// field but the init signature takes it.
+		var ft types.Type
+		isInitArg := false
+		if field, ok := resource.Fields[arg.Name]; ok {
+			ft = types.Type(field.Type)
+		} else if initArg := findInitArg(resource.Init, arg.Name); initArg != nil {
+			ft = types.Type(initArg.Type)
+			isInitArg = true
+		} else {
 			return nil, errors.New("resource " + resource.Name + " does not have a field named " + arg.Name)
 		}
 
@@ -1322,8 +1339,14 @@ func (c *compiler) resourceArgs(resource *resources.ResourceInfo, args []*parser
 			return nil, err
 		}
 
-		ft := types.Type(field.Type)
-		if vt != ft {
+		// Init parameters follow the same type rules as positional arguments
+		// (see unnamedArgs): any type is accepted for an `any` parameter, and
+		// a dict is accepted for a string, which LLX casts.
+		typeOK := vt == ft
+		if !typeOK && isInitArg {
+			typeOK = ft == types.Any || (vt == types.Dict && ft == types.String)
+		}
+		if !typeOK {
 			return nil, errors.New("Wrong type for field " + arg.Name + " in resource " + resource.Name + ": expected " + ft.Label() + ", got " + vt.Label())
 		}
 
@@ -1332,6 +1355,20 @@ func (c *compiler) resourceArgs(resource *resources.ResourceInfo, args []*parser
 	}
 
 	return res, nil
+}
+
+// findInitArg returns the init parameter with the given name, or nil if the
+// resource has no init signature or no such parameter.
+func findInitArg(init *resources.Init, name string) *resources.TypedArg {
+	if init == nil {
+		return nil
+	}
+	for _, arg := range init.Args {
+		if arg != nil && arg.Name == name {
+			return arg
+		}
+	}
+	return nil
 }
 
 func (c *compiler) compileBuiltinFunction(h *compileHandler, id string, binding *variable, call *parser.Call) (types.Type, error) {

@@ -1,0 +1,31 @@
+[
+  {
+    "id": "browser-extensions",
+    "active": false
+  },
+  {
+    "id": "filtered-transaction",
+    "active": true
+  },
+  {
+    "id": "legacy-browsers",
+    "active": [
+      "opera",
+      "edge",
+      "safari",
+      "chrome",
+      "ie",
+      "opera_mini",
+      "firefox",
+      "android"
+    ]
+  },
+  {
+    "id": "localhost",
+    "active": false
+  },
+  {
+    "id": "web-crawlers",
+    "active": true
+  }
+]

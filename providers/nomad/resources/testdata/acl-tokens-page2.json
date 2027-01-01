@@ -1,0 +1,7 @@
+[
+  {"AccessorID": "1b5c9f7e-0000-4000-8000-000000000002", "Name": "ci", "Type": "client",
+   "Policies": ["ops", "missing"], "Roles": [{"ID": "e7a8d2c0-3b6c-4b26-8d9a-0f2b7c8e9a11", "Name": "operators"}],
+   "Global": false, "CreateTime": "2026-12-01T08:00:00Z", "ExpirationTime": "2027-01-01T08:00:00Z",
+   "CreateIndex": 50, "ModifyIndex": 50,
+   "SecretID": "PLACEHOLDER-SECRET-NEVER-RETURNED-2"}
+]

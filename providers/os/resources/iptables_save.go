@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -81,6 +81,8 @@ type SavedTable struct {
 // SavedDump is the full parsed output of one iptables-save invocation.
 type SavedDump struct {
 	Tables []*SavedTable
+	// Raw is the iptables-save output the dump was parsed from.
+	Raw string
 }
 
 // reCounterPrefix matches the `[pkts:bytes]` counter prefix that

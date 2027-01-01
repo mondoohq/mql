@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -99,6 +99,23 @@ func TestFindVSCodeExtensionChecksPackageJSON(t *testing.T) {
 	_, ok, err := findVSCodeExtension(testAfero(), []string{home}, []string{"saoudrizwan.claude-dev"})
 	require.NoError(t, err)
 	assert.False(t, ok)
+}
+
+// Synthetic: a downgrade from 4.1.20 to 4.1.19; VS Code lists the newer
+// directory in .obsolete (the format measured on VS Code for macOS 26.6.2)
+// and deletes it on its next start.
+func TestFindVSCodeExtensionSkipsObsolete(t *testing.T) {
+	home := t.TempDir()
+	writeVSCodeExtension(t, home, ".vscode/extensions", "saoudrizwan.claude-dev-4.1.19",
+		`{"name":"claude-dev","publisher":"saoudrizwan","version":"4.1.19"}`)
+	writeVSCodeExtension(t, home, ".vscode/extensions", "saoudrizwan.claude-dev-4.1.20",
+		`{"name":"claude-dev","publisher":"saoudrizwan","version":"4.1.20"}`)
+	require.NoError(t, os.WriteFile(filepath.Join(home, ".vscode/extensions/.obsolete"), []byte(`{"saoudrizwan.claude-dev-4.1.20":true}`), 0o644))
+
+	v, ok, err := findVSCodeExtension(testAfero(), []string{home}, []string{"saoudrizwan.claude-dev"})
+	require.NoError(t, err)
+	assert.True(t, ok)
+	assert.Equal(t, "4.1.19", v)
 }
 
 func TestSemverLess(t *testing.T) {
@@ -510,9 +527,25 @@ func TestNpmGlobalVersion(t *testing.T) {
 	write("/usr/lib/node_modules/@openai/codex/package.json", `{"name":"something-else","version":"9.9.9"}`)
 
 	afs := &afero.Afero{Fs: fs}
-	assert.Equal(t, "0.66.0", npmGlobalVersion(afs, "@google/gemini-cli"), "highest version across prefixes")
-	assert.Equal(t, "", npmGlobalVersion(afs, "@openai/codex"))
-	assert.Equal(t, "", npmGlobalVersion(afs, "@mariozechner/pi-coding-agent"))
+	assert.Equal(t, "0.66.0", npmGlobalVersion(afs, false, "@google/gemini-cli"), "highest version across prefixes")
+	assert.Equal(t, "", npmGlobalVersion(afs, false, "@openai/codex"))
+	assert.Equal(t, "", npmGlobalVersion(afs, false, "@mariozechner/pi-coding-agent"))
+}
+
+// Synthetic: npm's default global prefix on Windows,
+// %APPDATA%\npm\node_modules. With afero.Glob the pattern never matched from a
+// Linux or macOS scanner (WinRM), and a Windows asset was also searched with
+// every Unix prefix.
+func TestNpmGlobalVersion_Windows(t *testing.T) {
+	mem := afero.NewMemMapFs()
+	require.NoError(t, afero.WriteFile(mem, "/C:/Users/dev/AppData/Roaming/npm/node_modules/@google/gemini-cli/package.json",
+		[]byte(`{"name":"@google/gemini-cli","version":"0.66.0"}`), 0o644))
+	// a Unix prefix is not a location on a Windows asset
+	require.NoError(t, afero.WriteFile(mem, "/usr/local/lib/node_modules/@google/gemini-cli/package.json",
+		[]byte(`{"name":"@google/gemini-cli","version":"9.0.0"}`), 0o644))
+
+	afs := &afero.Afero{Fs: windowsPathFs{mem}}
+	assert.Equal(t, "0.66.0", npmGlobalVersion(afs, true, "@google/gemini-cli"))
 }
 
 func TestFindVSCodeExtensionTrailingBytes(t *testing.T) {
@@ -527,9 +560,9 @@ func TestFindVSCodeExtensionTrailingBytes(t *testing.T) {
 }
 
 // Measured: codex-package.json content copied from a macOS host with the ChatGPT app.
-func TestChatGPTCodexVersion(t *testing.T) {
+func TestCodexPackageVersion(t *testing.T) {
 	afs := &afero.Afero{Fs: afero.NewMemMapFs()}
-	assert.Empty(t, chatGPTCodexVersion(afs), "no ChatGPT app")
+	assert.Empty(t, codexPackageVersion(afs, chatGPTCodexPackageFile), "no ChatGPT app")
 
 	require.NoError(t, afs.WriteFile(chatGPTCodexPackageFile, []byte(`{
   "layoutVersion": 1,
@@ -541,10 +574,10 @@ func TestChatGPTCodexVersion(t *testing.T) {
   "resourcesDir": "codex-resources",
   "pathDir": "codex-path"
 }`), 0o644))
-	assert.Equal(t, "0.167.0-alpha.4.1", chatGPTCodexVersion(afs))
+	assert.Equal(t, "0.167.0-alpha.4.1", codexPackageVersion(afs, chatGPTCodexPackageFile))
 
 	require.NoError(t, afs.WriteFile(chatGPTCodexPackageFile, []byte(`{"version":"not a version"}`), 0o644))
-	assert.Empty(t, chatGPTCodexVersion(afs))
+	assert.Empty(t, codexPackageVersion(afs, chatGPTCodexPackageFile))
 }
 
 func TestIsOrcaDesktopPackage(t *testing.T) {
@@ -559,4 +592,22 @@ func TestIsOrcaDesktopPackage(t *testing.T) {
 	assert.True(t, isOrcaDesktopPackage(pkg("Orca", "stablyai", nil)))
 	assert.False(t, isOrcaDesktopPackage(pkg("Orca", "Microsoft Corporation", nil)), "the Windows SDK's MSI table editor")
 	assert.True(t, isOrcaDesktopPackage(pkg("orca-ide", "", nil)))
+}
+
+// The abstract package's installed and version come from the instance's
+// configPath, so two users' instances in one runtime must not share one.
+func TestSyntheticToolPackagePerConfigPath(t *testing.T) {
+	rt := memFSRuntime(t, afero.NewMemMapFs())
+	spec := toolPackageSpecs["aider"]
+
+	aliceID := syntheticToolPackageID(spec, "/home/alice/.aider.conf.yml")
+	bobID := syntheticToolPackageID(spec, "/home/bob/.aider.conf.yml")
+	require.NotEqual(t, aliceID, bobID)
+
+	alice, err := newSyntheticPackage(rt, aliceID, spec.packageName, "", "", "", true)
+	require.NoError(t, err)
+	bob, err := newSyntheticPackage(rt, bobID, spec.packageName, "", "", "", false)
+	require.NoError(t, err)
+	assert.True(t, alice.Installed.Data)
+	assert.False(t, bob.Installed.Data, "bob's package must not be alice's cached one")
 }

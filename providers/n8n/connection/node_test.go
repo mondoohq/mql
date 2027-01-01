@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package connection
@@ -43,6 +43,21 @@ func TestNodeSecurity(t *testing.T) {
 	assert.Equal(t, nodeSecurity{Authentication: "none", AllowUnauthorizedCerts: &tr}, nodes["HTTP insecure"].nodeSecurity)
 	// Version 1 keeps allowUnauthorizedCerts at the top level.
 	assert.Equal(t, nodeSecurity{Authentication: "none", AllowUnauthorizedCerts: &tr, RequestHost: "legacy.example.com"}, nodes["HTTP v1 insecure"].nodeSecurity)
+}
+
+func TestNodeSecurityFormPath(t *testing.T) {
+	// Measured: n8n 3.6.8, 2026-12-21. The parameters of a version 2.2 form as
+	// the API returns them; GET /form/signup answers 200 once it is active.
+	form := readNodeSecurity(NodeTypeFormTrigger, 2.2, map[string]any{
+		"formTitle": "t",
+		"options":   map[string]any{"path": "signup"},
+	})
+	assert.Equal(t, nodeSecurity{Authentication: "none", Path: "signup"}, form)
+
+	// Synthetic: version 2.1 keeps the path at the top level, as its node
+	// definition in n8n 3.6.8 declares.
+	old := readNodeSecurity(NodeTypeFormTrigger, 2.1, map[string]any{"path": "contact", "options": map[string]any{}})
+	assert.Equal(t, "contact", old.Path)
 }
 
 func TestNodeSecurityOtherTypes(t *testing.T) {

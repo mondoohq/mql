@@ -1,0 +1,29 @@
+{
+  "request_id": "9272dd75-25fa-add2-2663-0d8862fec533",
+  "lease_id": "",
+  "renewable": false,
+  "lease_duration": 0,
+  "data": {
+    "ca_chain": [
+      "-----BEGIN CERTIFICATE-----\nMIIBnzCCAUWgAwIBAgIUNJPWhn/Js63ofLMqfXhzBVs3eJ8wCgYIKoZIzj0EAwIw\nHTEbMBkGA1UEAxMSRXhhbXBsZSBFQyBSb290IENBMB4XDTI2MTIwOTIzMDcxOFoX\nDTI3MTIwOTIzMDc0OFowHTEbMBkGA1UEAxMSRXhhbXBsZSBFQyBSb290IENBMFkw\nEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEnQi8cNbUZtqIqUaRTgZxpkaA/+u8a98k\nkEN1PILdNQKdqFpUBdUJU+D9GoSzELogPA2de4bUh+gfqilJ6XaVRqNjMGEwDgYD\nVR0PAQH/BAQDAgEGMA8GA1UdEwEB/wQFMAMBAf8wHQYDVR0OBBYEFOjgp4Cp02yL\nikFbEXKECts9+64eMB8GA1UdIwQYMBaAFOjgp4Cp02yLikFbEXKECts9+64eMAoG\nCCqGSM49BAMCA0gAMEUCIQDT9HxIwDrwu7tizCBNh/cBbQ+ch+qZzHjAYi/3ENKp\n/gIgbVSuwGHOh52djkx9Ur7swNl2+7XBRRbrHvuXzMQN+3I=\n-----END CERTIFICATE-----\n"
+    ],
+    "certificate": "-----BEGIN CERTIFICATE-----\nMIIBnzCCAUWgAwIBAgIUNJPWhn/Js63ofLMqfXhzBVs3eJ8wCgYIKoZIzj0EAwIw\nHTEbMBkGA1UEAxMSRXhhbXBsZSBFQyBSb290IENBMB4XDTI2MTIwOTIzMDcxOFoX\nDTI3MTIwOTIzMDc0OFowHTEbMBkGA1UEAxMSRXhhbXBsZSBFQyBSb290IENBMFkw\nEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEnQi8cNbUZtqIqUaRTgZxpkaA/+u8a98k\nkEN1PILdNQKdqFpUBdUJU+D9GoSzELogPA2de4bUh+gfqilJ6XaVRqNjMGEwDgYD\nVR0PAQH/BAQDAgEGMA8GA1UdEwEB/wQFMAMBAf8wHQYDVR0OBBYEFOjgp4Cp02yL\nikFbEXKECts9+64eMB8GA1UdIwQYMBaAFOjgp4Cp02yLikFbEXKECts9+64eMAoG\nCCqGSM49BAMCA0gAMEUCIQDT9HxIwDrwu7tizCBNh/cBbQ+ch+qZzHjAYi/3ENKp\n/gIgbVSuwGHOh52djkx9Ur7swNl2+7XBRRbrHvuXzMQN+3I=\n-----END CERTIFICATE-----\n",
+    "crl_distribution_points": [],
+    "delta_crl_distribution_points": [],
+    "enable_aia_url_templating": false,
+    "issuer_id": "13d0b559-6950-b3b2-a779-59aac6596b50",
+    "issuer_name": "ecroot",
+    "issuing_certificates": [],
+    "key_id": "214fdebd-4f38-ffb1-51de-9e54d7417247",
+    "leaf_not_after_behavior": "err",
+    "manual_chain": null,
+    "ocsp_servers": [],
+    "revocation_signature_algorithm": "ECDSAWithSHA256",
+    "revoked": false,
+    "usage": "crl-signing,issuing-certificates,ocsp-signing,read-only"
+  },
+  "wrap_info": null,
+  "warnings": null,
+  "auth": null,
+  "mount_type": "pki"
+}

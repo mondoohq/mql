@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package provider
@@ -176,11 +176,7 @@ func (s *Service) detect(asset *inventory.Asset, conn *connection.WeaviateConnec
 		return nil
 	}
 
-	client, err := conn.Client()
-	if err != nil {
-		return err
-	}
-	meta, err := client.Misc().MetaGetter().Do(context.Background())
+	meta, err := conn.Metadata(context.Background())
 	if err != nil {
 		return err
 	}

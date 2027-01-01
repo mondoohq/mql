@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package config
@@ -15,7 +15,7 @@ var Config = plugin.Provider{
 	// Every kind this provider hands out as its own asset is a root (ADR 031).
 	Root:    "mistral",
 	ID:      "go.mondoo.com/mql/providers/mistral",
-	Version: "14.1.0",
+	Version: "14.3.1",
 	// Every root carries `asset`, which core owns (ADR 042).
 	Requires: []plugin.ProviderDep{
 		{ID: "go.mondoo.com/mql/providers/core", Name: "core", MinVersion: "13.0.0"},
@@ -37,7 +37,7 @@ with its own API key.
 Examples:
   mql shell mistral --token <api-key>
   mql shell mistral --token <api-key> --workspace my-workspace
-  mql shell mistral   # uses MISTRAL_API_KEY or MISTRAL_KEY env var
+  mql shell mistral   # uses the MISTRAL_API_KEY env var
 
 Notes:
   The provider queries the Mistral AI REST API at https://api.mistral.ai/v1.

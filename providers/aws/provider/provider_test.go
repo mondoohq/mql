@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package provider
@@ -8,6 +8,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers-sdk/v1/vault"
 	"go.mondoo.com/mql/providers/aws/resources"
@@ -104,4 +105,34 @@ func TestParseCLIInvalidForms(t *testing.T) {
 			assert.Contains(t, err.Error(), validCommandForms)
 		})
 	}
+}
+
+func TestParseFlagsToOptionsSshAgent(t *testing.T) {
+	on := parseFlagsToOptions(map[string]*llx.Primitive{resources.OptionSshAgent: llx.BoolPrimitive(true)})
+	assert.Equal(t, "true", on[resources.OptionSshAgent])
+
+	off := parseFlagsToOptions(map[string]*llx.Primitive{resources.OptionSshAgent: llx.BoolPrimitive(false)})
+	assert.NotContains(t, off, resources.OptionSshAgent)
+}
+
+func TestParseCLIScope(t *testing.T) {
+	// Synthetic: --scope is case-insensitive and reaches the asset options
+	// upper-cased, the form aws.waf compares against.
+	res, err := (&Service{}).ParseCLI(&plugin.ParseCLIReq{
+		Connector: "aws",
+		Flags:     map[string]*llx.Primitive{"scope": llx.StringPrimitive("regional")},
+	})
+	require.NoError(t, err)
+	assert.Equal(t, "REGIONAL", res.Asset.Options["scope"])
+
+	res, err = (&Service{}).ParseCLI(&plugin.ParseCLIReq{Connector: "aws"})
+	require.NoError(t, err)
+	assert.NotContains(t, res.Asset.Options, "scope")
+
+	_, err = (&Service{}).ParseCLI(&plugin.ParseCLIReq{
+		Connector: "aws",
+		Flags:     map[string]*llx.Primitive{"scope": llx.StringPrimitive("global")},
+	})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "CLOUDFRONT and REGIONAL")
 }

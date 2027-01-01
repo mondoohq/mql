@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/service/route53"
 	route53types "github.com/aws/aws-sdk-go-v2/service/route53/types"
 	"github.com/aws/aws-sdk-go-v2/service/route53domains"
 	route53domainstypes "github.com/aws/aws-sdk-go-v2/service/route53domains/types"
@@ -552,4 +553,60 @@ func TestRoute53DomainDnssec(t *testing.T) {
 		assert.Nil(t, args["algorithm"].Value)
 		assert.Nil(t, args["keyTag"].Value)
 	})
+}
+
+func TestHostedZoneQueryLoggingConfig(t *testing.T) {
+	zone := func(rt *plugin.Runtime) *mqlAwsRoute53HostedZone {
+		return &mqlAwsRoute53HostedZone{MqlRuntime: rt, Id: setString("/hostedzone/Z1")}
+	}
+
+	// Synthetic: a zone without query logging is null, not an error.
+	t.Run("not configured", func(t *testing.T) {
+		enableStructuredErrors(t)
+		rt := testRuntime()
+		rt.Connection = stubAwsConn(t, func(any) (any, error) {
+			return &route53.ListQueryLoggingConfigsOutput{}, nil
+		})
+		got := zone(rt).GetQueryLoggingConfig()
+		require.NoError(t, got.Error)
+		assert.True(t, got.IsNull())
+	})
+
+	t.Run("refused", func(t *testing.T) {
+		testRefusedRead(t, "route53:ListQueryLoggingConfigs", refuseAll, func(rt *plugin.Runtime) *plugin.TValue[*mqlAwsRoute53QueryLoggingConfig] {
+			return zone(rt).GetQueryLoggingConfig()
+		})
+	})
+}
+
+func TestRoute53DomainArn(t *testing.T) {
+	// Synthetic: AWS defines no ARN for a domain, so the format is the provider's own.
+	domainArn := route53DomainArn("123456789012", "example.com")
+	assert.Equal(t, "arn:aws:route53domains::123456789012:domain/example.com", domainArn)
+	name, err := route53DomainFromArn(domainArn)
+	require.NoError(t, err)
+	assert.Equal(t, "example.com", name)
+
+	for _, bad := range []string{
+		"example.com",
+		"arn:aws:route53domains::123456789012:domain/",
+		"arn:aws:route53:::hostedzone/Z123",
+		"arn:aws:es:us-east-1:123456789012:domain/search",
+	} {
+		_, err := route53DomainFromArn(bad)
+		assert.Error(t, err, bad)
+	}
+}
+
+func TestFindRoute53Domain(t *testing.T) {
+	// Synthetic: BEGINS_WITH example.co returns example.com as well.
+	domains := []route53domainstypes.DomainSummary{
+		{DomainName: aws.String("example.com")},
+		{DomainName: aws.String("example.co"), TransferLock: aws.Bool(true)},
+	}
+	d, found := findRoute53Domain(domains, "example.co")
+	require.True(t, found)
+	assert.Equal(t, "example.co", aws.ToString(d.DomainName))
+	_, found = findRoute53Domain(domains, "example")
+	assert.False(t, found)
 }

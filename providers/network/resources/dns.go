@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/miekg/dns"
+	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers-sdk/v1/util/convert"
@@ -235,7 +236,11 @@ func (d *mqlDns) recordsFromParams(params any, idPrefix string) ([]any, error) {
 		// list is partial, with that type as its gap (ADR 046 §8). Without the
 		// gap, a name whose TXT answer could not be fetched read as a name
 		// without TXT records.
-		if reason := lookupFailure(r, k); reason != "" {
+		reason := lookupFailure(r, k)
+		if reason == "" && idPrefix != "" {
+			reason = authoritativeRefusal(r, k)
+		}
+		if reason != "" {
 			gaps = append(gaps, llx.Unavailable(
 				errors.New("cannot read the "+k+" records of "+d.Fqdn.Data+": "+reason),
 				llx.WithScope(llx.ErrorScope_ERROR_SCOPE_PARTITION, k)))
@@ -361,6 +366,32 @@ func (d *mqlDnsMxRecord) id() (string, error) {
 	return "dns.mx/" + d.Name.Data + "+" + d.DomainName.Data, nil
 }
 
+// mxHost is the host an MX record's exchange names, without the trailing dot of
+// the answer. It is empty for a null MX (RFC 7505), whose exchange is ".".
+func mxHost(exchange string) string {
+	return strings.TrimSuffix(strings.TrimSpace(exchange), ".")
+}
+
+func (d *mqlDnsMxRecord) smtp() (*mqlSmtp, error) {
+	host := mxHost(d.DomainName.Data)
+	if host == "" {
+		d.Smtp.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	o, err := NewResource(d.MqlRuntime, "smtp", map[string]*llx.RawData{
+		"target": llx.StringData(host),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return o.(*mqlSmtp), nil
+}
+
+// txtWhitespace decodes the tabs and line breaks of a TXT record, which the DNS
+// library returns as \DDD escapes. An escaped backslash is matched first, so the
+// digits after it are left alone.
+var txtWhitespace = strings.NewReplacer(`\\`, `\\`, `\009`, "\t", `\010`, "\n", `\013`, "\r")
+
 func (d *mqlDns) dkim(params any) ([]any, error) {
 	paramsM, ok := params.(map[string]any)
 	if !ok {
@@ -394,11 +425,14 @@ func (d *mqlDns) dkim(params any) ([]any, error) {
 		entry := rdata[j].(string)
 		entry = strings.TrimSpace(entry)
 
-		if !strings.HasPrefix(entry, "v=DKIM1;") {
+		// the queried name, since the answer's own name is another one when the
+		// selector is a CNAME to the mail provider's record
+		tags := txtWhitespace.Replace(entry)
+		if !dnsshake.IsDkimRecord(d.Fqdn.Data, tags) {
 			continue
 		}
 
-		dkimRepr, err := dnsshake.NewDkimPublicKeyRepresentation(entry)
+		dkimRepr, err := dnsshake.NewDkimPublicKeyRepresentation(tags)
 		if err != nil {
 			return nil, err
 		}
@@ -494,13 +528,15 @@ func (d *mqlDns) lookupFailed(record map[string]any, recordType string) error {
 // answer whatever the name holds: query-only meta-types (ANY, AXFR, IXFR,
 // MAILA, MAILB), pseudo-records that never sit in a zone (OPT, TKEY, TSIG),
 // and DNSSEC records that are not looked up by type at the zone's name (RRSIG,
-// and NSEC3, which lives at hashed owner names). Public resolvers answer some
+// and NSEC3, which lives at hashed owner names), and the reserved type numbers 0
+// and 65535, which no record can have. Public resolvers answer some
 // of them with SERVFAIL for every name, so a SERVFAIL for one of them says
 // nothing about the name.
 var typesRefusedByPolicy = map[string]struct{}{
 	"ANY": {}, "AXFR": {}, "IXFR": {}, "MAILA": {}, "MAILB": {},
 	"OPT": {}, "TKEY": {}, "TSIG": {},
 	"RRSIG": {}, "NSEC3": {},
+	"None": {}, "Reserved": {},
 }
 
 // lookupFailure says why the lookup of one record type, as its record in the
@@ -522,7 +558,53 @@ func lookupFailure(record map[string]any, recordType string) string {
 	return "the resolver answered SERVFAIL"
 }
 
-func (d *mqlDns) spf(params any) ([]any, error) {
+// authoritativeRefusal says that the zone's nameservers refused to answer for
+// one record type, or returns "". Nameservers answer for their own zone, so
+// this is a nameserver that is not set up for it, or a network that answers DNS
+// queries itself. Either way the name's records were not read.
+func authoritativeRefusal(record map[string]any, recordType string) string {
+	if _, ok := typesRefusedByPolicy[recordType]; ok {
+		return ""
+	}
+	switch rcode, _ := record["rCode"].(string); rcode {
+	case dns.RcodeToString[dns.RcodeRefused], dns.RcodeToString[dns.RcodeNotAuth]:
+		return "the zone's nameservers answered " + rcode
+	}
+	return ""
+}
+
+// spf parses the SPF records out of the domain's TXT records. It queries TXT
+// alone rather than reading params: params sweeps every record type, which
+// costs a burst of queries per domain and makes a check over a list of
+// domains wait on the slowest type for each of them.
+func (d *mqlDns) spf(fqdn string) ([]any, error) {
+	// see params: an empty fqdn would resolve the root zone
+	if fqdn == "" {
+		return []any{}, nil
+	}
+
+	dnsShaker, err := dnsshake.New(fqdn)
+	if err != nil {
+		return nil, err
+	}
+	records, err := dnsShaker.Query("TXT")
+	if err != nil {
+		return nil, err
+	}
+	// Convert to the params shape so the TXT answer goes through the same
+	// parsing and failed-lookup handling (lookupFailed reads the dict keys)
+	// as before. It is one record, so the round-trip costs nothing worth
+	// a second parser.
+	params, err := convert.JsonToDict(records)
+	if err != nil {
+		return nil, err
+	}
+	return d.spfFromParams(params)
+}
+
+// spfFromParams parses the SPF records out of the TXT entry of a params-shaped
+// dict.
+func (d *mqlDns) spfFromParams(params any) ([]any, error) {
 	entries := []any{}
 
 	paramsM, ok := params.(map[string]any)
@@ -565,32 +647,6 @@ func (d *mqlDns) spf(params any) ([]any, error) {
 	return entries, nil
 }
 
-// parseDMARC splits a DMARC TXT record into its lowercased tag map.
-func parseDMARC(txt string) map[string]string {
-	tags := map[string]string{}
-	for part := range strings.SplitSeq(txt, ";") {
-		kv := strings.SplitN(part, "=", 2)
-		if len(kv) != 2 {
-			continue
-		}
-		tags[strings.ToLower(strings.TrimSpace(kv[0]))] = strings.TrimSpace(kv[1])
-	}
-	return tags
-}
-
-func dmarcUris(raw string) []any {
-	uris := []any{}
-	if raw == "" {
-		return uris
-	}
-	for u := range strings.SplitSeq(raw, ",") {
-		if u = strings.TrimSpace(u); u != "" {
-			uris = append(uris, u)
-		}
-	}
-	return uris
-}
-
 func (d *mqlDns) dmarc() (*mqlDnsDmarcRecord, error) {
 	// DMARC policy is published at the _dmarc subdomain, not on the base name.
 	dmarcFqdn := "_dmarc." + d.Fqdn.Data
@@ -603,14 +659,21 @@ func (d *mqlDns) dmarc() (*mqlDnsDmarcRecord, error) {
 		return nil, err
 	}
 
+	// See lookupFailed: a policy that could not be read is not a missing one.
+	if params, err := convert.JsonToDict(records); err != nil {
+		return nil, err
+	} else if record, ok := params["TXT"].(map[string]any); ok {
+		if err := d.lookupFailed(record, "TXT"); err != nil {
+			return nil, err
+		}
+	}
+
 	var dmarcTxt string
 	if rec, ok := records["TXT"]; ok && rec.RCode == dns.RcodeToString[dns.RcodeSuccess] {
-		for _, entry := range rec.RData {
-			entry = strings.TrimSpace(entry)
-			if strings.HasPrefix(strings.ToLower(entry), "v=dmarc1") {
-				dmarcTxt = entry
-				break
-			}
+		var count int
+		dmarcTxt, count = dnsshake.EffectiveDmarcRecord(rec.RData)
+		if count > 1 {
+			log.Warn().Str("fqdn", dmarcFqdn).Int("records", count).Msg("several DMARC records are published, so receivers apply none of them")
 		}
 	}
 
@@ -619,26 +682,19 @@ func (d *mqlDns) dmarc() (*mqlDnsDmarcRecord, error) {
 		return nil, nil
 	}
 
-	tags := parseDMARC(dmarcTxt)
-
-	percentage := int64(100) // DMARC defaults pct to 100 when the tag is absent
-	if pct, ok := tags["pct"]; ok {
-		if n, err := strconv.ParseInt(pct, 10, 64); err == nil {
-			percentage = n
-		}
-	}
+	rec := dnsshake.ParseDmarc(dmarcTxt)
 
 	res, err := CreateResource(d.MqlRuntime, "dns.dmarcRecord", map[string]*llx.RawData{
 		"__id":                llx.StringData("dns.dmarc/" + dmarcFqdn),
-		"dnsTxt":              llx.StringData(dmarcTxt),
-		"version":             llx.StringData(tags["v"]),
-		"policy":              llx.StringData(tags["p"]),
-		"subdomainPolicy":     llx.StringData(tags["sp"]),
-		"aggregateReportUris": llx.ArrayData(dmarcUris(tags["rua"]), types.String),
-		"forensicReportUris":  llx.ArrayData(dmarcUris(tags["ruf"]), types.String),
-		"percentage":          llx.IntData(percentage),
-		"spfAlignment":        llx.StringData(tags["aspf"]),
-		"dkimAlignment":       llx.StringData(tags["adkim"]),
+		"dnsTxt":              llx.StringData(rec.Raw),
+		"version":             llx.StringData(rec.Version),
+		"policy":              llx.StringData(rec.Policy),
+		"subdomainPolicy":     llx.StringData(rec.SubdomainPolicy),
+		"aggregateReportUris": llx.ArrayData(convert.SliceAnyToInterface(rec.AggregateReportUris), types.String),
+		"forensicReportUris":  llx.ArrayData(convert.SliceAnyToInterface(rec.ForensicReportUris), types.String),
+		"percentage":          llx.IntData(rec.Percentage),
+		"spfAlignment":        llx.StringData(rec.SpfAlignment),
+		"dkimAlignment":       llx.StringData(rec.DkimAlignment),
 	})
 	if err != nil {
 		return nil, err
@@ -762,18 +818,10 @@ func (d *mqlDns) ptrRecordsFor(addrs []string) ([]any, error) {
 			continue
 		}
 
-		o, err := CreateResource(d.MqlRuntime, "dns.record", map[string]*llx.RawData{
-			"name":  llx.StringData(ptr.Name),
-			"ttl":   llx.IntData(ptr.TTL),
-			"class": llx.StringData(ptr.Class),
-			"type":  llx.StringData(ptr.Type),
-			"rdata": llx.ArrayData(llx.TArr2Raw(ptr.RData), types.String),
-		})
+		record, err := newPtrRecord(d.MqlRuntime, ptr)
 		if err != nil {
 			return nil, err
 		}
-
-		record := o.(*mqlDnsRecord)
 		resultMap[record.__id] = record
 	}
 
@@ -783,4 +831,18 @@ func (d *mqlDns) ptrRecordsFor(addrs []string) ([]any, error) {
 		res = append(res, resultMap[keys[i]])
 	}
 	return res, nil
+}
+
+func newPtrRecord(runtime *plugin.Runtime, ptr dnsshake.DnsRecord) (*mqlDnsRecord, error) {
+	o, err := CreateResource(runtime, "dns.record", map[string]*llx.RawData{
+		"name":  llx.StringData(ptr.Name),
+		"ttl":   llx.IntData(ptr.TTL),
+		"class": llx.StringData(ptr.Class),
+		"type":  llx.StringData(ptr.Type),
+		"rdata": llx.ArrayData(llx.TArr2Raw(ptr.RData), types.String),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return o.(*mqlDnsRecord), nil
 }

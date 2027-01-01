@@ -1,4 +1,4 @@
-# Copyright Mondoo, Inc. 2024, 2026
+# Copyright Mondoo, Inc. 2024, 2027
 # SPDX-License-Identifier: BUSL-1.1
 
 auth0 13.0.0
@@ -78,6 +78,8 @@ auth0.client.refreshTokenRotationType 13.0.0
 auth0.client.ssoDisabled 13.0.0
 auth0.client.tokenEndpointAuthMethod 13.0.0
 auth0.client.webOrigins 13.0.0
+auth0.client.workloadFederationIssuer 14.3.1
+auth0.client.workloadFederationRules 14.3.1
 auth0.clientGrant 13.0.0
 auth0.clientGrant.allowAllScopes 13.0.0
 auth0.clientGrant.allowAnyOrganization 13.0.0
@@ -91,10 +93,16 @@ auth0.clientGrant.subjectType 13.0.0
 auth0.clientGrants 13.0.0
 auth0.clients 13.0.0
 auth0.connection 13.0.0
+auth0.connection.backChannelNonceEnabled 14.4.1
 auth0.connection.bruteForceProtection 13.0.0
 auth0.connection.disableSignup 13.0.0
+auth0.connection.dpopSigningAlgorithm 14.4.1
 auth0.connection.enabledClients 13.0.0
 auth0.connection.id 13.0.0
+auth0.connection.idTokenContentEncryptionAlgorithms 14.4.1
+auth0.connection.idTokenEncryptionAlgorithm 14.4.1
+auth0.connection.idTokenEncryptionRequired 14.4.1
+auth0.connection.idTokenSigningAlgorithms 14.4.1
 auth0.connection.isDomainConnection 13.0.0
 auth0.connection.mfaActive 13.0.0
 auth0.connection.mfaReturnEnrollSettings 13.0.0
@@ -109,8 +117,32 @@ auth0.connection.passwordHistoryEnabled 13.0.0
 auth0.connection.passwordHistorySize 13.0.0
 auth0.connection.passwordNoPersonalInfo 13.0.0
 auth0.connection.passwordPolicy 13.0.0
+auth0.connection.pushedAuthorizationRequestsEnabled 14.4.1
 auth0.connection.requiresUsername 13.0.0
 auth0.connection.strategy 13.0.0
+auth0.connection.tokenEndpointAuthMethod 14.4.1
+auth0.connection.tokenEndpointAuthSigningAlgorithm 14.4.1
+auth0.connection.userinfoContentEncryptionAlgorithms 14.4.1
+auth0.connection.userinfoEncryptionAlgorithm 14.4.1
+auth0.connection.userinfoEncryptionRequired 14.4.1
+auth0.connection.userinfoSigningAlgorithms 14.4.1
+auth0.connection.userinfoSigningRequired 14.4.1
+auth0.connectionProfile 14.3.1
+auth0.connectionProfile.assignMembershipOnLogin 14.3.1
+auth0.connectionProfile.connectionNamePrefixTemplate 14.3.1
+auth0.connectionProfile.crossAppAccessAllowedStatuses 14.3.1
+auth0.connectionProfile.crossAppAccessDefaultStatus 14.3.1
+auth0.connectionProfile.domainVerification 14.3.1
+auth0.connectionProfile.enabledFeatures 14.3.1
+auth0.connectionProfile.googleWorkspaceSyncUsers 14.3.1
+auth0.connectionProfile.id 14.3.1
+auth0.connectionProfile.name 14.3.1
+auth0.connectionProfile.scimTokenDefaultExpiry 14.3.1
+auth0.connectionProfile.scimTokenMaxAllowedExpiry 14.3.1
+auth0.connectionProfile.scimTokenScopes 14.3.1
+auth0.connectionProfile.showAsButton 14.3.1
+auth0.connectionProfile.strategyOverrides 14.3.1
+auth0.connectionProfiles 14.3.1
 auth0.connections 13.0.0
 auth0.group 14.1.15
 auth0.group.connection 14.1.15
@@ -202,6 +234,19 @@ auth0.role.name 13.0.0
 auth0.role.permissions 13.0.0
 auth0.role.users 13.0.0
 auth0.roles 13.0.0
+auth0.signingKey 14.2.1
+auth0.signingKey.certificate 14.2.1
+auth0.signingKey.current 14.2.1
+auth0.signingKey.currentSince 14.2.1
+auth0.signingKey.currentUntil 14.2.1
+auth0.signingKey.fingerprint 14.2.1
+auth0.signingKey.kid 14.2.1
+auth0.signingKey.next 14.2.1
+auth0.signingKey.previous 14.2.1
+auth0.signingKey.revoked 14.2.1
+auth0.signingKey.revokedAt 14.2.1
+auth0.signingKey.thumbprint 14.2.1
+auth0.signingKeys 14.2.1
 auth0.tenant 13.0.0
 auth0.tenant.allowedLogoutUrls 13.0.0
 auth0.tenant.anonymousSessionCookieEnabled 14.0.1
@@ -239,3 +284,13 @@ auth0.user.updatedAt 13.0.0
 auth0.user.userMetadata 13.0.0
 auth0.user.username 13.0.0
 auth0.users 13.0.0
+auth0.workloadIdentityIssuer 14.3.1
+auth0.workloadIdentityIssuer.claimMappings 14.3.1
+auth0.workloadIdentityIssuer.clients 14.3.1
+auth0.workloadIdentityIssuer.createdAt 14.3.1
+auth0.workloadIdentityIssuer.displayName 14.3.1
+auth0.workloadIdentityIssuer.id 14.3.1
+auth0.workloadIdentityIssuer.issuer 14.3.1
+auth0.workloadIdentityIssuer.jwksUri 14.3.1
+auth0.workloadIdentityIssuer.updatedAt 14.3.1
+auth0.workloadIdentityIssuers 14.3.1

@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package providers
@@ -74,9 +74,18 @@ type Runtime struct {
 	resolvedAssets map[string]*Runtime
 	subRuntimes    []*Runtime
 	resolveChain   []string
+	// resolvedFrom is the runtime that first reached this one through another
+	// asset, nil for a runtime that was connected directly. A relationship
+	// stored on that asset can be read from this end (related_resource.go).
+	resolvedFrom *Runtime
 	// assetReachTimeoutOverride bounds each step of reaching another asset when
 	// the default does not fit. Zero means the default.
 	assetReachTimeoutOverride time.Duration
+
+	// findings is the finding stream bookkeeping (ADR-202612141344). It lives
+	// on the runtime, not on a provider connection, so a sink installed for the
+	// asset covers every provider connected under it.
+	findings findingsState
 
 	// used to lock unsafe tasks
 	mu sync.Mutex
@@ -228,12 +237,13 @@ func (r *Runtime) UseBuiltinProvider(id string, features []byte) error {
 	r.features = features
 	plugin.ReadFeatures(features)
 
-	callbacks := &providerCallbacks{runtime: r}
+	callbacks := &providerCallbacks{runtime: r, provider: r.Provider.Instance}
 	conn, err := r.Provider.Instance.Plugin.Connect(&plugin.ConnectReq{
 		Asset: &inventory.Asset{
 			Connections: []*inventory.Config{{Type: "in-process"}},
 		},
-		Features: features,
+		Features:       features,
+		FindingStreams: true,
 	}, callbacks)
 	if err != nil {
 		return errors.New("failed to connect builtin provider '" + id + "': " + err.Error())
@@ -278,15 +288,18 @@ func (r *Runtime) UseInProcessProvider(config plugin.Provider, schema resources.
 		Schema:   schema,
 		Requires: config.Requires,
 		Root:     config.Root,
+
+		FindingSources: config.FindingSources,
 	}
 	connected := &ConnectedProvider{Instance: running}
 
-	callbacks := &providerCallbacks{runtime: r}
+	callbacks := &providerCallbacks{runtime: r, provider: running}
 	conn, err := plug.Connect(&plugin.ConnectReq{
 		Asset: &inventory.Asset{
 			Connections: []*inventory.Config{{Type: config.Name}},
 		},
-		Features: features,
+		Features:       features,
+		FindingStreams: true,
 	}, callbacks)
 	if err != nil {
 		return errors.New("failed to connect in-process provider '" + config.Name + "': " + err.Error())
@@ -361,7 +374,18 @@ func (r *Runtime) crossProviderAsset() *inventory.Asset {
 	return asset
 }
 
+// providerConnector is a coordinator that starts a provider and connects it to
+// a runtime in one step, so that no other runtime's RemoveRuntime sees the
+// provider as unused in between (see coordinator.addProviderTo).
+type providerConnector interface {
+	addProviderTo(r *Runtime, id string) (*ConnectedProvider, error)
+}
+
 func (r *Runtime) addProvider(id string) (*ConnectedProvider, error) {
+	if pc, ok := r.coordinator.(providerConnector); ok {
+		return pc.addProviderTo(r, id)
+	}
+
 	// TODO: we need to detect only the shared running providers
 	running, err := r.coordinator.GetRunningProvider(id, r.AutoUpdate)
 	if err != nil {
@@ -488,8 +512,14 @@ func (r *Runtime) Connect(req *plugin.ConnectReq) error {
 	// A builtin provider runs in this process, where no SDK gRPC server reads
 	// the features for it (ADR 046 §9).
 	plugin.ReadFeatures(req.Features)
+	// This host implements the finding stream calls on every callback it hands
+	// out, whether or not a sink is installed yet: OpenFindings answers for the
+	// sink at the time it is called (ADR-202612141344). The request is kept for
+	// a reconnect, which therefore advertises streams too.
+	req.FindingStreams = true
 	callbacks := providerCallbacks{
-		runtime: r,
+		runtime:  r,
+		provider: r.Provider.Instance,
 	}
 
 	// TODO: we probably want to check here if the provider is dead and restart it
@@ -531,7 +561,11 @@ func (r *Runtime) Connect(req *plugin.ConnectReq) error {
 			return err
 		}
 
-		conn, err := r.Provider.Instance.Plugin.Connect(req, &callbacks)
+		// A callback names the provider it was handed to, which is whose
+		// declared finding sources it checks; the switched-to provider gets
+		// its own.
+		switched := providerCallbacks{runtime: r, provider: r.Provider.Instance}
+		conn, err := r.Provider.Instance.Plugin.Connect(req, &switched)
 		if err != nil {
 			_, err = r.handlePluginError(err, r.Provider, "", "")
 		}
@@ -643,17 +677,21 @@ func (r *Runtime) createResource(ctx context.Context, name string, args map[stri
 		return nil, err
 	}
 
-	if _, ok := r.Recording().GetResource(llx.AssetRecordingLookup{ConnectionId: provider.Connection.Id}, name, string(res.Data.Value)); !ok {
-		addDataReq := llx.AddDataReq{
-			ConnectionID:      provider.Connection.Id,
-			Resource:          name,
-			ResourceID:        string(res.Data.Value),
-			RequestResourceId: req.ResourceId,
-			Data:              nil,
-			Field:             "",
-		}
-		r.Recording().AddData(addDataReq)
-	}
+	// Every create notes which resource its arguments produced, also when the
+	// resource is recorded already: another call may have created it first,
+	// with other arguments or none.
+	_, known := r.Recording().GetResource(llx.AssetRecordingLookup{ConnectionId: provider.Connection.Id}, name, string(res.Data.Value))
+	r.Recording().AddData(llx.AddDataReq{
+		ConnectionID:      provider.Connection.Id,
+		Resource:          name,
+		ResourceID:        string(res.Data.Value),
+		RequestResourceId: req.ResourceId,
+		Data:              nil,
+		Field:             "",
+		Create:            true,
+		CreateArgs:        args,
+		CreateOnly:        known,
+	})
 
 	typ := types.Type(res.Data.Type)
 	return &llx.MockResource{Name: typ.ResourceName(), ID: string(res.Data.Value)}, nil
@@ -678,6 +716,9 @@ func (r *Runtime) cloneResource(ctx context.Context, src llx.Resource, id string
 	provider, _, err := r.lookupResourceProvider(name)
 	if err != nil {
 		return nil, err
+	}
+	if provider == nil || provider.Connection == nil {
+		return nil, errors.New("cannot clone '" + name + "', no connection to provider")
 	}
 
 	if crashErr := provider.Instance.crashError(); crashErr != nil {
@@ -731,7 +772,13 @@ func (r *Runtime) WatchAndUpdate(resource llx.Resource, field string, watcherUID
 }
 
 func (r *Runtime) watchAndUpdateCallback(ctx context.Context, resource llx.Resource, field string, watcherUID string, callback func(res any, err error)) error {
-	raw, err := r.watchAndUpdateContext(ctx, resource.MqlName(), resource.MqlID(), field, watcherUID)
+	raw, related, err := r.fieldContext(ctx, resource.MqlName(), resource.MqlID(), field, watcherUID)
+	if related != "" {
+		// The provider asked for the relationships other assets store that
+		// point at this resource, which only the runtime can see.
+		callback(r.relatedSources(ctx, resource, related), nil)
+		return nil
+	}
 	if raw != nil {
 		fieldErr := raw.Error
 		if fieldErr == nil && len(raw.CoverageGaps) != 0 {
@@ -744,7 +791,13 @@ func (r *Runtime) watchAndUpdateCallback(ctx context.Context, resource llx.Resou
 			}
 			fieldErr = llx.Partial(gaps...)
 		}
-		callback(raw.Value, fieldErr)
+		value := raw.Value
+		if raw.Error == nil {
+			// A resource a relationship of this asset points at lives on
+			// another asset, and its fields are answered there.
+			value = r.bindRelatedResources(ctx, resource.MqlName(), resource.MqlID(), value)
+		}
+		callback(value, fieldErr)
 	}
 	return err
 }
@@ -753,23 +806,45 @@ func (r *Runtime) watchAndUpdate(resource string, resourceID string, field strin
 	return r.watchAndUpdateContext(context.Background(), resource, resourceID, field, watcherUID)
 }
 
+// watchAndUpdateContext reads a field. A field its provider answers with the
+// relationships other assets store (plugin.RelatedSources) is null here: only
+// watchAndUpdateCallback, which answers the query, can bind those resources to
+// their assets.
 func (r *Runtime) watchAndUpdateContext(ctx context.Context, resource string, resourceID string, field string, watcherUID string) (*llx.RawData, error) {
+	raw, related, err := r.fieldContext(ctx, resource, resourceID, field, watcherUID)
+	if related != "" {
+		return &llx.RawData{Type: types.Nil}, nil
+	}
+	return raw, err
+}
+
+// fieldContext reads a field. When the provider answers that the field is the
+// list of resources of a type, on other assets, whose stored relationship
+// points at this resource, it returns that type instead of data, and neither
+// records nor caches the answer: in a recording it would read as resources of
+// this asset.
+func (r *Runtime) fieldContext(ctx context.Context, resource string, resourceID string, field string, watcherUID string) (*llx.RawData, string, error) {
 	provider, info, fieldInfo, err := r.lookupFieldProvider(resource, field)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	if fieldInfo == nil {
-		return nil, errors.New("cannot get field '" + field + "' for resource '" + resource + "'")
+		return nil, "", errors.New("cannot get field '" + field + "' for resource '" + resource + "'")
 	}
 
 	if crashErr := provider.Instance.crashError(); crashErr != nil {
-		return nil, crashErr
+		return nil, "", crashErr
+	}
+	// A provider is registered on the runtime before its Connect returns, so
+	// a lookup can hand back one that has neither a connection nor an error.
+	if provider.Connection == nil {
+		return nil, "", errors.New("cannot get field '" + field + "' for resource '" + resource + "', no connection to provider '" + provider.Instance.Name + "'")
 	}
 
 	// Answered before the reference resource below is stored with the field's
 	// provider: a cached field needs no provider call at all.
 	if cached, ok := r.fields.get(provider.Connection.Id, resource, resourceID, field); ok {
-		return cached, nil
+		return cached, "", nil
 	}
 
 	if info.Provider != fieldInfo.Provider {
@@ -796,12 +871,12 @@ func (r *Runtime) watchAndUpdateContext(ctx context.Context, resource string, re
 		})
 		if err != nil {
 			_, handledErr := r.handlePluginError(err, provider, resource, field)
-			return nil, multierr.Wrap(handledErr, "failed to create reference resource "+resource+" in provider "+provider.Instance.Name)
+			return nil, "", multierr.Wrap(handledErr, "failed to create reference resource "+resource+" in provider "+provider.Instance.Name)
 		}
 	}
 
 	if cached, ok := r.Recording().GetData(llx.AssetRecordingLookup{ConnectionId: provider.Connection.Id}, resource, resourceID, field); ok {
-		return cached, nil
+		return cached, "", nil
 	}
 
 	req := &plugin.DataReq{
@@ -824,7 +899,7 @@ func (r *Runtime) watchAndUpdateContext(ctx context.Context, resource string, re
 			Data:              raw,
 			Field:             field,
 		})
-		return raw, nil
+		return raw, "", nil
 	}
 
 	data, err := plugin.GetDataContext(ctx, provider.Instance.Plugin, req)
@@ -838,12 +913,21 @@ func (r *Runtime) watchAndUpdateContext(ctx context.Context, resource string, re
 		// Every other error is thrown up the chain.
 		handled, err := r.handlePluginError(err, provider, resource, field)
 		if !handled {
-			return nil, err
+			return nil, "", err
 		}
 		data = &plugin.DataRes{
 			Error:       err.Error(),
 			ErrorDetail: llx.ErrorDetailOf(err),
 		}
+	}
+
+	if data.Error == "" && data.RelatedSources != "" {
+		typ := types.Type(fieldInfo.Type)
+		if typ != types.Array(types.Resource(data.RelatedSources)) {
+			return &llx.RawData{Error: errors.New("field '" + field + "' of '" + resource + "' is typed " + typ.Label() +
+				", but its provider answers it with the " + data.RelatedSources + " resources that point at it")}, "", nil
+		}
+		return nil, data.RelatedSources, nil
 	}
 
 	var raw *llx.RawData
@@ -914,7 +998,7 @@ func (r *Runtime) watchAndUpdateContext(ctx context.Context, resource string, re
 	if answered {
 		r.fields.set(provider.Connection.Id, resource, resourceID, field, raw)
 	}
-	return raw, nil
+	return raw, "", nil
 }
 
 func (r *Runtime) handlePluginError(err error, provider *ConnectedProvider, resource string, field string) (bool, error) {
@@ -1156,6 +1240,11 @@ func buildCrashDiagnostics(p *RunningProvider) string {
 type providerCallbacks struct {
 	recording *recording.Asset
 	runtime   *Runtime
+	// provider is the provider this callback was handed to on connect. A
+	// finding stream it opens is checked against that provider's declared
+	// finding sources. Nil for callbacks not tied to one provider, which then
+	// cannot open finding streams.
+	provider *RunningProvider
 }
 
 // peerCallbacks is the callback a peer provider is connected with: one started
@@ -1167,8 +1256,8 @@ type providerCallbacks struct {
 // runtime. Connecting a peer with no callback leaves the plugin's callback
 // server without an implementation, and its first such call dereferences nil
 // in the host process.
-func (r *Runtime) peerCallbacks() *providerCallbacks {
-	return &providerCallbacks{runtime: r}
+func (r *Runtime) peerCallbacks(peer *RunningProvider) *providerCallbacks {
+	return &providerCallbacks{runtime: r, provider: peer}
 }
 
 // runtimeFromCallback recovers the runtime a builtin provider service is
@@ -1389,6 +1478,7 @@ func (r *Runtime) SetMockRecording(anyRecording llx.Recording, providerID string
 		callbacks := providerCallbacks{
 			recording: assetRecording,
 			runtime:   r,
+			provider:  provider.Instance,
 		}
 
 		provider.Connection, provider.ConnectionError = provider.Instance.Plugin.Connect(&plugin.ConnectReq{
@@ -1510,14 +1600,19 @@ func (r *Runtime) lookupResourceProvider(resource string) (*ConnectedProvider, *
 	}
 
 	if err := checkPeerVersion(res.Instance, minVersion); err != nil {
+		// res is already registered on the runtime and is never connected, so
+		// the next lookup gets this error from it instead of a provider
+		// without a connection.
+		res.ConnectionError = err
 		return nil, nil, err
 	}
 
 	res.Connection, res.ConnectionError = res.Instance.Plugin.Connect(&plugin.ConnectReq{
-		Features: r.features,
-		Upstream: r.UpstreamConfig,
-		Asset:    r.crossProviderAsset(),
-	}, r.peerCallbacks())
+		Features:       r.features,
+		Upstream:       r.UpstreamConfig,
+		Asset:          r.crossProviderAsset(),
+		FindingStreams: true,
+	}, r.peerCallbacks(res.Instance))
 	if res.ConnectionError != nil {
 		return nil, nil, res.ConnectionError
 	}
@@ -1602,9 +1697,10 @@ func (r *Runtime) lookupFieldProvider(resource string, field string) (*Connected
 	// spawning a new one whose connection type may not match the asset.
 	//
 	// When multiple providers define the same top-level resource (e.g. both
-	// `os` and `vsphere` declare a `vulnmgmt` resource), schema aggregation
-	// is non-deterministic — Schema.LookupField documents that "which
-	// provider becomes the primary [is] non-deterministic". If the loser
+	// `os` and `vsphere` declare a `vulnmgmt` resource), the primary of the
+	// aggregate is the first one in a fixed order (core, os, then by name;
+	// see extensibleSchema.unsafeRefresh), which is not always the
+	// one that fits this asset. If the wrong one
 	// gets picked here, Connect() below will be invoked on this runtime's
 	// asset with the wrong provider, which typically rejects with
 	// ErrUnsupportedProvider and surfaces to users as "unsupported platform"
@@ -1674,10 +1770,11 @@ func (r *Runtime) lookupFieldProvider(resource string, field string) (*Connected
 	}
 
 	res.Connection, res.ConnectionError = res.Instance.Plugin.Connect(&plugin.ConnectReq{
-		Features: r.features,
-		Upstream: r.UpstreamConfig,
-		Asset:    r.crossProviderAsset(),
-	}, r.peerCallbacks())
+		Features:       r.features,
+		Upstream:       r.UpstreamConfig,
+		Asset:          r.crossProviderAsset(),
+		FindingStreams: true,
+	}, r.peerCallbacks(res.Instance))
 	if res.ConnectionError != nil {
 		return nil, nil, nil, res.ConnectionError
 	}

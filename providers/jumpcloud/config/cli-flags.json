@@ -8,7 +8,15 @@
           "type": "String"
         },
         {
+          "long": "api-url",
+          "type": "String"
+        },
+        {
           "long": "org-id",
+          "type": "String"
+        },
+        {
+          "long": "region",
           "type": "String"
         }
       ]

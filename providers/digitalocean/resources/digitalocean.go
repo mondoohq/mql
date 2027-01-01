@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -6,6 +6,7 @@ package resources
 import (
 	"context"
 	"errors"
+	"math"
 	"net/http"
 	"strconv"
 	"strings"
@@ -75,6 +76,53 @@ func initDigitaloceanAccount(runtime *plugin.Runtime, args map[string]*llx.RawDa
 	return args, nil, nil
 }
 
+func (r *mqlDigitaloceanAccount) resourceLimits() ([]any, error) {
+	conn := r.MqlRuntime.Connection.(*connection.DigitaloceanConnection)
+	client := conn.Client()
+
+	limits, err := paginate(context.Background(), func(c context.Context, o *godo.ListOptions) ([]godo.ResourceLimit, *godo.Response, error) {
+		return client.Account.ResourceLimits(c, &godo.ResourceLimitsListOptions{ListOptions: *o})
+	})
+	if err != nil {
+		return nil, classifyDoError(err)
+	}
+
+	out := make([]any, 0, len(limits))
+	for i := range limits {
+		args, err := accountResourceLimitArgs(&limits[i])
+		if err != nil {
+			return nil, err
+		}
+		res, err := CreateResource(r.MqlRuntime, "digitalocean.account.resourceLimit", args)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, res)
+	}
+	return out, nil
+}
+
+// accountResourceLimitArgs maps one resource limit. A product and resource
+// name the limit, so together they key it. A limit beyond the int64 range
+// is capped there rather than wrapping to a negative number.
+func accountResourceLimitArgs(l *godo.ResourceLimit) (map[string]*llx.RawData, error) {
+	id, err := resourceID("digitalocean.account.resourceLimit", "product="+l.Product, "resource="+l.Resource)
+	if err != nil {
+		return nil, err
+	}
+	limit := int64(math.MaxInt64)
+	if l.Limit <= math.MaxInt64 {
+		limit = int64(l.Limit)
+	}
+	return map[string]*llx.RawData{
+		"__id":     llx.StringData(id),
+		"product":  stringOrNull(l.Product),
+		"resource": stringOrNull(l.Resource),
+		"limit":    llx.IntData(limit),
+		"unit":     stringOrNull(l.Unit),
+	}, nil
+}
+
 func toStringSlice(s []string) []any {
 	r := make([]any, len(s))
 	for i, v := range s {
@@ -99,6 +147,33 @@ func formatDoTime(t time.Time) string {
 		return ""
 	}
 	return t.Format(time.RFC3339)
+}
+
+// stringOrNull reports an empty string as null. The API omits optional
+// members rather than sending an empty value, so an empty string means the
+// value was not reported.
+func stringOrNull(s string) *llx.RawData {
+	if s == "" {
+		return llx.NilData
+	}
+	return llx.StringData(s)
+}
+
+// intOrNull reports zero as null, for members where zero is not a value the
+// API can report (a port, an interval, a threshold) and so means unset.
+func intOrNull(i int64) *llx.RawData {
+	if i == 0 {
+		return llx.NilData
+	}
+	return llx.IntData(i)
+}
+
+// timeOrNull reports the zero time as null instead of year 1.
+func timeOrNull(t time.Time) *llx.RawData {
+	if t.IsZero() {
+		return llx.NilData
+	}
+	return llx.TimeData(t)
 }
 
 // helper to parse DigitalOcean time strings
@@ -265,6 +340,10 @@ func (r *mqlDigitaloceanDroplet) id() (string, error) {
 func (r *mqlDigitalocean) firewalls() ([]any, error) {
 	conn := r.MqlRuntime.Connection.(*connection.DigitaloceanConnection)
 	client := conn.Client()
+	filter, err := newObjectFilter(conn)
+	if err != nil {
+		return nil, err
+	}
 
 	firewalls, err := paginate(context.Background(), client.Firewalls.List)
 	if err != nil {
@@ -273,7 +352,7 @@ func (r *mqlDigitalocean) firewalls() ([]any, error) {
 
 	all := make([]any, 0, len(firewalls))
 	for _, fw := range firewalls {
-		if skipFirewall(conn.Filters.General, &fw) {
+		if filter.skipFirewall(&fw) {
 			continue
 		}
 		res, err := newMqlFirewall(r.MqlRuntime, &fw)
@@ -292,6 +371,10 @@ func (r *mqlDigitaloceanFirewall) id() (string, error) {
 func (r *mqlDigitalocean) databases() ([]any, error) {
 	conn := r.MqlRuntime.Connection.(*connection.DigitaloceanConnection)
 	client := conn.Client()
+	filter, err := newObjectFilter(conn)
+	if err != nil {
+		return nil, err
+	}
 
 	dbs, err := paginate(context.Background(), client.Databases.List)
 	if err != nil {
@@ -300,10 +383,10 @@ func (r *mqlDigitalocean) databases() ([]any, error) {
 
 	all := make([]any, 0, len(dbs))
 	for _, db := range dbs {
-		if skipDatabase(conn.Filters.General, &db) {
+		if filter.skipDatabase(&db) {
 			continue
 		}
-		res, err := CreateResource(r.MqlRuntime, "digitalocean.database", databaseArgs(&db))
+		res, err := newMqlDatabase(r.MqlRuntime, &db)
 		if err != nil {
 			return nil, err
 		}
@@ -314,27 +397,6 @@ func (r *mqlDigitalocean) databases() ([]any, error) {
 
 func (r *mqlDigitaloceanDatabase) id() (string, error) {
 	return "digitalocean.database/" + r.Id.Data, nil
-}
-
-func (r *mqlDigitaloceanDatabase) firewallRules() ([]any, error) {
-	conn := r.MqlRuntime.Connection.(*connection.DigitaloceanConnection)
-	client := conn.Client()
-
-	rules, _, err := client.Databases.GetFirewallRules(context.Background(), r.Id.Data)
-	if err != nil {
-		return nil, err
-	}
-
-	var all []any
-	for _, rule := range rules {
-		all = append(all, map[string]any{
-			"uuid":      rule.UUID,
-			"type":      rule.Type,
-			"value":     rule.Value,
-			"createdAt": rule.CreatedAt.Format(time.RFC3339),
-		})
-	}
-	return all, nil
 }
 
 func (r *mqlDigitalocean) domains() ([]any, error) {
@@ -478,6 +540,10 @@ func (r *mqlDigitaloceanVolume) id() (string, error) {
 func (r *mqlDigitalocean) loadBalancers() ([]any, error) {
 	conn := r.MqlRuntime.Connection.(*connection.DigitaloceanConnection)
 	client := conn.Client()
+	filter, err := newObjectFilter(conn)
+	if err != nil {
+		return nil, err
+	}
 
 	lbs, err := paginate(context.Background(), client.LoadBalancers.List)
 	if err != nil {
@@ -486,7 +552,7 @@ func (r *mqlDigitalocean) loadBalancers() ([]any, error) {
 
 	all := make([]any, 0, len(lbs))
 	for _, lb := range lbs {
-		if skipLoadBalancer(conn.Filters.General, &lb) {
+		if filter.skipLoadBalancer(&lb) {
 			continue
 		}
 		res, err := newMqlLoadBalancer(r.MqlRuntime, &lb)
@@ -514,6 +580,16 @@ type mqlDigitaloceanLoadBalancerInternal struct {
 	// cacheForwardingRules holds the port mappings the load balancer accepts
 	// connections on, so listeners() can build one resource per rule.
 	cacheForwardingRules []godo.ForwardingRule
+	// cacheDomainCertificateIDs holds the certificates a global load
+	// balancer's domains are bound to, so domainCertificates() can resolve
+	// them without a refetch.
+	cacheDomainCertificateIDs []string
+	// The settings blocks behind the healthProbe, sessionAffinity,
+	// globalSettings, and globalDomains accessors.
+	cacheHealthCheck    *godo.HealthCheck
+	cacheStickySessions *godo.StickySessions
+	cacheGLBSettings    *godo.GLBSettings
+	cacheDomains        []*godo.LBDomain
 }
 
 func (r *mqlDigitaloceanLoadBalancer) id() (string, error) {
@@ -556,6 +632,10 @@ func (r *mqlDigitaloceanVpc) id() (string, error) {
 func (r *mqlDigitalocean) kubernetesClusters() ([]any, error) {
 	conn := r.MqlRuntime.Connection.(*connection.DigitaloceanConnection)
 	client := conn.Client()
+	filter, err := newObjectFilter(conn)
+	if err != nil {
+		return nil, err
+	}
 
 	clusters, err := paginate(context.Background(), client.Kubernetes.List)
 	if err != nil {
@@ -564,7 +644,7 @@ func (r *mqlDigitalocean) kubernetesClusters() ([]any, error) {
 
 	all := make([]any, 0, len(clusters))
 	for _, c := range clusters {
-		if skipKubernetesCluster(conn.Filters.General, c) {
+		if filter.skipKubernetesCluster(c) {
 			continue
 		}
 		res, err := newMqlKubernetesCluster(r.MqlRuntime, c)

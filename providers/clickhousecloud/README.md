@@ -1,6 +1,6 @@
 # ClickHouse Cloud Provider
 
-The `clickhousecloud` provider connects to the ClickHouse Cloud control-plane API and inventories an organization through read-only queries. It exposes the organization's services (with their IP allow-lists and endpoints), API keys, and members, so you can audit the organization's security posture, for example services reachable from any IP address or API keys that never expire.
+The `clickhousecloud` provider connects to the ClickHouse Cloud control-plane API and inventories an organization through read-only queries. It exposes the organization's services (with their IP allow-lists and endpoints), API keys, members, roles, and invitations, so you can audit the organization's security posture, for example services reachable from any IP address or API keys that never expire.
 
 This audits the **control plane** (services, access, org membership). To audit the database *inside* a Cloud service (users, roles, grants), point the `clickhousedb` provider at the service endpoint.
 
@@ -53,13 +53,22 @@ clickhousecloud.organization.apiKeys: [
 
 Use `.where(neverExpires)` to flag keys with no expiration.
 
-**Organization administrators**
+**Members who hold the Admin role**
 
 ```shell
-mql> clickhousecloud.organization.members.where(role == "admin") { email name }
-clickhousecloud.organization.members.where: [
-  0: { email: "chris@mondoo.com" }
-]
+mql> clickhousecloud.organization.members.where(assignedRoles.any(name == "Admin")) { email joinedAt }
+```
+
+**Custom roles, what they allow, and who holds them**
+
+```shell
+mql> clickhousecloud.organization.roles.where(type == "custom") { name policies { effect permissions resources } members { email } apiKeys { name } }
+```
+
+**Invitations that can still be accepted**
+
+```shell
+mql> clickhousecloud.organization.invitations.where(expiresAt > time.now) { email expiresAt assignedRoles { name } }
 ```
 
 ## Verification

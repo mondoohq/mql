@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"maps"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -87,8 +88,22 @@ func (a *mqlAwsEcs) containerInstances() ([]any, error) {
 	return containerInstances, nil
 }
 
+// ec2Instance resolves the EC2 instance backing the container instance. External
+// (ECS Anywhere) instances register with an mi- id and have no EC2 instance.
 func (a *mqlAwsEcsInstance) ec2Instance() (*mqlAwsEc2Instance, error) {
-	return a.Ec2Instance.Data, nil
+	if !strings.HasPrefix(a.Id.Data, "i-") {
+		a.Ec2Instance.State = plugin.StateIsNull | plugin.StateIsSet
+		return nil, nil
+	}
+	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
+	res, err := NewResource(a.MqlRuntime, ResourceAwsEc2Instance,
+		map[string]*llx.RawData{
+			"arn": llx.StringData(fmt.Sprintf(ec2InstanceArnPattern, a.Region.Data, conn.AccountId(), a.Id.Data)),
+		})
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlAwsEc2Instance), nil
 }
 
 func (a *mqlAwsEcs) clusters() ([]any, error) {
@@ -175,6 +190,13 @@ func initAwsEcsCluster(runtime *plugin.Runtime, args map[string]*llx.RawData) (m
 		return nil, nil, errors.New("arn required to fetch ecs cluster")
 	}
 	a := args["arn"].Value.(string)
+	// Checked before the API call: discovery and earlier references have
+	// usually built the resource already, and NewResource would discard this one
+	// in favour of it.
+	if cached := cachedByArn(runtime, ResourceAwsEcsCluster, a); cached != nil {
+		return args, cached, nil
+	}
+
 	conn := runtime.Connection.(*connection.AwsConnection)
 
 	// Validate and parse ARN if provided
@@ -285,20 +307,25 @@ func newMqlEcsExecuteCommandConfiguration(runtime *plugin.Runtime, clusterArn, r
 	ec := cfg.ExecuteCommandConfiguration
 
 	var logGroupName, s3Bucket, s3KeyPrefix string
-	var cwEncrypted, s3Encrypted bool
+	// A destination that is not configured has no encryption setting.
+	cwEncrypted, s3Encrypted := llx.NilData, llx.NilData
 	if ec.LogConfiguration != nil {
 		logGroupName = convert.ToValue(ec.LogConfiguration.CloudWatchLogGroupName)
 		s3Bucket = convert.ToValue(ec.LogConfiguration.S3BucketName)
 		s3KeyPrefix = convert.ToValue(ec.LogConfiguration.S3KeyPrefix)
-		cwEncrypted = ec.LogConfiguration.CloudWatchEncryptionEnabled
-		s3Encrypted = ec.LogConfiguration.S3EncryptionEnabled
+		if logGroupName != "" {
+			cwEncrypted = llx.BoolData(ec.LogConfiguration.CloudWatchEncryptionEnabled)
+		}
+		if s3Bucket != "" {
+			s3Encrypted = llx.BoolData(ec.LogConfiguration.S3EncryptionEnabled)
+		}
 	}
 
 	res, err := CreateResource(runtime, "aws.ecs.cluster.executeCommandConfiguration", map[string]*llx.RawData{
 		"__id":                        llx.StringData(clusterArn + "/executeCommandConfiguration"),
 		"logging":                     llx.StringData(string(ec.Logging)),
-		"cloudWatchEncryptionEnabled": llx.BoolData(cwEncrypted),
-		"s3EncryptionEnabled":         llx.BoolData(s3Encrypted),
+		"cloudWatchEncryptionEnabled": cwEncrypted,
+		"s3EncryptionEnabled":         s3Encrypted,
 		"s3KeyPrefix":                 llx.StringData(s3KeyPrefix),
 	})
 	if err != nil {
@@ -491,50 +518,10 @@ func (a *mqlAwsEcsCluster) containerInstances() ([]any, error) {
 		containerInstancesDetail, err := svc.DescribeContainerInstances(ctx, &ecsservice.DescribeContainerInstancesInput{Cluster: &clustera, ContainerInstances: batch, Include: []ecstypes.ContainerInstanceField{ecstypes.ContainerInstanceFieldTags}})
 		if err == nil {
 			for _, ci := range containerInstancesDetail.ContainerInstances {
-				versionInfo, err := convert.JsonToDict(ci.VersionInfo)
+				args, err := ecsContainerInstanceArgs(ci, region)
 				if err != nil {
 					return nil, err
 				}
-				attributes, err := convert.JsonToDictSlice(ci.Attributes)
-				if err != nil {
-					return nil, err
-				}
-				healthStatus := ""
-				if ci.HealthStatus != nil {
-					healthStatus = string(ci.HealthStatus.OverallStatus)
-				}
-				// container instance assets
-				args := map[string]*llx.RawData{
-					"arn":               llx.StringData(convert.ToValue(ci.ContainerInstanceArn)),
-					"agentConnected":    llx.BoolData(ci.AgentConnected),
-					"id":                llx.StringData(convert.ToValue(ci.Ec2InstanceId)),
-					"capacityProvider":  llx.StringData(convert.ToValue(ci.CapacityProviderName)),
-					"region":            llx.StringData(region),
-					"status":            llx.StringData(convert.ToValue(ci.Status)),
-					"statusReason":      llx.StringData(convert.ToValue(ci.StatusReason)),
-					"healthStatus":      llx.StringData(healthStatus),
-					"runningTasksCount": llx.IntData(int64(ci.RunningTasksCount)),
-					"pendingTasksCount": llx.IntData(int64(ci.PendingTasksCount)),
-					"registeredAt":      llx.TimeDataPtr(ci.RegisteredAt),
-					"versionInfo":       llx.DictData(versionInfo),
-					"attributes":        llx.ArrayData(attributes, types.Dict),
-					"tags":              llx.MapData(ecsTagsToMap(ci.Tags), types.String),
-					"version":           llx.IntData(ci.Version),
-					"gpuDevices":        llx.ArrayData(ecsGpuDevices(ci.GpuDevices), types.Dict),
-				}
-				if strings.HasPrefix(convert.ToValue(ci.Ec2InstanceId), "i-") {
-					mqlInstanceResource, err := CreateResource(a.MqlRuntime, "aws.ec2.instance",
-						map[string]*llx.RawData{
-							"arn": llx.StringData(fmt.Sprintf(ec2InstanceArnPattern, region, conn.AccountId(), convert.ToValue(ci.Ec2InstanceId))),
-						})
-					if err == nil && mqlInstanceResource != nil {
-						mqlInstance := mqlInstanceResource.(*mqlAwsEc2Instance)
-						args["ec2Instance"] = llx.ResourceData(mqlInstance, mqlInstance.MqlName())
-					}
-				} else {
-					args["ec2Instance"] = llx.NilData
-				}
-
 				mqlEcsInstance, err := CreateResource(a.MqlRuntime, "aws.ecs.instance", args)
 				if err != nil {
 					return nil, err
@@ -546,6 +533,152 @@ func (a *mqlAwsEcsCluster) containerInstances() ([]any, error) {
 		}
 	}
 	return res, nil
+}
+
+// ecsContainerInstanceArgs builds the resource args for one container instance
+// returned by DescribeContainerInstances (called with Include: TAGS). Every
+// field of aws.ecs.instance that is not computed is set here, so the cluster
+// listing and initAwsEcsInstance create the same resource.
+func ecsContainerInstanceArgs(ci ecstypes.ContainerInstance, region string) (map[string]*llx.RawData, error) {
+	versionInfo, err := convert.JsonToDict(ci.VersionInfo)
+	if err != nil {
+		return nil, err
+	}
+	attributes, err := convert.JsonToDictSlice(ci.Attributes)
+	if err != nil {
+		return nil, err
+	}
+	healthStatus := ""
+	if ci.HealthStatus != nil {
+		healthStatus = string(ci.HealthStatus.OverallStatus)
+	}
+	args := map[string]*llx.RawData{
+		"arn":               llx.StringData(convert.ToValue(ci.ContainerInstanceArn)),
+		"agentConnected":    llx.BoolData(ci.AgentConnected),
+		"id":                llx.StringData(convert.ToValue(ci.Ec2InstanceId)),
+		"capacityProvider":  llx.StringData(convert.ToValue(ci.CapacityProviderName)),
+		"region":            llx.StringData(region),
+		"status":            llx.StringData(convert.ToValue(ci.Status)),
+		"statusReason":      llx.StringData(convert.ToValue(ci.StatusReason)),
+		"healthStatus":      llx.StringData(healthStatus),
+		"runningTasksCount": llx.IntData(int64(ci.RunningTasksCount)),
+		"pendingTasksCount": llx.IntData(int64(ci.PendingTasksCount)),
+		"registeredAt":      llx.TimeDataPtr(ci.RegisteredAt),
+		"versionInfo":       llx.DictData(versionInfo),
+		"attributes":        llx.ArrayData(attributes, types.Dict),
+		"tags":              llx.MapData(ecsTagsToMap(ci.Tags), types.String),
+		"version":           llx.IntData(ci.Version),
+		"gpuDevices":        llx.ArrayData(ecsGpuDevices(ci.GpuDevices), types.Dict),
+	}
+	return args, nil
+}
+
+// ecsContainerInstanceCluster returns the cluster name embedded in a container
+// instance ARN in the long format
+// (arn:aws:ecs:<region>:<account>:container-instance/<cluster>/<id>), or ""
+// for the old format (container-instance/<id>), which does not name it.
+func ecsContainerInstanceCluster(parsed arn.ARN) string {
+	parts := strings.Split(parsed.Resource, "/")
+	if len(parts) == 3 && parts[0] == "container-instance" {
+		return parts[1]
+	}
+	return ""
+}
+
+// initAwsEcsInstance resolves aws.ecs.instance from its ARN, or from the
+// scanned asset's ARN when the asset is a discovered ECS container instance.
+// Without it, aws.ecs.instance created without args was an empty resource:
+// every field was unset, so each query against it (for example
+// aws.ecs.instance.tags on any AWS asset) returned no data and no error.
+func initAwsEcsInstance(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
+	if len(args) > 2 {
+		return args, nil, nil
+	}
+
+	if len(args) == 0 {
+		if assetArn := getAssetIdentifier(runtime, connection.PlatformEcsInstance); assetArn != "" {
+			args["arn"] = llx.StringData(assetArn)
+		}
+	}
+
+	if args["arn"] == nil {
+		return nil, nil, errors.New("arn required to fetch ecs container instance")
+	}
+	a, ok := args["arn"].Value.(string)
+	if !ok || a == "" {
+		return nil, nil, errors.New("arn required to fetch ecs container instance")
+	}
+	parsedARN, err := validateAndParseARN(a, "ecs")
+	if err != nil {
+		return nil, nil, err
+	}
+	region := parsedARN.Region
+	conn := runtime.Connection.(*connection.AwsConnection)
+	svc := conn.Ecs(region)
+	ctx := context.Background()
+
+	clusters := []string{}
+	searching := false
+	if c := ecsContainerInstanceCluster(*parsedARN); c != "" {
+		clusters = append(clusters, c)
+	} else {
+		// old-format ARNs do not name the cluster; look in each one
+		searching = true
+		paginator := ecsservice.NewListClustersPaginator(svc, &ecsservice.ListClustersInput{})
+		for paginator.HasMorePages() {
+			page, err := paginator.NextPage(ctx)
+			if err != nil {
+				return nil, nil, err
+			}
+			clusters = append(clusters, page.ClusterArns...)
+		}
+	}
+
+	ci, err := findEcsContainerInstance(ctx, svc, clusters, a, searching)
+	if err != nil {
+		return nil, nil, err
+	}
+	instArgs, err := ecsContainerInstanceArgs(*ci, region)
+	if err != nil {
+		return nil, nil, err
+	}
+	return instArgs, nil, nil
+}
+
+type ecsContainerInstanceDescriber interface {
+	DescribeContainerInstances(ctx context.Context, params *ecsservice.DescribeContainerInstancesInput, optFns ...func(*ecsservice.Options)) (*ecsservice.DescribeContainerInstancesOutput, error)
+}
+
+// findEcsContainerInstance describes the container instance in each cluster
+// until one has it. When searching every cluster of the region (an old-format
+// ARN names none), a cluster that fails is skipped so the instance can still be
+// found in a later one; the error is returned only if no cluster had it.
+func findEcsContainerInstance(ctx context.Context, svc ecsContainerInstanceDescriber, clusters []string, arn string, searching bool) (*ecstypes.ContainerInstance, error) {
+	var firstErr error
+	for i := range clusters {
+		out, err := svc.DescribeContainerInstances(ctx, &ecsservice.DescribeContainerInstancesInput{
+			Cluster:            &clusters[i],
+			ContainerInstances: []string{arn},
+			Include:            []ecstypes.ContainerInstanceField{ecstypes.ContainerInstanceFieldTags},
+		})
+		if err != nil {
+			if !searching {
+				return nil, err
+			}
+			log.Warn().Err(err).Str("cluster", clusters[i]).Msg("skipping cluster while looking up an ecs container instance")
+			if firstErr == nil {
+				firstErr = err
+			}
+			continue
+		}
+		if len(out.ContainerInstances) == 1 {
+			return &out.ContainerInstances[0], nil
+		}
+	}
+	if firstErr != nil {
+		return nil, errors.Wrapf(firstErr, "ecs container instance %q not found in the clusters that could be read", arn)
+	}
+	return nil, errors.Newf("ecs container instance %q not found", arn)
 }
 
 func (s *mqlAwsEcsInstance) id() (string, error) {
@@ -1326,28 +1459,9 @@ func createContainerDefinitionResource(runtime *plugin.Runtime, taskDefArn strin
 	}
 
 	// Create secrets
-	secrets := []any{}
-	if cd.Secrets != nil {
-		for _, secret := range cd.Secrets {
-			secretName := ""
-			valueFrom := ""
-			if secret.Name != nil {
-				secretName = *secret.Name
-			}
-			if secret.ValueFrom != nil {
-				valueFrom = *secret.ValueFrom
-			}
-			mqlSecret, err := CreateResource(runtime, ResourceAwsEcsTaskDefinitionContainerDefinitionSecret,
-				map[string]*llx.RawData{
-					"__id":      llx.StringData(taskDefArn + "/container/" + name + "/secret/" + secretName),
-					"name":      llx.StringData(secretName),
-					"valueFrom": llx.StringData(valueFrom),
-				})
-			if err != nil {
-				return nil, err
-			}
-			secrets = append(secrets, mqlSecret)
-		}
+	secrets, err := ecsContainerSecrets(runtime, taskDefArn+"/container/"+name+"/secret", cd.Secrets)
+	if err != nil {
+		return nil, err
 	}
 
 	// Create log configuration
@@ -1360,11 +1474,18 @@ func createContainerDefinitionResource(runtime *plugin.Runtime, taskDefArn strin
 				options[k] = v
 			}
 		}
+		secretOptions, err := ecsContainerSecrets(runtime,
+			taskDefArn+"/container/"+name+"/logConfiguration/secretOption", cd.LogConfiguration.SecretOptions)
+		if err != nil {
+			return nil, err
+		}
 		mqlLogConfig, err := CreateResource(runtime, ResourceAwsEcsTaskDefinitionContainerDefinitionLogConfiguration,
 			map[string]*llx.RawData{
 				"__id":      llx.StringData(taskDefArn + "/container/" + name + "/logConfiguration"),
 				"logDriver": llx.StringData(logDriver),
 				"options":   llx.MapData(options, types.String),
+				"secretOptions": llx.ArrayData(secretOptions,
+					types.Resource(ResourceAwsEcsTaskDefinitionContainerDefinitionSecret)),
 			})
 		if err != nil {
 			return nil, err
@@ -1400,6 +1521,22 @@ func createContainerDefinitionResource(runtime *plugin.Runtime, taskDefArn strin
 			}
 			portMappings = append(portMappings, mqlPortMapping)
 		}
+	}
+
+	// Environment files. The container name and the file's position qualify the
+	// cache key: the same file can be listed by several containers.
+	environmentFiles := make([]any, 0, len(cd.EnvironmentFiles))
+	for i, ef := range cd.EnvironmentFiles {
+		mqlEnvFile, err := CreateResource(runtime, ResourceAwsEcsTaskDefinitionContainerDefinitionEnvironmentFile,
+			map[string]*llx.RawData{
+				"__id":  llx.StringData(fmt.Sprintf("%s/container/%s/environmentFile/%d", taskDefArn, name, i)),
+				"type":  llx.StringData(string(ef.Type)),
+				"value": llx.StringDataPtr(ef.Value),
+			})
+		if err != nil {
+			return nil, err
+		}
+		environmentFiles = append(environmentFiles, mqlEnvFile)
 	}
 
 	// Accelerator resource requirements, keyed by resource type (GPU,
@@ -1483,13 +1620,181 @@ func createContainerDefinitionResource(runtime *plugin.Runtime, taskDefArn strin
 		"ulimits":                        llx.ArrayData(ulimits, types.Dict),
 		"dnsServers":                     llx.ArrayData(toAnySlice(cd.DnsServers), types.String),
 		"repositoryCredentialsParameter": llx.StringData(repositoryCredentialsParameter),
-		"startTimeout":                   llx.IntData(int64(convert.ToValue(cd.StartTimeout))),
-		"stopTimeout":                    llx.IntData(int64(convert.ToValue(cd.StopTimeout))),
+		"startTimeout":                   llx.IntDataPtr(cd.StartTimeout),
+		"stopTimeout":                    llx.IntDataPtr(cd.StopTimeout),
 		"pseudoTerminal":                 llx.BoolData(convert.ToValue(cd.PseudoTerminal)),
 		"interactive":                    llx.BoolData(convert.ToValue(cd.Interactive)),
 	}
+	args["environmentFiles"] = llx.ArrayData(environmentFiles,
+		types.Resource(ResourceAwsEcsTaskDefinitionContainerDefinitionEnvironmentFile))
 	maps.Copy(args, ecsGpuSharingArgs(ecsGpuRequirementSharing(cd.ResourceRequirements)))
+	maps.Copy(args, ecsContainerHardeningArgs(cd))
 	return CreateResource(runtime, ResourceAwsEcsTaskDefinitionContainerDefinition, args)
+}
+
+// ecsContainerSecrets builds the secret references of a container definition:
+// its secrets, or the secret options of its log configuration. idPrefix keeps
+// the two lists, and the containers of different task definitions, apart.
+func ecsContainerSecrets(runtime *plugin.Runtime, idPrefix string, in []ecstypes.Secret) ([]any, error) {
+	res := make([]any, 0, len(in))
+	for _, secret := range in {
+		secretName := convert.ToValue(secret.Name)
+		mqlSecret, err := CreateResource(runtime, ResourceAwsEcsTaskDefinitionContainerDefinitionSecret,
+			map[string]*llx.RawData{
+				"__id":      llx.StringData(idPrefix + "/" + secretName),
+				"name":      llx.StringData(secretName),
+				"valueFrom": llx.StringData(convert.ToValue(secret.ValueFrom)),
+			})
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, mqlSecret)
+	}
+	return res, nil
+}
+
+// ecsContainerHardeningArgs flattens the settings of a container definition
+// that loosen or tighten its isolation from the host: security options, kernel
+// parameters, host devices, tmpfs mounts, credential specs and FireLens.
+func ecsContainerHardeningArgs(cd *ecstypes.ContainerDefinition) map[string]*llx.RawData {
+	systemControls := map[string]any{}
+	for _, sc := range cd.SystemControls {
+		if sc.Namespace == nil {
+			continue
+		}
+		systemControls[*sc.Namespace] = convert.ToValue(sc.Value)
+	}
+
+	devices := []any{}
+	tmpfs := []any{}
+	sharedMemorySize := llx.NilData
+	if lp := cd.LinuxParameters; lp != nil {
+		for _, d := range lp.Devices {
+			var containerPath any
+			if d.ContainerPath != nil {
+				containerPath = *d.ContainerPath
+			}
+			devices = append(devices, map[string]any{
+				"hostPath":      convert.ToValue(d.HostPath),
+				"containerPath": containerPath,
+				"permissions":   toAnySlice(d.Permissions),
+			})
+		}
+		for _, t := range lp.Tmpfs {
+			tmpfs = append(tmpfs, map[string]any{
+				"containerPath": convert.ToValue(t.ContainerPath),
+				"sizeMib":       int64(t.Size),
+				"mountOptions":  toAnySlice(t.MountOptions),
+			})
+		}
+		sharedMemorySize = llx.IntDataPtr(lp.SharedMemorySize)
+	}
+
+	firelensType := llx.NilData
+	firelensOptions := map[string]any{}
+	if fc := cd.FirelensConfiguration; fc != nil {
+		firelensType = llx.StringData(string(fc.Type))
+		for k, v := range fc.Options {
+			firelensOptions[k] = v
+		}
+	}
+
+	return map[string]*llx.RawData{
+		"dockerSecurityOptions":     llx.ArrayData(toAnySlice(cd.DockerSecurityOptions), types.String),
+		"systemControls":            llx.MapData(systemControls, types.String),
+		"linuxDevices":              llx.ArrayData(devices, types.Dict),
+		"linuxTmpfs":                llx.ArrayData(tmpfs, types.Dict),
+		"linuxSharedMemorySizeMib":  sharedMemorySize,
+		"credentialSpecs":           llx.ArrayData(toAnySlice(cd.CredentialSpecs), types.String),
+		"firelensType":              firelensType,
+		"firelensOptions":           llx.MapData(firelensOptions, types.String),
+		"environmentSecretLikeKeys": llx.ArrayData(ecsEnvironmentSecretLikeKeys(cd.Environment), types.String),
+	}
+}
+
+// ecsEnvironmentSecretLikeKeys returns the names of the environment variables
+// whose names suggest an inline credential, sorted and without duplicates. It
+// reads names only, never values.
+func ecsEnvironmentSecretLikeKeys(env []ecstypes.KeyValuePair) []any {
+	seen := map[string]struct{}{}
+	names := []string{}
+	for _, kv := range env {
+		name := convert.ToValue(kv.Name)
+		if _, dup := seen[name]; dup || !looksLikeSecretKey(name) {
+			continue
+		}
+		seen[name] = struct{}{}
+		names = append(names, name)
+	}
+	slices.Sort(names)
+	return toAnySlice(names)
+}
+
+// ecsEnvironmentFileS3Location splits the ARN of an environment file into its
+// bucket and object key. ok is false when the value is not an S3 object ARN.
+func ecsEnvironmentFileS3Location(value string) (bucket, key string, ok bool) {
+	parsed, err := arn.Parse(value)
+	if err != nil || parsed.Service != "s3" {
+		return "", "", false
+	}
+	bucket, key, found := strings.Cut(parsed.Resource, "/")
+	if !found || bucket == "" || key == "" {
+		return "", "", false
+	}
+	return bucket, key, true
+}
+
+// ecsSecretsManagerSecretArn returns the ARN of the Secrets Manager secret a
+// container secret reads from, without the JSON key, version stage and version
+// ID that valueFrom may append. Empty when valueFrom names no Secrets Manager
+// secret by ARN.
+func ecsSecretsManagerSecretArn(valueFrom string) string {
+	// arn:partition:secretsmanager:region:account:secret:name[:json-key:version-stage:version-id]
+	parts := strings.Split(valueFrom, ":")
+	if len(parts) < 7 || parts[0] != "arn" || parts[2] != "secretsmanager" || parts[5] != "secret" || parts[6] == "" {
+		return ""
+	}
+	return strings.Join(parts[:7], ":")
+}
+
+func (a *mqlAwsEcsTaskDefinitionContainerDefinitionEnvironmentFile) id() (string, error) {
+	return a.__id, nil
+}
+
+func (a *mqlAwsEcsTaskDefinitionContainerDefinitionEnvironmentFile) bucket() (*mqlAwsS3Bucket, error) {
+	bucket, _, ok := ecsEnvironmentFileS3Location(a.Value.Data)
+	if !ok {
+		a.Bucket.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	res, err := NewResource(a.MqlRuntime, ResourceAwsS3Bucket, map[string]*llx.RawData{"name": llx.StringData(bucket)})
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlAwsS3Bucket), nil
+}
+
+func (a *mqlAwsEcsTaskDefinitionContainerDefinitionEnvironmentFile) objectKey() (string, error) {
+	_, key, ok := ecsEnvironmentFileS3Location(a.Value.Data)
+	if !ok {
+		a.ObjectKey.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return key, nil
+}
+
+func (a *mqlAwsEcsTaskDefinitionContainerDefinitionSecret) secretsManagerSecret() (*mqlAwsSecretsmanagerSecret, error) {
+	secretArn := ecsSecretsManagerSecretArn(a.ValueFrom.Data)
+	if secretArn == "" {
+		a.SecretsManagerSecret.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	res, err := NewResource(a.MqlRuntime, ResourceAwsSecretsmanagerSecret,
+		map[string]*llx.RawData{"arn": llx.StringData(secretArn)})
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlAwsSecretsmanagerSecret), nil
 }
 
 // createVolumeResource builds one task-definition volume. taskDefArn qualifies
@@ -2007,6 +2312,28 @@ func (a *mqlAwsEcsTaskDefinition) registeredAt() (*time.Time, error) {
 	return a.RegisteredAt.Data, nil
 }
 
+func (a *mqlAwsEcsTaskDefinition) deregisteredAt() (*time.Time, error) {
+	if err := a.fetchDetail(); err != nil {
+		return nil, err
+	}
+	if a.cachedTD == nil || a.cachedTD.DeregisteredAt == nil {
+		a.DeregisteredAt.State = plugin.StateIsNull | plugin.StateIsSet
+		return nil, nil
+	}
+	return a.cachedTD.DeregisteredAt, nil
+}
+
+func (a *mqlAwsEcsTaskDefinition) deleteRequestedAt() (*time.Time, error) {
+	if err := a.fetchDetail(); err != nil {
+		return nil, err
+	}
+	if a.cachedTD == nil || a.cachedTD.DeleteRequestedAt == nil {
+		a.DeleteRequestedAt.State = plugin.StateIsNull | plugin.StateIsSet
+		return nil, nil
+	}
+	return a.cachedTD.DeleteRequestedAt, nil
+}
+
 func (a *mqlAwsEcsTaskDefinition) tags() (map[string]any, error) {
 	if a.tagsFetched {
 		return a.cacheTags, nil
@@ -2111,6 +2438,16 @@ func (a *mqlAwsEcsTaskDefinitionContainerDefinition) environment() ([]any, error
 		return nil, a.Environment.Error
 	}
 	return a.Environment.Data, nil
+}
+
+func (a *mqlAwsEcsTaskDefinitionContainerDefinition) environmentFiles() ([]any, error) {
+	if !a.EnvironmentFiles.IsSet() {
+		return nil, nil
+	}
+	if a.EnvironmentFiles.Error != nil {
+		return nil, a.EnvironmentFiles.Error
+	}
+	return a.EnvironmentFiles.Data, nil
 }
 
 func (a *mqlAwsEcsTaskDefinitionContainerDefinition) secrets() ([]any, error) {
@@ -2535,6 +2872,7 @@ func initAwsEcsService(runtime *plugin.Runtime, args map[string]*llx.RawData) (m
 	res.(*mqlAwsEcsService).cacheClusterArn = convert.ToValue(s.ClusterArn)
 	res.(*mqlAwsEcsService).cacheRoleArn = s.RoleArn
 	res.(*mqlAwsEcsService).cachePrimaryDeployment = primaryEcsDeployment(s.Deployments)
+	res.(*mqlAwsEcsService).cacheTaskSetIds = ecsTaskSetIds(s.TaskSets)
 	return args, res, nil
 }
 
@@ -2542,6 +2880,21 @@ type mqlAwsEcsServiceInternal struct {
 	cacheClusterArn        string
 	cacheRoleArn           *string
 	cachePrimaryDeployment *ecstypes.Deployment
+	// cacheTaskSetIds holds the IDs of the task sets DescribeServices returned
+	// for the service. DescribeTaskSets rejects a request that names none.
+	cacheTaskSetIds []string
+}
+
+// ecsTaskSetIds returns the IDs of the given task sets, skipping entries
+// without one.
+func ecsTaskSetIds(taskSets []ecstypes.TaskSet) []string {
+	ids := make([]string, 0, len(taskSets))
+	for i := range taskSets {
+		if id := convert.ToValue(taskSets[i].Id); id != "" {
+			ids = append(ids, id)
+		}
+	}
+	return ids
 }
 
 // primaryEcsDeployment returns the deployment carrying the service's current
@@ -2798,22 +3151,27 @@ func (s *mqlAwsEcsService) taskSets() ([]any, error) {
 	}
 	region := parsedARN.Region
 
+	// Only a service that uses the EXTERNAL or CODE_DEPLOY deployment
+	// controller has task sets, and DescribeServices already lists them.
+	// DescribeTaskSets answers a request without task set IDs with
+	// InvalidParameterException ("TaskSets cannot be empty"), so it is called
+	// with those IDs and not at all when there are none.
+	if len(s.cacheTaskSetIds) == 0 {
+		return []any{}, nil
+	}
+
 	svc := conn.Ecs(region)
 	ctx := context.Background()
 
 	resp, err := svc.DescribeTaskSets(ctx, &ecsservice.DescribeTaskSetsInput{
-		Cluster: &clusterArn,
-		Service: &serviceArn,
-		Include: []ecstypes.TaskSetField{ecstypes.TaskSetFieldTags},
+		Cluster:  &clusterArn,
+		Service:  &serviceArn,
+		TaskSets: s.cacheTaskSetIds,
+		Include:  []ecstypes.TaskSetField{ecstypes.TaskSetFieldTags},
 	})
 	if err != nil {
 		if Is400AccessDeniedError(err) {
 			log.Warn().Str("service", serviceArn).Msg("error accessing task sets for service")
-			return []any{}, nil
-		}
-		// DescribeTaskSets returns InvalidParameterException for services that
-		// don't use EXTERNAL or CODE_DEPLOY deployment controllers
-		if strings.Contains(err.Error(), "InvalidParameterException") {
 			return []any{}, nil
 		}
 		return nil, errors.Wrap(err, "could not describe task sets")
@@ -3103,24 +3461,29 @@ func newMqlEcsCapacityProvider(runtime *plugin.Runtime, region string, cp *ecsty
 	if err != nil {
 		return nil, err
 	}
+	storage := ecsManagedInstancesStorage(cp.ManagedInstancesProvider)
 
 	mqlCP, err := CreateResource(runtime, ResourceAwsEcsCapacityProvider,
 		map[string]*llx.RawData{
-			"arn":                                llx.StringDataPtr(cp.CapacityProviderArn),
-			"name":                               llx.StringDataPtr(cp.Name),
-			"region":                             llx.StringData(region),
-			"status":                             llx.StringData(string(cp.Status)),
-			"updateStatus":                       llx.StringData(string(cp.UpdateStatus)),
-			"tags":                               llx.MapData(ecsTagsToMap(cp.Tags), types.String),
-			"autoScalingGroupArn":                llx.StringData(asgArn),
-			"managedScalingStatus":               llx.StringData(managedScalingStatus),
-			"managedScalingTargetCapacity":       llx.IntData(targetCapacity),
-			"managedScalingMinimumStepSize":      llx.IntData(minStep),
-			"managedScalingMaximumStepSize":      llx.IntData(maxStep),
-			"managedScalingInstanceWarmupPeriod": llx.IntData(warmup),
-			"managedTerminationProtection":       llx.StringData(managedTerminationProtection),
-			"managedDraining":                    llx.StringData(managedDraining),
-			"managedInstancesProvider":           llx.DictData(managedInstancesProvider),
+			"arn":                                    llx.StringDataPtr(cp.CapacityProviderArn),
+			"name":                                   llx.StringDataPtr(cp.Name),
+			"region":                                 llx.StringData(region),
+			"status":                                 llx.StringData(string(cp.Status)),
+			"updateStatus":                           llx.StringData(string(cp.UpdateStatus)),
+			"tags":                                   llx.MapData(ecsTagsToMap(cp.Tags), types.String),
+			"autoScalingGroupArn":                    llx.StringData(asgArn),
+			"managedScalingStatus":                   llx.StringData(managedScalingStatus),
+			"managedScalingTargetCapacity":           llx.IntData(targetCapacity),
+			"managedScalingMinimumStepSize":          llx.IntData(minStep),
+			"managedScalingMaximumStepSize":          llx.IntData(maxStep),
+			"managedScalingInstanceWarmupPeriod":     llx.IntData(warmup),
+			"managedTerminationProtection":           llx.StringData(managedTerminationProtection),
+			"managedDraining":                        llx.StringData(managedDraining),
+			"managedInstancesProvider":               llx.DictData(managedInstancesProvider),
+			"managedInstancesStorageVolumeType":      llx.StringDataPtr(storage.VolumeType),
+			"managedInstancesStorageSizeGib":         llx.IntDataPtr(storage.StorageSizeGiB),
+			"managedInstancesStorageIops":            llx.IntDataPtr(storage.Iops),
+			"managedInstancesStorageThroughputMibps": llx.IntDataPtr(storage.ThroughputMiBps),
 		})
 	if err != nil {
 		return nil, err
@@ -3129,6 +3492,16 @@ func newMqlEcsCapacityProvider(runtime *plugin.Runtime, region string, cp *ecsty
 	cpRes.cacheAutoScalingGroupArn = asgArn
 	cpRes.region = region
 	return mqlCP, nil
+}
+
+// ecsManagedInstancesStorage returns the data volume configuration of an ECS
+// Managed Instances capacity provider. Every field is nil when the provider
+// is not a Managed Instances provider or sets no storage configuration.
+func ecsManagedInstancesStorage(p *ecstypes.ManagedInstancesProvider) ecstypes.ManagedInstancesStorageConfiguration {
+	if p == nil || p.InstanceLaunchTemplate == nil || p.InstanceLaunchTemplate.StorageConfiguration == nil {
+		return ecstypes.ManagedInstancesStorageConfiguration{}
+	}
+	return *p.InstanceLaunchTemplate.StorageConfiguration
 }
 
 func (a *mqlAwsEcsCapacityProvider) id() (string, error) {

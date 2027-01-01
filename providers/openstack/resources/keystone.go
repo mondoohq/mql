@@ -1,10 +1,12 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
 
 import (
 	"context"
+	"fmt"
+	"time"
 
 	"github.com/gophercloud/gophercloud/v2"
 	"github.com/gophercloud/gophercloud/v2/openstack/identity/v3/applicationcredentials"
@@ -49,8 +51,28 @@ func initOpenstackProject(runtime *plugin.Runtime, args map[string]*llx.RawData)
 			return args, p, nil
 		}
 	}
-	initSyntheticID("openstack.project", "id", args)
-	return args, nil, nil
+
+	// A project-scoped token usually may not list projects, but it may read
+	// its own project. Read it directly so the scoped project reports its
+	// fields instead of a bare id.
+	client, err := conn(runtime).IdentityClient()
+	if err != nil {
+		initSyntheticID("openstack.project", "id", args)
+		return args, nil, nil
+	}
+	p, err := projects.Get(ctx(), client, id).Extract()
+	if err != nil {
+		if translateOpenstackError(err) == nil {
+			initSyntheticID("openstack.project", "id", args)
+			return args, nil, nil
+		}
+		return nil, nil, err
+	}
+	res, err := newMqlOpenstackProject(runtime, p)
+	if err != nil {
+		return nil, nil, err
+	}
+	return args, res, nil
 }
 
 func (o *mqlOpenstack) projects() ([]any, error) {
@@ -91,6 +113,7 @@ func newMqlOpenstackProject(runtime *plugin.Runtime, p *projects.Project) (*mqlO
 		"enabled":     llx.BoolData(p.Enabled),
 		"isDomain":    llx.BoolData(p.IsDomain),
 		"tags":        stringSliceData(p.Tags),
+		"immutable":   llx.BoolData(projectImmutable(p.Options)),
 	})
 	if err != nil {
 		return nil, err
@@ -99,6 +122,13 @@ func newMqlOpenstackProject(runtime *plugin.Runtime, p *projects.Project) (*mqlO
 	mqlProject.cacheDomainID = p.DomainID
 	mqlProject.cacheParentID = p.ParentID
 	return mqlProject, nil
+}
+
+// projectImmutable reads Keystone's `immutable` resource option. An unset
+// option means the project can be changed.
+func projectImmutable(options map[projects.Option]any) bool {
+	v, ok := options[projects.Immutable].(bool)
+	return ok && v
 }
 
 func (r *mqlOpenstackProject) domain() (*mqlOpenstackDomain, error) {
@@ -190,6 +220,42 @@ func (o *mqlOpenstack) users() ([]any, error) {
 		out = append(out, mqlUser)
 	}
 	return out, nil
+}
+
+// getUser reads one Keystone user. A token that may not list users can still
+// be allowed to read the user it was issued to. A refusal is an error, so that
+// it does not read as "the token has no user".
+func getUser(client *gophercloud.ServiceClient, id string) (*users.User, error) {
+	u, err := users.Get(ctx(), client, id).Extract()
+	if err != nil {
+		return nil, classifyResponseError(err)
+	}
+	if u == nil {
+		return nil, fmt.Errorf("keystone answered without a user for id %q", id)
+	}
+	return u, nil
+}
+
+// authenticatedUser resolves the user the connection's token was issued to.
+// It reads that one user instead of walking the user list, which a token
+// without admin scope usually may not read. The resource shares its id with
+// the entry of the user list, so both are the same object in one scan.
+func (o *mqlOpenstack) authenticatedUser() (*mqlOpenstackUser, error) {
+	c := conn(o.MqlRuntime)
+	id := c.UserID()
+	if id == "" {
+		o.AuthenticatedUser.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	client, err := c.IdentityClient()
+	if err != nil {
+		return nil, err
+	}
+	u, err := getUser(client, id)
+	if err != nil {
+		return nil, err
+	}
+	return newMqlOpenstackUser(o.MqlRuntime, u)
 }
 
 func newMqlOpenstackUser(runtime *plugin.Runtime, u *users.User) (*mqlOpenstackUser, error) {
@@ -377,8 +443,28 @@ func initOpenstackDomain(runtime *plugin.Runtime, args map[string]*llx.RawData) 
 			return args, d, nil
 		}
 	}
-	initSyntheticID("openstack.domain", "id", args)
-	return args, nil, nil
+
+	// Listing domains is usually admin-only, but a token scoped to a domain,
+	// or to a project in it, may read that domain. Read it directly so it
+	// reports its fields instead of a bare id.
+	client, err := conn(runtime).IdentityClient()
+	if err != nil {
+		initSyntheticID("openstack.domain", "id", args)
+		return args, nil, nil
+	}
+	d, err := domains.Get(ctx(), client, id).Extract()
+	if err != nil {
+		if translateOpenstackError(err) == nil {
+			initSyntheticID("openstack.domain", "id", args)
+			return args, nil, nil
+		}
+		return nil, nil, err
+	}
+	res, err := newMqlOpenstackDomain(runtime, d)
+	if err != nil {
+		return nil, nil, err
+	}
+	return args, res, nil
 }
 
 func (o *mqlOpenstack) domains() ([]any, error) {
@@ -400,14 +486,51 @@ func (o *mqlOpenstack) domains() ([]any, error) {
 	}
 
 	out := make([]any, 0, len(items))
-	for _, d := range items {
-		res, err := CreateResource(o.MqlRuntime, "openstack.domain", map[string]*llx.RawData{
-			"__id":        llx.StringData("openstack.domain/" + d.ID),
-			"id":          llx.StringData(d.ID),
-			"name":        llx.StringData(d.Name),
-			"description": llx.StringData(d.Description),
-			"enabled":     llx.BoolData(d.Enabled),
-		})
+	for i := range items {
+		res, err := newMqlOpenstackDomain(o.MqlRuntime, &items[i])
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, res)
+	}
+	return out, nil
+}
+
+func newMqlOpenstackDomain(runtime *plugin.Runtime, d *domains.Domain) (*mqlOpenstackDomain, error) {
+	res, err := CreateResource(runtime, "openstack.domain", map[string]*llx.RawData{
+		"__id":        llx.StringData("openstack.domain/" + d.ID),
+		"id":          llx.StringData(d.ID),
+		"name":        llx.StringData(d.Name),
+		"description": llx.StringData(d.Description),
+		"enabled":     llx.BoolData(d.Enabled),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlOpenstackDomain), nil
+}
+
+// projects lists the projects that belong to this domain.
+func (r *mqlOpenstackDomain) projects() ([]any, error) {
+	c := conn(r.MqlRuntime)
+	client, err := c.IdentityClient()
+	if err != nil {
+		return nil, err
+	}
+	pages, err := projects.List(client, projects.ListOpts{DomainID: r.Id.Data}).AllPages(ctx())
+	if err != nil {
+		if translateOpenstackError(err) == nil {
+			return []any{}, nil
+		}
+		return nil, err
+	}
+	items, err := projects.ExtractProjects(pages)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]any, 0, len(items))
+	for i := range items {
+		res, err := newMqlOpenstackProject(r.MqlRuntime, &items[i])
 		if err != nil {
 			return nil, err
 		}
@@ -683,35 +806,11 @@ func (r *mqlOpenstackUser) applicationCredentials() ([]any, error) {
 		return nil, err
 	}
 
+	now := time.Now()
 	out := make([]any, 0, len(items))
 	for _, ac := range items {
-		roleNames := make([]string, 0, len(ac.Roles))
-		roleIDs := make([]string, 0, len(ac.Roles))
-		for _, role := range ac.Roles {
-			roleNames = append(roleNames, role.Name)
-			if role.ID != "" {
-				roleIDs = append(roleIDs, role.ID)
-			}
-		}
-		rules := make([]any, 0, len(ac.AccessRules))
-		for _, rule := range ac.AccessRules {
-			rules = append(rules, map[string]any{
-				"id":      rule.ID,
-				"service": rule.Service,
-				"method":  rule.Method,
-				"path":    rule.Path,
-			})
-		}
-		res, err := CreateResource(r.MqlRuntime, "openstack.applicationCredential", map[string]*llx.RawData{
-			"__id":         llx.StringData("openstack.applicationCredential/" + ac.ID),
-			"id":           llx.StringData(ac.ID),
-			"name":         llx.StringData(ac.Name),
-			"description":  llx.StringData(ac.Description),
-			"unrestricted": llx.BoolData(ac.Unrestricted),
-			"roleNames":    stringSliceData(roleNames),
-			"accessRules":  dictSliceData(rules),
-			"expiresAt":    llx.TimeDataPtr(timePtr(ac.ExpiresAt)),
-		})
+		args, roleIDs := applicationCredentialArgs(ac, now)
+		res, err := CreateResource(r.MqlRuntime, "openstack.applicationCredential", args)
 		if err != nil {
 			return nil, err
 		}
@@ -722,6 +821,42 @@ func (r *mqlOpenstackUser) applicationCredentials() ([]any, error) {
 		out = append(out, mqlAC)
 	}
 	return out, nil
+}
+
+// applicationCredentialArgs maps an application credential onto the fields of
+// openstack.applicationCredential and returns the ids of its roles. now is the
+// time the expiry is judged against. The secret is deliberately not mapped:
+// Keystone shows it in the answer to a create request only, and it must not
+// reach a query result in any case.
+func applicationCredentialArgs(ac applicationcredentials.ApplicationCredential, now time.Time) (map[string]*llx.RawData, []string) {
+	roleNames := make([]string, 0, len(ac.Roles))
+	roleIDs := make([]string, 0, len(ac.Roles))
+	for _, role := range ac.Roles {
+		roleNames = append(roleNames, role.Name)
+		if role.ID != "" {
+			roleIDs = append(roleIDs, role.ID)
+		}
+	}
+	rules := make([]any, 0, len(ac.AccessRules))
+	for _, rule := range ac.AccessRules {
+		rules = append(rules, map[string]any{
+			"id":      rule.ID,
+			"service": rule.Service,
+			"method":  rule.Method,
+			"path":    rule.Path,
+		})
+	}
+	return map[string]*llx.RawData{
+		"__id":         llx.StringData("openstack.applicationCredential/" + ac.ID),
+		"id":           llx.StringData(ac.ID),
+		"name":         llx.StringData(ac.Name),
+		"description":  llx.StringData(ac.Description),
+		"unrestricted": llx.BoolData(ac.Unrestricted),
+		"roleNames":    stringSliceData(roleNames),
+		"accessRules":  dictSliceData(rules),
+		"expiresAt":    llx.TimeDataPtr(timePtr(ac.ExpiresAt)),
+		"expired":      llx.BoolDataPtr(expiredAt(ac.ExpiresAt, now)),
+	}, roleIDs
 }
 
 func (r *mqlOpenstackApplicationCredential) user() (*mqlOpenstackUser, error) {

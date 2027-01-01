@@ -1,10 +1,11 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -68,6 +69,7 @@ func (r *mqlAlicloudMongodb) instances() ([]any, error) {
 	}
 
 	res := []any{}
+	sweep := newRegionSweep("MongoDB", "dds:DescribeDBInstances")
 	for _, region := range regions {
 		client, err := conn.MongoDBClient(region)
 		if err != nil {
@@ -83,9 +85,12 @@ func (r *mqlAlicloudMongodb) instances() ([]any, error) {
 				PageSize:   new(pageSize),
 			})
 			if err != nil {
-				// a region may be un-activated or access-denied; skip it rather than failing the whole scan
+				if err := sweep.failed(region, err); err != nil {
+					return nil, err
+				}
 				break
 			}
+			sweep.answered(region)
 			if resp == nil || resp.Body == nil || resp.Body.DBInstances == nil {
 				break
 			}
@@ -117,7 +122,7 @@ func (r *mqlAlicloudMongodb) instances() ([]any, error) {
 		}
 	}
 
-	return res, nil
+	return sweep.result(res, &r.Instances)
 }
 
 // mqlAlicloudMongodbInstanceInternal caches the per-instance detail responses so
@@ -137,6 +142,11 @@ type mqlAlicloudMongodbInstanceInternal struct {
 	sslOnce sync.Once
 	sslBody *ddsclient.DescribeDBInstanceSSLResponseBody
 	sslErr  error
+
+	netLock     sync.Mutex
+	netDone     bool
+	publicAddrs []string
+	publicKnown bool
 }
 
 // newMongodbInstance builds a fully populated alicloud.mongodb.instance from a
@@ -485,6 +495,151 @@ func (r *mqlAlicloudMongodbInstance) securityIPList() ([]any, error) {
 // securityGroups resolves the security groups attached to the instance. The
 // group IDs come from DescribeSecurityGroupConfiguration, which is called once
 // per instance because the runtime memoizes this field.
+// mongodbIsPublicNetwork reports whether a network type names the public
+// network. The API reports Public, VPC, or Classic.
+func mongodbIsPublicNetwork(networkType *string) bool {
+	return strings.EqualFold(strings.TrimSpace(tea.StringValue(networkType)), "Public")
+}
+
+// mongodbAppendUnique appends s to list unless it is empty or already present.
+func mongodbAppendUnique(list []string, s string) []string {
+	if s == "" || slices.Contains(list, s) {
+		return list
+	}
+	return append(list, s)
+}
+
+// mongodbReplicaSetPublicAddresses returns the public connection domains of a
+// replica set or standalone instance from DescribeReplicaSetRole. ok is false
+// when the response carries no node list.
+func mongodbReplicaSetPublicAddresses(body *ddsclient.DescribeReplicaSetRoleResponseBody) (addrs []string, ok bool) {
+	if body == nil || body.ReplicaSets == nil {
+		return nil, false
+	}
+	addrs = []string{}
+	for _, rs := range body.ReplicaSets.ReplicaSet {
+		if rs == nil || !mongodbIsPublicNetwork(rs.NetworkType) {
+			continue
+		}
+		addrs = mongodbAppendUnique(addrs, tea.StringValue(rs.ConnectionDomain))
+	}
+	return addrs, true
+}
+
+// mongodbShardingPublicAddresses returns the public endpoints of a sharded
+// cluster from DescribeShardingNetworkAddress, both the per-node addresses and
+// the compatible connection strings. ok is false when the response carries
+// neither list.
+func mongodbShardingPublicAddresses(body *ddsclient.DescribeShardingNetworkAddressResponseBody) (addrs []string, ok bool) {
+	if body == nil || (body.NetworkAddresses == nil && body.CompatibleConnections == nil) {
+		return nil, false
+	}
+	addrs = []string{}
+	if body.NetworkAddresses != nil {
+		for _, a := range body.NetworkAddresses.NetworkAddress {
+			if a == nil || !mongodbIsPublicNetwork(a.NetworkType) {
+				continue
+			}
+			addrs = mongodbAppendUnique(addrs, tea.StringValue(a.NetworkAddress))
+		}
+	}
+	if body.CompatibleConnections != nil {
+		for _, c := range body.CompatibleConnections.CompatibleConnection {
+			if c == nil || !mongodbIsPublicNetwork(c.NetworkType) {
+				continue
+			}
+			addrs = mongodbAppendUnique(addrs, tea.StringValue(c.NetworkAddress))
+		}
+	}
+	return addrs, true
+}
+
+// fetchPublicAddresses memoizes the instance's public endpoints. A sharded
+// cluster lists them through DescribeShardingNetworkAddress; replica set,
+// standalone, and serverless instances through DescribeReplicaSetRole, which
+// does not apply to sharded clusters. known is false when the API returned no
+// endpoint list. Errors are not cached.
+func (r *mqlAlicloudMongodbInstance) fetchPublicAddresses() (addrs []string, known bool, err error) {
+	r.netLock.Lock()
+	defer r.netLock.Unlock()
+	if r.netDone {
+		return r.publicAddrs, r.publicKnown, nil
+	}
+	conn := r.MqlRuntime.Connection.(*connection.AlicloudConnection)
+	client, err := conn.MongoDBClient(r.region)
+	if err != nil {
+		return nil, false, err
+	}
+	if strings.EqualFold(r.DbInstanceType.Data, "sharding") {
+		resp, err := client.DescribeShardingNetworkAddress(&ddsclient.DescribeShardingNetworkAddressRequest{
+			DBInstanceId: new(r.instanceId),
+		})
+		if err != nil {
+			return nil, false, classifyAlicloudError(err, "dds:DescribeShardingNetworkAddress")
+		}
+		if resp != nil {
+			r.publicAddrs, r.publicKnown = mongodbShardingPublicAddresses(resp.Body)
+		}
+	} else {
+		resp, err := client.DescribeReplicaSetRole(&ddsclient.DescribeReplicaSetRoleRequest{
+			DBInstanceId: new(r.instanceId),
+		})
+		if err != nil {
+			return nil, false, classifyAlicloudError(err, "dds:DescribeReplicaSetRole")
+		}
+		if resp != nil {
+			r.publicAddrs, r.publicKnown = mongodbReplicaSetPublicAddresses(resp.Body)
+		}
+	}
+	r.netDone = true
+	return r.publicAddrs, r.publicKnown, nil
+}
+
+func (r *mqlAlicloudMongodbInstance) publicConnectionStrings() ([]any, error) {
+	addrs, known, err := r.fetchPublicAddresses()
+	if err != nil {
+		return nil, err
+	}
+	if !known {
+		r.PublicConnectionStrings.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return stringsToAny(addrs), nil
+}
+
+func (r *mqlAlicloudMongodbInstance) publicNetworkAccess() (bool, error) {
+	addrs, known, err := r.fetchPublicAddresses()
+	if err != nil {
+		return false, err
+	}
+	if !known {
+		r.PublicNetworkAccess.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	return len(addrs) > 0, nil
+}
+
+// internetReachable combines the public endpoint with the IP whitelist. The
+// whitelist is read only when the instance has a public endpoint.
+func (r *mqlAlicloudMongodbInstance) internetReachable() (bool, error) {
+	public := r.GetPublicNetworkAccess()
+	if public.Error != nil {
+		return false, public.Error
+	}
+	if public.IsNull() {
+		r.InternetReachable.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	if !public.Data {
+		return false, nil
+	}
+	whitelist := r.GetSecurityIPList()
+	if whitelist.Error != nil {
+		return false, whitelist.Error
+	}
+	return whitelistAdmitsInternet(whitelistEntries(whitelist.Data)), nil
+}
+
 func (r *mqlAlicloudMongodbInstance) securityGroups() ([]any, error) {
 	ids, err := r.fetchSecurityGroupIds()
 	if err != nil {

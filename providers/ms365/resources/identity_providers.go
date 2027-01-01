@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -371,4 +371,14 @@ func apiConnectorAuthenticationType(auth models.ApiAuthenticationConfigurationBa
 	default:
 		return llx.StringData(apiConnectorAuthTypeUnknown)
 	}
+}
+
+// certificate parses the token-signing certificate of a SAML or WS-Fed
+// provider.
+func (a *mqlMicrosoftIdentityAndAccessIdentityProvider) certificate() (plugin.Resource, error) {
+	res, err := certificateFromBase64(a.MqlRuntime, a.SigningCertificate.Data, "signing certificate of identity provider "+a.Id.Data)
+	if err != nil || res != nil {
+		return res, err
+	}
+	return setNullCertificate(&a.Certificate)
 }

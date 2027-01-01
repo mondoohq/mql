@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -6,6 +6,7 @@ package resources
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"sort"
 	"strconv"
@@ -21,6 +22,8 @@ import (
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers-sdk/v1/util/convert"
+	"go.mondoo.com/mql/providers/os/connection/dockerclient"
+	"go.mondoo.com/mql/providers/os/connection/shared"
 )
 
 type mqlDockerContainerInternal struct {
@@ -40,6 +43,11 @@ type mqlDockerInternal struct {
 	infoFetched   atomic.Bool
 	daemonSecVal  dockerDaemonSecurity
 	daemonInfoErr error
+
+	// streamClient reaches the daemon of a remote target, built once per
+	// scan (dockerStreamClient).
+	streamClientLock sync.Mutex
+	streamClient     *client.Client
 }
 
 // dockerDaemonSecurity holds the daemon's security defaults, which apply to
@@ -104,10 +112,21 @@ func classifyDockerError(err error) error {
 		return llx.Forbidden(err)
 	case client.IsErrConnectionFailed(err) && strings.HasPrefix(err.Error(), "permission denied"):
 		return llx.Forbidden(err)
+	case isDialStdioPermissionDenied(err):
+		return llx.Forbidden(err)
 	case cerrdefs.IsNotFound(err):
 		return llx.NotFound(err)
 	}
 	return err
+}
+
+// isDialStdioPermissionDenied reports a remote target's docker CLI that may
+// not open the daemon's socket, as `docker system dial-stdio` writes it to
+// standard error: "permission denied while trying to connect to the docker API
+// at unix:///var/run/docker.sock".
+func isDialStdioPermissionDenied(err error) bool {
+	msg := err.Error()
+	return strings.Contains(msg, dockerclient.DialStdioCommand) && strings.Contains(msg, "permission denied")
 }
 
 // loadInspect reads the container's full configuration, which the container
@@ -820,4 +839,157 @@ func containerMounts(mounts []container.MountPoint, tmpfsMounts map[string]strin
 		})
 	}
 	return res
+}
+
+// processes lists the container's processes as processes of the scanned host.
+// The daemon's process list for the container (ContainerTop) gives their host
+// process IDs; their details come from the host's process listing, read once
+// for all of them, as runningBinaries reads them.
+func (p *mqlDockerContainer) processes() ([]any, error) {
+	if err := dockerHostProcessesReachable(p.MqlRuntime); err != nil {
+		return nil, err
+	}
+	if !dockerContainerHasProcesses(p.State.Data) {
+		return []any{}, nil
+	}
+
+	cl, err := dockerClient(p.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	defer cl.Close()
+
+	// The daemon runs ps on the host with these arguments and keeps the rows
+	// of the container's processes, which it finds by the PID column.
+	res, err := cl.ContainerTop(context.Background(), p.Id.Data, client.ContainerTopOptions{
+		Arguments: []string{"-o", "pid"},
+	})
+	if err != nil {
+		// The container stopped after it was listed.
+		if cerrdefs.IsConflict(err) {
+			return []any{}, nil
+		}
+		return nil, classifyDockerError(err)
+	}
+	pids, err := dockerTopPids(res.Titles, res.Processes)
+	if err != nil {
+		return nil, err
+	}
+	return listedProcesses(p.MqlRuntime, pids)
+}
+
+// dockerContainerHasProcesses reports whether a container in this state has
+// processes the daemon can list. A paused container keeps its processes.
+func dockerContainerHasProcesses(state string) bool {
+	switch state {
+	case "running", "paused", "restarting":
+		return true
+	}
+	return false
+}
+
+// dockerHostProcessesReachable reports whether the container's processes are
+// processes of the scanned asset, which is the case when the asset is the
+// host that runs the daemon: a remote target reached over a connection that
+// runs commands (SSH), or the local host on Linux. Docker Desktop on macOS and
+// Windows runs its containers in a virtual machine, so their process IDs are
+// the virtual machine's, and on a container or image asset the daemon is not
+// the asset's.
+func dockerHostProcessesReachable(runtime *plugin.Runtime) error {
+	streamer, err := dockerDaemonReach(runtime)
+	if err != nil {
+		return err
+	}
+	if streamer != nil {
+		return nil
+	}
+	conn, ok := runtime.Connection.(shared.Connection)
+	if ok && conn.Type() == shared.Type_Local {
+		if asset := conn.Asset(); asset != nil && asset.Platform != nil && asset.Platform.IsFamily("linux") {
+			return nil
+		}
+	}
+	return llx.NotApplicable(errors.New(
+		"the container's processes are processes of the host that runs the Docker daemon, and this asset is not that host"))
+}
+
+// dockerTopPids reads the process IDs from the daemon's process list for a
+// container: the column titled PID of each row, sorted, each once.
+func dockerTopPids(titles []string, rows [][]string) ([]int64, error) {
+	col := -1
+	for i, t := range titles {
+		if strings.EqualFold(strings.TrimSpace(t), "PID") {
+			col = i
+			break
+		}
+	}
+	if col < 0 {
+		return nil, llx.MalformedData(fmt.Errorf("docker returned a process list without a PID column: %q", titles))
+	}
+
+	seen := map[int64]struct{}{}
+	pids := []int64{}
+	for _, row := range rows {
+		if col >= len(row) {
+			return nil, llx.MalformedData(fmt.Errorf("docker returned a process without a PID: %q", row))
+		}
+		pid, err := strconv.ParseInt(strings.TrimSpace(row[col]), 10, 64)
+		if err != nil {
+			return nil, llx.MalformedData(fmt.Errorf("docker returned a process with PID %q: %w", row[col], err))
+		}
+		if _, ok := seen[pid]; ok {
+			continue
+		}
+		seen[pid] = struct{}{}
+		pids = append(pids, pid)
+	}
+	sort.Slice(pids, func(i, j int) bool { return pids[i] < pids[j] })
+	return pids, nil
+}
+
+// changes lists the paths added, changed, or deleted in the container's
+// writable layer, from the daemon (ContainerDiff).
+func (p *mqlDockerContainer) changes() ([]any, error) {
+	cl, err := dockerClient(p.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	defer cl.Close()
+
+	res, err := cl.ContainerDiff(context.Background(), p.Id.Data, client.ContainerDiffOptions{})
+	if err != nil {
+		return nil, classifyDockerError(err)
+	}
+
+	out := make([]any, 0, len(res.Changes))
+	for _, c := range res.Changes {
+		kind, err := dockerChangeKind(c.Kind)
+		if err != nil {
+			return nil, err
+		}
+		r, err := CreateResource(p.MqlRuntime, "docker.container.change", map[string]*llx.RawData{
+			"__id": llx.StringData("docker.container.change/" + p.Id.Data + "/" + c.Path),
+			"path": llx.StringData(c.Path),
+			"kind": llx.StringData(kind),
+		})
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, nil
+}
+
+// dockerChangeKind names a change in a container's filesystem as the schema
+// does: added, changed, or deleted (docker diff's A, C and D).
+func dockerChangeKind(k container.ChangeType) (string, error) {
+	switch k {
+	case container.ChangeAdd:
+		return "added", nil
+	case container.ChangeModify:
+		return "changed", nil
+	case container.ChangeDelete:
+		return "deleted", nil
+	}
+	return "", llx.MalformedData(fmt.Errorf("docker returned an unknown kind of change: %d", k))
 }

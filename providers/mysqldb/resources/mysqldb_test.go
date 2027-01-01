@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -178,10 +178,10 @@ func countSelectColumns(list string) int {
 func TestUserColumnsCountMatchesScan(t *testing.T) {
 	// the scan targets in scanMysqldbUser are positional
 	want := map[userSchema]int{
-		userSchemaMySQL:               11,
-		userSchemaMariaDB:             12,
-		userSchemaMariaDBNoGlobalPriv: 12,
-		userSchemaMariaDBLegacy:       9,
+		userSchemaMySQL:               14,
+		userSchemaMariaDB:             15,
+		userSchemaMariaDBNoGlobalPriv: 15,
+		userSchemaMariaDBLegacy:       12,
 	}
 	for name, schema := range allUserSchemas {
 		for _, alias := range []string{"", "u."} {
@@ -295,6 +295,9 @@ func TestCreateOptionsEncrypted(t *testing.T) {
 	cases := map[string]bool{
 		"`ENCRYPTED`='YES'":                 true, // MariaDB 10.6, ENCRYPTED=YES
 		"ENCRYPTION='Y'":                    true, // MySQL 8
+		`ENCRYPTION="Y"`:                    true, // Percona 5.7.44
+		"ENCRYPTION='Y' partitioned":        true, // MySQL 8.4.13
+		`ENCRYPTION="N"`:                    false,
 		"row_format=DYNAMIC ENCRYPTION='Y'": true,
 		"`ENCRYPTED`='NO'":                  false,
 		"ENCRYPTION='N'":                    false,

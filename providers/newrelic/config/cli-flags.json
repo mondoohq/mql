@@ -1,0 +1,21 @@
+{
+  "connectors": [
+    {
+      "name": "newrelic",
+      "flags": [
+        {
+          "long": "account-id",
+          "type": "String"
+        },
+        {
+          "long": "api-key",
+          "type": "String"
+        },
+        {
+          "long": "region",
+          "type": "String"
+        }
+      ]
+    }
+  ]
+}

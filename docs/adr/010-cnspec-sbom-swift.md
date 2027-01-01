@@ -112,6 +112,10 @@ COCOAPODS: 1.14.3
 
 ### PURL
 
+> Updated 2026-12-11 for SPM: the purl specification requires a namespace for `swift`, so an SPM
+> purl is `pkg:swift/<host>/<owner>/<repo>@<version>`, taken from the pin's `location`. A pin by
+> revision or branch has no version and records the commit as `vcs_url=git+<location>@<revision>`.
+
 SPM: `pkg:swift/<name>@<version>`
 CocoaPods: `pkg:cocoapods/<name>@<version>`
 

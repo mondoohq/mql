@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 import core
@@ -24,9 +24,14 @@ ipmi @root {
   // `productID`, `productName`, and `additionalDeviceSupport` (a nested dict
   // of booleans `sensorDevice`, `sdrRepositoryDevice`, `selDevice`,
   // `fruInventoryDevice`, `ipmbEventReciever`, `ipmbEventGenerator`,
-  // `bridge`, and `chassisDevice`).
+  // `bridge`, and `chassisDevice`). `productName` is null: the controller
+  // reports the product as a number its manufacturer assigned, without a name.
   deviceID() dict
   // GUID (Globally Unique ID) for management controller
+  //
+  // Hex digits of its 16 bytes, in the order the controller sends them, for
+  // example `A123456789ABCDEFA123456789ABCDEF`. All zeros or all ones means it
+  // was never programmed.
   guid() string
   // Communication channels the management controller exposes
   //
@@ -35,7 +40,8 @@ ipmi @root {
   // system interface. Each entry reports the access mode that decides
   // whether the channel answers at all, the privilege ceiling every session
   // on it is held to, and the authentication capabilities the controller
-  // advertises before a session exists.
+  // advertises before a session exists. Null when the session lacks the
+  // privilege to ask.
   channels() []ipmi.channel
   // Accounts configured on the management controller
   //
@@ -169,7 +175,8 @@ private ipmi.channel @defaults("id mediumType accessMode privilegeLimit") {
   // Whether the RMCP+ key-generation key is set to a value other than the default
   //
   // False means the key is left at the all-zero default, so the second key of
-  // the two-key login adds nothing.
+  // the two-key login adds nothing. Null when the controller does not report
+  // IPMI v2.0 capabilities, which the key belongs to.
   kgConfigured bool
   // Whether the channel accepts IPMI v1.5 connections
   supportsIpmi15 bool
@@ -271,6 +278,52 @@ ipmi.lanConfig @defaults("cipherZeroEnabled badPasswordThreshold") {
   vlanEnabled() bool
   // 802.1q VLAN identifier configured on the channel
   vlanId() int
+  // RMCP+ cipher suites the channel offers, with their algorithms
+  //
+  // One entry per cipher suite record the controller reports for the IPMI
+  // payload, naming the authentication, integrity and confidentiality
+  // algorithms a session negotiating that suite uses. Vendor-defined suites
+  // are included with the algorithms the controller reports for them.
+  cipherSuiteRecords() []ipmi.cipherSuite
+}
+
+// RMCP+ cipher suite of an IPMI LAN channel
+//
+// One cipher suite as the controller reports it, with the algorithm used for
+// each part of the session: authenticationAlgorithm for the RAKP key
+// exchange, integrityAlgorithms for message integrity, and
+// confidentialityAlgorithms for payload encryption. The privilegeLevel field
+// is the highest privilege a session using the suite may reach.
+private ipmi.cipherSuite @defaults("id authenticationAlgorithm integrityAlgorithms confidentialityAlgorithms privilegeLevel") {
+  // Cipher suite identifier
+  id int
+  // IANA enterprise number of the vendor that defines the suite
+  //
+  // Null for a cipher suite the IPMI specification defines.
+  oemEnterpriseNumber int
+  // Authentication algorithm used for the RAKP key exchange
+  //
+  // One of rakp-none, rakp-hmac-sha1, rakp-hmac-md5, rakp-hmac-sha256, oem
+  // for a vendor-defined algorithm, or reserved. A value of rakp-none
+  // performs no authentication.
+  authenticationAlgorithm string
+  // Integrity algorithms the suite uses for session messages
+  //
+  // Each is one of none, hmac-sha1-96, hmac-md5-128, md5-128,
+  // hmac-sha256-128, oem for a vendor-defined algorithm, or reserved.
+  integrityAlgorithms []string
+  // Confidentiality algorithms the suite uses for session payloads
+  //
+  // Each is one of none, aes-cbc-128, xrc4-128, xrc4-40, oem for a
+  // vendor-defined algorithm, or reserved. A value of none sends payloads,
+  // including the Serial-over-LAN console, unencrypted.
+  confidentialityAlgorithms []string
+  // Highest privilege reachable with the suite
+  //
+  // One of unspecified, callback, user, operator, administrator, oem,
+  // no-access, or reserved. Null when the controller did not report the
+  // cipher suite privilege levels or did not list this suite in them.
+  privilegeLevel string
 }
 
 // Serial-over-LAN configuration

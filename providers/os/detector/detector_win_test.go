@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package detector
@@ -355,7 +355,11 @@ func peWithMachine(machine uint16) []byte {
 	b = append(b, "PE\x00\x00"...)
 	hdr := make([]byte, 20)
 	binary.LittleEndian.PutUint16(hdr[0:], machine)
-	return append(b, hdr...)
+	b = append(b, hdr...)
+	// debug/pe reads the first 96 bytes in one ReadAt, and a short read
+	// returns io.EOF from an os.File or bytes.Reader; afero's MemMapFs does
+	// too from v1.16. Pad to that size, as any real PE file is larger.
+	return append(b, make([]byte, 96-len(b))...)
 }
 
 type archHive map[string]registry.RegistryKeyItem
@@ -442,4 +446,34 @@ func TestArchFromPENotAPE(t *testing.T) {
 	fs := afero.NewMemMapFs()
 	require.NoError(t, afero.WriteFile(fs, "x.exe", []byte("#!/bin/sh\n"), 0o644))
 	assert.Equal(t, "", archFromPE(fs, "x.exe"))
+}
+
+func TestCorrectForWindowsServer23H2(t *testing.T) {
+	cases := []struct {
+		name        string
+		title       string
+		version     string
+		productType string
+		want        string
+	}{
+		// Measured: WMI Caption of Windows Server 23H2 Datacenter Core, build 25398, 2026-12-05.
+		{"23H2 WMI caption", "Microsoft Windows Server 2022 Datacenter", "25398", "3", "Microsoft Windows Server 23H2 Datacenter"},
+		// Synthetic: a 23H2 domain controller; no target showed this.
+		{"23H2 domain controller", "Windows Server 2022 Standard", "25398", "2", "Windows Server 23H2 Standard"},
+		// Measured: Windows Server 2022 Datacenter, build 20348, 2026-12-05.
+		{"Server 2022 unchanged", "Windows Server 2022 Datacenter", "20348", "3", "Windows Server 2022 Datacenter"},
+		// Synthetic: a client title on build 25398 is left alone.
+		{"client unchanged", "Windows 11 Enterprise", "25398", "1", "Windows 11 Enterprise"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			pf := &inventory.Platform{
+				Title:   tc.title,
+				Version: tc.version,
+				Labels:  map[string]string{"windows.mondoo.com/product-type": tc.productType},
+			}
+			correctForWindowsServer23H2(pf)
+			assert.Equal(t, tc.want, pf.Title)
+		})
+	}
 }

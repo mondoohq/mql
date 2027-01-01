@@ -1,0 +1,27 @@
+# Measured: Ubuntu 26.10, iproute2 7.2.0, EC2, 2026-12-05. /proc/net/route, /proc/net/ipv6_route and
+# `ip -d -json route show table all` read with cat and ip on the host.
+[commands."ip -d -json route show table all"]
+stdout = '''[{"type":"unicast","dst":"default","gateway":"172.17.2.1","dev":"ens5","table":"main","protocol":"dhcp","scope":"global","prefsrc":"172.17.2.184","metric":100,"flags":[]},{"type":"unicast","dst":"172.17.0.2","gateway":"172.17.2.1","dev":"ens5","table":"main","protocol":"dhcp","scope":"global","prefsrc":"172.17.2.184","metric":100,"flags":[]},{"type":"unicast","dst":"172.17.2.0/24","dev":"ens5","table":"main","protocol":"kernel","scope":"link","prefsrc":"172.17.2.184","metric":100,"flags":[]},{"type":"unicast","dst":"172.17.2.1","dev":"ens5","table":"main","protocol":"dhcp","scope":"link","prefsrc":"172.17.2.184","metric":100,"flags":[]},{"type":"local","dst":"127.0.0.0/8","dev":"lo","table":"local","protocol":"kernel","scope":"host","prefsrc":"127.0.0.1","flags":[]},{"type":"local","dst":"127.0.0.1","dev":"lo","table":"local","protocol":"kernel","scope":"host","prefsrc":"127.0.0.1","flags":[]},{"type":"broadcast","dst":"127.255.255.255","dev":"lo","table":"local","protocol":"kernel","scope":"link","prefsrc":"127.0.0.1","flags":[]},{"type":"local","dst":"172.17.2.184","dev":"ens5","table":"local","protocol":"kernel","scope":"host","prefsrc":"172.17.2.184","flags":[]},{"type":"broadcast","dst":"172.17.2.255","dev":"ens5","table":"local","protocol":"kernel","scope":"link","prefsrc":"172.17.2.184","flags":[]},{"type":"unicast","dst":"fe80::/64","dev":"ens5","table":"main","protocol":"kernel","scope":"global","metric":256,"flags":[],"pref":"medium"},{"type":"unicast","dst":"fe80::/64","dev":"vxlan_sys_4789","table":"main","protocol":"kernel","scope":"global","metric":256,"flags":[],"pref":"medium"},{"type":"unicast","dst":"fe80::/64","dev":"g01-int0","table":"main","protocol":"kernel","scope":"global","metric":256,"flags":[],"pref":"medium"},{"type":"local","dst":"::1","dev":"lo","table":"local","protocol":"kernel","scope":"global","metric":0,"flags":[],"pref":"medium"},{"type":"local","dst":"fe80::4ff:c0ff:fed5:c05d","dev":"ens5","table":"local","protocol":"kernel","scope":"global","metric":0,"flags":[],"pref":"medium"},{"type":"local","dst":"fe80::86e:cff:fe9d:f795","dev":"g01-int0","table":"local","protocol":"kernel","scope":"global","metric":0,"flags":[],"pref":"medium"},{"type":"local","dst":"fe80::ac9f:68ff:fea9:fed5","dev":"vxlan_sys_4789","table":"local","protocol":"kernel","scope":"global","metric":0,"flags":[],"pref":"medium"},{"type":"multicast","dst":"ff00::/8","dev":"ens5","table":"local","protocol":"kernel","scope":"global","metric":256,"flags":[],"pref":"medium"},{"type":"multicast","dst":"ff00::/8","dev":"vxlan_sys_4789","table":"local","protocol":"kernel","scope":"global","metric":256,"flags":[],"pref":"medium"},{"type":"multicast","dst":"ff00::/8","dev":"g01-int0","table":"local","protocol":"kernel","scope":"global","metric":256,"flags":[],"pref":"medium"}]'''
+
+[files."/proc/net/route"]
+content = '''Iface	Destination	Gateway 	Flags	RefCnt	Use	Metric	Mask		MTU	Window	IRTT
+ens5	00000000	010211AC	0003	0	0	100	00000000	0	0	0
+ens5	020011AC	010211AC	0007	0	0	100	FFFFFFFF	0	0	0
+ens5	000211AC	00000000	0001	0	0	100	00FFFFFF	0	0	0
+ens5	010211AC	00000000	0005	0	0	100	FFFFFFFF	0	0	0
+'''
+
+[files."/proc/net/ipv6_route"]
+content = '''fe800000000000000000000000000000 40 00000000000000000000000000000000 00 00000000000000000000000000000000 00000100 00000001 00000000 00000001     ens5
+fe800000000000000000000000000000 40 00000000000000000000000000000000 00 00000000000000000000000000000000 00000100 00000001 00000000 00000001 vxlan_sys_4789
+fe800000000000000000000000000000 40 00000000000000000000000000000000 00 00000000000000000000000000000000 00000100 00000001 00000000 00000001 g01-int0
+00000000000000000000000000000000 00 00000000000000000000000000000000 00 00000000000000000000000000000000 ffffffff 00000001 00000000 00200200       lo
+00000000000000000000000000000001 80 00000000000000000000000000000000 00 00000000000000000000000000000000 00000000 00000004 00000000 80200001       lo
+fe8000000000000004ffc0fffed5c05d 80 00000000000000000000000000000000 00 00000000000000000000000000000000 00000000 00000004 00000000 80200001     ens5
+fe80000000000000086e0cfffe9df795 80 00000000000000000000000000000000 00 00000000000000000000000000000000 00000000 00000002 00000000 80200001 g01-int0
+fe80000000000000ac9f68fffea9fed5 80 00000000000000000000000000000000 00 00000000000000000000000000000000 00000000 00000002 00000000 80200001 vxlan_sys_4789
+ff000000000000000000000000000000 08 00000000000000000000000000000000 00 00000000000000000000000000000000 00000100 00000004 00000000 00000001     ens5
+ff000000000000000000000000000000 08 00000000000000000000000000000000 00 00000000000000000000000000000000 00000100 00000001 00000000 00000001 vxlan_sys_4789
+ff000000000000000000000000000000 08 00000000000000000000000000000000 00 00000000000000000000000000000000 00000100 00000001 00000000 00000001 g01-int0
+00000000000000000000000000000000 00 00000000000000000000000000000000 00 00000000000000000000000000000000 ffffffff 00000001 00000000 00200200       lo
+'''

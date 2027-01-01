@@ -1,11 +1,13 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
 
 import (
 	"errors"
+	"fmt"
 	"net"
+	"net/http"
 	"testing"
 	"time"
 
@@ -13,6 +15,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers/hetzner/connection"
 )
 
 func TestTranslateHcloudError(t *testing.T) {
@@ -110,6 +113,20 @@ func TestPaginate(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, 1, seen.Page)
 		assert.Equal(t, 50, seen.PerPage)
+		assert.Empty(t, seen.LabelSelector)
+	})
+
+	t.Run("paginateSelected sends the selector on every page", func(t *testing.T) {
+		var selectors []string
+		next := 2
+		_, err := paginateSelected("env==prod", func(opts hcloud.ListOpts) ([]int, *hcloud.Response, error) {
+			selectors = append(selectors, opts.LabelSelector)
+			resp := &hcloud.Response{Meta: hcloud.Meta{Pagination: &hcloud.Pagination{NextPage: next}}}
+			next = 0
+			return []int{1}, resp, nil
+		})
+		require.NoError(t, err)
+		assert.Equal(t, []string{"env==prod", "env==prod"}, selectors)
 	})
 
 	t.Run("propagates non-permission errors", func(t *testing.T) {
@@ -294,4 +311,60 @@ func TestNotFoundErr(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "server")
 	assert.Contains(t, err.Error(), "12345")
+}
+
+// Synthetic: where a discoverable resource's init takes its id from. The
+// Storage Box API lives on api.hetzner.com, which the test endpoint override
+// does not redirect, so this covers the storage box fallback without HTTP.
+func TestAssetIDArg(t *testing.T) {
+	noRequests := func(w http.ResponseWriter, r *http.Request) {
+		t.Errorf("assetIDArg must not call the API, requested %s", r.URL.Path)
+	}
+
+	t.Run("id argument", func(t *testing.T) {
+		runtime := initRuntime(t, map[string]string{connection.OptionStorageBox: "7"}, noRequests)
+		id, err := assetIDArg(runtime, map[string]*llx.RawData{"id": llx.IntData(42)}, connection.OptionStorageBox, "storageBox")
+		require.NoError(t, err)
+		assert.Equal(t, int64(42), id, "an explicit id wins over the connected asset")
+	})
+
+	t.Run("connected asset", func(t *testing.T) {
+		runtime := initRuntime(t, map[string]string{connection.OptionStorageBox: "7"}, noRequests)
+		id, err := assetIDArg(runtime, map[string]*llx.RawData{}, connection.OptionStorageBox, "storageBox")
+		require.NoError(t, err)
+		assert.Equal(t, int64(7), id)
+	})
+
+	t.Run("another resource's option", func(t *testing.T) {
+		runtime := initRuntime(t, map[string]string{connection.OptionFirewall: "7"}, noRequests)
+		_, err := assetIDArg(runtime, map[string]*llx.RawData{}, connection.OptionStorageBox, "storageBox")
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "hetzner.storageBox requires a numeric id")
+	})
+
+	t.Run("non-numeric option", func(t *testing.T) {
+		runtime := initRuntime(t, map[string]string{connection.OptionStorageBox: "abc"}, noRequests)
+		_, err := assetIDArg(runtime, map[string]*llx.RawData{}, connection.OptionStorageBox, "storageBox")
+		require.Error(t, err)
+	})
+}
+
+func TestClassifyHcloudError(t *testing.T) {
+	cases := []struct {
+		err  error
+		want llx.ErrorKind
+	}{
+		{hcloud.Error{Code: hcloud.ErrorCodeUnauthorized}, llx.ErrorKind_ERROR_KIND_UNAUTHENTICATED},
+		{hcloud.Error{Code: hcloud.ErrorCodeForbidden}, llx.ErrorKind_ERROR_KIND_FORBIDDEN},
+		{hcloud.Error{Code: hcloud.ErrorCodeRateLimitExceeded}, llx.ErrorKind_ERROR_KIND_TOO_MANY_REQUESTS},
+		{fmt.Errorf("listing: %w", hcloud.Error{Code: hcloud.ErrorCodeForbidden}), llx.ErrorKind_ERROR_KIND_FORBIDDEN},
+		{hcloud.Error{Code: hcloud.ErrorCodeNotFound}, llx.ErrorKind_ERROR_KIND_UNSPECIFIED},
+		{hcloud.Error{Code: hcloud.ErrorCodeServiceError}, llx.ErrorKind_ERROR_KIND_UNSPECIFIED},
+		{errors.New("connection refused"), llx.ErrorKind_ERROR_KIND_UNSPECIFIED},
+	}
+	for _, tc := range cases {
+		got := classifyHcloudError(tc.err)
+		assert.Equal(t, tc.want, llx.KindOf(got), tc.err.Error())
+		assert.ErrorIs(t, got, tc.err, "the SDK error stays reachable")
+	}
 }

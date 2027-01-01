@@ -1,0 +1,40 @@
+# Measured: the files sangoma-release-7-8.2003.3.el7.sangoma.x86_64.rpm installs,
+# read from BaseOS/Packages of SNG7-PBX16-64bit-2306-1.iso (sha256
+# b907b28378575dfa791bf59e2022033dc4295e91310db05fa7aca375c5cb31c3),
+# 2026-12-14. sangoma-release16 in the same ISO installs identical files.
+#
+# /etc/redhat-release and /etc/system-release link to /etc/sangoma-release.
+# There is no /etc/centos-release, only /etc/centos-release-upstream.
+[commands."uname -s"]
+stdout = "Linux"
+
+[commands."uname -m"]
+stdout = "x86_64"
+
+[files."/etc/redhat-release"]
+content = "Sangoma Linux release 7.8.2003 (Core) \n"
+
+[files."/etc/sangoma-release"]
+content = "Sangoma Linux release 7.8.2003 (Core) \n"
+
+[files."/etc/centos-release-upstream"]
+content = "Derived from Red Hat Enterprise Linux 7.8 (Source)\n"
+
+[files."/etc/os-release"]
+content = """
+NAME="Sangoma Linux"
+VERSION="7 (Core)"
+ID="sangoma"
+ID_LIKE="centos rhel fedora"
+VERSION_ID="7"
+PRETTY_NAME="Sangoma Linux 7 (Core)"
+ANSI_COLOR="0;31"
+CPE_NAME="cpe:/o:sangoma:sng:7::server:utf8"
+HOME_URL="https://distro.sangoma.net/"
+BUG_REPORT_URL="https://issues.sangoma.net/"
+
+CENTOS_MANTISBT_PROJECT="Sangoma-7"
+CENTOS_MANTISBT_PROJECT_VERSION="7"
+REDHAT_SUPPORT_PRODUCT="sangoma"
+REDHAT_SUPPORT_PRODUCT_VERSION="7"
+"""

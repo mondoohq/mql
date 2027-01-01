@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -126,7 +126,7 @@ func TestFileExistsSharesStatMetadataLoad(t *testing.T) {
 	require.NoError(t, size.Error)
 
 	assert.Equal(t, 1, countRecordedCommands(conn.runner.commands, "sudo uname -s"))
-	assert.Equal(t, 1, countRecordedCommands(conn.runner.commands, `sudo sh -c 'SL=0; test -L "$1" && SL=1; test -e "$1" -o $SL -eq 1 || exit 1; r=$(stat -L "$1" -c "$SL.%s.%f.%u.%g.%X.%Y.%C" 2>/dev/null) && printf "%s\n" "$r" || { [ -n "$r" ] && printf "%s\n" "$r" || stat "$1" -c "$SL.%s.%f.%u.%g.%X.%Y.%C" 2>/dev/null; }' _ /etc/ssh/sshd_config`))
+	assert.Equal(t, 1, countRecordedCommands(conn.runner.commands, `sudo sh -c 'SL=0; test -L "$1" && SL=1; test -e "$1" -o $SL -eq 1 || exit 1; r=$(stat -L "$1" -c "$SL.%s.%f.%u.%g.%X.%Y.%d.%C" 2>/dev/null) && printf "%s\n" "$r" || { [ -n "$r" ] && printf "%s\n" "$r" || stat "$1" -c "$SL.%s.%f.%u.%g.%X.%Y.%d.%C" 2>/dev/null; }' _ /etc/ssh/sshd_config`))
 }
 
 func countRecordedCommands(commands []string, target string) int {
@@ -215,30 +215,45 @@ func TestReadSmallRegularFile(t *testing.T) {
 	}
 	rt := memFSRuntime(t, afero.NewBasePathFs(afero.NewOsFs(), dir))
 
-	content, ok := readSmallRegularFile(rt, "/profile.json", 1024)
+	content, ok, err := readSmallRegularFile(rt, "/profile.json", 1024)
+	require.NoError(t, err)
 	assert.True(t, ok)
 	assert.Equal(t, `{"defaultAction":"SCMP_ACT_ALLOW"}`, content)
-	content, ok = readSmallRegularFile(rt, "/link.json", 1024)
+	content, ok, _ = readSmallRegularFile(rt, "/link.json", 1024)
 	assert.True(t, ok, "a link to a regular file is followed")
 	assert.Equal(t, `{"defaultAction":"SCMP_ACT_ALLOW"}`, content)
 
-	_, ok = readSmallRegularFile(rt, "/big.json", 1024)
+	_, ok, _ = readSmallRegularFile(rt, "/big.json", 1024)
 	assert.False(t, ok, "over the size cap")
-	_, ok = readSmallRegularFile(rt, "/big.json", 2048)
+	_, ok, _ = readSmallRegularFile(rt, "/big.json", 2048)
 	assert.True(t, ok, "at the size cap")
-	_, ok = readSmallRegularFile(rt, "/dir", 1024)
+	_, ok, _ = readSmallRegularFile(rt, "/dir", 1024)
 	assert.False(t, ok, "a directory")
-	_, ok = readSmallRegularFile(rt, "profile.json", 1024)
+	_, ok, _ = readSmallRegularFile(rt, "profile.json", 1024)
 	assert.False(t, ok, "a relative path")
-	_, ok = readSmallRegularFile(rt, "/missing.json", 1024)
+	_, ok, err = readSmallRegularFile(rt, "/missing.json", 1024)
 	assert.False(t, ok)
+	assert.NoError(t, err, "a missing file is no refusal")
 	if fifo {
 		// reading a FIFO without a writer blocks forever
-		_, ok = readSmallRegularFile(rt, "/fifo", 1024)
+		_, ok, _ = readSmallRegularFile(rt, "/fifo", 1024)
 		assert.False(t, ok, "a FIFO")
-		_, ok = readSmallRegularFile(rt, "/fifolink", 1024)
+		_, ok, _ = readSmallRegularFile(rt, "/fifolink", 1024)
 		assert.False(t, ok, "a link to a FIFO")
 	}
+
+	// a file only root may read, for a non-root scan
+	denied := memFSRuntime(t, &denyFs{Fs: afero.NewBasePathFs(afero.NewOsFs(), dir), deny: "/profile.json"})
+	_, ok, err = readSmallRegularFile(denied, "/profile.json", 1024)
+	assert.False(t, ok)
+	assert.ErrorIs(t, err, llx.ErrForbidden)
+	_, ok, err = readSmallRegularFile(denied, "/missing.json", 1024)
+	assert.False(t, ok)
+	assert.NoError(t, err)
+	opened := memFSRuntime(t, &openDeniedFs{Fs: afero.NewBasePathFs(afero.NewOsFs(), dir), path: "/profile.json"})
+	_, ok, err = readSmallRegularFile(opened, "/profile.json", 1024)
+	assert.False(t, ok)
+	assert.ErrorIs(t, err, llx.ErrForbidden, "a refused open")
 }
 
 func TestIsAbsentPath(t *testing.T) {
@@ -455,4 +470,37 @@ func TestFileBasenameDirnameFollowAssetPlatform(t *testing.T) {
 		assert.Equal(t, tc.base, base, "%v", tc.family)
 		assert.Equal(t, tc.dir, dir, "%v", tc.family)
 	}
+}
+
+func TestInitFile(t *testing.T) {
+	// Synthetic: the arguments a query hands to file; no target is involved.
+	t.Run("a path passes", func(t *testing.T) {
+		args := map[string]*llx.RawData{"path": llx.StringData("/etc/hosts")}
+		got, res, err := initFile(nil, args)
+		require.NoError(t, err)
+		assert.Nil(t, res)
+		assert.Equal(t, args, got)
+	})
+
+	t.Run("an empty path passes", func(t *testing.T) {
+		_, _, err := initFile(nil, map[string]*llx.RawData{"path": llx.StringData("")})
+		assert.NoError(t, err)
+	})
+
+	t.Run("a resource addressed by its id passes", func(t *testing.T) {
+		_, _, err := initFile(nil, map[string]*llx.RawData{"__id": llx.StringData("/etc/hosts")})
+		assert.NoError(t, err)
+	})
+
+	t.Run("no path is refused", func(t *testing.T) {
+		_, _, err := initFile(nil, map[string]*llx.RawData{})
+		assert.ErrorContains(t, err, "file needs a path")
+	})
+
+	t.Run("NewResource does not build a file without a path", func(t *testing.T) {
+		runtime := &plugin.Runtime{Resources: &syncx.Map[plugin.Resource]{}}
+		res, err := NewResource(runtime, "file", map[string]*llx.RawData{})
+		assert.ErrorContains(t, err, "file needs a path")
+		assert.Nil(t, res)
+	})
 }

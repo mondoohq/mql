@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package gomod
@@ -106,7 +106,7 @@ func TestGoModExtractorWithReplace(t *testing.T) {
 // version on the RHS, as a monorepo vendoring a module in-tree does — must keep
 // the ORIGINAL module path as the package name/purl, not the directory path.
 // Naming it `./staging/apimachinery` instead of `k8s.io/apimachinery` breaks
-// advisory matching (mondoohq/xgrep#3173).
+// advisory matching.
 func TestGoModExtractorWithLocalReplace(t *testing.T) {
 	f, err := os.Open("./testdata/with-local-replace.go.mod")
 	require.NoError(t, err)

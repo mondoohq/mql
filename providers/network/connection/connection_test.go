@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package connection
@@ -40,6 +40,42 @@ func TestClientReadsLegacyTLSOnlyServer(t *testing.T) {
 	if got := resp.Header.Get("Server"); got != "Apache/2.2.6 (Win32) mod_ssl/2.2.6 OpenSSL/0.9.8e" {
 		t.Errorf("Server = %q", got)
 	}
+}
+
+// A server offering only RSA key exchange over TLS 1.2 still answers a header
+// fetch, and its HSTS posture header is read. This is a guard against future Go
+// versions: Go 1.27 removed the tlsrsakex GODEBUG and dropped RSA key exchange
+// from the client and server defaults, but kept the implementation reachable
+// through Config.CipherSuites, which this connection opts into. If a later Go
+// drops the implementation entirely, the test server cannot start or the
+// handshake fails; asserting the negotiated suite and version catches a silent
+// change even if the fetch itself still somehow succeeds. Legacy endpoints are
+// exactly where a posture scan must still read headers like Strict-Transport-
+// Security, so losing this silently would regress that coverage.
+func TestClientReadsHSTSOverLegacyRSAKexTLS12(t *testing.T) {
+	const hsts = "max-age=63072000; includeSubDomains"
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Strict-Transport-Security", hsts)
+		_, _ = w.Write([]byte("ok"))
+	}))
+	srv.TLS = &tls.Config{
+		MinVersion:   tls.VersionTLS12,
+		MaxVersion:   tls.VersionTLS12,
+		CipherSuites: []uint16{tls.TLS_RSA_WITH_AES_128_CBC_SHA},
+	}
+	srv.StartTLS()
+	defer srv.Close()
+
+	conn := NewHostConnection(1, &inventory.Asset{}, &inventory.Config{Insecure: true})
+	resp, err := conn.Client(false).Get(srv.URL)
+	require.NoError(t, err, "GET over TLS 1.2 / RSA key exchange")
+	defer resp.Body.Close()
+
+	require.Equal(t, hsts, resp.Header.Get("Strict-Transport-Security"))
+	require.NotNil(t, resp.TLS, "connection state must be present")
+	require.Equal(t, uint16(tls.VersionTLS12), resp.TLS.Version)
+	require.Equal(t, tls.TLS_RSA_WITH_AES_128_CBC_SHA, resp.TLS.CipherSuite,
+		"RSA key exchange must still be negotiated; a future Go dropping it would regress legacy-endpoint posture")
 }
 
 // Certificates are still verified unless the user asked for --insecure.

@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -43,6 +43,13 @@ func TestInstanceSettingsPolicyDecodesEveryTag(t *testing.T) {
 	// Values are deliberately distinct so a tag copied onto the wrong field
 	// fails rather than coincidentally matching its neighbour.
 	payload := []byte(`{
+		"password_number_required": true,
+		"password_symbol_required": true,
+		"password_uppercase_required": true,
+		"password_lowercase_required": true,
+		"enforce_pat_expiration": true,
+		"enforce_ssh_key_expiration": true,
+		"git_two_factor_session_expiry": 120,
 		"require_personal_access_token_expiry": true,
 		"max_personal_access_token_lifetime": 30,
 		"service_access_tokens_expiration_enforced": true,
@@ -74,6 +81,20 @@ func TestInstanceSettingsPolicyDecodesEveryTag(t *testing.T) {
 	policy := &instanceSettingsPolicy{}
 	require.NoError(t, json.Unmarshal(payload, policy))
 
+	require.NotNil(t, policy.PasswordNumberRequired)
+	assert.True(t, *policy.PasswordNumberRequired)
+	require.NotNil(t, policy.PasswordSymbolRequired)
+	assert.True(t, *policy.PasswordSymbolRequired)
+	require.NotNil(t, policy.PasswordUppercaseRequired)
+	assert.True(t, *policy.PasswordUppercaseRequired)
+	require.NotNil(t, policy.PasswordLowercaseRequired)
+	assert.True(t, *policy.PasswordLowercaseRequired)
+	require.NotNil(t, policy.EnforcePATExpiration)
+	assert.True(t, *policy.EnforcePATExpiration)
+	require.NotNil(t, policy.EnforceSSHKeyExpiration)
+	assert.True(t, *policy.EnforceSSHKeyExpiration)
+	require.NotNil(t, policy.GitTwoFactorSessionExpiry)
+	assert.EqualValues(t, 120, *policy.GitTwoFactorSessionExpiry)
 	require.NotNil(t, policy.RequirePersonalAccessTokenExpiry)
 	assert.True(t, *policy.RequirePersonalAccessTokenExpiry)
 	require.NotNil(t, policy.MaxPersonalAccessTokenLifetime)
@@ -148,6 +169,19 @@ func TestInstanceSettingsPolicyKeepsUnreportedSettingsNull(t *testing.T) {
 		assert.Nil(t, policy.RSAKeyRestriction)
 		assert.Nil(t, policy.MaxLoginAttempts)
 		assert.Nil(t, policy.MaxPersonalAccessTokenLifetime)
+	})
+
+	t.Run("paid settings on Community Edition", func(t *testing.T) {
+		// Measured: GitLab CE 19.7.0, 2026-12-23. The response has 574 settings,
+		// these are not among them, and passwordAuthenticationEnabledForGit is.
+		args := map[string]*llx.RawData{}
+		policy := &instanceSettingsPolicy{}
+		require.NoError(t, json.Unmarshal([]byte(`{"password_authentication_enabled_for_git": true}`), policy))
+		setInstanceSettingsPolicyArgs(args, policy)
+		for _, field := range []string{"passwordNumberRequired", "passwordSymbolRequired", "passwordUppercaseRequired", "passwordLowercaseRequired", "enforcePatExpiration", "enforceSshKeyExpiration", "gitTwoFactorSessionExpiry"} {
+			require.Contains(t, args, field)
+			assert.Nil(t, args[field].Value, field)
+		}
 	})
 
 	t.Run("attribute explicitly null", func(t *testing.T) {
@@ -560,29 +594,6 @@ func TestSplitRedirectURIs(t *testing.T) {
 }
 
 //
-// Not-available versus failed classifier
-//
-
-func TestIsTierOrPermissionGated(t *testing.T) {
-	statusResponse := func(code int) *gitlab.Response {
-		return &gitlab.Response{Response: &http.Response{StatusCode: code}}
-	}
-
-	for _, code := range []int{401, 403, 404} {
-		assert.True(t, isTierOrPermissionGated(statusResponse(code)),
-			"%d means the caller cannot see the data, which is not a scan failure", code)
-	}
-
-	for _, code := range []int{200, 400, 409, 429, 500, 502, 503} {
-		assert.False(t, isTierOrPermissionGated(statusResponse(code)),
-			"%d is a real failure and must not degrade to an empty or null result", code)
-	}
-
-	assert.False(t, isTierOrPermissionGated(nil),
-		"a transport error carries no response and must never be read as 'not permitted'")
-}
-
-//
 // Pagination
 //
 
@@ -643,7 +654,7 @@ func TestListRawPagesSurfacesTheResponseOnError(t *testing.T) {
 	require.Error(t, err)
 	assert.Nil(t, raw)
 	require.NotNil(t, resp)
-	assert.True(t, isTierOrPermissionGated(resp))
+	assert.Equal(t, http.StatusForbidden, resp.StatusCode)
 }
 
 func TestInstanceSettingsPolicyDecodesAccessAndLifecycleSettings(t *testing.T) {
@@ -772,4 +783,109 @@ func TestDecodeHooksKeepsUnreportedDeployTokenEventsNull(t *testing.T) {
 	assert.False(t, *presence[1].ResourceDeployTokenEvents)
 	assert.Nil(t, presence[2].ResourceDeployTokenEvents,
 		"a release that does not carry the attribute must read null, not 'trigger switched off'")
+}
+
+func TestInstanceSettingsPolicyDecodesEndpointRateLimits(t *testing.T) {
+	// Synthetic: attribute names from the GitLab application settings API
+	// (client-go v3.70.0 Settings tags); no live instance was read. Every
+	// attribute gets a distinct value, so a tag or arg pointing at a neighbour
+	// fails instead of matching by accident.
+	cases := []struct {
+		attribute string
+		field     string
+		value     int64
+	}{
+		{"system_hooks_create_limit", "systemHooksCreateLimit", 101},
+		{"group_hooks_create_limit", "groupHooksCreateLimit", 102},
+		{"project_hooks_create_limit", "projectHooksCreateLimit", 103},
+		{"members_delete_limit", "membersDeleteLimit", 104},
+		{"runner_manager_creation_limit", "runnerManagerCreationLimit", 105},
+		{"project_relations_export_limit", "projectRelationsExportLimit", 106},
+		{"project_relations_export_download_limit", "projectRelationsExportDownloadLimit", 107},
+		{"group_relations_export_limit", "groupRelationsExportLimit", 108},
+		{"group_relations_export_download_limit", "groupRelationsExportDownloadLimit", 109},
+		{"project_repositories_blame_limit", "projectRepositoriesBlameLimit", 110},
+		{"project_repositories_blame_unauthenticated_limit", "projectRepositoriesBlameUnauthenticatedLimit", 111},
+		{"github_gists_import_limit", "githubGistsImportLimit", 112},
+		{"groups_api_limit", "groupsApiLimit", 113},
+		{"group_api_limit", "groupApiLimit", 114},
+		{"group_projects_api_limit", "groupProjectsApiLimit", 115},
+		{"group_invited_groups_api_limit", "groupInvitedGroupsApiLimit", 116},
+		{"group_shared_groups_api_limit", "groupSharedGroupsApiLimit", 117},
+		{"group_archive_unarchive_api_limit", "groupArchiveUnarchiveApiLimit", 118},
+		{"projects_api_limit", "projectsApiLimit", 119},
+		{"project_api_limit", "projectApiLimit", 120},
+		{"project_members_api_limit", "projectMembersApiLimit", 121},
+		{"project_invited_groups_api_limit", "projectInvitedGroupsApiLimit", 122},
+		{"user_projects_api_limit", "userProjectsApiLimit", 123},
+		{"user_contributed_projects_api_limit", "userContributedProjectsApiLimit", 124},
+		{"user_starred_projects_api_limit", "userStarredProjectsApiLimit", 125},
+		{"create_organization_api_limit", "createOrganizationApiLimit", 126},
+		{"notes_create_limit", "notesCreateLimit", 127},
+		{"notes_update_limit", "notesUpdateLimit", 128},
+		{"discussions_resolve_limit", "discussionsResolveLimit", 129},
+		{"draft_notes_create_limit", "draftNotesCreateLimit", 130},
+		{"merge_requests_create_limit", "mergeRequestsCreateLimit", 131},
+		{"job_cancel_limit_per_user_project", "jobCancelLimitPerUserProject", 0},
+	}
+
+	payload := map[string]any{}
+	for _, c := range cases {
+		payload[c.attribute] = c.value
+	}
+	raw, err := json.Marshal(payload)
+	require.NoError(t, err)
+
+	policy := &instanceSettingsPolicy{}
+	require.NoError(t, json.Unmarshal(raw, policy))
+	args := map[string]*llx.RawData{}
+	setInstanceSettingsPolicyArgs(args, policy)
+
+	for _, c := range cases {
+		require.Contains(t, args, c.field)
+		assert.Equal(t, c.value, args[c.field].Value, "%s from %s", c.field, c.attribute)
+	}
+}
+
+func TestInstanceSettingsPolicyMemberPromotionManagement(t *testing.T) {
+	// Synthetic: the attribute name GitLab reports; no live instance was read.
+	for _, want := range []bool{true, false} {
+		policy := &instanceSettingsPolicy{}
+		require.NoError(t, json.Unmarshal([]byte(`{"enable_member_promotion_management":`+strconv.FormatBool(want)+`}`), policy))
+		args := map[string]*llx.RawData{}
+		setInstanceSettingsPolicyArgs(args, policy)
+		assert.Equal(t, want, args["memberPromotionManagementEnabled"].Value)
+	}
+
+	// Synthetic: Free, Premium, and older instances omit the attribute.
+	args := map[string]*llx.RawData{}
+	setInstanceSettingsPolicyArgs(args, &instanceSettingsPolicy{})
+	assert.Nil(t, args["memberPromotionManagementEnabled"].Value,
+		"an instance that does not report the setting must read null, not 'approval not required'")
+}
+
+func TestInstanceSettingsPolicyNotesCreateLimitAllowlist(t *testing.T) {
+	cases := []struct {
+		name    string
+		payload string
+		want    any
+	}{
+		// Synthetic: the separators GitLab's settings API documents for the raw form.
+		{"comma separated", `{"notes_create_limit_allowlist_raw":"alice,bob"}`, []any{"alice", "bob"}},
+		{"newline separated", `{"notes_create_limit_allowlist_raw":"alice\nbob\n"}`, []any{"alice", "bob"}},
+		{"mixed with spaces", `{"notes_create_limit_allowlist_raw":" alice, bob\r\ncarol  dave "}`, []any{"alice", "bob", "carol", "dave"}},
+		// Synthetic: an allowlist that exempts no one.
+		{"empty", `{"notes_create_limit_allowlist_raw":""}`, []any{}},
+		// Synthetic: an instance that does not report the setting.
+		{"absent", `{}`, nil},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			policy := &instanceSettingsPolicy{}
+			require.NoError(t, json.Unmarshal([]byte(c.payload), policy))
+			args := map[string]*llx.RawData{}
+			setInstanceSettingsPolicyArgs(args, policy)
+			assert.Equal(t, c.want, args["notesCreateLimitAllowlist"].Value)
+		})
+	}
 }

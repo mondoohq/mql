@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -10,6 +10,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
 )
 
 func TestRateLimitRules(t *testing.T) {
@@ -56,4 +57,24 @@ func TestRateLimitRules(t *testing.T) {
 	require.True(t, ok)
 	assert.Equal(t, "application/json", resp["contentType"])
 	assert.Contains(t, resp["body"].(string), "rate_limited")
+}
+
+func TestZoneRateLimitRulesRetiredAPI(t *testing.T) {
+	env := setupTestEnv(t)
+	zone := createTestZone(t, env)
+
+	// Measured: 2026-12-10, every zone. The legacy endpoint answers 410 with
+	// "This API has been deprecated. Please use the Rulesets API instead."
+	env.Mux.HandleFunc(fmt.Sprintf("/zones/%s/rate_limits", testZoneID), func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusGone)
+		jsonResponse(w, `{"success":false,"errors":[{"code":10000,"message":"This API has been deprecated. Please use the Rulesets API instead."}],"result":null}`)
+	})
+
+	result := zone.GetRateLimitRules()
+	require.NoError(t, result.Error)
+	assert.True(t, result.IsNull(), "a retired API does not say the zone has no limits")
+
+	enableStructuredErrors(t)
+	_, err := zone.rateLimitRules()
+	assert.Equal(t, llx.ErrorKind_ERROR_KIND_GONE, llx.KindOf(err))
 }

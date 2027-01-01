@@ -1,0 +1,11 @@
+ipv4-routing persistent=disabled default=disabled current=disabled
+ipv6-routing persistent=disabled default=disabled current=disabled
+ipv4-forwarding persistent=enabled default=disabled current=enabled
+ipv6-forwarding persistent=disabled default=disabled current=disabled
+ipv4-routing-daemon persistent="" default="" 
+ipv4-routing-daemon-args persistent="-s -q" default="" 
+ipv4-routing-stop-cmd persistent="" default="" 
+ipv6-routing-daemon persistent="" default="" 
+ipv6-routing-daemon-args persistent="" default="" 
+ipv6-routing-stop-cmd persistent="" default="" 
+routing-svcs persistent="route:default ripng:default" default="route:default ripng:default" 

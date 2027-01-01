@@ -1,14 +1,16 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"strconv"
 	"sync"
 
+	"github.com/gophercloud/gophercloud/v2"
 	"github.com/gophercloud/gophercloud/v2/openstack/compute/v2/aggregates"
 	"github.com/gophercloud/gophercloud/v2/openstack/compute/v2/flavors"
 	"github.com/gophercloud/gophercloud/v2/openstack/compute/v2/hypervisors"
@@ -117,7 +119,7 @@ func newMqlOpenstackComputeServer(runtime *plugin.Runtime, s *servers.Server) (*
 		"hypervisorHostname": llx.StringData(s.HypervisorHostname),
 		"instanceName":       llx.StringData(s.InstanceName),
 		"userData":           llx.StringDataPtr(s.Userdata),
-		"addresses":          llx.DictData(toDict(s.Addresses)),
+		"addresses":          dictData(s.Addresses),
 		"metadata":           stringMapData(s.Metadata),
 		"tags":               stringSliceData(derefStrings(s.Tags)),
 		"created":            llx.TimeDataPtr(timePtr(s.Created)),
@@ -368,14 +370,6 @@ func derefStrings(p *[]string) []string {
 	return *p
 }
 
-// toDict converts a map[string]any (or nil) into a dict-friendly map[string]any.
-func toDict(in map[string]any) map[string]any {
-	if in == nil {
-		return map[string]any{}
-	}
-	return in
-}
-
 // ---- openstack.compute.flavor ----
 
 func (r *mqlOpenstackComputeFlavor) id() (string, error) {
@@ -527,15 +521,11 @@ func (o *mqlOpenstack) keypairs() ([]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	pages, err := keypairs.List(client, keypairs.ListOpts{}).AllPages(ctx())
+	items, err := listKeypairs(ctx(), client)
 	if err != nil {
 		if translateOpenstackError(err) == nil {
 			return []any{}, nil
 		}
-		return nil, err
-	}
-	items, err := keypairs.ExtractKeyPairs(pages)
-	if err != nil {
 		return nil, err
 	}
 
@@ -552,10 +542,38 @@ func (o *mqlOpenstack) keypairs() ([]any, error) {
 			return nil, err
 		}
 		mqlKeypair := res.(*mqlOpenstackComputeKeypair)
-		mqlKeypair.cacheUserID = k.UserID
+		mqlKeypair.cacheUserID = keypairOwnerID(k, c.UserID())
 		out = append(out, mqlKeypair)
 	}
 	return out, nil
+}
+
+// keypairMicroversion is the Nova microversion for keypair listing. Nova
+// returns the keypair type only from 2.2 on; below 2.35, where the list starts
+// to paginate, the response stays a single page.
+const keypairMicroversion = "2.2"
+
+// listKeypairs lists the caller's keypairs at keypairMicroversion. The shared
+// compute client pins no microversion, so Nova would answer at 2.1 and leave
+// the type out.
+func listKeypairs(ctx context.Context, client *gophercloud.ServiceClient) ([]keypairs.KeyPair, error) {
+	kc := *client
+	kc.Microversion = keypairMicroversion
+	pages, err := keypairs.List(&kc, keypairs.ListOpts{}).AllPages(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return keypairs.ExtractKeyPairs(pages)
+}
+
+// keypairOwnerID returns the user that owns a listed keypair. Nova's list
+// response carries no user_id at any microversion; a list request that names
+// no user returns the keypairs of the token's user, so that user owns them.
+func keypairOwnerID(k keypairs.KeyPair, tokenUserID string) string {
+	if k.UserID != "" {
+		return k.UserID
+	}
+	return tokenUserID
 }
 
 func (r *mqlOpenstackComputeKeypair) user() (*mqlOpenstackUser, error) {
@@ -602,15 +620,11 @@ func (o *mqlOpenstack) serverGroups() ([]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	pages, err := servergroups.List(client, servergroups.ListOpts{}).AllPages(ctx())
+	items, err := listServerGroups(ctx(), client)
 	if err != nil {
 		if translateOpenstackError(err) == nil {
 			return []any{}, nil
 		}
-		return nil, err
-	}
-	items, err := servergroups.ExtractServerGroups(pages)
-	if err != nil {
 		return nil, err
 	}
 
@@ -633,6 +647,23 @@ func (o *mqlOpenstack) serverGroups() ([]any, error) {
 		out = append(out, mqlServerGroup)
 	}
 	return out, nil
+}
+
+// serverGroupMicroversion is the Nova microversion for server group listing.
+// Nova returns project_id and user_id only from 2.13 on; from 2.64 policies
+// and metadata give way to a single policy, so the list stays below that.
+const serverGroupMicroversion = "2.13"
+
+// listServerGroups lists server groups at serverGroupMicroversion without
+// pinning the shared compute client.
+func listServerGroups(ctx context.Context, client *gophercloud.ServiceClient) ([]servergroups.ServerGroup, error) {
+	sc := *client
+	sc.Microversion = serverGroupMicroversion
+	pages, err := servergroups.List(&sc, servergroups.ListOpts{}).AllPages(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return servergroups.ExtractServerGroups(pages)
 }
 
 func (r *mqlOpenstackComputeServerGroup) project() (*mqlOpenstackProject, error) {
@@ -754,7 +785,7 @@ func (o *mqlOpenstack) hypervisors() ([]any, error) {
 			"freeDiskGb":      llx.IntData(int64(h.FreeDiskGB)),
 			"runningVms":      llx.IntData(int64(h.RunningVMs)),
 			"currentWorkload": llx.IntData(int64(h.CurrentWorkload)),
-			"cpuInfo":         llx.DictData(cpuInfoDict(h.CPUInfo)),
+			"cpuInfo":         dictData(cpuInfoDict(h.CPUInfo)),
 		})
 		if err != nil {
 			return nil, err

@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -148,7 +148,17 @@ func dlpWorkload(m map[string]any) string {
 // string or as the legacy "/Date(milliseconds)/" form.
 func dlpTime(m map[string]any, key string) *time.Time {
 	s, ok := m[key].(string)
-	if !ok || s == "" {
+	if !ok {
+		return nil
+	}
+	return parseExchangeTime(s)
+}
+
+// parseExchangeTime parses a timestamp that PowerShell or the Exchange admin
+// API may emit either as an ISO 8601 string or as the legacy
+// "/Date(milliseconds)/" form. It returns nil for an empty or unparseable value.
+func parseExchangeTime(s string) *time.Time {
+	if s == "" {
 		return nil
 	}
 

@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -103,7 +103,7 @@ func (r *mqlGoose) extensions() ([]any, error) {
 	var result []any
 	for name, ext := range config.Extensions {
 		res, err := NewResource(r.MqlRuntime, "goose.extension", map[string]*llx.RawData{
-			"__id":        llx.StringData("goose.extension/" + name),
+			"__id":        llx.StringData(aiChildID("goose.extension", r.ConfigPath.Data, name)),
 			"name":        llx.StringData(name),
 			"enabled":     llx.BoolData(ext.Enabled),
 			"type":        llx.StringData(ext.Type),

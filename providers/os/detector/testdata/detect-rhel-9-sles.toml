@@ -1,0 +1,18 @@
+# SUSE Liberty Linux 9 (formerly SLES Expanded Support).
+# /etc/redhat-release is from the sll-release-9.0-2.17.el9 record in
+# uyuni-project/uyuni, java/core/src/test/resources/com/suse/manager/reactor/rhel_minion_test_data.json
+# No /etc/os-release: we have no real sample of it.
+
+[commands."uname -s"]
+stdout = "Linux"
+
+[commands."uname -m"]
+stdout = "x86_64"
+
+[files."/etc/redhat-release"]
+content = """
+Red Hat Enterprise Linux release 9.0 (Plow)
+# This is a "SUSE Liberty Linux 9.0"
+# The above "Red Hat Enterprise Linux Server" string is only used to
+# keep software compatibility.
+"""

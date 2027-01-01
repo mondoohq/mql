@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package provider
@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -112,9 +113,11 @@ func (s *Service) ParseCLI(req *plugin.ParseCLIReq) (*plugin.ParseCLIRes, error)
 	// ^^ snapshot and instance flags
 
 	// these flags are currently only used for the instance sub-command
-	var createSnapshot string
-	if x, ok := flags["create-snapshot"]; ok && len(x.Value) != 0 {
-		createSnapshot = string(x.Value)
+	createSnapshot := false
+	if x, ok := flags["create-snapshot"]; ok {
+		if b, isBool := x.RawData().Value.(bool); isBool {
+			createSnapshot = b
+		}
 	}
 	// ^^ instance flags
 
@@ -175,7 +178,7 @@ func (s *Service) ParseCLI(req *plugin.ParseCLIReq) (*plugin.ParseCLIRes, error)
 		conf.Options["type"] = "instance"
 		conf.Options["project-id"] = projectId
 		conf.Options["zone"] = zone
-		conf.Options["create-snapshot"] = createSnapshot
+		conf.Options["create-snapshot"] = strconv.FormatBool(createSnapshot)
 		conf.Type = string(gcpinstancesnapshot.SnapshotConnectionType)
 		conf.Discover = nil
 	}
@@ -279,6 +282,10 @@ func (s *Service) connect(req *plugin.ConnectReq, callback plugin.ProviderCallba
 	asset := req.Asset
 	conf := asset.Connections[0]
 
+	// Looked up before AddRuntime, which can hold the runtimes lock while it
+	// runs the callback.
+	parent := s.parentConnection(conf)
+
 	runtime, err := s.AddRuntime(conf, func(connId uint32) (*plugin.Runtime, error) {
 		var conn shared.GcpConnection
 		var err error
@@ -290,7 +297,12 @@ func (s *Service) connect(req *plugin.ConnectReq, callback plugin.ProviderCallba
 			conf.Type = "filesystem"
 			conn, err = gcpinstancesnapshot.NewGcpSnapshotConnection(connId, conf, asset)
 		default:
-			conn, err = connection.NewGcpConnection(connId, asset, conf)
+			var gcpConn *connection.GcpConnection
+			gcpConn, err = connection.NewGcpConnection(connId, asset, conf)
+			if err == nil {
+				gcpConn.ShareAuth(parent)
+				conn = gcpConn
+			}
 		}
 
 		if err != nil {
@@ -334,6 +346,20 @@ func (s *Service) connect(req *plugin.ConnectReq, callback plugin.ProviderCallba
 	}
 
 	return runtime.Connection.(shared.GcpConnection), nil
+}
+
+// parentConnection returns the GCP API connection the asset was discovered
+// from, or nil.
+func (s *Service) parentConnection(conf *inventory.Config) *connection.GcpConnection {
+	if conf.ParentConnectionId == 0 {
+		return nil
+	}
+	runtime, err := s.GetRuntime(conf.ParentConnectionId)
+	if err != nil {
+		return nil
+	}
+	conn, _ := runtime.Connection.(*connection.GcpConnection)
+	return conn
 }
 
 func (s *Service) discover(conn shared.GcpConnection) (*inventory.Inventory, error) {

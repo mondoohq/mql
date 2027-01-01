@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -564,6 +564,23 @@ func (p *mqlOsBase) uptime() (*time.Time, error) {
 
 func (p *mqlOsBase) updates() ([]any, error) {
 	return listOsUpdates(p.MqlRuntime)
+}
+
+func (p *mqlOsBase) updatesMetadataAge() (*time.Time, error) {
+	conn := p.MqlRuntime.Connection.(shared.Connection)
+	if !conn.Capabilities().Has(shared.Capability_RunCommand) {
+		p.UpdatesMetadataAge.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	refreshed, err := updates.MetadataRefreshed(conn)
+	if err != nil {
+		return nil, err
+	}
+	if refreshed == nil {
+		p.UpdatesMetadataAge.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return lastUpdateAge(*refreshed), nil
 }
 
 func (s *mqlOsBase) hostname() (string, error) {

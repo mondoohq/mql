@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -51,14 +51,21 @@ type vsCodeEditor struct {
 	id   string // Editor identifier used in the PURL editor qualifier
 }
 
-// VS Code extension directories relative to user home (same across platforms)
+// VS Code extension directories relative to user home (same across platforms).
+// The *-server directories hold the extensions a remote session (Remote-SSH,
+// WSL, dev tunnels) installs on the host it connects to. They come from the
+// client's marketplace, so they share its PURL editor qualifier.
 var vsCodeEditors = []vsCodeEditor{
 	{".vscode/extensions", "Visual Studio Code", "vscode"},
+	{".vscode-server/extensions", "Visual Studio Code Server", "vscode"},
 	{".vscode-insiders/extensions", "Visual Studio Code Insiders", "vscode-insiders"},
+	{".vscode-server-insiders/extensions", "Visual Studio Code Insiders Server", "vscode-insiders"},
 	{".vscode-oss/extensions", "VSCodium", "vscodium"},
 	{".cursor/extensions", "Cursor", "cursor"},
+	{".cursor-server/extensions", "Cursor Server", "cursor"},
 	{".antigravity/extensions", "Antigravity", "antigravity"},
 	{".windsurf/extensions", "Windsurf", "windsurf"},
+	{".windsurf-server/extensions", "Windsurf Server", "windsurf"},
 	{".breezell-editor/extensions", "Breezell", "breezell"},
 	{".positron/extensions", "Positron", "positron"},
 	{".kiro/extensions", "Kiro", "kiro"},
@@ -202,13 +209,9 @@ func (c *mqlVscode) extensions() ([]any, error) {
 				continue
 			}
 
+			obsolete := readVSCodeObsolete(afs, filepath.Join(extensionsDir, vscodeObsoleteFile))
 			for _, entry := range entries {
-				if !entry.IsDir() {
-					continue
-				}
-
-				// Skip .obsolete directory
-				if entry.Name() == ".obsolete" {
+				if !entry.IsDir() || skipVSCodeExtensionDir(entry.Name(), obsolete) {
 					continue
 				}
 
@@ -297,6 +300,42 @@ func vscodeEditorID(name string) string {
 		}
 	}
 	return ""
+}
+
+// vscodeObsoleteFile is the file in an extensions directory where VS Code
+// lists the extension directories it has uninstalled or replaced with a newer
+// version, as {"<dir>": true}. VS Code deletes them on its next start, so
+// until then the old version's files are still on disk.
+const vscodeObsoleteFile = ".obsolete"
+
+// readVSCodeObsolete returns the directory names an extensions directory's
+// .obsolete file lists. A missing or unparsable file lists nothing.
+func readVSCodeObsolete(afs *afero.Afero, path string) map[string]bool {
+	data, err := readBoundedRegularFile(afs, path, maxExtensionManifestSize)
+	if err != nil {
+		if !os.IsNotExist(err) {
+			log.Debug().Err(err).Str("path", path).Msg("cannot read VS Code obsolete extensions list")
+		}
+		return nil
+	}
+	return parseVSCodeObsolete(data)
+}
+
+func parseVSCodeObsolete(data []byte) map[string]bool {
+	var entries map[string]bool
+	if err := json.Unmarshal(data, &entries); err != nil {
+		log.Debug().Err(err).Msg("cannot parse VS Code obsolete extensions list")
+		return nil
+	}
+	return entries
+}
+
+// skipVSCodeExtensionDir reports whether a directory in an extensions
+// directory holds no installed extension: one VS Code lists as obsolete, or
+// a hidden directory, which is where VS Code extracts a download before it
+// moves it into place.
+func skipVSCodeExtensionDir(name string, obsolete map[string]bool) bool {
+	return strings.HasPrefix(name, ".") || obsolete[name]
 }
 
 // readVSCodePackageJSON reads and parses a VS Code extension package.json file

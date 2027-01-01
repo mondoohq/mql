@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 import core
@@ -47,12 +47,29 @@ mikrotik @root {
   snmp() mikrotik.snmp
   // Network interfaces configured on the device
   interfaces() []mikrotik.interface
+  // Interface lists that firewall rules and services refer to by name
+  //
+  // The predefined lists and the ones the operator defined, such as WAN and
+  // LAN. For example
+  // `mikrotik.interfaceLists.where(name == "WAN") { members { interface } }`.
+  // Empty on RouterOS releases without interface lists.
+  interfaceLists() []mikrotik.interface.list
   // Bridge interfaces
   bridges() []mikrotik.interface.bridge
   // VLAN interfaces
   vlans() []mikrotik.interface.vlan
   // WiFi interfaces, from the RouterOS 7 /interface/wifi subsystem
   wifiInterfaces() []mikrotik.interface.wifi
+  // WireGuard interfaces
+  //
+  // Every interface in `/interface/wireguard`, with its listen port and
+  // public key. Empty on RouterOS 6, which has no WireGuard support.
+  wireguardInterfaces() []mikrotik.interface.wireguard
+  // WireGuard peers across all interfaces
+  //
+  // Every peer in `/interface/wireguard/peers`, for example
+  // `mikrotik.wireguardPeers.where(disabled == false).all(hasPresharedKey)`.
+  wireguardPeers() []mikrotik.interface.wireguard.peer
   // IPv4 addresses assigned to interfaces
   ipAddresses() []mikrotik.ip.address
   // IPv6 addresses assigned to interfaces
@@ -79,6 +96,12 @@ mikrotik @root {
   users() []mikrotik.user
   // User permission groups
   userGroups() []mikrotik.userGroup
+  // SSH public keys imported for local users
+  //
+  // Every key in `/user/ssh-keys`, across all users, with its key type and
+  // size, for example
+  // `mikrotik.userSshKeys.all(keyType == "ed25519" || bits >= 3072)`.
+  userSshKeys() []mikrotik.user.sshKey
   // IPv4 firewall mangle rules
   mangleRules() []mikrotik.ip.firewall.mangle
   // IPv4 firewall raw rules, evaluated before connection tracking
@@ -333,6 +356,9 @@ mikrotik.interface @defaults("name type running") {
   // For example ether, wlan, bridge, vlan, bond, or pppoe-out.
   type string
   // Configured maximum transmission unit in bytes
+  //
+  // Null when the MTU is set to auto, as on a bridge. actualMtu holds the
+  // effective value.
   mtu int
   // Currently effective MTU in bytes
   actualMtu int
@@ -380,6 +406,51 @@ mikrotik.interface @defaults("name type running") {
   ipv6Addresses() []mikrotik.ipv6.address
 }
 
+// MikroTik interface list
+private mikrotik.interface.list @defaults("name builtin dynamic") {
+  // Interface list name
+  name string
+  // Whether this is one of the lists RouterOS predefines
+  //
+  // The predefined lists are all, none, dynamic, and static.
+  builtin bool
+  // Whether the list was created dynamically
+  dynamic bool
+  // Optional comment attached to the list
+  comment string
+  // Lists whose members this list also contains
+  //
+  // RouterOS adds the members of the included lists, then removes those of the
+  // excluded lists, then adds the list's own `members`. A deleted list is left
+  // out. Null when the device does not report the setting.
+  includedLists() []mikrotik.interface.list
+  // Lists whose members are removed from this list
+  //
+  // A deleted list is left out. Null when the device does not report the setting.
+  excludedLists() []mikrotik.interface.list
+  // Members configured on this list
+  //
+  // The entries in `/interface/list/member` that name this list. Interfaces
+  // that belong to the list only through `includedLists`, and those RouterOS
+  // places in a predefined list, have no entry.
+  members() []mikrotik.interface.list.member
+}
+
+// Member entry of a MikroTik interface list
+private mikrotik.interface.list.member @defaults("interface.name disabled dynamic") {
+  // Whether the entry is disabled
+  disabled bool
+  // Whether the entry was added dynamically rather than configured
+  dynamic bool
+  // Optional comment attached to the entry
+  comment string
+  // Interface the entry adds to the list
+  //
+  // A bridge stands for itself, not for its ports. Null when the entry names an
+  // interface the device no longer has.
+  interface() mikrotik.interface
+}
+
 // MikroTik bridge interface
 //
 // Bridge interface, as listed by `/interface/bridge/print`. The `name` field
@@ -403,6 +474,8 @@ mikrotik.interface.bridge @defaults("name protocolMode vlanFiltering") {
   // Whether DHCP snooping is enabled
   dhcpSnooping bool
   // Configured MTU in bytes
+  //
+  // Null when the MTU is set to auto. actualMtu holds the effective value.
   mtu int
   // Currently effective MTU in bytes
   actualMtu int
@@ -450,6 +523,89 @@ mikrotik.interface.vlan @defaults("name vlanId running") {
   interface() mikrotik.interface
 }
 
+// MikroTik WireGuard interface
+//
+// WireGuard tunnel interface, as listed by `/interface/wireguard/print`. The
+// `name` field selects the interface and exposes the UDP port it listens on,
+// its Curve25519 public key, its MTU, and whether it is running. `peers`
+// lists the peers that may connect through it. The interface's private key
+// is never read.
+mikrotik.interface.wireguard @defaults("name listenPort running disabled") {
+  // Interface name
+  name string
+  // UDP port the interface listens on
+  listenPort int
+  // Curve25519 public key of the interface, base64-encoded
+  publicKey string
+  // Maximum transmission unit
+  mtu int
+  // Whether the interface is running
+  running bool
+  // Whether the interface is disabled
+  disabled bool
+  // Optional comment attached to the interface
+  comment string
+  // Peers configured on the interface
+  peers() []mikrotik.interface.wireguard.peer
+}
+
+// MikroTik WireGuard peer
+//
+// Remote peer of a WireGuard interface, as listed by
+// `/interface/wireguard/peers/print`. The handshake is an X25519 key exchange,
+// so the only protection against a future quantum attacker who recorded the
+// traffic is the optional preshared key mixed into it: `hasPresharedKey`
+// reports whether one is set. `hasPrivateKey` reports that the device stores
+// the peer's own private key, which RouterOS does when it generates the client
+// configuration. Neither key is ever read. `allowedAddress` lists the
+// prefixes the peer may send from, and `interface` resolves the WireGuard
+// interface the peer belongs to.
+mikrotik.interface.wireguard.peer @defaults("name publicKey hasPresharedKey disabled") {
+  // Peer name
+  //
+  // Null on RouterOS releases that do not name peers.
+  name string
+  // Curve25519 public key of the peer, base64-encoded
+  publicKey string
+  // Whether a preshared key is set for the peer
+  //
+  // The key itself is never read or exposed.
+  hasPresharedKey bool
+  // Whether the device stores the peer's private key
+  //
+  // The key itself is never read or exposed. Null on RouterOS releases that
+  // cannot generate client configurations.
+  hasPrivateKey bool
+  // Address the device sends handshakes to
+  //
+  // An IP address or host name. Empty when the device only answers the peer.
+  endpointAddress string
+  // UDP port the device sends handshakes to
+  //
+  // 0 when no endpoint is set.
+  endpointPort int
+  // Prefixes the peer may send from and that are routed to it
+  //
+  // For example 10.10.0.2/32. 0.0.0.0/0 sends all traffic through the peer.
+  allowedAddress []string
+  // Interval between keepalive packets
+  //
+  // Formatted as a RouterOS duration, for example 25s. Null when keepalives
+  // are off.
+  persistentKeepalive string
+  // Whether the peer is disabled
+  disabled bool
+  // Whether the peer was added dynamically rather than configured
+  dynamic bool
+  // Optional comment attached to the peer
+  comment string
+  // WireGuard interface the peer belongs to
+  //
+  // Null when the peer names an interface that is no longer in the interface
+  // list.
+  interface() mikrotik.interface.wireguard
+}
+
 // MikroTik WiFi interface
 //
 // WiFi interface managed by the RouterOS 7 `wifi` subsystem (formerly
@@ -492,6 +648,31 @@ mikrotik.interface.wifi @defaults("name ssid channelBand disabled") {
   // wpa2-psk (wpa-psk and wpa2-psk in station modes), an EAP username and
   // password add wpa-eap and wpa2-eap, and an empty list means an open network.
   authenticationTypes() []string
+  // Effective unicast (pairwise) ciphers
+  //
+  // One or more of tkip, ccmp, gcmp, ccmp-256, or gcmp-256, from
+  // security.encryption, resolved in the same order as authenticationTypes.
+  // Defaults to ccmp when no level sets it.
+  encryption() []string
+  // Effective multicast (group) cipher
+  //
+  // One of tkip, ccmp, gcmp, ccmp-256, or gcmp-256, from
+  // security.group-encryption, resolved in the same order as
+  // authenticationTypes. Defaults to ccmp when no level sets it.
+  groupEncryption() string
+  // Effective cipher for protected management frames
+  //
+  // One of cmac, gmac, cmac-256, or gmac-256, from
+  // security.management-encryption, resolved in the same order as
+  // authenticationTypes. Defaults to cmac when no level sets it.
+  managementEncryption() string
+  // Configured 802.11w management frame protection
+  //
+  // One of disabled, allowed, or required, from
+  // security.management-protection, resolved in the same order as
+  // authenticationTypes. Null when no level sets it: RouterOS then derives it
+  // from the authentication types (WPA2 allows it, WPA3 requires it).
+  managementProtection() string
   // Whether the interface is currently running
   running bool
   // Whether the interface is disabled
@@ -954,6 +1135,47 @@ mikrotik.user @defaults("name group disabled") {
   inactivityTimeout string
   // Permission group the user belongs to
   userGroup() mikrotik.userGroup
+  // SSH public keys the user can log in with
+  //
+  // The keys imported for this user in `/user/ssh-keys`. Empty when the user
+  // has no SSH key.
+  sshKeys() []mikrotik.user.sshKey
+}
+
+// MikroTik user SSH public key
+//
+// Public key a local user can authenticate to the SSH server with, as listed
+// by `/user/ssh-keys/print`. RouterOS reports the key's type, size,
+// fingerprint, and owner label, not the key itself. `keyType` and `bits` show
+// which accounts still log in with short RSA keys, and `user` resolves the
+// account the key belongs to.
+mikrotik.user.sshKey @defaults("keyType bits keyOwner") {
+  // Key type
+  //
+  // For example rsa or ed25519. RouterOS 7 accepts RSA and Ed25519 user keys
+  // and rejects ECDSA ones on import. Null when the device does not report a
+  // key type, as older RouterOS releases that accept only RSA keys do not.
+  keyType string
+  // Key size in bits
+  //
+  // The modulus size for RSA keys. Ed25519 keys report 256.
+  bits int
+  // Owner label of the key
+  //
+  // The comment that followed the key in the imported public key file, often
+  // naming the person or host the key belongs to. Empty when the key had no
+  // comment.
+  keyOwner string
+  // SHA-256 fingerprint of the key
+  //
+  // For example `SHA256:ofCY4DXPR8ZRXg9zLo/ldTHbsgvWpWIbxf4rMqvF7g0=`.
+  // RouterOS keeps the trailing base64 padding that `ssh-keygen -l` drops.
+  // Null when the device does not report it.
+  fingerprint string
+  // Local user the key belongs to
+  //
+  // Null when the key names a user that is no longer in the user list.
+  user() mikrotik.user
 }
 
 // MikroTik user permission group
@@ -1368,8 +1590,10 @@ mikrotik.ipv6.firewall.nat @defaults("chain action disabled") {
 // RouterOS default, which leaves SHA1, CBC mode ciphers, and 1024-bit
 // Diffie-Hellman acceptable; `allowNoneCrypto` permits an entirely unencrypted
 // session on releases that still have that setting; `passwordAuthentication`
-// controls when password login is offered; `hostKeySize` and `hostKeyType` describe the key the server presents;
-// and `forwardingEnabled` controls whether the server will tunnel other traffic
+// controls when password login is offered; `publickeyAuthenticationOptions`
+// sets whether a FIDO security key login must prove a touch or a verified user;
+// `hostKeySize` and `hostKeyType` describe the key the server presents; and
+// `forwardingEnabled` controls whether the server will tunnel other traffic
 // for a logged-in client.
 mikrotik.ssh @defaults("strongCrypto passwordAuthentication hostKeyType hostKeySize") {
   // Whether only strong ciphers, MACs, and key exchange groups are accepted
@@ -1384,10 +1608,14 @@ mikrotik.ssh @defaults("strongCrypto passwordAuthentication hostKeyType hostKeyS
   // the `allow-none-crypto` setting, such as RouterOS 7.23.2 and 7.25.1.
   allowNoneCrypto bool
   // Size of the server host key in bits
+  //
+  // For an RSA key, the configured `host-key-size`. For an ed25519 key, 256.
+  // For an ECDSA key, the size of its curve, for example 384 for secp384r1.
   hostKeySize int
   // Algorithm of the server host key
   //
-  // For example rsa, ed25519, or ecdsa.
+  // One of rsa, ed25519, secp256r1, secp384r1, or secp521r1. The secp values
+  // are ECDSA keys named by their curve.
   hostKeyType string
   // Whether the server tunnels other connections for a logged-in client
   //
@@ -1406,9 +1634,18 @@ mikrotik.ssh @defaults("strongCrypto passwordAuthentication hostKeyType hostKeyS
   passwordAuthentication string
   // Ciphers the server offers
   //
-  // Null on RouterOS versions that do not expose cipher selection through this
-  // menu, in which case the offered set follows from strongCrypto.
+  // For example aes-gcm, aes-ctr, aes-cbc, 3des-cbc, null, or auto. `auto`,
+  // the default, leaves the set to the server, where it follows from
+  // strongCrypto. `null` accepts a session with no encryption. Null on RouterOS
+  // versions that do not expose cipher selection through this menu.
   ciphers []string
+  // Extra proof required with a FIDO security key login
+  //
+  // One of none, touch-required, or verify-required. touch-required accepts a
+  // security key signature only when it attests that a user touched the key,
+  // and verify-required only when it attests that the user was verified, for
+  // example with a PIN. Null on releases that predate the setting.
+  publickeyAuthenticationOptions string
 }
 
 // MikroTik certificate
@@ -1441,8 +1678,13 @@ mikrotik.certificate @defaults("name commonName invalidAfter expired") {
   keyType string
   // Public key size in bits
   //
-  // A size of 1024 or below is too weak for TLS use.
+  // For an EC key, the size of its curve, for example 384 for secp384r1. An
+  // RSA key of 1024 bits or below is too weak for TLS use.
   keySize int
+  // Elliptic curve of the public key
+  //
+  // For example prime256v1, secp384r1, or secp521r1. Null for an RSA key.
+  keyCurve string
   // Signature digest algorithm
   //
   // For example sha256, sha1, or md5.
@@ -1464,8 +1706,9 @@ mikrotik.certificate @defaults("name commonName invalidAfter expired") {
   expired bool
   // Whether the certificate was issued by its own subject
   //
-  // Compares the common name carried in issuer against commonName. Null when
-  // either value is missing.
+  // Compares the common name carried in issuer against commonName. For a
+  // certificate made on the device, which names no issuer, the CA that signed
+  // it decides. Null when neither is known.
   selfSigned bool
   // Whether the device holds the matching private key
   //
@@ -1717,6 +1960,8 @@ mikrotik.interface.l2tpServer @defaults("enabled useIpsec authentication") {
   // Format the caller ID is reported in
   callerIdType string
   // Maximum number of concurrent sessions
+  //
+  // Null when the server allows an unlimited number of sessions.
   maxSessions int
   // L2TP protocol version the server accepts
   acceptProtoVersion string

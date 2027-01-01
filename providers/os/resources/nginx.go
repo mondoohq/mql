@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -23,6 +23,7 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/util/convert"
 	"go.mondoo.com/mql/providers/os/connection/shared"
 	"go.mondoo.com/mql/providers/os/resources/nginx"
+	"go.mondoo.com/mql/providers/os/resources/serverlaunch"
 	"go.mondoo.com/mql/types"
 )
 
@@ -35,6 +36,10 @@ var nginxVersionBinaries = []string{
 	"/usr/local/sbin/nginx",
 	"/usr/local/bin/nginx",
 	"/usr/bin/nginx",
+	// Homebrew on Apple Silicon; on Intel it links /usr/local/bin/nginx.
+	"/opt/homebrew/bin/nginx",
+	// The AIX Toolbox, not on the PATH of a scan.
+	"/opt/freeware/sbin/nginx",
 }
 
 var nginxVersionTag = []byte("nginx/")
@@ -74,22 +79,13 @@ func (n *mqlNginx) modules() ([]any, error) {
 	conn := n.MqlRuntime.Connection.(shared.Connection)
 
 	// Modules require "nginx -V" output (configure arguments are not in the binary).
-	cmd, err := conn.RunCommand("nginx -V 2>&1")
-	if err != nil {
-		n.Modules = plugin.TValue[[]any]{State: plugin.StateIsSet | plugin.StateIsNull}
-		return nil, nil
-	}
-	if cmd.ExitStatus != 0 {
+	data := n.installedBuildOutput(conn)
+	if data == "" {
 		n.Modules = plugin.TValue[[]any]{State: plugin.StateIsSet | plugin.StateIsNull}
 		return nil, nil
 	}
 
-	data, err := io.ReadAll(cmd.Stdout)
-	if err != nil {
-		return nil, err
-	}
-
-	configured, _ := parseNginxConfigureModules(string(data))
+	configured, _ := parseNginxConfigureModules(data)
 
 	// A dynamic module only runs when the configuration loads it. Debian 9
 	// to 11 build theirs out of tree, so nginx -V does not list them as
@@ -302,11 +298,53 @@ type nginxLaunch struct {
 func (n *mqlNginx) launchInfo() nginxLaunch {
 	n.launchOnce.Do(func() {
 		conn := n.MqlRuntime.Connection.(shared.Connection)
-		n.launch = resolveNginxLaunch(&afero.Afero{Fs: conn.FileSystem()}, func(bin string) string {
+		afs := &afero.Afero{Fs: conn.FileSystem()}
+		n.launch = resolveNginxLaunch(afs, func(bin string) string {
+			if bin == "nginx" {
+				return n.installedBuildOutput(conn)
+			}
 			return nginxBuildOutput(conn, bin)
-		}, nginxConfPath(conn))
+		}, nginxConfPath(conn), func() []serverlaunch.Process {
+			// Where /proc has command lines, the pid files above are how a
+			// master is found, as before.
+			if isWindowsAsset(conn) || hasProcfsCmdlines(afs) {
+				return nil
+			}
+			return psProcesses(n.MqlRuntime, conn)
+		}, func(pid int, bin string) (bool, bool) {
+			uid, ok := processUID(n.MqlRuntime, afs, pid)
+			if !ok || !trustedServerProcess(n.MqlRuntime, conn, uid, bin) {
+				return false, false
+			}
+			return true, runnableServerBinary(n.MqlRuntime, conn, bin)
+		})
 	})
 	return n.launch
+}
+
+// installedBuildOutput returns the output of `nginx -V` for the nginx on the
+// PATH, or else for the first of nginxVersionBinaries the scan may run (see
+// runnableServerBinary): the AIX Toolbox's /opt/freeware/sbin/nginx is not on
+// the PATH. It returns "" when there is none.
+func (n *mqlNginx) installedBuildOutput(conn shared.Connection) string {
+	return installedNginxBuildOutput(conn, func(bin string) bool {
+		return runnableServerBinary(n.MqlRuntime, conn, bin)
+	})
+}
+
+func installedNginxBuildOutput(conn shared.Connection, runnable func(bin string) bool) string {
+	if out := nginxBuildOutput(conn, "nginx"); out != "" {
+		return out
+	}
+	for _, bin := range nginxVersionBinaries {
+		if _, err := conn.FileInfo(bin); err != nil || !runnable(bin) {
+			continue
+		}
+		if out := nginxBuildOutput(conn, bin); out != "" {
+			return out
+		}
+	}
+	return ""
 }
 
 // nginxBuildOutput returns the output of `<bin> -V`, or "" when it can't run.
@@ -327,7 +365,13 @@ func nginxBuildOutput(conn shared.Connection, bin string) string {
 // with, resolved against its -p prefix, plus its -g directives. Without a
 // running master it is the conf path of the nginx binary on the PATH, and
 // without that the platform default. buildOutput returns `<bin> -V` output.
-func resolveNginxLaunch(afs *afero.Afero, buildOutput func(bin string) string, platformDefault string) nginxLaunch {
+// processes lists the running processes where a pid file cannot be followed
+// to a command line (macOS has no /proc); it may be nil. trusted reports
+// whether the master's command line may be acted on, its -c and -g deciding
+// the configuration (see trustedServerProcess), and whether its binary may be
+// run for -V (see runnableServerBinary). A master it refuses is treated as
+// not running.
+func resolveNginxLaunch(afs *afero.Afero, buildOutput func(bin string) string, platformDefault string, processes func() []serverlaunch.Process, trusted func(pid int, bin string) (act, run bool)) nginxLaunch {
 	build, built := nginx.ParseBuildInfo(buildOutput("nginx"))
 
 	conf := platformDefault
@@ -346,16 +390,31 @@ func resolveNginxLaunch(afs *afero.Afero, buildOutput func(bin string) string, p
 	}
 	pidFiles = append(pidFiles, nginxPidFiles...)
 
-	la, running := nginxMasterArgs(afs, pidFiles)
+	pid, la, running := nginxMasterArgs(afs, pidFiles)
+	if !running && processes != nil {
+		pid, la, running = nginxMasterFromProcesses(processes())
+	}
+	runnable := false
+	if running {
+		if trusted == nil {
+			running = false
+		} else {
+			running, runnable = trusted(pid, la.Binary)
+		}
+	}
 	if !running {
 		return nginxLaunch{conf: conf}
 	}
 
 	// The master may run another binary than the one on the PATH, built
-	// with other paths.
+	// with other paths. It is asked only when the scan may run it; otherwise
+	// the PATH's build may describe another binary and is not used either.
 	if path.IsAbs(la.Binary) {
-		if b, ok := nginx.ParseBuildInfo(buildOutput(la.Binary)); ok {
-			build, built = b, true
+		built = false
+		if runnable {
+			if b, ok := nginx.ParseBuildInfo(buildOutput(la.Binary)); ok {
+				build, built = b, true
+			}
 		}
 	}
 	switch {
@@ -391,7 +450,7 @@ func nginxPidDirective(afs *afero.Afero, confPath string) string {
 // nginxMasterArgs reads the command line of the nginx master whose pid is in
 // the first of pidFiles that names a running nginx. running is false when
 // none does.
-func nginxMasterArgs(afs *afero.Afero, pidFiles []string) (nginx.LaunchArgs, bool) {
+func nginxMasterArgs(afs *afero.Afero, pidFiles []string) (int, nginx.LaunchArgs, bool) {
 	seen := map[string]bool{}
 	for _, pidFile := range pidFiles {
 		if seen[pidFile] {
@@ -403,7 +462,8 @@ func nginxMasterArgs(afs *afero.Afero, pidFiles []string) (nginx.LaunchArgs, boo
 			continue
 		}
 		pid := strings.TrimSpace(string(data))
-		if _, err := strconv.Atoi(pid); err != nil {
+		n, err := strconv.Atoi(pid)
+		if err != nil {
 			continue
 		}
 		raw, err := afs.ReadFile(path.Join("/proc", pid, "cmdline"))
@@ -411,10 +471,31 @@ func nginxMasterArgs(afs *afero.Afero, pidFiles []string) (nginx.LaunchArgs, boo
 			continue
 		}
 		if la, ok := nginx.ParseProcCmdline(raw); ok {
-			return la, true
+			return n, la, true
 		}
 	}
-	return nginx.LaunchArgs{}, false
+	return 0, nginx.LaunchArgs{}, false
+}
+
+// nginxMasterFromProcesses returns the command line of the nginx master with
+// the lowest pid among procs, as ps lists them: the master's title,
+// "nginx: master process <argv>", split on spaces, which is how
+// nginx.ParseProcCmdline reads it back. Workers carry no arguments and are
+// skipped.
+func nginxMasterFromProcesses(procs []serverlaunch.Process) (int, nginx.LaunchArgs, bool) {
+	best := -1
+	var out nginx.LaunchArgs
+	for _, p := range procs {
+		if len(p.Argv) < 3 || p.Argv[0] != "nginx:" || p.Argv[1] != "master" {
+			continue
+		}
+		la, ok := nginx.ParseProcCmdline([]byte(strings.Join(p.Argv, " ")))
+		if !ok || (best >= 0 && p.Pid > best) {
+			continue
+		}
+		best, out = p.Pid, la
+	}
+	return best, out, best >= 0
 }
 
 // nginxGlobalDirectives returns the -g directives nginx reads as part of the
@@ -439,6 +520,11 @@ func (s *mqlNginxConf) nginxResource() (*mqlNginx, error) {
 }
 
 func nginxConfPath(conn shared.Connection) string {
+	// Homebrew's nginx (--conf-path=<prefix>/etc/nginx/nginx.conf) is not on
+	// the PATH of an SSH or sudo scan, so its build cannot be asked.
+	if p, ok := homebrewConf(conn, "nginx/nginx.conf"); ok {
+		return p
+	}
 	asset := conn.Asset()
 	if asset != nil && asset.Platform != nil {
 		if p, ok := nginxConfPaths[asset.Platform.Name]; ok {

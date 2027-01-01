@@ -1,9 +1,10 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package connection
 
 import (
+	"path/filepath"
 	"testing"
 
 	"github.com/hashicorp/hcl/v2"
@@ -30,7 +31,9 @@ func TestLoadHclBlocks(t *testing.T) {
 	require.NotNil(t, parser)
 	tfVars := tf.TfVars()
 	assert.Equal(t, 2, len(tfVars))
-	assert.Equal(t, 6, len(parser.Files()))
+	// Six files here, five under rawstate (the configurations its fixtures were
+	// applied from).
+	assert.Equal(t, 11, len(parser.Files()))
 }
 
 func TestLoadTfvars(t *testing.T) {
@@ -39,4 +42,18 @@ func TestLoadTfvars(t *testing.T) {
 	err := ReadTfVarsFromFile(path, variables)
 	require.NoError(t, err)
 	assert.Equal(t, 2, len(variables))
+}
+
+// Terraform parses *.tfvars.json as JSON. Parsing it with the native HCL
+// syntax parser yields zero attributes, so the override never applies and every
+// var.* reference silently falls back to the variable block's default.
+func TestReadTfVarsFromJSONFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "terraform.tfvars.json")
+	writeFile(t, path, `{"image_id":"ami-json","acl":"public-read"}`)
+
+	vars := map[string]*hcl.Attribute{}
+	require.NoError(t, ReadTfVarsFromFile(path, vars))
+	require.Len(t, vars, 2, "*.tfvars.json must be parsed as JSON")
+	assert.Contains(t, vars, "image_id")
+	assert.Contains(t, vars, "acl")
 }

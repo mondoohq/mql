@@ -1,9 +1,10 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package connection
 
 import (
+	"context"
 	"database/sql"
 	"database/sql/driver"
 	"fmt"
@@ -15,6 +16,7 @@ import (
 
 	mssql "github.com/microsoft/go-mssqldb"
 	"github.com/microsoft/go-mssqldb/azuread"
+	"github.com/microsoft/go-mssqldb/msdsn"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers-sdk/v1/vault"
@@ -59,12 +61,30 @@ type MssqlConnection struct {
 	client     *sql.DB
 	clientErr  error
 
+	versionOnce sync.Once
+	version     string
+	versionErr  error
+
 	// what the scanning login may see in the catalog views, read once
 	accessOnce sync.Once
 	access     *ServerAccess
 	accessErr  error
 	dbAccessMu sync.Mutex
 	dbAccess   map[string]DatabaseAccess
+
+	// SQL that converts a server-local datetime to UTC, chosen once
+	utcOnce sync.Once
+	utcExpr string
+
+	// TLS session of the most recent handshake, recorded by the
+	// VerifyConnection hook the driver's handshake runs
+	tlsMu      sync.Mutex
+	tlsSession *TLSSession
+
+	// last backups of every database, read once by BackupTimes().
+	backupsOnce sync.Once
+	backups     map[string]BackupTimes
+	backupsErr  error
 }
 
 func NewMssqlConnection(id uint32, asset *inventory.Asset, conf *inventory.Config) (*MssqlConnection, error) {
@@ -181,15 +201,33 @@ func (c *MssqlConnection) Client() (*sql.DB, error) {
 	return c.client, c.clientErr
 }
 
+// Version returns the product version of the instance, read once per
+// connection.
+func (c *MssqlConnection) Version() (string, error) {
+	c.versionOnce.Do(func() {
+		client, err := c.Client()
+		if err != nil {
+			c.versionErr = err
+			return
+		}
+		c.versionErr = client.QueryRowContext(context.Background(),
+			"SELECT CAST(SERVERPROPERTY('ProductVersion') AS NVARCHAR(128))").Scan(&c.version)
+	})
+	return c.version, c.versionErr
+}
+
 func (c *MssqlConnection) dial() (*sql.DB, error) {
 	dsn := c.dsn()
 
 	var connector driver.Connector
 	var err error
 	if c.auth == "azure" {
+		// azuread.NewConnector takes only a DSN and builds its own driver
+		// config, so it offers no place for the TLS session hook. The TLS
+		// session fields read null on this path.
 		connector, err = azuread.NewConnector(dsn)
 	} else {
-		connector, err = mssql.NewConnector(dsn)
+		connector, err = c.connector(dsn)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("failed to build mssql connector: %w", err)
@@ -200,6 +238,29 @@ func (c *MssqlConnection) dial() (*sql.DB, error) {
 	db.SetMaxOpenConns(5)
 	db.SetMaxIdleConns(2)
 	return db, nil
+}
+
+// connector builds the driver connector for a DSN.
+func (c *MssqlConnection) connector(dsn string) (*mssql.Connector, error) {
+	cfg, err := c.driverConfig(dsn)
+	if err != nil {
+		return nil, err
+	}
+	return mssql.NewConnectorConfig(cfg), nil
+}
+
+// driverConfig parses a DSN and sets the TLS session hook on the driver's TLS
+// config. The config is nil when encryption is disabled; the driver then never
+// runs a handshake.
+func (c *MssqlConnection) driverConfig(dsn string) (msdsn.Config, error) {
+	cfg, err := msdsn.Parse(dsn)
+	if err != nil {
+		return cfg, err
+	}
+	if cfg.TLSConfig != nil {
+		cfg.TLSConfig.VerifyConnection = chainVerifyConnection(cfg.TLSConfig.VerifyConnection, c.recordTLSSession)
+	}
+	return cfg, nil
 }
 
 // dsn builds a sqlserver:// DSN from the resolved connection settings.

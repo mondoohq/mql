@@ -1,0 +1,19 @@
+{
+  "data": [
+    {
+      "id": "var-AD4pibb9nxo1468E",
+      "type": "vars",
+      "attributes": {
+        "key": "name",
+        "value": "hello",
+        "description": "some description",
+        "sensitive": false,
+        "category": "terraform",
+        "hcl": false
+      },
+      "relationships": {
+        "configurable": { "data": { "id": "ws-6jrRyVDv1J8zQMB5", "type": "workspaces" } }
+      }
+    }
+  ]
+}

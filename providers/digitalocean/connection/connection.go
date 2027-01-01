@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package connection
@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strings"
 	"sync"
 
 	awsv2 "github.com/aws/aws-sdk-go-v2/aws"
@@ -19,6 +20,10 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/vault"
 	"golang.org/x/oauth2"
 )
+
+// FunctionsAccessKeysEnv holds the Functions namespace access keys, as
+// <key-id>:<secret>, comma-separated.
+const FunctionsAccessKeysEnv = "DIGITALOCEAN_FUNCTIONS_ACCESS_KEYS"
 
 type DigitaloceanConnection struct {
 	plugin.Connection
@@ -34,12 +39,21 @@ type DigitaloceanConnection struct {
 	spacesClients   map[string]*s3.Client
 	spacesClientsMu sync.Mutex
 
+	// functionsAccessKeys maps a Functions namespace access key ID to its
+	// secret, from DIGITALOCEAN_FUNCTIONS_ACCESS_KEYS.
+	functionsAccessKeys map[string]string
+
 	accountUUID     string
+	accountName     string
 	accountUUIDOnce sync.Once
 
 	databaseOptions     DatabaseOptions
 	databaseOptionsErr  error
 	databaseOptionsOnce sync.Once
+
+	projectScope     *ProjectScope
+	projectScopeErr  error
+	projectScopeOnce sync.Once
 }
 
 // AccountUUID returns the owning account's UUID, fetching it once and
@@ -48,13 +62,45 @@ type DigitaloceanConnection struct {
 // single Account.Get round-trip. Returns "" when the token can't read
 // the account.
 func (c *DigitaloceanConnection) AccountUUID() string {
+	c.loadAccount()
+	return c.accountUUID
+}
+
+// AccountName names the account asset, from the same Account.Get round-trip
+// as AccountUUID. Returns "" when the token can't read the account.
+func (c *DigitaloceanConnection) AccountName() string {
+	c.loadAccount()
+	return c.accountName
+}
+
+func (c *DigitaloceanConnection) loadAccount() {
 	c.accountUUIDOnce.Do(func() {
 		acct, _, err := c.client.Account.Get(context.Background())
 		if err == nil && acct != nil {
 			c.accountUUID = acct.UUID
+			c.accountName = accountName(acct)
 		}
 	})
-	return c.accountUUID
+}
+
+// accountName is the name of the team the token belongs to, which is what
+// the DigitalOcean control panel shows as the account context, followed by
+// the start of the team UUID. Every personal account's team is called
+// "My Team", so the name alone tells no two accounts apart. It falls back to
+// the account UUID. The account's own name and email are a person's details,
+// so they are not used.
+func accountName(acct *godo.Account) string {
+	if acct.Team == nil || acct.Team.Name == "" {
+		return acct.UUID
+	}
+	if acct.Team.UUID == "" {
+		return acct.Team.Name
+	}
+	short := acct.Team.UUID
+	if len(short) > 8 {
+		short = short[:8]
+	}
+	return acct.Team.Name + " (" + short + ")"
 }
 
 func NewDigitaloceanConnection(id uint32, asset *inventory.Asset, conf *inventory.Config) (*DigitaloceanConnection, error) {
@@ -64,16 +110,18 @@ func NewDigitaloceanConnection(id uint32, asset *inventory.Asset, conf *inventor
 		asset:      asset,
 	}
 
-	token := os.Getenv("DIGITALOCEAN_TOKEN")
-	if len(conf.Credentials) > 0 {
-		for _, cred := range conf.Credentials {
-			if cred.Type == vault.CredentialType_password {
-				token = string(cred.Secret)
-			}
+	token := ""
+	for _, cred := range conf.Credentials {
+		if cred.Type == vault.CredentialType_password {
+			token = string(cred.Secret)
 		}
 	}
+	token, err := ResolveToken(token, conf.Options[OptionContext])
+	if err != nil {
+		return nil, err
+	}
 	if token == "" {
-		return nil, errors.New("a valid DigitalOcean token is required (set DIGITALOCEAN_TOKEN or use --token)")
+		return nil, errors.New("a valid DigitalOcean token is required (use --token, set DIGITALOCEAN_TOKEN, or log in with `doctl auth init`)")
 	}
 
 	tokenSource := oauth2.StaticTokenSource(&oauth2.Token{AccessToken: token})
@@ -86,6 +134,7 @@ func NewDigitaloceanConnection(id uint32, asset *inventory.Asset, conf *inventor
 	conn.spacesSecret = os.Getenv("DIGITALOCEAN_SPACES_SECRET")
 	conn.spacesRegion = os.Getenv("DIGITALOCEAN_SPACES_REGION")
 	conn.spacesClients = map[string]*s3.Client{}
+	conn.functionsAccessKeys = ParseFunctionsAccessKeys(os.Getenv(FunctionsAccessKeysEnv))
 
 	return conn, nil
 }
@@ -99,6 +148,34 @@ func (c *DigitaloceanConnection) SpacesCredentials() (key, secret string, ok boo
 		return "", "", false
 	}
 	return c.spacesKey, c.spacesSecret, true
+}
+
+// ParseFunctionsAccessKeys reads a comma-separated list of Functions
+// namespace access keys, each written as `<key-id>:<secret>` the way
+// `doctl serverless connect --access-key` takes them. The secret is split
+// off at the first colon. Malformed entries are skipped. With no usable
+// entry it returns nil: no keys are configured.
+func ParseFunctionsAccessKeys(v string) map[string]string {
+	keys := map[string]string{}
+	for _, entry := range strings.Split(v, ",") {
+		id, secret, ok := strings.Cut(strings.TrimSpace(entry), ":")
+		id, secret = strings.TrimSpace(id), strings.TrimSpace(secret)
+		if !ok || id == "" || secret == "" {
+			continue
+		}
+		keys[id] = secret
+	}
+	if len(keys) == 0 {
+		return nil
+	}
+	return keys
+}
+
+// FunctionsAccessKeys returns the configured Functions namespace access
+// keys, by key ID. DigitalOcean shows a key's secret only when the key is
+// created, so the provider cannot read it from the API.
+func (c *DigitaloceanConnection) FunctionsAccessKeys() map[string]string {
+	return c.functionsAccessKeys
 }
 
 // SpacesRegion returns the region the user pinned auditing to via

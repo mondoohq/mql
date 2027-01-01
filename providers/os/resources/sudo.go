@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -53,8 +53,10 @@ func buildSudoVCommand(path string) string {
 }
 
 // buildVisudoCheckCommand returns the shell-safe `<visudo> -c` invocation.
+// visudo prints why it failed on stderr. The sshd of AIX 7.1 drops the
+// stderr of a command that exits that fast, so it goes to stdout.
 func buildVisudoCheckCommand(visudo string) string {
-	return cLocale + shared.ShellEscape(visudo) + " -c"
+	return cLocale + shared.ShellEscape(visudo) + " -c 2>&1"
 }
 
 // mqlSudoInternal caches the parsed `sudo -V` result so the binary is
@@ -67,8 +69,16 @@ type mqlSudoInternal struct {
 	parseEr error
 }
 
+// id keys the instance by the binary it describes, so `sudo` and
+// `sudo(path: ...)` for another binary are separate instances. The default
+// instance resolves its path first and so shares its entry with an
+// explicit `sudo(path: ...)` that names the same binary.
 func (s *mqlSudo) id() (string, error) {
-	return "sudo", nil
+	p := s.GetPath()
+	if p.Error != nil {
+		return "", p.Error
+	}
+	return "sudo\x00" + p.Data, nil
 }
 
 // path locates the sudo binary on the asset. Filesystem probing is
@@ -105,7 +115,12 @@ func lookupSudoViaCommand(conn shared.Connection) string {
 // lookupViaCommand asks the remote shell to resolve a binary on $PATH.
 // `command` is a shell builtin, which sudo cannot run ("sudo: command:
 // command not found"), so the lookup runs in its own shell.
+// Windows has no such shell: the lookup would only start PowerShell to fail,
+// so a Windows asset gets the "not found" answer without running anything.
 func lookupViaCommand(conn shared.Connection, name string) string {
+	if isWindowsAsset(conn) {
+		return ""
+	}
 	cmd, err := conn.RunCommand(lookupViaCommandLine(name))
 	if err != nil || cmd.ExitStatus != 0 || cmd.Stdout == nil {
 		return ""
@@ -384,6 +399,13 @@ func (s *mqlSudo) validate() (*mqlSudoValidation, error) {
 	if strings.Contains(lower, "permission denied") ||
 		strings.Contains(lower, "operation not permitted") ||
 		strings.Contains(lower, "command not found") {
+		s.Validate = plugin.TValue[*mqlSudoValidation]{State: plugin.StateIsSet | plugin.StateIsNull}
+		return nil, nil
+	}
+
+	// A failed run that printed nothing says nothing about the files: an
+	// unreadable /etc/sudoers and a syntax error both print why.
+	if cmd.ExitStatus != 0 && strings.TrimSpace(out) == "" {
 		s.Validate = plugin.TValue[*mqlSudoValidation]{State: plugin.StateIsSet | plugin.StateIsNull}
 		return nil, nil
 	}

@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -8,8 +8,6 @@ import (
 	"maps"
 	"sync"
 
-	betamodels "github.com/microsoftgraph/msgraph-beta-sdk-go/models"
-	betareports "github.com/microsoftgraph/msgraph-beta-sdk-go/reports"
 	"github.com/microsoftgraph/msgraph-sdk-go/models"
 	"github.com/microsoftgraph/msgraph-sdk-go/reports"
 	"go.mondoo.com/mql/providers/ms365/connection"
@@ -18,22 +16,12 @@ import (
 var idxUsersById = &sync.RWMutex{}
 var idxDevicesById = &sync.RWMutex{}
 
-type mfaResp struct {
-	// holds the error if that is what the request returned
-	err    error
-	mfaMap map[string]bool
-}
-
 type mqlMicrosoftInternal struct {
 	permissionIndexer
 	// index users by id
 	idxUsersById map[string]*mqlMicrosoftUser
 	// index devices by id
 	idxDevicesById map[string]*mqlMicrosoftDevice
-	// guards mfaResp; ensures the MFA registration fetch only runs once
-	mfaOnce sync.Once
-	// the response when asking for the user registration details
-	mfaResp mfaResp
 	// guards regDetails; the whole tenant's registration details, fetched once
 	regOnce    sync.Once
 	regDetails map[string]userRegistrationDetail
@@ -62,27 +50,33 @@ type mqlMicrosoftInternal struct {
 	spSignInActivity spSignInActivityCache
 	// per-user licenseDetails, fetched for users whose servicePlans are queried
 	userLicenseDetails userLicenseDetailsCache
+	// the tenant's delegated permission grants, fetched once and indexed by
+	// the client service principal
+	oauthGrants oauthGrantCache
 }
 
 // userBatchCaches holds one cache per per-user field that is resolved through
 // the Graph $batch endpoint. The first accessor of a field triggers a single
 // batched fetch covering every indexed user; the rest read from the cache.
 type userBatchCaches struct {
-	settings       batchFieldCache
-	signInActivity batchFieldCache
-	authMethods    batchFieldCache
-	authRequires   batchFieldCache
-	memberOf       batchFieldCache
-	transitiveOf   batchFieldCache
+	settings          batchFieldCache
+	signInActivity    batchFieldCache
+	authMethods       batchFieldCache
+	authRequires      batchFieldCache
+	identityLifecycle batchFieldCache
+	memberOf          batchFieldCache
+	transitiveOf      batchFieldCache
+	agentParent       batchFieldCache
 }
 
 // spBatchCaches holds one cache per per-service-principal field resolved
 // through the Graph $batch endpoint, working the same way as userBatchCaches.
 type spBatchCaches struct {
-	permissions  batchFieldCache
-	assignments  batchFieldCache
-	memberOf     batchFieldCache
-	transitiveOf batchFieldCache
+	agentLifecycle batchFieldCache
+	permissions    batchFieldCache
+	assignments    batchFieldCache
+	memberOf       batchFieldCache
+	transitiveOf   batchFieldCache
 }
 
 // auditlogBatchCaches holds one cache per per-user audit-log field resolved
@@ -171,53 +165,17 @@ func (a *mqlMicrosoft) indexedUserIDs() []string {
 	return ids
 }
 
-// loadMfaResp lazily fetches user MFA registration details from the beta
-// Graph API and caches the result on a.mfaResp. It's called on demand by
-// microsoft.user.mfaEnabled; the sync.Once ensures the whole-tenant fetch
-// runs only once no matter how many users' mfaEnabled is accessed.
-func (a *mqlMicrosoft) loadMfaResp() *mfaResp {
-	a.mfaOnce.Do(func() {
-		conn := a.MqlRuntime.Connection.(*connection.Ms365Connection)
-		betaClient, err := conn.BetaGraphClient()
-		if err != nil {
-			a.mfaResp = mfaResp{err: err}
-			return
+// indexedAgentUserIDs returns the ids of the agent users materialized so far.
+func (a *mqlMicrosoft) indexedAgentUserIDs() []string {
+	idxUsersById.RLock()
+	defer idxUsersById.RUnlock()
+	var ids []string
+	for id, user := range a.idxUsersById {
+		if user.isAgentUser {
+			ids = append(ids, id)
 		}
-
-		ctx := context.Background()
-		top := int32(999)
-		resp, err := betaClient.
-			Reports().
-			AuthenticationMethods().
-			UserRegistrationDetails().
-			Get(ctx, &betareports.AuthenticationMethodsUserRegistrationDetailsRequestBuilderGetRequestConfiguration{
-				QueryParameters: &betareports.AuthenticationMethodsUserRegistrationDetailsRequestBuilderGetQueryParameters{
-					Top: &top,
-				},
-			})
-		// a failure here typically means the tenant lacks the required license;
-		// store the error so mfaEnabled can surface it but don't fail callers.
-		if err != nil {
-			a.mfaResp = mfaResp{err: err}
-			return
-		}
-
-		// a row per user: keep only the flag as each page arrives
-		mfaMap := map[string]bool{}
-		err = iterateEach(ctx, resp, betaClient.GetAdapter(), betamodels.CreateUserRegistrationDetailsCollectionResponseFromDiscriminatorValue,
-			func(u *betamodels.UserRegistrationDetails) error {
-				if u != nil && u.GetId() != nil && u.GetIsMfaRegistered() != nil {
-					mfaMap[*u.GetId()] = *u.GetIsMfaRegistered()
-				}
-				return nil
-			})
-		if err != nil {
-			a.mfaResp = mfaResp{err: err}
-			return
-		}
-		a.mfaResp = mfaResp{mfaMap: mfaMap}
-	})
-	return &a.mfaResp
+	}
+	return ids
 }
 
 // indexUser adds a user to the internal indexes. The map is created lazily
@@ -304,9 +262,9 @@ func (a *mqlMicrosoft) deviceById(id string) (*mqlMicrosoftDevice, bool) {
 // too heavy to keep: each row is reduced to a userRegistrationDetail as its
 // page arrives.
 //
-// Deliberately separate from loadMfaResp, which reads the same report through
-// the beta client for mfaEnabled only. Unifying them means moving mfaEnabled to
-// v1, which changes a field's data source and belongs in its own change.
+// microsoft.user.mfaEnabled reads isMfaRegistered from the same index. It used
+// to read the report a second time through the beta client, which cost a large
+// tenant another full pass over every user's row.
 func (a *mqlMicrosoft) loadRegistrationDetails() (map[string]userRegistrationDetail, error) {
 	a.regOnce.Do(func() {
 		conn := a.MqlRuntime.Connection.(*connection.Ms365Connection)

@@ -5,52 +5,52 @@ an implementation.
 
 ## Why numbered and ranked
 
-An SDK major typically exposes far more than anyone wants to build. Handing over an
+An SDK major typically exposes more than anyone wants to build in one PR. Handing over an
 unranked pile moves the sorting work onto the user; implementing your own favourites
-without asking spends their review budget on your priorities. A ranked list with honest
-effort estimates lets them say "1, 2, and 6" in one line.
+without asking spends their review budget on your priorities; and silently leaving things
+off the list makes the choice for them. A complete, ranked list with honest effort
+estimates lets them say "1, 2, and 6" in one line, or "all of it".
 
 ## Gather
 
-Two passes, because their costs differ by an order of magnitude.
-
-**Tier A — new fields on types the provider already uses.** Cheapest possible schema
-growth: the resource exists, the API call already happens, and often the value is already
-in a response being parsed.
+One pass over every upgraded module, majors and minors:
 
 ```bash
-python3 $P/structdiff.py "$OLD" "$NEW" --types-from providers/<name>
+python3 $P/discover.py /tmp/probe.json > /tmp/discover.md
 ```
 
-Read the `+` lines. Ignore parser noise (a field whose type reads like an English word is a
-misparsed comment).
+**Tier A: new fields on resources we already ship.** Every gained field marked `not in .lr`
+on a type whose values the provider reads, whether it names the type or reaches it through
+a response value. That includes values that already land in a `dict` the provider builds
+from the SDK struct: propose them as typed fields. Ignore parser noise (a field whose type
+reads like an English word is a misparsed comment).
 
-**Tier B — services the SDK gained.** Needs a lister, an `__id` scheme, error handling, and
-schema review.
-
-```bash
-python3 $P/structdiff.py "$OLD" "$NEW" | head -80     # NEW TYPES section
-```
-
-The client struct's own diff is the most reliable signal here: a new service accessor on
-the top-level client is a whole API area. Cross-check against the release notes, which
-usually name new services explicitly.
+**Tier B: new resources.** Every new readable operation (`List*`, `Get*`, `Describe*`, a
+new client in a client factory), and every service or package the SDK has that the provider
+does not model. The release notes' Features Added for a major usually name new clients
+explicitly; `discover.py` prints them.
 
 ## Filter before listing
 
-Every candidate must survive three checks. Doing this before presenting keeps the list
-trustworthy:
+Every candidate stays on the list unless it fails one of these checks, and a candidate that
+fails goes under "Considered and rejected" with the reason. These are the **only** reasons:
 
-1. **Not already exposed.** `grep -i '<fieldname>' providers/<name>/resources/*.lr`. Check
-   the *resource* too — a name may exist on a different resource than the one you mean.
-2. **Real data.** See "Before you add anything" in `schema-additions.md`. A field gated
-   behind a request flag we don't set is not a candidate.
-3. **Actually readable.** A service with only create/update/delete methods cannot back a
-   read-only resource. GitLab's security-attributes service is exactly this: attractive in
-   the diff, unbuildable without dropping to GraphQL.
+1. **Already a typed field.** `grep -i '<fieldname>' providers/<name>/resources/*.lr` finds
+   it on the resource you mean (a name may exist on a different resource). A dict key
+   holding the value is not this.
+2. **Stub data.** See "Before you add anything" in `schema-additions.md`: gated behind a
+   request flag we don't set, documented as reserved for future use, or never returned by
+   the call that would read it.
+3. **Not readable.** The service has only create/update/delete methods, so it cannot back a
+   read-only resource (GitLab's security-attributes service: attractive in the diff,
+   unbuildable without dropping to GraphQL).
+4. **Not GA.** A beta-only module or a preview api-version the cloud does not serve.
+5. **Request or plumbing type.** Inputs, options, paginators, patch bodies, mocks.
 
-Say so when something interesting fails these checks — "considered and rejected because"
-is useful information, and it stops the same candidate being re-proposed next time.
+Not reasons: "it flows through a dict already", "we don't model that service", "minor
+bump", "low value" (rank it low instead), "the provider doesn't name that type". Saying
+"considered and rejected because" for each dropped candidate stops the same candidate being
+re-proposed and lets the user overrule you.
 
 ## Rank
 

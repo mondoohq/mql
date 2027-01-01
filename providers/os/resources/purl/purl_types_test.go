@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package purl_test
@@ -61,7 +61,7 @@ func TestValidTypeString(t *testing.T) {
 			// declared and shipped by snap_packages.go while missing from
 			// KnownTypes, so every caller gating on ValidTypeString rejected a
 			// package mql itself had produced.
-			"snap", "flatpak", "cos", "windows-driver", "github",
+			"snap", "flatpak", "cos", "windows-driver", "github", "scoop",
 		}
 
 		for _, validType := range validTypes {

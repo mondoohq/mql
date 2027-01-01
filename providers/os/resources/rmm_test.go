@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -118,4 +118,33 @@ func TestRmmProductFieldsStayNullWhenNothingReportsThem(t *testing.T) {
 	assert.False(t, p.Enabled.IsNull())
 	assert.False(t, p.Enabled.Data)
 	assert.Equal(t, "2.5.19.0", p.Version.Data)
+}
+
+func TestRmmWhenNoInventorySourceCanBeRead(t *testing.T) {
+	// Synthetic: an Ubuntu asset where packages, services and processes all
+	// fail to read and no catalog path exists. Nothing was read, so "no agent"
+	// is not an answer.
+	ubuntu := &inventory.Platform{Name: "ubuntu", Family: []string{"debian", "linux", "unix", "os"}}
+
+	t.Run("before structured errors it reports no agent", func(t *testing.T) {
+		require.False(t, plugin.StructuredErrors())
+		r := newTestRmm(t, ubuntu, nil)
+		products, err := r.products()
+		require.NoError(t, err)
+		assert.Empty(t, products)
+		installed, err := r.installed()
+		require.NoError(t, err)
+		assert.False(t, installed)
+	})
+
+	t.Run("with structured errors every field returns the read error", func(t *testing.T) {
+		enableStructuredErrorsForTest(t)
+		r := newTestRmm(t, ubuntu, nil)
+		_, err := r.products()
+		require.ErrorContains(t, err, "could not read package list")
+		_, err = r.installed()
+		require.ErrorContains(t, err, "could not read package list")
+		_, err = r.healthy()
+		require.ErrorContains(t, err, "could not read package list")
+	})
 }

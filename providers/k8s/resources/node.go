@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -28,12 +28,21 @@ type mqlK8sNodeInternal struct {
 }
 
 func initK8sNode(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
-	// we only look up the node, if we have been supplied by its name and nothing else
-	raw, ok := args["name"]
-	if !ok || len(args) != 1 {
+	// we look up the node by its name alone, or with no args by the asset's
+	// own node; any other asset has no node to fall back to (NotApplicable)
+	var name string
+	switch raw, ok := args["name"]; {
+	case ok && len(args) == 1:
+		name = raw.Value.(string)
+	case len(args) == 0:
+		obj := getAssetObject(runtime)
+		if err := resolveAssetObject("k8s.node", "a name", obj); err != nil {
+			return args, nil, err
+		}
+		name = obj.name
+	default:
 		return args, nil, nil
 	}
-	name := raw.Value.(string)
 
 	k8sRaw, err := CreateResource(runtime, "k8s", nil)
 	if err != nil {
@@ -88,7 +97,7 @@ func (k *mqlK8s) nodes() ([]any, error) {
 		}
 
 		r, err := CreateResource(k.MqlRuntime, "k8s.node", map[string]*llx.RawData{
-			"id":              llx.StringData(objIdFromK8sObj(obj, objT)),
+			"id":              llx.StringData(objIdFromK8sObj(k.MqlRuntime, obj, objT)),
 			"uid":             llx.StringData(string(obj.GetUID())),
 			"resourceVersion": llx.StringData(obj.GetResourceVersion()),
 			"name":            llx.StringData(obj.GetName()),
@@ -298,6 +307,16 @@ func (k *mqlK8sNode) supportsUserNamespaces() (bool, error) {
 		func(f *corev1.NodeRuntimeHandlerFeatures) *bool { return f.UserNamespaces })
 	if !reported {
 		k.SupportsUserNamespaces.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	return supported, nil
+}
+
+func (k *mqlK8sNode) supportsCgroupNamespaces() (bool, error) {
+	supported, reported := nodeRuntimeHandlerFeatures(k.obj.Status.RuntimeHandlers,
+		func(f *corev1.NodeRuntimeHandlerFeatures) *bool { return f.CgroupNamespaces })
+	if !reported {
+		k.SupportsCgroupNamespaces.State = plugin.StateIsSet | plugin.StateIsNull
 		return false, nil
 	}
 	return supported, nil

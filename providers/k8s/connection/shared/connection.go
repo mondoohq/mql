@@ -1,9 +1,10 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package shared
 
 import (
+	"context"
 	"fmt"
 	"strings"
 
@@ -30,13 +31,19 @@ const (
 	// verdicts from the cluster discovery stage to each namespace stage. Internal
 	// transport, set by the provider itself, never by users.
 	OPTION_INHERIT_NAMESPACE_LABELS_VERDICTS = "inherit-namespace-labels-verdicts"
-	OPTION_IMAGES                            = "images"
-	OPTION_IMAGES_EXCLUDE                    = "images-exclude"
-	OPTION_ADMISSION                         = "k8s-admission-review"
-	OPTION_OBJECT_KIND                       = "object-kind"
-	OPTION_CONTEXT                           = "context"
-	OPTION_KUBELOGIN                         = "kubelogin"
-	IdPrefix                                 = "//platformid.api.mondoo.app/runtime/k8s/uid/"
+	// OPTION_NAMESPACE_STAGE marks the connection of a namespace that the
+	// cluster discovery stage emitted, so that connecting to it runs the
+	// namespace stage. Internal transport, set by the provider itself, never by
+	// users: a user's --namespaces naming one namespace still runs the cluster
+	// stage, which emits that namespace as an asset.
+	OPTION_NAMESPACE_STAGE = "namespace-stage"
+	OPTION_IMAGES          = "images"
+	OPTION_IMAGES_EXCLUDE  = "images-exclude"
+	OPTION_ADMISSION       = "k8s-admission-review"
+	OPTION_OBJECT_KIND     = "object-kind"
+	OPTION_CONTEXT         = "context"
+	OPTION_KUBELOGIN       = "kubelogin"
+	IdPrefix               = "//platformid.api.mondoo.app/runtime/k8s/uid/"
 )
 
 type ConnectionType string
@@ -77,6 +84,43 @@ type AllNamespacesLister interface {
 	// AllNamespacesResources returns the objects of the kind in every
 	// namespace, ignoring the namespace scope.
 	AllNamespacesResources(kind string) (*ResourceResult, error)
+}
+
+// ListRefusalReporter is implemented by connections that talk to a live API
+// server.
+type ListRefusalReporter interface {
+	// ListRefusal returns the classified error of the most recent cluster-wide
+	// list of the kind when the API server refused it, and nil otherwise. While
+	// structured errors are off, Resources returns such a list as an empty one.
+	ListRefusal(kind string) error
+}
+
+// APIServerEndpoint is the TLS endpoint of the API server a connection talks
+// to.
+type APIServerEndpoint struct {
+	Host string
+	Port int64
+	// ServerName is the name the client sends in TLS SNI and verifies the
+	// certificate against. Empty when Host is an IP address and the
+	// configuration names no server.
+	ServerName string
+}
+
+// APIServerConnection is implemented by connections that talk to a live API
+// server. Manifest and admission review connections have none.
+type APIServerConnection interface {
+	// APIServerEndpoint returns the API server's TLS endpoint, and false when
+	// the API server is not reached over https.
+	APIServerEndpoint() (APIServerEndpoint, bool)
+}
+
+// RawGetter is implemented by connections that talk to a live API server.
+// Manifest and admission review connections have none.
+type RawGetter interface {
+	// GetRaw reads a path of the API server that is not an API resource, such
+	// as /openid/v1/jwks, with the connection's credentials. Errors are the
+	// API server's status errors.
+	GetRaw(ctx context.Context, path string) ([]byte, error)
 }
 
 type ClusterInfo struct {

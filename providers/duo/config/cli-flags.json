@@ -1,0 +1,21 @@
+{
+  "connectors": [
+    {
+      "name": "duo",
+      "flags": [
+        {
+          "long": "api-hostname",
+          "type": "String"
+        },
+        {
+          "long": "integration-key",
+          "type": "String"
+        },
+        {
+          "long": "secret-key",
+          "type": "String"
+        }
+      ]
+    }
+  ]
+}

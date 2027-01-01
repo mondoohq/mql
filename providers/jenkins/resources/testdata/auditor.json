@@ -1,0 +1,245 @@
+[
+  {
+    "request": "/api/json?tree=jobs%5Bname%2CfullName%2Curl%2C_class%2Cbuildable%2Cdisabled%2Cdescription%2ClastBuild%5Bnumber%2CbuiltOn%5D%2ClastSuccessfulBuild%5Bnumber%5D%2ClastFailedBuild%5Bnumber%5D%2Cjobs%5Bname%2CfullName%2Curl%2C_class%2Cbuildable%2Cdisabled%2Cdescription%2ClastBuild%5Bnumber%2CbuiltOn%5D%2ClastSuccessfulBuild%5Bnumber%5D%2ClastFailedBuild%5Bnumber%5D%2Cjobs%5Bname%2CfullName%2Curl%2C_class%2Cbuildable%2Cdisabled%2Cdescription%2ClastBuild%5Bnumber%2CbuiltOn%5D%2ClastSuccessfulBuild%5Bnumber%5D%2ClastFailedBuild%5Bnumber%5D%2Cjobs%5Bname%2CfullName%2Curl%2C_class%2Cbuildable%2Cdisabled%2Cdescription%2ClastBuild%5Bnumber%2CbuiltOn%5D%2ClastSuccessfulBuild%5Bnumber%5D%2ClastFailedBuild%5Bnumber%5D%2Cjobs%5Bname%2CfullName%2Curl%2C_class%2Cbuildable%2Cdisabled%2Cdescription%2ClastBuild%5Bnumber%2CbuiltOn%5D%2ClastSuccessfulBuild%5Bnumber%5D%2ClastFailedBuild%5Bnumber%5D%2Cjobs%5Bname%2CfullName%2Curl%2C_class%2Cbuildable%2Cdisabled%2Cdescription%2ClastBuild%5Bnumber%2CbuiltOn%5D%2ClastSuccessfulBuild%5Bnumber%5D%2ClastFailedBuild%5Bnumber%5D%2Cjobs%5Bname%2CfullName%2Curl%2C_class%2Cbuildable%2Cdisabled%2Cdescription%2ClastBuild%5Bnumber%2CbuiltOn%5D%2ClastSuccessfulBuild%5Bnumber%5D%2ClastFailedBuild%5Bnumber%5D%2Cjobs%5Bname%2CfullName%2Curl%2C_class%2Cbuildable%2Cdisabled%2Cdescription%2ClastBuild%5Bnumber%2CbuiltOn%5D%2ClastSuccessfulBuild%5Bnumber%5D%2ClastFailedBuild%5Bnumber%5D%2Cjobs%5Bname%2CfullName%2Curl%2C_class%2Cbuildable%2Cdisabled%2Cdescription%2ClastBuild%5Bnumber%2CbuiltOn%5D%2ClastSuccessfulBuild%5Bnumber%5D%2ClastFailedBuild%5Bnumber%5D%2Cjobs%5Bname%2CfullName%2Curl%2C_class%2Cbuildable%2Cdisabled%2Cdescription%2ClastBuild%5Bnumber%2CbuiltOn%5D%2ClastSuccessfulBuild%5Bnumber%5D%2ClastFailedBuild%5Bnumber%5D%2Cjobs%5Bname%2CfullName%2Curl%2C_class%2Cbuildable%2Cdisabled%2Cdescription%2ClastBuild%5Bnumber%2CbuiltOn%5D%2ClastSuccessfulBuild%5Bnumber%5D%2ClastFailedBuild%5Bnumber%5D%5D%5D%5D%5D%5D%5D%5D%5D%5D%5D%5D",
+    "response": {
+      "status": 200,
+      "xJenkins": "2.580.3",
+      "body": {
+        "_class": "hudson.model.Hudson",
+        "jobs": [
+          {
+            "_class": "com.cloudbees.hudson.plugins.folder.Folder",
+            "description": null,
+            "fullName": "empty-folder",
+            "name": "empty-folder",
+            "url": "http://127.0.0.1:18090/job/empty-folder/",
+            "jobs": []
+          },
+          {
+            "_class": "hudson.model.FreeStyleProject",
+            "description": "Says hello",
+            "fullName": "hello",
+            "name": "hello",
+            "url": "http://127.0.0.1:18090/job/hello/",
+            "buildable": true,
+            "lastBuild": {
+              "_class": "hudson.model.FreeStyleBuild",
+              "number": 1,
+              "builtOn": ""
+            },
+            "lastFailedBuild": null,
+            "lastSuccessfulBuild": {
+              "_class": "hudson.model.FreeStyleBuild",
+              "number": 1
+            },
+            "disabled": false
+          },
+          {
+            "_class": "hudson.model.FreeStyleProject",
+            "description": null,
+            "fullName": "legacy-job",
+            "name": "legacy-job",
+            "url": "http://127.0.0.1:18090/job/legacy-job/",
+            "buildable": false,
+            "lastBuild": null,
+            "lastFailedBuild": null,
+            "lastSuccessfulBuild": null,
+            "disabled": true
+          },
+          {
+            "_class": "hudson.model.FreeStyleProject",
+            "description": null,
+            "fullName": "on-agent",
+            "name": "on-agent",
+            "url": "http://127.0.0.1:18090/job/on-agent/",
+            "buildable": true,
+            "lastBuild": null,
+            "lastFailedBuild": null,
+            "lastSuccessfulBuild": null,
+            "disabled": false
+          },
+          {
+            "_class": "org.jenkinsci.plugins.workflow.job.WorkflowJob",
+            "description": null,
+            "fullName": "pipe",
+            "name": "pipe",
+            "url": "http://127.0.0.1:18090/job/pipe/",
+            "buildable": true,
+            "lastBuild": {
+              "_class": "org.jenkinsci.plugins.workflow.job.WorkflowRun",
+              "number": 1
+            },
+            "lastFailedBuild": null,
+            "lastSuccessfulBuild": {
+              "_class": "org.jenkinsci.plugins.workflow.job.WorkflowRun",
+              "number": 1
+            },
+            "disabled": false
+          },
+          {
+            "_class": "com.cloudbees.hudson.plugins.folder.Folder",
+            "description": "Team A",
+            "fullName": "team-a",
+            "name": "team-a",
+            "url": "http://127.0.0.1:18090/job/team-a/",
+            "jobs": [
+              {
+                "_class": "hudson.model.FreeStyleProject",
+                "description": null,
+                "fullName": "team-a/deploy-service",
+                "name": "deploy-service",
+                "url": "http://127.0.0.1:18090/job/team-a/job/deploy-service/",
+                "buildable": true,
+                "lastBuild": null,
+                "lastFailedBuild": null,
+                "lastSuccessfulBuild": null,
+                "disabled": false
+              },
+              {
+                "_class": "com.cloudbees.hudson.plugins.folder.Folder",
+                "description": null,
+                "fullName": "team-a/sub dir",
+                "name": "sub dir",
+                "url": "http://127.0.0.1:18090/job/team-a/job/sub%20dir/",
+                "jobs": [
+                  {
+                    "_class": "org.jenkinsci.plugins.workflow.job.WorkflowJob",
+                    "description": null,
+                    "fullName": "team-a/sub dir/nested pipe",
+                    "name": "nested pipe",
+                    "url": "http://127.0.0.1:18090/job/team-a/job/sub%20dir/job/nested%20pipe/",
+                    "buildable": true,
+                    "lastBuild": {
+                      "_class": "org.jenkinsci.plugins.workflow.job.WorkflowRun",
+                      "number": 1
+                    },
+                    "lastFailedBuild": null,
+                    "lastSuccessfulBuild": {
+                      "_class": "org.jenkinsci.plugins.workflow.job.WorkflowRun",
+                      "number": 1
+                    },
+                    "disabled": false
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "request": "/api/json?tree=mode%2CquietingDown",
+    "response": {
+      "status": 200,
+      "xJenkins": "2.580.3",
+      "body": {
+        "_class": "hudson.model.Hudson",
+        "mode": "NORMAL",
+        "quietingDown": false
+      }
+    }
+  },
+  {
+    "request": "/api/json?tree=useSecurity%2CuseCrumbs%2CslaveAgentPort",
+    "response": {
+      "status": 200,
+      "xJenkins": "2.580.3",
+      "body": {
+        "_class": "hudson.model.Hudson",
+        "slaveAgentPort": 50000,
+        "useCrumbs": true,
+        "useSecurity": true
+      }
+    }
+  },
+  {
+    "request": "/computer/api/json?tree=computer%5B_class%2CdisplayName%2Cdescription%2Coffline%2CtemporarilyOffline%2CofflineCauseReason%2CnumExecutors%2CassignedLabels%5Bname%5D%5D",
+    "response": {
+      "status": 200,
+      "xJenkins": "2.580.3",
+      "body": {
+        "_class": "hudson.model.ComputerSet",
+        "computer": [
+          {
+            "_class": "hudson.model.Hudson$MasterComputer",
+            "assignedLabels": [
+              {
+                "name": "built-in"
+              }
+            ],
+            "description": "the Jenkins controller's built-in node",
+            "displayName": "Built-In Node",
+            "numExecutors": 2,
+            "offline": false,
+            "offlineCauseReason": "",
+            "temporarilyOffline": false
+          },
+          {
+            "_class": "hudson.slaves.SlaveComputer",
+            "assignedLabels": [
+              {
+                "name": "build agent 2"
+              },
+              {
+                "name": "windows"
+              }
+            ],
+            "description": null,
+            "displayName": "build agent 2",
+            "numExecutors": 1,
+            "offline": true,
+            "offlineCauseReason": "maintenance window",
+            "temporarilyOffline": true
+          },
+          {
+            "_class": "hudson.slaves.SlaveComputer",
+            "assignedLabels": [
+              {
+                "name": "linux-agent-1"
+              },
+              {
+                "name": "linux"
+              },
+              {
+                "name": "docker"
+              }
+            ],
+            "description": "Primary Linux agent",
+            "displayName": "linux-agent-1",
+            "numExecutors": 3,
+            "offline": true,
+            "offlineCauseReason": "",
+            "temporarilyOffline": false
+          }
+        ]
+      }
+    }
+  },
+  {
+    "request": "/credentials/api/json?tree=_class",
+    "response": {
+      "status": 200,
+      "xJenkins": "2.580.3",
+      "body": {
+        "_class": "com.cloudbees.plugins.credentials.ViewCredentialsAction$RootActionImpl"
+      }
+    }
+  },
+  {
+    "request": "/credentials/store/system/domain/_/api/json?tree=credentials%5Bid%2CtypeName%2Cdescription%5D",
+    "response": {
+      "status": 404,
+      "xJenkins": "2.580.3",
+      "text": "\u003chtml\u003enon-JSON body elided\u003c/html\u003e"
+    }
+  },
+  {
+    "request": "/pluginManager/api/json?tree=plugins%5BshortName%2ClongName%2Cversion%2Cenabled%2Cactive%2ChasUpdate%2Curl%2CrequiredCoreVersion%5D",
+    "response": {
+      "status": 403,
+      "xJenkins": "2.580.3",
+      "text": "\u003chtml\u003enon-JSON body elided\u003c/html\u003e"
+    }
+  }
+]

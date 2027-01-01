@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/spf13/afero"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/llx"
@@ -135,6 +136,63 @@ func TestAuditdRulesFallsBackToAuditRules(t *testing.T) {
 		assert.Equal(t, "/etc/audit/audit.rules", rules.GetPath().Data)
 		assert.Equal(t, []string{"8192"}, controlValues(t, rules, "-b"))
 	})
+}
+
+// Each host has a watch on /etc/passwd in audit.rules and one on /etc/shadow
+// in rules.d. The audit service loads only one of them.
+func TestAuditdRulesFollowsTheAuditService(t *testing.T) {
+	const (
+		// Measured: the lines of auditd.service in Debian 8 (audit 2.4) and
+		// Ubuntu 16.04 (2.4.5), then in Debian 9 (2.6.7) to Ubuntu 22.04 (3.0.7)
+		unitAuditctl   = "[Service]\nExecStart=/sbin/auditd -n\n#ExecStartPost=-/sbin/augenrules --load\nExecStartPost=-/sbin/auditctl -R /etc/audit/audit.rules\n"
+		unitAugenrules = "[Service]\nExecStart=/sbin/auditd -n\nExecStartPost=-/sbin/augenrules --load\n#ExecStartPost=-/sbin/auditctl -R /etc/audit/audit.rules\n#ExecStopPost=/sbin/auditctl -R /etc/audit/audit-stop.rules\n"
+		// Measured: from the init scripts of CentOS 6.10 and Debian 8
+		initRedHat = "if test x\"$USE_AUGENRULES\" != \"x\" ; then\n  test -d /etc/audit/rules.d && /sbin/augenrules\nfi\ntest -f /etc/audit/audit.rules && /sbin/auditctl -R /etc/audit/audit.rules >/dev/null\n"
+		initDebian = "case \"$USE_AUGENRULES\" in\n  no|NO) ;;\n  *) [ -d /etc/audit/rules.d ] && /sbin/augenrules >/dev/null ;;\nesac\n"
+
+		unit = "/lib/systemd/system/auditd.service"
+		file = "/etc/audit/audit.rules"
+		dir  = "/etc/audit/rules.d"
+	)
+	for _, tc := range []struct {
+		name  string
+		files map[string]string
+		want  string
+	}{
+		// Measured: 2026-12-31, compared with auditctl -l on CentOS 6.10 and
+		// Debian 8.11. Ubuntu 16.04 has the same unit lines; no host ran it.
+		{"RHEL 6", map[string]string{"/etc/init.d/auditd": initRedHat, "/etc/sysconfig/auditd": "USE_AUGENRULES=\"no\"\n"}, file},
+		{"Debian 8 and Ubuntu 16.04", map[string]string{unit: unitAuditctl, "/etc/init.d/auditd": initDebian, "/etc/default/auditd": "USE_AUGENRULES=\"no\"\n"}, file},
+		{"Debian 9 and later", map[string]string{unit: unitAugenrules, "/etc/init.d/auditd": initDebian, "/etc/default/auditd": "USE_AUGENRULES=\"yes\"\n"}, dir},
+		// Synthetic: settings an administrator can make; no target showed these.
+		{"RHEL 6 with augenrules on", map[string]string{"/etc/init.d/auditd": initRedHat, "/etc/sysconfig/auditd": "USE_AUGENRULES=\"yes\"\n"}, dir},
+		{"RHEL 6 without the setting", map[string]string{"/etc/init.d/auditd": initRedHat, "/etc/sysconfig/auditd": "#USE_AUGENRULES=\"yes\"\n"}, file},
+		{"Debian init script without the setting", map[string]string{"/etc/init.d/auditd": initDebian, "/etc/default/auditd": "EXTRAOPTIONS=\"\"\n"}, dir},
+		{"an init script older than augenrules", map[string]string{"/etc/init.d/auditd": "/sbin/auditctl -R /etc/audit/audit.rules\n"}, file},
+		{"a unit copied to /etc", map[string]string{unit: unitAugenrules, "/etc/systemd/system/auditd.service": unitAuditctl}, file},
+		{"a drop-in", map[string]string{unit: unitAuditctl, "/etc/systemd/system/auditd.service.d/rules.conf": "[Service]\nExecStartPost=\nExecStartPost=-/sbin/augenrules --load\n"}, dir},
+		{"a unit that loads no rules", map[string]string{unit: "[Service]\nExecStart=/usr/sbin/auditd\n"}, dir},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			mem := afero.NewMemMapFs()
+			writeMemFSFile(t, mem, file, []byte("-w /etc/passwd -p wa -k identity\n"))
+			writeMemFSFile(t, mem, dir+"/audit.rules", []byte("-w /etc/shadow -p wa -k identity\n"))
+			for p, content := range tc.files {
+				writeMemFSFile(t, mem, p, []byte(content))
+			}
+			rules := &mqlAuditdRules{MqlRuntime: memFSRuntime(t, mem)}
+
+			path := rules.GetPath()
+			require.NoError(t, path.Error)
+			assert.Equal(t, tc.want, path.Data)
+
+			want := "watch:/etc/shadow"
+			if tc.want == file {
+				want = "watch:/etc/passwd"
+			}
+			assert.Equal(t, []string{want}, watchPaths(t, rules))
+		})
+	}
 }
 
 func TestAuditdRulesMissingPathReturnsEmptyLists(t *testing.T) {
@@ -679,12 +737,15 @@ loginuid_immutable 0 unlocked
 }
 
 func TestInitAuditdStatus(t *testing.T) {
-	newRuntime := func(cmd *mock.Command) *plugin.Runtime {
+	runtimeWith := func(commands map[string]*mock.Command) *plugin.Runtime {
 		conn, err := mock.New(0, &inventory.Asset{}, mock.WithData(&mock.TomlData{
-			Commands: map[string]*mock.Command{"auditctl -s": cmd},
+			Commands: commands,
 		}))
 		require.NoError(t, err)
 		return &plugin.Runtime{Connection: conn, Resources: &syncx.Map[plugin.Resource]{}}
+	}
+	newRuntime := func(cmd *mock.Command) *plugin.Runtime {
+		return runtimeWith(map[string]*mock.Command{"auditctl -s": cmd})
 	}
 
 	t.Run("reports the kernel audit status", func(t *testing.T) {
@@ -703,6 +764,18 @@ func TestInitAuditdStatus(t *testing.T) {
 		}), map[string]*llx.RawData{})
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "Operation not permitted")
+	})
+
+	// Synthetic: root with PATH=/usr/local/bin:/usr/bin:/bin; no target
+	// showed this. The shell output is what Ubuntu 27.04's sh printed for
+	// the login user with that PATH.
+	t.Run("auditctl is installed but not on the PATH", func(t *testing.T) {
+		args, _, err := initAuditdStatus(runtimeWith(map[string]*mock.Command{
+			"auditctl -s":           {Stderr: "sh: 1: auditctl: not found\n", ExitStatus: 127},
+			"/usr/sbin/auditctl -s": {Stdout: "enabled 1\nfailure 1\npid 812\nrate_limit 0\nbacklog_limit 8192\nlost 0\nbacklog 0\n"},
+		}), map[string]*llx.RawData{})
+		require.NoError(t, err)
+		assert.Equal(t, int64(812), args["pid"].Value)
 	})
 }
 
@@ -816,10 +889,15 @@ func TestAuditdRuleIdentity(t *testing.T) {
 
 func newAuditdLoadedRules(t *testing.T, cmd *mock.Command) *mqlAuditdLoadedRules {
 	t.Helper()
+	return newAuditdLoadedRulesWithCommands(t, map[string]*mock.Command{"auditctl -l": cmd})
+}
+
+func newAuditdLoadedRulesWithCommands(t *testing.T, commands map[string]*mock.Command) *mqlAuditdLoadedRules {
+	t.Helper()
 	conn, err := mock.New(0, &inventory.Asset{
 		Platform: &inventory.Platform{Name: "rockylinux", Family: []string{"redhat", "linux", "unix"}},
 	}, mock.WithData(&mock.TomlData{
-		Commands: map[string]*mock.Command{"auditctl -l": cmd},
+		Commands: commands,
 	}))
 	require.NoError(t, err)
 	return &mqlAuditdLoadedRules{MqlRuntime: &plugin.Runtime{Connection: conn, Resources: &syncx.Map[plugin.Resource]{}}}
@@ -982,6 +1060,36 @@ func TestAuditdArchName(t *testing.T) {
 	assert.Equal(t, "0xzz", auditdArchName("0xzz"))   // not a number
 }
 
+// lines are what auditctl -l printed, rule by rule and in its order, so a
+// check can match a rule as text.
+func TestAuditdLoadedRulesLines(t *testing.T) {
+	out := readAuditctlList(t, "arm64.txt")
+	rules := newAuditdLoadedRules(t, &mock.Command{Stdout: out})
+
+	lines, err := rules.lines()
+	require.NoError(t, err)
+	want := strings.Split(strings.TrimRight(out, "\n"), "\n")
+	require.Len(t, lines, len(want))
+	for i := range want {
+		assert.Equal(t, want[i], lines[i])
+	}
+	assert.Equal(t, "-a never,task", lines[0])
+	assert.Equal(t, "-w /etc/localtime -p wa -k time-change", lines[1])
+
+	t.Run("blank lines and carriage returns are dropped", func(t *testing.T) {
+		rules := newAuditdLoadedRules(t, &mock.Command{Stdout: "-w /etc/passwd -p wa -k identity\r\n\n-a never,task\n"})
+		lines, err := rules.lines()
+		require.NoError(t, err)
+		assert.Equal(t, []any{"-w /etc/passwd -p wa -k identity", "-a never,task"}, lines)
+	})
+
+	t.Run("an error when auditctl cannot list the rules", func(t *testing.T) {
+		rules := newAuditdLoadedRules(t, &mock.Command{Stderr: "You must be root to run this program.\n", ExitStatus: 4})
+		_, err := rules.lines()
+		require.Error(t, err)
+	})
+}
+
 func TestAuditdLoadedRulesNoRules(t *testing.T) {
 	rules := newAuditdLoadedRules(t, &mock.Command{Stdout: "No rules\n"})
 
@@ -992,6 +1100,10 @@ func TestAuditdLoadedRulesNoRules(t *testing.T) {
 	watches, err := rules.watches()
 	require.NoError(t, err)
 	assert.Empty(t, watches)
+	lines, err := rules.lines()
+	require.NoError(t, err)
+	assert.NotNil(t, lines)
+	assert.Empty(t, lines)
 }
 
 func TestAuditdLoadedRulesErrors(t *testing.T) {
@@ -1012,9 +1124,37 @@ func TestAuditdLoadedRulesErrors(t *testing.T) {
 	})
 
 	t.Run("auditctl is not installed", func(t *testing.T) {
-		rules := newAuditdLoadedRules(t, &mock.Command{Stderr: "sh: line 1: auditctl: command not found\n", ExitStatus: 127})
+		rules := newAuditdLoadedRulesWithCommands(t, map[string]*mock.Command{
+			"auditctl -l":           {Stderr: "sh: line 1: auditctl: command not found\n", ExitStatus: 127},
+			"/usr/sbin/auditctl -l": {Stderr: "sh: line 1: /usr/sbin/auditctl: No such file or directory\n", ExitStatus: 127},
+			"/sbin/auditctl -l":     {Stderr: "sh: line 1: /sbin/auditctl: No such file or directory\n", ExitStatus: 127},
+		})
 		_, err := rules.files()
 		assert.Equal(t, llx.ErrorKind_ERROR_KIND_NOT_FOUND, llx.KindOf(err))
+	})
+
+	// Measured: Ubuntu 27.04 daily, auditd 4.2.1, 2026-12-10, as the login
+	// user with PATH=/usr/local/bin:/usr/bin:/bin. The shell does not find
+	// auditctl, /usr/sbin/auditctl refuses the user.
+	t.Run("auditctl is installed but not on the PATH", func(t *testing.T) {
+		rules := newAuditdLoadedRulesWithCommands(t, map[string]*mock.Command{
+			"auditctl -l":           {Stderr: "sh: 1: auditctl: not found\n", ExitStatus: 127},
+			"/usr/sbin/auditctl -l": {Stderr: "You must be root to run this program.\n", ExitStatus: 4},
+		})
+		_, err := rules.files()
+		require.Error(t, err)
+		assert.Equal(t, llx.ErrorKind_ERROR_KIND_FORBIDDEN, llx.KindOf(err))
+	})
+
+	// Synthetic: root with the same PATH; no target showed this.
+	t.Run("root lists the rules from /usr/sbin", func(t *testing.T) {
+		rules := newAuditdLoadedRulesWithCommands(t, map[string]*mock.Command{
+			"auditctl -l":           {Stderr: "sh: 1: auditctl: not found\n", ExitStatus: 127},
+			"/usr/sbin/auditctl -l": {Stdout: "-w /etc/passwd -p wa -k identity\n"},
+		})
+		lines, err := rules.lines()
+		require.NoError(t, err)
+		assert.Equal(t, []any{"-w /etc/passwd -p wa -k identity"}, lines)
 	})
 
 	t.Run("another failure is an unclassified error", func(t *testing.T) {

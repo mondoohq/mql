@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package printer
@@ -622,6 +622,35 @@ func TestPrinter_Blocks(t *testing.T) {
 					"    actual:   false",
 					"  name: \"doesnotexist\"",
 					"}",
+				}, "\n"),
+			},
+		},
+		{
+			"sudo.validate { valid errors }",
+			"", // ignore
+			[]string{"sudo.validate: null"},
+		},
+		{
+			"file('/zzz') { user { name } }",
+			"", // ignore
+			[]string{
+				strings.Join([]string{
+					"file: {",
+					"  user: null",
+					"}",
+				}, "\n"),
+			},
+		},
+		{
+			"['/zzz'] { file(_).user { name } }",
+			"", // ignore
+			[]string{
+				strings.Join([]string{
+					"[",
+					"  0: {",
+					"    file.user: null",
+					"  }",
+					"]",
 				}, "\n"),
 			},
 		},

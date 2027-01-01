@@ -1,7 +1,7 @@
 {
   "provider": "aws",
-  "version": "14.22.0",
-  "generated_at": "2026-12-04T08:36:24Z",
+  "version": "14.36.0",
+  "generated_at": "2026-12-29T17:43:38-05:00",
   "permissions": [
     "access-analyzer:GetFinding",
     "access-analyzer:ListAnalyzers",
@@ -10,8 +10,11 @@
     "access-analyzer:ValidatePolicy",
     "account:GetAlternateContact",
     "account:GetContactInformation",
+    "account:GetMpaConfiguration",
     "account:ListRegions",
     "acm-pca:ListCertificateAuthorities",
+    "acm-pca:ListCertificateAuthorityAssociations",
+    "acm-pca:ListCertificateAuthorityReplicas",
     "acm:DescribeCertificate",
     "acm:GetCertificate",
     "acm:GetInventoryConfiguration",
@@ -25,14 +28,30 @@
     "agent-registry:ListTagsForResource",
     "airflow:GetEnvironment",
     "airflow:ListEnvironments",
+    "amplify:ListApps",
+    "amplify:ListBranches",
     "aoss:BatchGetCollection",
+    "aoss:BatchGetCollectionGroup",
+    "aoss:BatchGetLifecyclePolicy",
+    "aoss:BatchGetVpcEndpoint",
     "aoss:GetAccessPolicy",
+    "aoss:GetAccountSettings",
+    "aoss:GetIngestionJob",
+    "aoss:GetIngestionStream",
+    "aoss:GetSecurityConfig",
     "aoss:GetSecurityPolicy",
     "aoss:ListAccessPolicies",
+    "aoss:ListCollectionGroups",
     "aoss:ListCollections",
+    "aoss:ListIngestionJobs",
+    "aoss:ListIngestionStreams",
+    "aoss:ListLifecyclePolicies",
+    "aoss:ListSecurityConfigs",
     "aoss:ListSecurityPolicies",
     "aoss:ListTagsForResource",
+    "aoss:ListVpcEndpoints",
     "apigateway:GET",
+    "apigateway:ListRoutingRules",
     "appflow:DescribeConnectorProfiles",
     "appflow:DescribeFlow",
     "appflow:ListFlows",
@@ -102,6 +121,7 @@
     "backup:ListLegalHolds",
     "backup:ListProtectedResources",
     "backup:ListRecoveryPointsByBackupVault",
+    "backup:ListReportPlans",
     "backup:ListScanJobs",
     "backup:ListTags",
     "batch:DescribeComputeEnvironments",
@@ -120,6 +140,7 @@
     "bedrock-agentcore:GetGatewayTarget",
     "bedrock-agentcore:GetHarness",
     "bedrock-agentcore:GetMemory",
+    "bedrock-agentcore:GetOauth2CredentialProvider",
     "bedrock-agentcore:GetPaymentConnector",
     "bedrock-agentcore:GetPaymentManager",
     "bedrock-agentcore:GetRegistry",
@@ -154,8 +175,12 @@
     "bedrock:GetAgentActionGroup",
     "bedrock:GetAgentAlias",
     "bedrock:GetAutomatedReasoningPolicy",
+    "bedrock:GetBlueprint",
     "bedrock:GetCustomModel",
     "bedrock:GetCustomModelDeployment",
+    "bedrock:GetDataAutomationLibrary",
+    "bedrock:GetDataAutomationLibraryIngestionJob",
+    "bedrock:GetDataAutomationProject",
     "bedrock:GetDataSource",
     "bedrock:GetEvaluationJob",
     "bedrock:GetFlow",
@@ -169,6 +194,7 @@
     "bedrock:GetModelImportJob",
     "bedrock:GetModelInvocationJob",
     "bedrock:GetModelInvocationLoggingConfiguration",
+    "bedrock:GetPrompt",
     "bedrock:GetResourcePolicy",
     "bedrock:ListAgentActionGroups",
     "bedrock:ListAgentAliases",
@@ -176,8 +202,13 @@
     "bedrock:ListAgentKnowledgeBases",
     "bedrock:ListAgents",
     "bedrock:ListAutomatedReasoningPolicies",
+    "bedrock:ListBlueprints",
     "bedrock:ListCustomModelDeployments",
     "bedrock:ListCustomModels",
+    "bedrock:ListDataAutomationLibraries",
+    "bedrock:ListDataAutomationLibraryEntities",
+    "bedrock:ListDataAutomationLibraryIngestionJobs",
+    "bedrock:ListDataAutomationProjects",
     "bedrock:ListDataSources",
     "bedrock:ListEnforcedGuardrailsConfiguration",
     "bedrock:ListEvaluationJobs",
@@ -204,15 +235,19 @@
     "ce:GetCostForecast",
     "cloudformation:DescribeStackSet",
     "cloudformation:DescribeStacks",
+    "cloudformation:GetTypePolicy",
     "cloudformation:ListStackResources",
     "cloudformation:ListStackSets",
+    "cloudformation:ListTypes",
     "cloudfront:DescribeKeyValueStore",
     "cloudfront:GetAnycastIpList",
     "cloudfront:GetDistribution",
+    "cloudfront:GetDistributionTenant",
     "cloudfront:GetTrustStore",
     "cloudfront:ListAnycastIpLists",
     "cloudfront:ListCachePolicies",
     "cloudfront:ListContinuousDeploymentPolicies",
+    "cloudfront:ListDistributionTenants",
     "cloudfront:ListDistributions",
     "cloudfront:ListFieldLevelEncryptionConfigs",
     "cloudfront:ListFieldLevelEncryptionProfiles",
@@ -249,10 +284,14 @@
     "codeartifact:GetRepositoryEndpoint",
     "codeartifact:GetRepositoryPermissionsPolicy",
     "codeartifact:ListDomains",
+    "codeartifact:ListPackageVersions",
+    "codeartifact:ListPackages",
     "codeartifact:ListRepositories",
     "codeartifact:ListTagsForResource",
+    "codebuild:BatchGetBuilds",
     "codebuild:BatchGetProjects",
     "codebuild:BatchGetReportGroups",
+    "codebuild:ListBuildsForProject",
     "codebuild:ListProjects",
     "codebuild:ListReportGroups",
     "codedeploy:BatchGetApplications",
@@ -275,10 +314,31 @@
     "cognito-idp:DescribeUserPool",
     "cognito-idp:DescribeUserPoolClient",
     "cognito-idp:DescribeUserPoolDomain",
+    "cognito-idp:GetSigningCertificate",
     "cognito-idp:GetUserPoolMfaConfig",
+    "cognito-idp:GetWebACLForResource",
     "cognito-idp:ListIdentityProviders",
+    "cognito-idp:ListTerms",
     "cognito-idp:ListUserPoolClients",
     "cognito-idp:ListUserPools",
+    "comprehend:DescribeFlywheel",
+    "comprehend:DescribeResourcePolicy",
+    "comprehend:ListDatasets",
+    "comprehend:ListDocumentClassificationJobs",
+    "comprehend:ListDocumentClassifiers",
+    "comprehend:ListDominantLanguageDetectionJobs",
+    "comprehend:ListEndpoints",
+    "comprehend:ListEntitiesDetectionJobs",
+    "comprehend:ListEntityRecognizers",
+    "comprehend:ListEventsDetectionJobs",
+    "comprehend:ListFlywheelIterationHistory",
+    "comprehend:ListFlywheels",
+    "comprehend:ListKeyPhrasesDetectionJobs",
+    "comprehend:ListPiiEntitiesDetectionJobs",
+    "comprehend:ListSentimentDetectionJobs",
+    "comprehend:ListTagsForResource",
+    "comprehend:ListTargetedSentimentDetectionJobs",
+    "comprehend:ListTopicsDetectionJobs",
     "config:DescribeComplianceByConfigRule",
     "config:DescribeConfigRules",
     "config:DescribeConfigurationAggregators",
@@ -297,6 +357,34 @@
     "config:GetComplianceDetailsByConfigRule",
     "config:GetConformancePackComplianceSummary",
     "config:ListTagsForResource",
+    "connect:DescribeAuthenticationProfile",
+    "connect:DescribeContactFlow",
+    "connect:DescribeInstance",
+    "connect:DescribeQueue",
+    "connect:DescribeRoutingProfile",
+    "connect:DescribeSecurityProfile",
+    "connect:DescribeTrafficDistributionGroup",
+    "connect:DescribeUser",
+    "connect:DescribeUserHierarchyGroup",
+    "connect:GetTrafficDistribution",
+    "connect:ListApprovedOrigins",
+    "connect:ListAuthenticationProfiles",
+    "connect:ListBots",
+    "connect:ListContactFlows",
+    "connect:ListInstanceAttributes",
+    "connect:ListInstanceStorageConfigs",
+    "connect:ListInstances",
+    "connect:ListIntegrationAssociations",
+    "connect:ListLambdaFunctions",
+    "connect:ListQueues",
+    "connect:ListRoutingProfiles",
+    "connect:ListSecurityKeys",
+    "connect:ListSecurityProfileApplications",
+    "connect:ListSecurityProfilePermissions",
+    "connect:ListSecurityProfiles",
+    "connect:ListTrafficDistributionGroups",
+    "connect:ListUserHierarchyGroups",
+    "connect:ListUsers",
     "controltower:GetLandingZone",
     "controltower:ListEnabledBaselines",
     "controltower:ListLandingZones",
@@ -319,6 +407,8 @@
     "directconnect:DescribeConnections",
     "directconnect:DescribeDirectConnectGateways",
     "directconnect:DescribeVirtualInterfaces",
+    "dlm:GetLifecyclePolicies",
+    "dlm:GetLifecyclePolicy",
     "dms:DescribeEndpoints",
     "dms:DescribeReplicationInstances",
     "dms:DescribeReplicationSubnetGroups",
@@ -332,8 +422,16 @@
     "drs:DescribeSourceServers",
     "drs:GetLaunchConfiguration",
     "drs:GetReplicationConfiguration",
+    "ds:DescribeClientAuthenticationSettings",
     "ds:DescribeDirectories",
+    "ds:DescribeEventTopics",
+    "ds:DescribeLDAPSSettings",
+    "ds:DescribeSettings",
     "ds:DescribeSharedDirectories",
+    "ds:DescribeTrusts",
+    "ds:GetSnapshotLimits",
+    "ds:ListCertificates",
+    "ds:ListLogSubscriptions",
     "ds:ListTagsForResource",
     "dsql:GetCluster",
     "dsql:GetStream",
@@ -346,6 +444,7 @@
     "dynamodb:DescribeLimits",
     "dynamodb:DescribeTable",
     "dynamodb:DescribeTimeToLive",
+    "dynamodb:GetResourcePolicy",
     "dynamodb:ListBackups",
     "dynamodb:ListExports",
     "dynamodb:ListGlobalTables",
@@ -465,6 +564,7 @@
     "eks:DescribeInsight",
     "eks:DescribeNodegroup",
     "eks:DescribePodIdentityAssociation",
+    "eks:DescribeUpdate",
     "eks:ListAccessEntries",
     "eks:ListAddons",
     "eks:ListAssociatedAccessPolicies",
@@ -474,8 +574,10 @@
     "eks:ListInsights",
     "eks:ListNodegroups",
     "eks:ListPodIdentityAssociations",
+    "eks:ListUpdates",
     "elasticache:DescribeCacheClusters",
     "elasticache:DescribeCacheParameterGroups",
+    "elasticache:DescribeCacheParameters",
     "elasticache:DescribeCacheSubnetGroups",
     "elasticache:DescribeReplicationGroups",
     "elasticache:DescribeServerlessCaches",
@@ -509,6 +611,7 @@
     "elasticloadbalancing:DescribeTargetGroups",
     "elasticloadbalancing:DescribeTargetHealth",
     "elasticloadbalancing:DescribeTrustStores",
+    "elasticloadbalancing:GetLoadBalancerWebACL",
     "elasticmapreduce:DescribeCluster",
     "elasticmapreduce:DescribeSecurityConfiguration",
     "elasticmapreduce:DescribeStep",
@@ -526,7 +629,11 @@
     "es:DescribeDomains",
     "es:DescribeElasticsearchDomain",
     "es:DescribeElasticsearchDomains",
+    "es:GetIngestionJob",
+    "es:GetIngestionStream",
     "es:ListDomainNames",
+    "es:ListIngestionJobs",
+    "es:ListIngestionStreams",
     "es:ListTags",
     "events:DescribeApiDestination",
     "events:DescribeArchive",
@@ -539,6 +646,7 @@
     "events:ListEndpoints",
     "events:ListEventBuses",
     "events:ListReplays",
+    "events:ListRuleNamesByTarget",
     "events:ListRules",
     "events:ListTagsForResource",
     "events:ListTargetsByRule",
@@ -570,7 +678,9 @@
     "glue:GetCrawlers",
     "glue:GetDataCatalogEncryptionSettings",
     "glue:GetDatabases",
+    "glue:GetJob",
     "glue:GetJobs",
+    "glue:GetMLTransforms",
     "glue:GetResourcePolicies",
     "glue:GetSchema",
     "glue:GetSecurityConfiguration",
@@ -582,6 +692,7 @@
     "glue:ListSchemas",
     "glue:ListWorkflows",
     "guardduty:DescribePublishingDestination",
+    "guardduty:GetAdministratorAccount",
     "guardduty:GetCoverageStatistics",
     "guardduty:GetCustomDetectionRule",
     "guardduty:GetCustomDetectionRuleAssociation",
@@ -617,10 +728,15 @@
     "iam:GetRole",
     "iam:GetRolePolicy",
     "iam:GetSAMLProvider",
+    "iam:GetSSHPublicKey",
     "iam:GetServerCertificate",
     "iam:GetServiceLastAccessedDetails",
     "iam:GetUser",
     "iam:GetUserPolicy",
+    "iam:GetWorkloadIdentityProvider",
+    "iam:GetWorkloadIdentityProviderResourcePolicy",
+    "iam:GetWorkloadIdentityTemplate",
+    "iam:GetWorkloadIdentityTemplateAttestationPolicy",
     "iam:ListAccessKeys",
     "iam:ListAccountAliases",
     "iam:ListAttachedGroupPolicies",
@@ -649,6 +765,9 @@
     "iam:ListUserTags",
     "iam:ListUsers",
     "iam:ListVirtualMFADevices",
+    "iam:ListWorkloadIdentityProviderOutboundSigners",
+    "iam:ListWorkloadIdentityProviders",
+    "iam:ListWorkloadIdentityTemplates",
     "identitystore:ListGroups",
     "identitystore:ListUsers",
     "imagebuilder:GetComponent",
@@ -662,6 +781,13 @@
     "inspector2:GetConfiguration",
     "inspector2:ListCoverage",
     "inspector2:ListFindings",
+    "inspector2:SearchVulnerabilities",
+    "iot:DescribeCACertificate",
+    "iot:DescribeCertificate",
+    "iot:DescribeDomainConfiguration",
+    "iot:ListCACertificates",
+    "iot:ListCertificates",
+    "iot:ListDomainConfigurations",
     "kafka:DescribeClusterV2",
     "kafka:DescribeConfiguration",
     "kafka:DescribeConfigurationRevision",
@@ -672,9 +798,31 @@
     "kafka:ListClusterOperationsV2",
     "kafka:ListClustersV2",
     "kafka:ListConfigurations",
+    "kafka:ListKafkaVersions",
     "kafka:ListNodes",
     "kafka:ListReplicators",
     "kafka:ListScramSecrets",
+    "kafkaconnect:ListConnectors",
+    "kendra:DescribeAccessControlConfiguration",
+    "kendra:DescribeDataSource",
+    "kendra:DescribeExperience",
+    "kendra:DescribeFaq",
+    "kendra:DescribeFeaturedResultsSet",
+    "kendra:DescribeIndex",
+    "kendra:DescribeQuerySuggestionsBlockList",
+    "kendra:DescribeQuerySuggestionsConfig",
+    "kendra:DescribeThesaurus",
+    "kendra:ListAccessControlConfigurations",
+    "kendra:ListDataSourceSyncJobs",
+    "kendra:ListDataSources",
+    "kendra:ListEntityPersonas",
+    "kendra:ListExperiences",
+    "kendra:ListFaqs",
+    "kendra:ListFeaturedResultsSets",
+    "kendra:ListIndices",
+    "kendra:ListQuerySuggestionsBlockLists",
+    "kendra:ListTagsForResource",
+    "kendra:ListThesauri",
     "kinesis:DescribeChannel",
     "kinesis:DescribeStreamSummary",
     "kinesis:ListChannels",
@@ -682,6 +830,7 @@
     "kinesis:ListStreams",
     "kinesis:ListTagsForResource",
     "kinesis:ListTagsForStream",
+    "kinesisvideo:DescribeStream",
     "kinesisvideo:ListStreams",
     "kinesisvideo:ListTagsForStream",
     "kms:DescribeCustomKeyStores",
@@ -707,6 +856,7 @@
     "lambda:GetPolicy",
     "lambda:GetRuntimeManagementConfig",
     "lambda:ListAliases",
+    "lambda:ListDurableExecutionJobs",
     "lambda:ListEventSourceMappings",
     "lambda:ListFunctions",
     "lambda:ListLayerVersions",
@@ -714,12 +864,33 @@
     "lambda:ListProvisionedConcurrencyConfigs",
     "lambda:ListTags",
     "lambda:ListVersionsByFunction",
+    "lex:DescribeBot",
+    "lex:DescribeBotAlias",
+    "lex:DescribeBotLocale",
+    "lex:DescribeBotVersion",
+    "lex:DescribeIntent",
+    "lex:DescribeResourcePolicy",
+    "lex:DescribeSlot",
+    "lex:DescribeSlotType",
+    "lex:ListBotAliases",
+    "lex:ListBotLocales",
+    "lex:ListBotReplicas",
+    "lex:ListBotVersions",
+    "lex:ListBots",
+    "lex:ListIntents",
+    "lex:ListSlotTypes",
+    "lex:ListSlots",
+    "lex:ListTagsForResource",
+    "lex:ListTestSets",
     "lightsail:GetBuckets",
+    "lightsail:GetDiskSnapshots",
     "lightsail:GetDisks",
     "lightsail:GetDistributions",
+    "lightsail:GetInstanceSnapshots",
     "lightsail:GetInstances",
     "lightsail:GetLoadBalancers",
     "lightsail:GetRelationalDatabases",
+    "lightsail:GetStaticIps",
     "logs:DescribeAccountPolicies",
     "logs:DescribeDeliveries",
     "logs:DescribeDeliveryDestinations",
@@ -756,6 +927,10 @@
     "macie2:ListMembers",
     "memorydb:DescribeAcls",
     "memorydb:DescribeClusters",
+    "memorydb:DescribeMultiRegionClusters",
+    "memorydb:DescribeParameterGroups",
+    "memorydb:DescribeParameters",
+    "memorydb:DescribeServiceUpdates",
     "memorydb:DescribeSnapshots",
     "memorydb:DescribeSubnetGroups",
     "memorydb:DescribeUsers",
@@ -766,15 +941,24 @@
     "neptune-graph:GetGraph",
     "neptune-graph:ListGraphs",
     "neptune-graph:ListTagsForResource",
+    "network-firewall:DescribeContainerAssociation",
     "network-firewall:DescribeFirewall",
     "network-firewall:DescribeFirewallPolicy",
     "network-firewall:DescribeLoggingConfiguration",
     "network-firewall:DescribeRuleGroup",
     "network-firewall:DescribeTLSInspectionConfiguration",
+    "network-firewall:ListContainerAssociations",
     "network-firewall:ListFirewallPolicies",
     "network-firewall:ListFirewalls",
     "network-firewall:ListRuleGroups",
     "network-firewall:ListTLSInspectionConfigurations",
+    "nova-act:GetWorkflowDefinition",
+    "nova-act:GetWorkflowRun",
+    "nova-act:ListActs",
+    "nova-act:ListWorkflowDefinitions",
+    "nova-act:ListWorkflowRuns",
+    "oam:GetSinkPolicy",
+    "oam:ListSinks",
     "organizations:DescribeAccount",
     "organizations:DescribeEffectivePolicy",
     "organizations:DescribeOrganization",
@@ -789,6 +973,11 @@
     "organizations:ListPoliciesForTarget",
     "organizations:ListRoots",
     "organizations:ListTagsForResource",
+    "osis:GetPipeline",
+    "osis:GetResourcePolicy",
+    "osis:ListPipelineEndpointConnections",
+    "osis:ListPipelineEndpoints",
+    "osis:ListPipelines",
     "personalize:DescribeCampaign",
     "personalize:DescribeDataset",
     "personalize:DescribeDatasetGroup",
@@ -808,6 +997,10 @@
     "personalize:ListTagsForResource",
     "pipes:DescribePipe",
     "pipes:ListPipes",
+    "polly:DescribeVoices",
+    "polly:GetVoice",
+    "polly:ListLexicons",
+    "polly:ListTagsForResource",
     "qbusiness:GetApplication",
     "qbusiness:GetChatControlsConfiguration",
     "qbusiness:GetDataAccessor",
@@ -824,19 +1017,67 @@
     "qbusiness:ListRetrievers",
     "qbusiness:ListTagsForResource",
     "qbusiness:ListWebExperiences",
+    "quicksight:DescribeAccountCustomPermission",
+    "quicksight:DescribeAccountSettings",
+    "quicksight:DescribeAccountSubscription",
+    "quicksight:DescribeAgent",
+    "quicksight:DescribeAnalysis",
+    "quicksight:DescribeAnalysisPermissions",
+    "quicksight:DescribeDashboard",
+    "quicksight:DescribeDashboardPermissions",
+    "quicksight:DescribeDashboardsQAConfiguration",
+    "quicksight:DescribeDataSet",
+    "quicksight:DescribeDataSetPermissions",
+    "quicksight:DescribeDataSourcePermissions",
+    "quicksight:DescribeDefaultQBusinessApplication",
+    "quicksight:DescribeIAMPolicyAssignment",
+    "quicksight:DescribeIpRestriction",
+    "quicksight:DescribeKeyRegistration",
+    "quicksight:DescribeQPersonalizationConfiguration",
+    "quicksight:DescribeQuickSightQSearchConfiguration",
+    "quicksight:DescribeRoleCustomPermission",
+    "quicksight:DescribeSelfUpgradeConfiguration",
+    "quicksight:DescribeTopic",
+    "quicksight:DescribeTopicPermissions",
+    "quicksight:ListAgents",
+    "quicksight:ListAnalyses",
+    "quicksight:ListCustomPermissions",
+    "quicksight:ListDashboards",
+    "quicksight:ListDataSets",
+    "quicksight:ListDataSources",
+    "quicksight:ListFlows",
+    "quicksight:ListGroupMemberships",
+    "quicksight:ListGroups",
+    "quicksight:ListIAMPolicyAssignments",
+    "quicksight:ListIdentityPropagationConfigs",
+    "quicksight:ListKnowledgeBaseRefreshSchedules",
+    "quicksight:ListKnowledgeBases",
+    "quicksight:ListNamespaces",
+    "quicksight:ListRefreshSchedules",
+    "quicksight:ListRoleMemberships",
+    "quicksight:ListSpaces",
+    "quicksight:ListTagsForResource",
+    "quicksight:ListTopicRefreshSchedules",
+    "quicksight:ListTopics",
+    "quicksight:ListUserGroups",
+    "quicksight:ListUsers",
+    "quicksight:ListVPCConnections",
     "ram:GetPermission",
     "ram:GetResourceShares",
     "ram:ListPrincipals",
     "ram:ListResourceSharePermissions",
     "ram:ListResources",
+    "rds:DescribeCertificates",
     "rds:DescribeDBClusterAutomatedBackups",
     "rds:DescribeDBClusterParameterGroups",
     "rds:DescribeDBClusterParameters",
     "rds:DescribeDBClusterSnapshotAttributes",
     "rds:DescribeDBClusterSnapshots",
     "rds:DescribeDBClusters",
+    "rds:DescribeDBEngineVersions",
     "rds:DescribeDBInstanceAutomatedBackups",
     "rds:DescribeDBInstances",
+    "rds:DescribeDBMajorEngineVersions",
     "rds:DescribeDBParameterGroups",
     "rds:DescribeDBParameters",
     "rds:DescribeDBProxies",
@@ -860,6 +1101,18 @@
     "redshift:DescribeLoggingStatus",
     "redshift:DescribeScheduledActions",
     "redshift:DescribeSnapshotSchedules",
+    "rekognition:DescribeCollection",
+    "rekognition:DescribeDataset",
+    "rekognition:DescribeProjectVersions",
+    "rekognition:DescribeProjects",
+    "rekognition:DescribeStreamProcessor",
+    "rekognition:ListCollections",
+    "rekognition:ListProjectPolicies",
+    "rekognition:ListStreamProcessors",
+    "rekognition:ListTagsForResource",
+    "rolesanywhere:ListProfiles",
+    "rolesanywhere:ListTagsForResource",
+    "rolesanywhere:ListTrustAnchors",
     "route53:GetDNSSEC",
     "route53:GetHealthCheck",
     "route53:GetHealthCheckStatus",
@@ -878,6 +1131,7 @@
     "route53:ListTrafficPolicyInstances",
     "route53domains:GetDomainDetail",
     "route53domains:ListDomains",
+    "route53domains:ListTagsForDomain",
     "route53resolver:GetFirewallDomainList",
     "route53resolver:GetFirewallRuleGroup",
     "route53resolver:ListFirewallConfigs",
@@ -919,9 +1173,11 @@
     "s3:GetReplicationConfiguration",
     "s3:ListAccessPoints",
     "s3:ListAllMyBuckets",
+    "s3:ListMultiRegionAccessPoints",
     "s3:ListTagsForResource",
     "s3vectors:GetIndex",
     "s3vectors:GetVectorBucket",
+    "s3vectors:GetVectorBucketLogging",
     "s3vectors:GetVectorBucketPolicy",
     "s3vectors:ListIndexes",
     "s3vectors:ListTagsForResource",
@@ -966,6 +1222,7 @@
     "sagemaker:DescribeNotebookInstanceLifecycleConfig",
     "sagemaker:DescribePartnerApp",
     "sagemaker:DescribePipeline",
+    "sagemaker:DescribePipelineExecution",
     "sagemaker:DescribeProcessingJob",
     "sagemaker:DescribeProject",
     "sagemaker:DescribeSpace",
@@ -1016,6 +1273,7 @@
     "sagemaker:ListNotebookInstanceLifecycleConfigs",
     "sagemaker:ListNotebookInstances",
     "sagemaker:ListPartnerApps",
+    "sagemaker:ListPipelineExecutions",
     "sagemaker:ListPipelines",
     "sagemaker:ListProcessingJobs",
     "sagemaker:ListProjects",
@@ -1033,6 +1291,8 @@
     "scheduler:ListScheduleGroups",
     "scheduler:ListSchedules",
     "scheduler:ListTagsForResource",
+    "schemas:GetResourcePolicy",
+    "schemas:ListRegistries",
     "secretsmanager:DescribeSecret",
     "secretsmanager:GetResourcePolicy",
     "secretsmanager:ListSecretVersionIds",
@@ -1040,6 +1300,7 @@
     "securityhub:BatchGetStandardsControlAssociations",
     "securityhub:DescribeHub",
     "securityhub:DescribeOrganizationConfiguration",
+    "securityhub:DescribeSecurityHubV2",
     "securityhub:GetConfigurationPolicy",
     "securityhub:GetEnabledStandards",
     "securityhub:GetFindingAggregator",
@@ -1047,6 +1308,7 @@
     "securityhub:GetFindings",
     "securityhub:GetInsightResults",
     "securityhub:GetInsights",
+    "securityhub:GetProviderDeployment",
     "securityhub:GetSoftwareResourcesV2",
     "securityhub:GetSoftwareV2",
     "securityhub:ListAutomationRules",
@@ -1055,15 +1317,23 @@
     "securityhub:ListEnabledProductsForImport",
     "securityhub:ListFindingAggregators",
     "securityhub:ListMembers",
+    "securityhub:ListProviderDeployments",
+    "securityhub:ListProviderTenants",
     "securityhub:ListSecurityControlDefinitions",
     "securityhub:ListTagsForResource",
     "securitylake:ListSubscribers",
+    "servicecatalog:DescribePortfolioShares",
+    "servicecatalog:ListPortfolios",
     "ses:GetAccount",
     "ses:GetConfigurationSet",
+    "ses:GetContactList",
     "ses:GetEmailIdentity",
+    "ses:GetHealth",
     "ses:ListConfigurationSets",
+    "ses:ListContactLists",
     "ses:ListEmailIdentities",
     "ses:ListEmailIdentityCertificates",
+    "ses:ListRecommendations",
     "shield:DescribeDRTAccess",
     "shield:DescribeEmergencyContactSettings",
     "shield:DescribeSubscription",
@@ -1101,6 +1371,10 @@
     "ssm:ListDocuments",
     "ssm:ListResourceComplianceSummaries",
     "ssm:ListTagsForResource",
+    "sso:DescribeInstance",
+    "sso:DescribePermissionSet",
+    "sso:GetInlinePolicyForPermissionSet",
+    "sso:GetPermissionsBoundaryForPermissionSet",
     "sso:ListAccountAssignments",
     "sso:ListAccountsForProvisionedPermissionSet",
     "sso:ListApplications",
@@ -1124,6 +1398,15 @@
     "storagegateway:ListTagsForResource",
     "storagegateway:ListVolumes",
     "sts:GetCallerIdentity",
+    "textract:GetAdapter",
+    "textract:GetAdapterVersion",
+    "textract:GetBlueprint",
+    "textract:GetProject",
+    "textract:ListAdapterVersions",
+    "textract:ListAdapters",
+    "textract:ListBlueprints",
+    "textract:ListProjects",
+    "textract:ListTagsForResource",
     "timestream-influxdb:GetDbCluster",
     "timestream-influxdb:GetDbInstance",
     "timestream-influxdb:ListDbBackups",
@@ -1133,6 +1416,15 @@
     "timestream:ListDatabases",
     "timestream:ListTables",
     "timestream:ListTagsForResource",
+    "transcribe:GetMedicalVocabulary",
+    "transcribe:GetVocabulary",
+    "transcribe:GetVocabularyFilter",
+    "transcribe:ListCallAnalyticsCategories",
+    "transcribe:ListLanguageModels",
+    "transcribe:ListMedicalVocabularies",
+    "transcribe:ListTagsForResource",
+    "transcribe:ListVocabularies",
+    "transcribe:ListVocabularyFilters",
     "transfer:DescribeConnector",
     "transfer:DescribeSecurityPolicy",
     "transfer:DescribeServer",
@@ -1141,8 +1433,12 @@
     "transfer:ListConnectors",
     "transfer:ListHostKeys",
     "transfer:ListServers",
+    "transfer:ListUsers",
     "transfer:ListWebApps",
     "transfer:ListWorkflows",
+    "translate:ListParallelData",
+    "translate:ListTagsForResource",
+    "translate:ListTerminologies",
     "vpc-lattice:GetAuthPolicy",
     "vpc-lattice:GetService",
     "vpc-lattice:GetServiceNetwork",
@@ -1164,6 +1460,25 @@
     "wafv2:ListRuleGroups",
     "wafv2:ListTagsForResource",
     "wafv2:ListWebACLs",
+    "wellarchitected:ListTagsForResource",
+    "wellarchitected:ListWorkloads",
+    "wisdom:GetAIGuardrail",
+    "wisdom:GetAIPrompt",
+    "wisdom:GetAssistant",
+    "wisdom:GetKnowledgeBase",
+    "wisdom:ListAIAgentVersions",
+    "wisdom:ListAIAgents",
+    "wisdom:ListAIGuardrailVersions",
+    "wisdom:ListAIGuardrails",
+    "wisdom:ListAIPromptVersions",
+    "wisdom:ListAIPrompts",
+    "wisdom:ListAssistantAssociations",
+    "wisdom:ListAssistants",
+    "wisdom:ListContents",
+    "wisdom:ListImportJobs",
+    "wisdom:ListKnowledgeBases",
+    "wisdom:ListMessageTemplates",
+    "wisdom:ListQuickResponses",
     "workdocs:DescribeFolderContents",
     "workdocs:DescribeUsers",
     "workdocs:GetFolder",
@@ -1186,6 +1501,7 @@
     "workspaces:DescribeWorkspaceBundles",
     "workspaces:DescribeWorkspaceDirectories",
     "workspaces:DescribeWorkspaceImages",
+    "workspaces:DescribeWorkspaceSnapshots",
     "workspaces:DescribeWorkspaces",
     "workspaces:DescribeWorkspacesConnectionStatus",
     "workspaces:GetAgenticWorkspaceConfiguration",
@@ -1238,6 +1554,12 @@
       "source_file": "aws_account.go"
     },
     {
+      "permission": "account:GetMpaConfiguration",
+      "service": "account",
+      "action": "GetMpaConfiguration",
+      "source_file": "aws_account.go"
+    },
+    {
       "permission": "account:ListRegions",
       "service": "account",
       "action": "ListRegions",
@@ -1253,6 +1575,18 @@
       "permission": "acm-pca:ListCertificateAuthorities",
       "service": "acm-pca",
       "action": "ListCertificateAuthorities",
+      "source_file": "aws_privateca.go"
+    },
+    {
+      "permission": "acm-pca:ListCertificateAuthorityAssociations",
+      "service": "acm-pca",
+      "action": "ListCertificateAuthorityAssociations",
+      "source_file": "aws_privateca.go"
+    },
+    {
+      "permission": "acm-pca:ListCertificateAuthorityReplicas",
+      "service": "acm-pca",
+      "action": "ListCertificateAuthorityReplicas",
       "source_file": "aws_privateca.go"
     },
     {
@@ -1334,16 +1668,70 @@
       "source_file": "aws_mwaa.go"
     },
     {
+      "permission": "amplify:ListApps",
+      "service": "amplify",
+      "action": "ListApps",
+      "source_file": "aws_amplify.go"
+    },
+    {
+      "permission": "amplify:ListBranches",
+      "service": "amplify",
+      "action": "ListBranches",
+      "source_file": "aws_amplify.go"
+    },
+    {
       "permission": "aoss:BatchGetCollection",
       "service": "aoss",
       "action": "BatchGetCollection",
       "source_file": "aws_opensearchserverless.go"
     },
     {
+      "permission": "aoss:BatchGetCollectionGroup",
+      "service": "aoss",
+      "action": "BatchGetCollectionGroup",
+      "source_file": "aws_opensearchserverless_settings.go"
+    },
+    {
+      "permission": "aoss:BatchGetLifecyclePolicy",
+      "service": "aoss",
+      "action": "BatchGetLifecyclePolicy",
+      "source_file": "aws_opensearchserverless_settings.go"
+    },
+    {
+      "permission": "aoss:BatchGetVpcEndpoint",
+      "service": "aoss",
+      "action": "BatchGetVpcEndpoint",
+      "source_file": "aws_opensearchserverless_settings.go"
+    },
+    {
       "permission": "aoss:GetAccessPolicy",
       "service": "aoss",
       "action": "GetAccessPolicy",
       "source_file": "aws_opensearchserverless.go"
+    },
+    {
+      "permission": "aoss:GetAccountSettings",
+      "service": "aoss",
+      "action": "GetAccountSettings",
+      "source_file": "aws_opensearchserverless_settings.go"
+    },
+    {
+      "permission": "aoss:GetIngestionJob",
+      "service": "aoss",
+      "action": "GetIngestionJob",
+      "source_file": "aws_opensearchserverless_ingestion.go"
+    },
+    {
+      "permission": "aoss:GetIngestionStream",
+      "service": "aoss",
+      "action": "GetIngestionStream",
+      "source_file": "aws_opensearchserverless_ingestion.go"
+    },
+    {
+      "permission": "aoss:GetSecurityConfig",
+      "service": "aoss",
+      "action": "GetSecurityConfig",
+      "source_file": "aws_opensearchserverless_settings.go"
     },
     {
       "permission": "aoss:GetSecurityPolicy",
@@ -1358,10 +1746,40 @@
       "source_file": "aws_opensearchserverless.go"
     },
     {
+      "permission": "aoss:ListCollectionGroups",
+      "service": "aoss",
+      "action": "ListCollectionGroups",
+      "source_file": "aws_opensearchserverless_settings.go"
+    },
+    {
       "permission": "aoss:ListCollections",
       "service": "aoss",
       "action": "ListCollections",
       "source_file": "aws_opensearchserverless.go"
+    },
+    {
+      "permission": "aoss:ListIngestionJobs",
+      "service": "aoss",
+      "action": "ListIngestionJobs",
+      "source_file": "aws_opensearchserverless_ingestion.go"
+    },
+    {
+      "permission": "aoss:ListIngestionStreams",
+      "service": "aoss",
+      "action": "ListIngestionStreams",
+      "source_file": "aws_opensearchserverless_ingestion.go"
+    },
+    {
+      "permission": "aoss:ListLifecyclePolicies",
+      "service": "aoss",
+      "action": "ListLifecyclePolicies",
+      "source_file": "aws_opensearchserverless_settings.go"
+    },
+    {
+      "permission": "aoss:ListSecurityConfigs",
+      "service": "aoss",
+      "action": "ListSecurityConfigs",
+      "source_file": "aws_opensearchserverless_settings.go"
     },
     {
       "permission": "aoss:ListSecurityPolicies",
@@ -1376,6 +1794,12 @@
       "source_file": "aws_opensearchserverless.go"
     },
     {
+      "permission": "aoss:ListVpcEndpoints",
+      "service": "aoss",
+      "action": "ListVpcEndpoints",
+      "source_file": "aws_opensearchserverless_settings.go"
+    },
+    {
       "permission": "apigateway:GET",
       "service": "apigateway",
       "action": "GetApiKeys",
@@ -1384,7 +1808,7 @@
     {
       "permission": "apigateway:GET",
       "service": "apigateway",
-      "action": "GetBasePathMappings",
+      "action": "GetApiMappings",
       "source_file": "aws_apigateway_domainname.go"
     },
     {
@@ -1398,6 +1822,12 @@
       "service": "apigateway",
       "action": "GetApis",
       "source_file": "aws_apigatewayv2.go"
+    },
+    {
+      "permission": "apigateway:ListRoutingRules",
+      "service": "apigateway",
+      "action": "ListRoutingRules",
+      "source_file": "aws_apigateway_domainname.go"
     },
     {
       "permission": "appflow:DescribeConnectorProfiles",
@@ -1826,6 +2256,12 @@
       "source_file": "aws_backups.go"
     },
     {
+      "permission": "backup:ListReportPlans",
+      "service": "backup",
+      "action": "ListReportPlans",
+      "source_file": "aws_backup_settings.go"
+    },
+    {
       "permission": "backup:ListScanJobs",
       "service": "backup",
       "action": "ListScanJobs",
@@ -1931,6 +2367,12 @@
       "permission": "bedrock-agentcore:GetMemory",
       "service": "bedrock-agentcore",
       "action": "GetMemory",
+      "source_file": "aws_bedrock_agentcore.go"
+    },
+    {
+      "permission": "bedrock-agentcore:GetOauth2CredentialProvider",
+      "service": "bedrock-agentcore",
+      "action": "GetOauth2CredentialProvider",
       "source_file": "aws_bedrock_agentcore.go"
     },
     {
@@ -2144,6 +2586,12 @@
       "source_file": "aws_bedrock_model_access.go"
     },
     {
+      "permission": "bedrock:GetBlueprint",
+      "service": "bedrock",
+      "action": "GetBlueprint",
+      "source_file": "aws_bedrock_data_automation.go"
+    },
+    {
       "permission": "bedrock:GetCustomModel",
       "service": "bedrock",
       "action": "GetCustomModel",
@@ -2154,6 +2602,24 @@
       "service": "bedrock",
       "action": "GetCustomModelDeployment",
       "source_file": "aws_bedrock_model_access.go"
+    },
+    {
+      "permission": "bedrock:GetDataAutomationLibrary",
+      "service": "bedrock",
+      "action": "GetDataAutomationLibrary",
+      "source_file": "aws_bedrock_data_automation.go"
+    },
+    {
+      "permission": "bedrock:GetDataAutomationLibraryIngestionJob",
+      "service": "bedrock",
+      "action": "GetDataAutomationLibraryIngestionJob",
+      "source_file": "aws_bedrock_data_automation.go"
+    },
+    {
+      "permission": "bedrock:GetDataAutomationProject",
+      "service": "bedrock",
+      "action": "GetDataAutomationProject",
+      "source_file": "aws_bedrock_data_automation.go"
     },
     {
       "permission": "bedrock:GetDataSource",
@@ -2222,6 +2688,12 @@
       "source_file": "aws_bedrock.go"
     },
     {
+      "permission": "bedrock:GetModelImportJob",
+      "service": "bedrock",
+      "action": "GetModelImportJob",
+      "source_file": "aws_bedrock_enrichment.go"
+    },
+    {
       "permission": "bedrock:GetModelInvocationJob",
       "service": "bedrock",
       "action": "GetModelInvocationJob",
@@ -2232,6 +2704,12 @@
       "service": "bedrock",
       "action": "GetModelInvocationLoggingConfiguration",
       "source_file": "aws_bedrock.go"
+    },
+    {
+      "permission": "bedrock:GetPrompt",
+      "service": "bedrock",
+      "action": "GetPrompt",
+      "source_file": "aws_bedrock_enrichment.go"
     },
     {
       "permission": "bedrock:GetResourcePolicy",
@@ -2288,6 +2766,12 @@
       "source_file": "aws_bedrock_model_access.go"
     },
     {
+      "permission": "bedrock:ListBlueprints",
+      "service": "bedrock",
+      "action": "ListBlueprints",
+      "source_file": "aws_bedrock_data_automation.go"
+    },
+    {
       "permission": "bedrock:ListCustomModelDeployments",
       "service": "bedrock",
       "action": "ListCustomModelDeployments",
@@ -2298,6 +2782,30 @@
       "service": "bedrock",
       "action": "ListCustomModels",
       "source_file": "aws_bedrock.go"
+    },
+    {
+      "permission": "bedrock:ListDataAutomationLibraries",
+      "service": "bedrock",
+      "action": "ListDataAutomationLibraries",
+      "source_file": "aws_bedrock_data_automation.go"
+    },
+    {
+      "permission": "bedrock:ListDataAutomationLibraryEntities",
+      "service": "bedrock",
+      "action": "ListDataAutomationLibraryEntities",
+      "source_file": "aws_bedrock_data_automation.go"
+    },
+    {
+      "permission": "bedrock:ListDataAutomationLibraryIngestionJobs",
+      "service": "bedrock",
+      "action": "ListDataAutomationLibraryIngestionJobs",
+      "source_file": "aws_bedrock_data_automation.go"
+    },
+    {
+      "permission": "bedrock:ListDataAutomationProjects",
+      "service": "bedrock",
+      "action": "ListDataAutomationProjects",
+      "source_file": "aws_bedrock_data_automation.go"
     },
     {
       "permission": "bedrock:ListDataSources",
@@ -2414,6 +2922,12 @@
       "source_file": "aws_bedrock.go"
     },
     {
+      "permission": "bedrock:ListTagsForResource",
+      "service": "bedrock",
+      "action": "ListTagsForResource",
+      "source_file": "aws_bedrock_data_automation.go"
+    },
+    {
       "permission": "budgets:ListTagsForResource",
       "service": "budgets",
       "action": "ListTagsForResource",
@@ -2462,6 +2976,12 @@
       "source_file": "aws_cloudformation.go"
     },
     {
+      "permission": "cloudformation:GetTypePolicy",
+      "service": "cloudformation",
+      "action": "GetTypePolicy",
+      "source_file": "aws_cloudformation_extension.go"
+    },
+    {
       "permission": "cloudformation:ListStackResources",
       "service": "cloudformation",
       "action": "ListStackResources",
@@ -2472,6 +2992,12 @@
       "service": "cloudformation",
       "action": "ListStackSets",
       "source_file": "aws_cloudformation.go"
+    },
+    {
+      "permission": "cloudformation:ListTypes",
+      "service": "cloudformation",
+      "action": "ListTypes",
+      "source_file": "aws_cloudformation_extension.go"
     },
     {
       "permission": "cloudfront:DescribeKeyValueStore",
@@ -2490,6 +3016,12 @@
       "service": "cloudfront",
       "action": "GetDistribution",
       "source_file": "aws_cloudfront.go"
+    },
+    {
+      "permission": "cloudfront:GetDistributionTenant",
+      "service": "cloudfront",
+      "action": "GetDistributionTenant",
+      "source_file": "aws_cloudfront_tenants.go"
     },
     {
       "permission": "cloudfront:GetTrustStore",
@@ -2514,6 +3046,12 @@
       "service": "cloudfront",
       "action": "ListContinuousDeploymentPolicies",
       "source_file": "aws_cloudfront_policies.go"
+    },
+    {
+      "permission": "cloudfront:ListDistributionTenants",
+      "service": "cloudfront",
+      "action": "ListDistributionTenants",
+      "source_file": "aws_cloudfront_tenants.go"
     },
     {
       "permission": "cloudfront:ListDistributions",
@@ -2732,6 +3270,18 @@
       "source_file": "aws_codeartifact.go"
     },
     {
+      "permission": "codeartifact:ListPackageVersions",
+      "service": "codeartifact",
+      "action": "ListPackageVersions",
+      "source_file": "aws_codeartifact.go"
+    },
+    {
+      "permission": "codeartifact:ListPackages",
+      "service": "codeartifact",
+      "action": "ListPackages",
+      "source_file": "aws_codeartifact.go"
+    },
+    {
       "permission": "codeartifact:ListRepositories",
       "service": "codeartifact",
       "action": "ListRepositories",
@@ -2744,6 +3294,12 @@
       "source_file": "aws_codeartifact.go"
     },
     {
+      "permission": "codebuild:BatchGetBuilds",
+      "service": "codebuild",
+      "action": "BatchGetBuilds",
+      "source_file": "aws_codebuild.go"
+    },
+    {
       "permission": "codebuild:BatchGetProjects",
       "service": "codebuild",
       "action": "BatchGetProjects",
@@ -2753,6 +3309,12 @@
       "permission": "codebuild:BatchGetReportGroups",
       "service": "codebuild",
       "action": "BatchGetReportGroups",
+      "source_file": "aws_codebuild.go"
+    },
+    {
+      "permission": "codebuild:ListBuildsForProject",
+      "service": "codebuild",
+      "action": "ListBuildsForProject",
       "source_file": "aws_codebuild.go"
     },
     {
@@ -2888,16 +3450,34 @@
       "source_file": "aws_cognito.go"
     },
     {
+      "permission": "cognito-idp:GetSigningCertificate",
+      "service": "cognito-idp",
+      "action": "GetSigningCertificate",
+      "source_file": "aws_cognito.go"
+    },
+    {
       "permission": "cognito-idp:GetUserPoolMfaConfig",
       "service": "cognito-idp",
       "action": "GetUserPoolMfaConfig",
       "source_file": "aws_cognito.go"
     },
     {
+      "permission": "cognito-idp:GetWebACLForResource",
+      "service": "cognito-idp",
+      "action": "GetWebACLForResource",
+      "source_file": "aws_waf.go"
+    },
+    {
       "permission": "cognito-idp:ListIdentityProviders",
       "service": "cognito-idp",
       "action": "ListIdentityProviders",
       "source_file": "aws_cognito.go"
+    },
+    {
+      "permission": "cognito-idp:ListTerms",
+      "service": "cognito-idp",
+      "action": "ListTerms",
+      "source_file": "aws_cognito_managed_login.go"
     },
     {
       "permission": "cognito-idp:ListUserPoolClients",
@@ -2910,6 +3490,114 @@
       "service": "cognito-idp",
       "action": "ListUserPools",
       "source_file": "aws_cognito.go"
+    },
+    {
+      "permission": "comprehend:DescribeFlywheel",
+      "service": "comprehend",
+      "action": "DescribeFlywheel",
+      "source_file": "aws_comprehend.go"
+    },
+    {
+      "permission": "comprehend:DescribeResourcePolicy",
+      "service": "comprehend",
+      "action": "DescribeResourcePolicy",
+      "source_file": "aws_comprehend.go"
+    },
+    {
+      "permission": "comprehend:ListDatasets",
+      "service": "comprehend",
+      "action": "ListDatasets",
+      "source_file": "aws_comprehend.go"
+    },
+    {
+      "permission": "comprehend:ListDocumentClassificationJobs",
+      "service": "comprehend",
+      "action": "ListDocumentClassificationJobs",
+      "source_file": "aws_comprehend.go"
+    },
+    {
+      "permission": "comprehend:ListDocumentClassifiers",
+      "service": "comprehend",
+      "action": "ListDocumentClassifiers",
+      "source_file": "aws_comprehend.go"
+    },
+    {
+      "permission": "comprehend:ListDominantLanguageDetectionJobs",
+      "service": "comprehend",
+      "action": "ListDominantLanguageDetectionJobs",
+      "source_file": "aws_comprehend.go"
+    },
+    {
+      "permission": "comprehend:ListEndpoints",
+      "service": "comprehend",
+      "action": "ListEndpoints",
+      "source_file": "aws_comprehend.go"
+    },
+    {
+      "permission": "comprehend:ListEntitiesDetectionJobs",
+      "service": "comprehend",
+      "action": "ListEntitiesDetectionJobs",
+      "source_file": "aws_comprehend.go"
+    },
+    {
+      "permission": "comprehend:ListEntityRecognizers",
+      "service": "comprehend",
+      "action": "ListEntityRecognizers",
+      "source_file": "aws_comprehend.go"
+    },
+    {
+      "permission": "comprehend:ListEventsDetectionJobs",
+      "service": "comprehend",
+      "action": "ListEventsDetectionJobs",
+      "source_file": "aws_comprehend.go"
+    },
+    {
+      "permission": "comprehend:ListFlywheelIterationHistory",
+      "service": "comprehend",
+      "action": "ListFlywheelIterationHistory",
+      "source_file": "aws_comprehend.go"
+    },
+    {
+      "permission": "comprehend:ListFlywheels",
+      "service": "comprehend",
+      "action": "ListFlywheels",
+      "source_file": "aws_comprehend.go"
+    },
+    {
+      "permission": "comprehend:ListKeyPhrasesDetectionJobs",
+      "service": "comprehend",
+      "action": "ListKeyPhrasesDetectionJobs",
+      "source_file": "aws_comprehend.go"
+    },
+    {
+      "permission": "comprehend:ListPiiEntitiesDetectionJobs",
+      "service": "comprehend",
+      "action": "ListPiiEntitiesDetectionJobs",
+      "source_file": "aws_comprehend.go"
+    },
+    {
+      "permission": "comprehend:ListSentimentDetectionJobs",
+      "service": "comprehend",
+      "action": "ListSentimentDetectionJobs",
+      "source_file": "aws_comprehend.go"
+    },
+    {
+      "permission": "comprehend:ListTagsForResource",
+      "service": "comprehend",
+      "action": "ListTagsForResource",
+      "source_file": "aws_comprehend.go"
+    },
+    {
+      "permission": "comprehend:ListTargetedSentimentDetectionJobs",
+      "service": "comprehend",
+      "action": "ListTargetedSentimentDetectionJobs",
+      "source_file": "aws_comprehend.go"
+    },
+    {
+      "permission": "comprehend:ListTopicsDetectionJobs",
+      "service": "comprehend",
+      "action": "ListTopicsDetectionJobs",
+      "source_file": "aws_comprehend.go"
     },
     {
       "permission": "config:DescribeComplianceByConfigRule",
@@ -3018,6 +3706,174 @@
       "service": "config",
       "action": "ListTagsForResource",
       "source_file": "aws_config.go"
+    },
+    {
+      "permission": "connect:DescribeAuthenticationProfile",
+      "service": "connect",
+      "action": "DescribeAuthenticationProfile",
+      "source_file": "aws_connect.go"
+    },
+    {
+      "permission": "connect:DescribeContactFlow",
+      "service": "connect",
+      "action": "DescribeContactFlow",
+      "source_file": "aws_connect.go"
+    },
+    {
+      "permission": "connect:DescribeInstance",
+      "service": "connect",
+      "action": "DescribeInstance",
+      "source_file": "aws_connect.go"
+    },
+    {
+      "permission": "connect:DescribeQueue",
+      "service": "connect",
+      "action": "DescribeQueue",
+      "source_file": "aws_connect.go"
+    },
+    {
+      "permission": "connect:DescribeRoutingProfile",
+      "service": "connect",
+      "action": "DescribeRoutingProfile",
+      "source_file": "aws_connect.go"
+    },
+    {
+      "permission": "connect:DescribeSecurityProfile",
+      "service": "connect",
+      "action": "DescribeSecurityProfile",
+      "source_file": "aws_connect.go"
+    },
+    {
+      "permission": "connect:DescribeTrafficDistributionGroup",
+      "service": "connect",
+      "action": "DescribeTrafficDistributionGroup",
+      "source_file": "aws_connect.go"
+    },
+    {
+      "permission": "connect:DescribeUser",
+      "service": "connect",
+      "action": "DescribeUser",
+      "source_file": "aws_connect.go"
+    },
+    {
+      "permission": "connect:DescribeUserHierarchyGroup",
+      "service": "connect",
+      "action": "DescribeUserHierarchyGroup",
+      "source_file": "aws_connect.go"
+    },
+    {
+      "permission": "connect:GetTrafficDistribution",
+      "service": "connect",
+      "action": "GetTrafficDistribution",
+      "source_file": "aws_connect.go"
+    },
+    {
+      "permission": "connect:ListApprovedOrigins",
+      "service": "connect",
+      "action": "ListApprovedOrigins",
+      "source_file": "aws_connect.go"
+    },
+    {
+      "permission": "connect:ListAuthenticationProfiles",
+      "service": "connect",
+      "action": "ListAuthenticationProfiles",
+      "source_file": "aws_connect.go"
+    },
+    {
+      "permission": "connect:ListBots",
+      "service": "connect",
+      "action": "ListBots",
+      "source_file": "aws_connect.go"
+    },
+    {
+      "permission": "connect:ListContactFlows",
+      "service": "connect",
+      "action": "ListContactFlows",
+      "source_file": "aws_connect.go"
+    },
+    {
+      "permission": "connect:ListInstanceAttributes",
+      "service": "connect",
+      "action": "ListInstanceAttributes",
+      "source_file": "aws_connect.go"
+    },
+    {
+      "permission": "connect:ListInstanceStorageConfigs",
+      "service": "connect",
+      "action": "ListInstanceStorageConfigs",
+      "source_file": "aws_connect.go"
+    },
+    {
+      "permission": "connect:ListInstances",
+      "service": "connect",
+      "action": "ListInstances",
+      "source_file": "aws_connect.go"
+    },
+    {
+      "permission": "connect:ListIntegrationAssociations",
+      "service": "connect",
+      "action": "ListIntegrationAssociations",
+      "source_file": "aws_connect.go"
+    },
+    {
+      "permission": "connect:ListLambdaFunctions",
+      "service": "connect",
+      "action": "ListLambdaFunctions",
+      "source_file": "aws_connect.go"
+    },
+    {
+      "permission": "connect:ListQueues",
+      "service": "connect",
+      "action": "ListQueues",
+      "source_file": "aws_connect.go"
+    },
+    {
+      "permission": "connect:ListRoutingProfiles",
+      "service": "connect",
+      "action": "ListRoutingProfiles",
+      "source_file": "aws_connect.go"
+    },
+    {
+      "permission": "connect:ListSecurityKeys",
+      "service": "connect",
+      "action": "ListSecurityKeys",
+      "source_file": "aws_connect.go"
+    },
+    {
+      "permission": "connect:ListSecurityProfileApplications",
+      "service": "connect",
+      "action": "ListSecurityProfileApplications",
+      "source_file": "aws_connect.go"
+    },
+    {
+      "permission": "connect:ListSecurityProfilePermissions",
+      "service": "connect",
+      "action": "ListSecurityProfilePermissions",
+      "source_file": "aws_connect.go"
+    },
+    {
+      "permission": "connect:ListSecurityProfiles",
+      "service": "connect",
+      "action": "ListSecurityProfiles",
+      "source_file": "aws_connect.go"
+    },
+    {
+      "permission": "connect:ListTrafficDistributionGroups",
+      "service": "connect",
+      "action": "ListTrafficDistributionGroups",
+      "source_file": "aws_connect.go"
+    },
+    {
+      "permission": "connect:ListUserHierarchyGroups",
+      "service": "connect",
+      "action": "ListUserHierarchyGroups",
+      "source_file": "aws_connect.go"
+    },
+    {
+      "permission": "connect:ListUsers",
+      "service": "connect",
+      "action": "ListUsers",
+      "source_file": "aws_connect.go"
     },
     {
       "permission": "controltower:GetLandingZone",
@@ -3152,6 +4008,18 @@
       "source_file": "aws_directconnect.go"
     },
     {
+      "permission": "dlm:GetLifecyclePolicies",
+      "service": "dlm",
+      "action": "GetLifecyclePolicies",
+      "source_file": "aws_dlm.go"
+    },
+    {
+      "permission": "dlm:GetLifecyclePolicy",
+      "service": "dlm",
+      "action": "GetLifecyclePolicy",
+      "source_file": "aws_dlm.go"
+    },
+    {
       "permission": "dms:DescribeEndpoints",
       "service": "dms",
       "action": "DescribeEndpoints",
@@ -3230,6 +4098,12 @@
       "source_file": "aws_drs.go"
     },
     {
+      "permission": "ds:DescribeClientAuthenticationSettings",
+      "service": "ds",
+      "action": "DescribeClientAuthenticationSettings",
+      "source_file": "aws_directoryservice.go"
+    },
+    {
       "permission": "ds:DescribeDirectories",
       "service": "ds",
       "action": "DescribeDirectories",
@@ -3242,9 +4116,51 @@
       "source_file": "aws_workdocs.go"
     },
     {
+      "permission": "ds:DescribeEventTopics",
+      "service": "ds",
+      "action": "DescribeEventTopics",
+      "source_file": "aws_directoryservice.go"
+    },
+    {
+      "permission": "ds:DescribeLDAPSSettings",
+      "service": "ds",
+      "action": "DescribeLDAPSSettings",
+      "source_file": "aws_directoryservice.go"
+    },
+    {
+      "permission": "ds:DescribeSettings",
+      "service": "ds",
+      "action": "DescribeSettings",
+      "source_file": "aws_directoryservice.go"
+    },
+    {
       "permission": "ds:DescribeSharedDirectories",
       "service": "ds",
       "action": "DescribeSharedDirectories",
+      "source_file": "aws_directoryservice.go"
+    },
+    {
+      "permission": "ds:DescribeTrusts",
+      "service": "ds",
+      "action": "DescribeTrusts",
+      "source_file": "aws_directoryservice.go"
+    },
+    {
+      "permission": "ds:GetSnapshotLimits",
+      "service": "ds",
+      "action": "GetSnapshotLimits",
+      "source_file": "aws_directoryservice.go"
+    },
+    {
+      "permission": "ds:ListCertificates",
+      "service": "ds",
+      "action": "ListCertificates",
+      "source_file": "aws_directoryservice.go"
+    },
+    {
+      "permission": "ds:ListLogSubscriptions",
+      "service": "ds",
+      "action": "ListLogSubscriptions",
       "source_file": "aws_directoryservice.go"
     },
     {
@@ -3317,6 +4233,12 @@
       "permission": "dynamodb:DescribeTimeToLive",
       "service": "dynamodb",
       "action": "DescribeTimeToLive",
+      "source_file": "aws_dynamodb.go"
+    },
+    {
+      "permission": "dynamodb:GetResourcePolicy",
+      "service": "dynamodb",
+      "action": "GetResourcePolicy",
       "source_file": "aws_dynamodb.go"
     },
     {
@@ -3443,7 +4365,7 @@
       "permission": "ec2:DescribeInstanceTypes",
       "service": "ec2",
       "action": "DescribeInstanceTypes",
-      "source_file": "aws_ec2.go"
+      "source_file": "aws_ec2_instance_type.go"
     },
     {
       "permission": "ec2:DescribeInstances",
@@ -3492,6 +4414,12 @@
       "service": "ec2",
       "action": "DescribeLaunchTemplateVersions",
       "source_file": "aws_ec2.go"
+    },
+    {
+      "permission": "ec2:DescribeLaunchTemplateVersions",
+      "service": "ec2",
+      "action": "DescribeLaunchTemplateVersions",
+      "source_file": "aws_ec2_launchtemplate_version.go"
     },
     {
       "permission": "ec2:DescribeLaunchTemplates",
@@ -4106,6 +5034,12 @@
       "source_file": "aws_eks.go"
     },
     {
+      "permission": "eks:DescribeUpdate",
+      "service": "eks",
+      "action": "DescribeUpdate",
+      "source_file": "aws_eks_updates.go"
+    },
+    {
       "permission": "eks:ListAccessEntries",
       "service": "eks",
       "action": "ListAccessEntries",
@@ -4160,6 +5094,12 @@
       "source_file": "aws_eks.go"
     },
     {
+      "permission": "eks:ListUpdates",
+      "service": "eks",
+      "action": "ListUpdates",
+      "source_file": "aws_eks_updates.go"
+    },
+    {
       "permission": "elasticache:DescribeCacheClusters",
       "service": "elasticache",
       "action": "DescribeCacheClusters",
@@ -4169,6 +5109,12 @@
       "permission": "elasticache:DescribeCacheParameterGroups",
       "service": "elasticache",
       "action": "DescribeCacheParameterGroups",
+      "source_file": "aws_elasticache.go"
+    },
+    {
+      "permission": "elasticache:DescribeCacheParameters",
+      "service": "elasticache",
+      "action": "DescribeCacheParameters",
       "source_file": "aws_elasticache.go"
     },
     {
@@ -4370,6 +5316,12 @@
       "source_file": "aws_elb.go"
     },
     {
+      "permission": "elasticloadbalancing:GetLoadBalancerWebACL",
+      "service": "elasticloadbalancing",
+      "action": "GetWebACLForResource",
+      "source_file": "aws_waf.go"
+    },
+    {
       "permission": "elasticmapreduce:DescribeCluster",
       "service": "elasticmapreduce",
       "action": "DescribeCluster",
@@ -4472,6 +5424,18 @@
       "source_file": "aws_es.go"
     },
     {
+      "permission": "es:GetIngestionJob",
+      "service": "es",
+      "action": "GetIngestionJob",
+      "source_file": "aws_opensearch_ingestion.go"
+    },
+    {
+      "permission": "es:GetIngestionStream",
+      "service": "es",
+      "action": "GetIngestionStream",
+      "source_file": "aws_opensearch_ingestion.go"
+    },
+    {
       "permission": "es:ListDomainNames",
       "service": "es",
       "action": "ListDomainNames",
@@ -4482,6 +5446,18 @@
       "service": "es",
       "action": "ListDomainNames",
       "source_file": "aws_opensearch.go"
+    },
+    {
+      "permission": "es:ListIngestionJobs",
+      "service": "es",
+      "action": "ListIngestionJobs",
+      "source_file": "aws_opensearch_ingestion.go"
+    },
+    {
+      "permission": "es:ListIngestionStreams",
+      "service": "es",
+      "action": "ListIngestionStreams",
+      "source_file": "aws_opensearch_ingestion.go"
     },
     {
       "permission": "es:ListTags",
@@ -4560,6 +5536,12 @@
       "service": "events",
       "action": "ListReplays",
       "source_file": "aws_eventbridge_connections.go"
+    },
+    {
+      "permission": "events:ListRuleNamesByTarget",
+      "service": "events",
+      "action": "ListRuleNamesByTarget",
+      "source_file": "aws_eventbridge.go"
     },
     {
       "permission": "events:ListRules",
@@ -4748,10 +5730,22 @@
       "source_file": "aws_glue.go"
     },
     {
+      "permission": "glue:GetJob",
+      "service": "glue",
+      "action": "GetJob",
+      "source_file": "aws_glue.go"
+    },
+    {
       "permission": "glue:GetJobs",
       "service": "glue",
       "action": "GetJobs",
       "source_file": "aws_glue.go"
+    },
+    {
+      "permission": "glue:GetMLTransforms",
+      "service": "glue",
+      "action": "GetMLTransforms",
+      "source_file": "aws_glue_mltransforms.go"
     },
     {
       "permission": "glue:GetResourcePolicies",
@@ -4790,6 +5784,12 @@
       "source_file": "aws_glue.go"
     },
     {
+      "permission": "glue:GetTags",
+      "service": "glue",
+      "action": "GetTags",
+      "source_file": "aws_glue_mltransforms.go"
+    },
+    {
       "permission": "glue:GetTriggers",
       "service": "glue",
       "action": "GetTriggers",
@@ -4817,6 +5817,12 @@
       "permission": "guardduty:DescribePublishingDestination",
       "service": "guardduty",
       "action": "DescribePublishingDestination",
+      "source_file": "aws_guardduty.go"
+    },
+    {
+      "permission": "guardduty:GetAdministratorAccount",
+      "service": "guardduty",
+      "action": "GetAdministratorAccount",
       "source_file": "aws_guardduty.go"
     },
     {
@@ -5030,6 +6036,12 @@
       "source_file": "aws_iam.go"
     },
     {
+      "permission": "iam:GetSSHPublicKey",
+      "service": "iam",
+      "action": "GetSSHPublicKey",
+      "source_file": "aws_iam.go"
+    },
+    {
       "permission": "iam:GetServerCertificate",
       "service": "iam",
       "action": "GetServerCertificate",
@@ -5052,6 +6064,30 @@
       "service": "iam",
       "action": "GetUserPolicy",
       "source_file": "aws_iam_inline_policy.go"
+    },
+    {
+      "permission": "iam:GetWorkloadIdentityProvider",
+      "service": "iam",
+      "action": "GetWorkloadIdentityProvider",
+      "source_file": "aws_iam_workload_identity.go"
+    },
+    {
+      "permission": "iam:GetWorkloadIdentityProviderResourcePolicy",
+      "service": "iam",
+      "action": "GetWorkloadIdentityProviderResourcePolicy",
+      "source_file": "aws_iam_workload_identity.go"
+    },
+    {
+      "permission": "iam:GetWorkloadIdentityTemplate",
+      "service": "iam",
+      "action": "GetWorkloadIdentityTemplate",
+      "source_file": "aws_iam_workload_identity.go"
+    },
+    {
+      "permission": "iam:GetWorkloadIdentityTemplateAttestationPolicy",
+      "service": "iam",
+      "action": "GetWorkloadIdentityTemplateAttestationPolicy",
+      "source_file": "aws_iam_workload_identity.go"
     },
     {
       "permission": "iam:ListAccessKeys",
@@ -5228,6 +6264,24 @@
       "source_file": "aws_iam.go"
     },
     {
+      "permission": "iam:ListWorkloadIdentityProviderOutboundSigners",
+      "service": "iam",
+      "action": "ListWorkloadIdentityProviderOutboundSigners",
+      "source_file": "aws_iam_workload_identity.go"
+    },
+    {
+      "permission": "iam:ListWorkloadIdentityProviders",
+      "service": "iam",
+      "action": "ListWorkloadIdentityProviders",
+      "source_file": "aws_iam_workload_identity.go"
+    },
+    {
+      "permission": "iam:ListWorkloadIdentityTemplates",
+      "service": "iam",
+      "action": "ListWorkloadIdentityTemplates",
+      "source_file": "aws_iam_workload_identity.go"
+    },
+    {
       "permission": "identitystore:ListGroups",
       "service": "identitystore",
       "action": "ListGroups",
@@ -5306,6 +6360,48 @@
       "source_file": "aws_inspector.go"
     },
     {
+      "permission": "inspector2:SearchVulnerabilities",
+      "service": "inspector2",
+      "action": "SearchVulnerabilities",
+      "source_file": "aws_inspector_vulnerability.go"
+    },
+    {
+      "permission": "iot:DescribeCACertificate",
+      "service": "iot",
+      "action": "DescribeCACertificate",
+      "source_file": "aws_iot.go"
+    },
+    {
+      "permission": "iot:DescribeCertificate",
+      "service": "iot",
+      "action": "DescribeCertificate",
+      "source_file": "aws_iot.go"
+    },
+    {
+      "permission": "iot:DescribeDomainConfiguration",
+      "service": "iot",
+      "action": "DescribeDomainConfiguration",
+      "source_file": "aws_iot.go"
+    },
+    {
+      "permission": "iot:ListCACertificates",
+      "service": "iot",
+      "action": "ListCACertificates",
+      "source_file": "aws_iot.go"
+    },
+    {
+      "permission": "iot:ListCertificates",
+      "service": "iot",
+      "action": "ListCertificates",
+      "source_file": "aws_iot.go"
+    },
+    {
+      "permission": "iot:ListDomainConfigurations",
+      "service": "iot",
+      "action": "ListDomainConfigurations",
+      "source_file": "aws_iot.go"
+    },
+    {
       "permission": "kafka:DescribeClusterV2",
       "service": "kafka",
       "action": "DescribeClusterV2",
@@ -5366,6 +6462,12 @@
       "source_file": "aws_msk.go"
     },
     {
+      "permission": "kafka:ListKafkaVersions",
+      "service": "kafka",
+      "action": "ListKafkaVersions",
+      "source_file": "aws_msk.go"
+    },
+    {
       "permission": "kafka:ListNodes",
       "service": "kafka",
       "action": "ListNodes",
@@ -5382,6 +6484,132 @@
       "service": "kafka",
       "action": "ListScramSecrets",
       "source_file": "aws_msk.go"
+    },
+    {
+      "permission": "kafkaconnect:ListConnectors",
+      "service": "kafkaconnect",
+      "action": "ListConnectors",
+      "source_file": "aws_msk_connector.go"
+    },
+    {
+      "permission": "kendra:DescribeAccessControlConfiguration",
+      "service": "kendra",
+      "action": "DescribeAccessControlConfiguration",
+      "source_file": "aws_kendra.go"
+    },
+    {
+      "permission": "kendra:DescribeDataSource",
+      "service": "kendra",
+      "action": "DescribeDataSource",
+      "source_file": "aws_kendra.go"
+    },
+    {
+      "permission": "kendra:DescribeExperience",
+      "service": "kendra",
+      "action": "DescribeExperience",
+      "source_file": "aws_kendra.go"
+    },
+    {
+      "permission": "kendra:DescribeFaq",
+      "service": "kendra",
+      "action": "DescribeFaq",
+      "source_file": "aws_kendra.go"
+    },
+    {
+      "permission": "kendra:DescribeFeaturedResultsSet",
+      "service": "kendra",
+      "action": "DescribeFeaturedResultsSet",
+      "source_file": "aws_kendra.go"
+    },
+    {
+      "permission": "kendra:DescribeIndex",
+      "service": "kendra",
+      "action": "DescribeIndex",
+      "source_file": "aws_kendra.go"
+    },
+    {
+      "permission": "kendra:DescribeQuerySuggestionsBlockList",
+      "service": "kendra",
+      "action": "DescribeQuerySuggestionsBlockList",
+      "source_file": "aws_kendra.go"
+    },
+    {
+      "permission": "kendra:DescribeQuerySuggestionsConfig",
+      "service": "kendra",
+      "action": "DescribeQuerySuggestionsConfig",
+      "source_file": "aws_kendra.go"
+    },
+    {
+      "permission": "kendra:DescribeThesaurus",
+      "service": "kendra",
+      "action": "DescribeThesaurus",
+      "source_file": "aws_kendra.go"
+    },
+    {
+      "permission": "kendra:ListAccessControlConfigurations",
+      "service": "kendra",
+      "action": "ListAccessControlConfigurations",
+      "source_file": "aws_kendra.go"
+    },
+    {
+      "permission": "kendra:ListDataSourceSyncJobs",
+      "service": "kendra",
+      "action": "ListDataSourceSyncJobs",
+      "source_file": "aws_kendra.go"
+    },
+    {
+      "permission": "kendra:ListDataSources",
+      "service": "kendra",
+      "action": "ListDataSources",
+      "source_file": "aws_kendra.go"
+    },
+    {
+      "permission": "kendra:ListEntityPersonas",
+      "service": "kendra",
+      "action": "ListEntityPersonas",
+      "source_file": "aws_kendra.go"
+    },
+    {
+      "permission": "kendra:ListExperiences",
+      "service": "kendra",
+      "action": "ListExperiences",
+      "source_file": "aws_kendra.go"
+    },
+    {
+      "permission": "kendra:ListFaqs",
+      "service": "kendra",
+      "action": "ListFaqs",
+      "source_file": "aws_kendra.go"
+    },
+    {
+      "permission": "kendra:ListFeaturedResultsSets",
+      "service": "kendra",
+      "action": "ListFeaturedResultsSets",
+      "source_file": "aws_kendra.go"
+    },
+    {
+      "permission": "kendra:ListIndices",
+      "service": "kendra",
+      "action": "ListIndices",
+      "source_file": "aws_kendra.go"
+    },
+    {
+      "permission": "kendra:ListQuerySuggestionsBlockLists",
+      "service": "kendra",
+      "action": "ListQuerySuggestionsBlockLists",
+      "source_file": "aws_kendra.go"
+    },
+    {
+      "permission": "kendra:ListTagsForResource",
+      "service": "kendra",
+      "action": "ListTagsForResource",
+      "source_file": "aws_kendra.go"
+    },
+    {
+      "permission": "kendra:ListThesauri",
+      "service": "kendra",
+      "action": "ListThesauri",
+      "source_file": "aws_kendra.go"
     },
     {
       "permission": "kinesis:DescribeChannel",
@@ -5429,6 +6657,12 @@
       "permission": "kinesis:ListTagsForStream",
       "service": "kinesis",
       "action": "ListTagsForStream",
+      "source_file": "aws_kinesis.go"
+    },
+    {
+      "permission": "kinesisvideo:DescribeStream",
+      "service": "kinesisvideo",
+      "action": "DescribeStream",
       "source_file": "aws_kinesis.go"
     },
     {
@@ -5588,6 +6822,12 @@
       "source_file": "aws_lambda.go"
     },
     {
+      "permission": "lambda:ListDurableExecutionJobs",
+      "service": "lambda",
+      "action": "ListDurableExecutionJobs",
+      "source_file": "aws_lambda_durable.go"
+    },
+    {
       "permission": "lambda:ListEventSourceMappings",
       "service": "lambda",
       "action": "ListEventSourceMappings",
@@ -5630,10 +6870,124 @@
       "source_file": "aws_lambda.go"
     },
     {
+      "permission": "lex:DescribeBot",
+      "service": "lex",
+      "action": "DescribeBot",
+      "source_file": "aws_lex.go"
+    },
+    {
+      "permission": "lex:DescribeBotAlias",
+      "service": "lex",
+      "action": "DescribeBotAlias",
+      "source_file": "aws_lex.go"
+    },
+    {
+      "permission": "lex:DescribeBotLocale",
+      "service": "lex",
+      "action": "DescribeBotLocale",
+      "source_file": "aws_lex.go"
+    },
+    {
+      "permission": "lex:DescribeBotVersion",
+      "service": "lex",
+      "action": "DescribeBotVersion",
+      "source_file": "aws_lex.go"
+    },
+    {
+      "permission": "lex:DescribeIntent",
+      "service": "lex",
+      "action": "DescribeIntent",
+      "source_file": "aws_lex.go"
+    },
+    {
+      "permission": "lex:DescribeResourcePolicy",
+      "service": "lex",
+      "action": "DescribeResourcePolicy",
+      "source_file": "aws_lex.go"
+    },
+    {
+      "permission": "lex:DescribeSlot",
+      "service": "lex",
+      "action": "DescribeSlot",
+      "source_file": "aws_lex.go"
+    },
+    {
+      "permission": "lex:DescribeSlotType",
+      "service": "lex",
+      "action": "DescribeSlotType",
+      "source_file": "aws_lex.go"
+    },
+    {
+      "permission": "lex:ListBotAliases",
+      "service": "lex",
+      "action": "ListBotAliases",
+      "source_file": "aws_lex.go"
+    },
+    {
+      "permission": "lex:ListBotLocales",
+      "service": "lex",
+      "action": "ListBotLocales",
+      "source_file": "aws_lex.go"
+    },
+    {
+      "permission": "lex:ListBotReplicas",
+      "service": "lex",
+      "action": "ListBotReplicas",
+      "source_file": "aws_lex.go"
+    },
+    {
+      "permission": "lex:ListBotVersions",
+      "service": "lex",
+      "action": "ListBotVersions",
+      "source_file": "aws_lex.go"
+    },
+    {
+      "permission": "lex:ListBots",
+      "service": "lex",
+      "action": "ListBots",
+      "source_file": "aws_lex.go"
+    },
+    {
+      "permission": "lex:ListIntents",
+      "service": "lex",
+      "action": "ListIntents",
+      "source_file": "aws_lex.go"
+    },
+    {
+      "permission": "lex:ListSlotTypes",
+      "service": "lex",
+      "action": "ListSlotTypes",
+      "source_file": "aws_lex.go"
+    },
+    {
+      "permission": "lex:ListSlots",
+      "service": "lex",
+      "action": "ListSlots",
+      "source_file": "aws_lex.go"
+    },
+    {
+      "permission": "lex:ListTagsForResource",
+      "service": "lex",
+      "action": "ListTagsForResource",
+      "source_file": "aws_lex.go"
+    },
+    {
+      "permission": "lex:ListTestSets",
+      "service": "lex",
+      "action": "ListTestSets",
+      "source_file": "aws_lex.go"
+    },
+    {
       "permission": "lightsail:GetBuckets",
       "service": "lightsail",
       "action": "GetBuckets",
       "source_file": "aws_lightsail.go"
+    },
+    {
+      "permission": "lightsail:GetDiskSnapshots",
+      "service": "lightsail",
+      "action": "GetDiskSnapshots",
+      "source_file": "aws_lightsail_snapshots.go"
     },
     {
       "permission": "lightsail:GetDisks",
@@ -5646,6 +7000,12 @@
       "service": "lightsail",
       "action": "GetDistributions",
       "source_file": "aws_lightsail.go"
+    },
+    {
+      "permission": "lightsail:GetInstanceSnapshots",
+      "service": "lightsail",
+      "action": "GetInstanceSnapshots",
+      "source_file": "aws_lightsail_snapshots.go"
     },
     {
       "permission": "lightsail:GetInstances",
@@ -5664,6 +7024,12 @@
       "service": "lightsail",
       "action": "GetRelationalDatabases",
       "source_file": "aws_lightsail.go"
+    },
+    {
+      "permission": "lightsail:GetStaticIps",
+      "service": "lightsail",
+      "action": "GetStaticIps",
+      "source_file": "aws_lightsail_snapshots.go"
     },
     {
       "permission": "logs:DescribeAccountPolicies",
@@ -5888,6 +7254,30 @@
       "source_file": "aws_memorydb.go"
     },
     {
+      "permission": "memorydb:DescribeMultiRegionClusters",
+      "service": "memorydb",
+      "action": "DescribeMultiRegionClusters",
+      "source_file": "aws_memorydb_parametergroup.go"
+    },
+    {
+      "permission": "memorydb:DescribeParameterGroups",
+      "service": "memorydb",
+      "action": "DescribeParameterGroups",
+      "source_file": "aws_memorydb_parametergroup.go"
+    },
+    {
+      "permission": "memorydb:DescribeParameters",
+      "service": "memorydb",
+      "action": "DescribeParameters",
+      "source_file": "aws_memorydb_parametergroup.go"
+    },
+    {
+      "permission": "memorydb:DescribeServiceUpdates",
+      "service": "memorydb",
+      "action": "DescribeServiceUpdates",
+      "source_file": "aws_memorydb_parametergroup.go"
+    },
+    {
       "permission": "memorydb:DescribeSnapshots",
       "service": "memorydb",
       "action": "DescribeSnapshots",
@@ -5948,6 +7338,12 @@
       "source_file": "aws_neptune_analytics.go"
     },
     {
+      "permission": "network-firewall:DescribeContainerAssociation",
+      "service": "network-firewall",
+      "action": "DescribeContainerAssociation",
+      "source_file": "aws_networkfirewall_containers.go"
+    },
+    {
       "permission": "network-firewall:DescribeFirewall",
       "service": "network-firewall",
       "action": "DescribeFirewall",
@@ -5978,6 +7374,12 @@
       "source_file": "aws_networkfirewall.go"
     },
     {
+      "permission": "network-firewall:ListContainerAssociations",
+      "service": "network-firewall",
+      "action": "ListContainerAssociations",
+      "source_file": "aws_networkfirewall_containers.go"
+    },
+    {
       "permission": "network-firewall:ListFirewallPolicies",
       "service": "network-firewall",
       "action": "ListFirewallPolicies",
@@ -6000,6 +7402,48 @@
       "service": "network-firewall",
       "action": "ListTLSInspectionConfigurations",
       "source_file": "aws_networkfirewall.go"
+    },
+    {
+      "permission": "nova-act:GetWorkflowDefinition",
+      "service": "nova-act",
+      "action": "GetWorkflowDefinition",
+      "source_file": "aws_novaact.go"
+    },
+    {
+      "permission": "nova-act:GetWorkflowRun",
+      "service": "nova-act",
+      "action": "GetWorkflowRun",
+      "source_file": "aws_novaact.go"
+    },
+    {
+      "permission": "nova-act:ListActs",
+      "service": "nova-act",
+      "action": "ListActs",
+      "source_file": "aws_novaact.go"
+    },
+    {
+      "permission": "nova-act:ListWorkflowDefinitions",
+      "service": "nova-act",
+      "action": "ListWorkflowDefinitions",
+      "source_file": "aws_novaact.go"
+    },
+    {
+      "permission": "nova-act:ListWorkflowRuns",
+      "service": "nova-act",
+      "action": "ListWorkflowRuns",
+      "source_file": "aws_novaact.go"
+    },
+    {
+      "permission": "oam:GetSinkPolicy",
+      "service": "oam",
+      "action": "GetSinkPolicy",
+      "source_file": "aws_oam.go"
+    },
+    {
+      "permission": "oam:ListSinks",
+      "service": "oam",
+      "action": "ListSinks",
+      "source_file": "aws_oam.go"
     },
     {
       "permission": "organizations:DescribeAccount",
@@ -6102,6 +7546,36 @@
       "service": "organizations",
       "action": "ListTagsForResource",
       "source_file": "aws_organizations_policy.go"
+    },
+    {
+      "permission": "osis:GetPipeline",
+      "service": "osis",
+      "action": "GetPipeline",
+      "source_file": "aws_osis.go"
+    },
+    {
+      "permission": "osis:GetResourcePolicy",
+      "service": "osis",
+      "action": "GetResourcePolicy",
+      "source_file": "aws_osis.go"
+    },
+    {
+      "permission": "osis:ListPipelineEndpointConnections",
+      "service": "osis",
+      "action": "ListPipelineEndpointConnections",
+      "source_file": "aws_osis.go"
+    },
+    {
+      "permission": "osis:ListPipelineEndpoints",
+      "service": "osis",
+      "action": "ListPipelineEndpoints",
+      "source_file": "aws_osis.go"
+    },
+    {
+      "permission": "osis:ListPipelines",
+      "service": "osis",
+      "action": "ListPipelines",
+      "source_file": "aws_osis.go"
     },
     {
       "permission": "personalize:DescribeCampaign",
@@ -6218,6 +7692,30 @@
       "source_file": "aws_eventbridge_pipes.go"
     },
     {
+      "permission": "polly:DescribeVoices",
+      "service": "polly",
+      "action": "DescribeVoices",
+      "source_file": "aws_polly.go"
+    },
+    {
+      "permission": "polly:GetVoice",
+      "service": "polly",
+      "action": "GetVoice",
+      "source_file": "aws_polly.go"
+    },
+    {
+      "permission": "polly:ListLexicons",
+      "service": "polly",
+      "action": "ListLexicons",
+      "source_file": "aws_polly.go"
+    },
+    {
+      "permission": "polly:ListTagsForResource",
+      "service": "polly",
+      "action": "ListTagsForResource",
+      "source_file": "aws_polly.go"
+    },
+    {
       "permission": "qbusiness:GetApplication",
       "service": "qbusiness",
       "action": "GetApplication",
@@ -6314,6 +7812,276 @@
       "source_file": "aws_qbusiness.go"
     },
     {
+      "permission": "quicksight:DescribeAccountCustomPermission",
+      "service": "quicksight",
+      "action": "DescribeAccountCustomPermission",
+      "source_file": "aws_quicksight.go"
+    },
+    {
+      "permission": "quicksight:DescribeAccountSettings",
+      "service": "quicksight",
+      "action": "DescribeAccountSettings",
+      "source_file": "aws_quicksight.go"
+    },
+    {
+      "permission": "quicksight:DescribeAccountSubscription",
+      "service": "quicksight",
+      "action": "DescribeAccountSubscription",
+      "source_file": "aws_quicksight.go"
+    },
+    {
+      "permission": "quicksight:DescribeAgent",
+      "service": "quicksight",
+      "action": "DescribeAgent",
+      "source_file": "aws_quicksight_ai.go"
+    },
+    {
+      "permission": "quicksight:DescribeAnalysis",
+      "service": "quicksight",
+      "action": "DescribeAnalysis",
+      "source_file": "aws_quicksight.go"
+    },
+    {
+      "permission": "quicksight:DescribeAnalysisPermissions",
+      "service": "quicksight",
+      "action": "DescribeAnalysisPermissions",
+      "source_file": "aws_quicksight.go"
+    },
+    {
+      "permission": "quicksight:DescribeDashboard",
+      "service": "quicksight",
+      "action": "DescribeDashboard",
+      "source_file": "aws_quicksight.go"
+    },
+    {
+      "permission": "quicksight:DescribeDashboardPermissions",
+      "service": "quicksight",
+      "action": "DescribeDashboardPermissions",
+      "source_file": "aws_quicksight.go"
+    },
+    {
+      "permission": "quicksight:DescribeDashboardsQAConfiguration",
+      "service": "quicksight",
+      "action": "DescribeDashboardsQAConfiguration",
+      "source_file": "aws_quicksight.go"
+    },
+    {
+      "permission": "quicksight:DescribeDataSet",
+      "service": "quicksight",
+      "action": "DescribeDataSet",
+      "source_file": "aws_quicksight.go"
+    },
+    {
+      "permission": "quicksight:DescribeDataSetPermissions",
+      "service": "quicksight",
+      "action": "DescribeDataSetPermissions",
+      "source_file": "aws_quicksight.go"
+    },
+    {
+      "permission": "quicksight:DescribeDataSourcePermissions",
+      "service": "quicksight",
+      "action": "DescribeDataSourcePermissions",
+      "source_file": "aws_quicksight.go"
+    },
+    {
+      "permission": "quicksight:DescribeDefaultQBusinessApplication",
+      "service": "quicksight",
+      "action": "DescribeDefaultQBusinessApplication",
+      "source_file": "aws_quicksight.go"
+    },
+    {
+      "permission": "quicksight:DescribeIAMPolicyAssignment",
+      "service": "quicksight",
+      "action": "DescribeIAMPolicyAssignment",
+      "source_file": "aws_quicksight.go"
+    },
+    {
+      "permission": "quicksight:DescribeIpRestriction",
+      "service": "quicksight",
+      "action": "DescribeIpRestriction",
+      "source_file": "aws_quicksight.go"
+    },
+    {
+      "permission": "quicksight:DescribeKeyRegistration",
+      "service": "quicksight",
+      "action": "DescribeKeyRegistration",
+      "source_file": "aws_quicksight.go"
+    },
+    {
+      "permission": "quicksight:DescribeQPersonalizationConfiguration",
+      "service": "quicksight",
+      "action": "DescribeQPersonalizationConfiguration",
+      "source_file": "aws_quicksight.go"
+    },
+    {
+      "permission": "quicksight:DescribeQuickSightQSearchConfiguration",
+      "service": "quicksight",
+      "action": "DescribeQuickSightQSearchConfiguration",
+      "source_file": "aws_quicksight.go"
+    },
+    {
+      "permission": "quicksight:DescribeRoleCustomPermission",
+      "service": "quicksight",
+      "action": "DescribeRoleCustomPermission",
+      "source_file": "aws_quicksight.go"
+    },
+    {
+      "permission": "quicksight:DescribeSelfUpgradeConfiguration",
+      "service": "quicksight",
+      "action": "DescribeSelfUpgradeConfiguration",
+      "source_file": "aws_quicksight.go"
+    },
+    {
+      "permission": "quicksight:DescribeTopic",
+      "service": "quicksight",
+      "action": "DescribeTopic",
+      "source_file": "aws_quicksight.go"
+    },
+    {
+      "permission": "quicksight:DescribeTopicPermissions",
+      "service": "quicksight",
+      "action": "DescribeTopicPermissions",
+      "source_file": "aws_quicksight.go"
+    },
+    {
+      "permission": "quicksight:ListAgents",
+      "service": "quicksight",
+      "action": "ListAgents",
+      "source_file": "aws_quicksight_ai.go"
+    },
+    {
+      "permission": "quicksight:ListAnalyses",
+      "service": "quicksight",
+      "action": "ListAnalyses",
+      "source_file": "aws_quicksight.go"
+    },
+    {
+      "permission": "quicksight:ListCustomPermissions",
+      "service": "quicksight",
+      "action": "ListCustomPermissions",
+      "source_file": "aws_quicksight.go"
+    },
+    {
+      "permission": "quicksight:ListDashboards",
+      "service": "quicksight",
+      "action": "ListDashboards",
+      "source_file": "aws_quicksight.go"
+    },
+    {
+      "permission": "quicksight:ListDataSets",
+      "service": "quicksight",
+      "action": "ListDataSets",
+      "source_file": "aws_quicksight.go"
+    },
+    {
+      "permission": "quicksight:ListDataSources",
+      "service": "quicksight",
+      "action": "ListDataSources",
+      "source_file": "aws_quicksight.go"
+    },
+    {
+      "permission": "quicksight:ListFlows",
+      "service": "quicksight",
+      "action": "ListFlows",
+      "source_file": "aws_quicksight_ai.go"
+    },
+    {
+      "permission": "quicksight:ListGroupMemberships",
+      "service": "quicksight",
+      "action": "ListGroupMemberships",
+      "source_file": "aws_quicksight.go"
+    },
+    {
+      "permission": "quicksight:ListGroups",
+      "service": "quicksight",
+      "action": "ListGroups",
+      "source_file": "aws_quicksight.go"
+    },
+    {
+      "permission": "quicksight:ListIAMPolicyAssignments",
+      "service": "quicksight",
+      "action": "ListIAMPolicyAssignments",
+      "source_file": "aws_quicksight.go"
+    },
+    {
+      "permission": "quicksight:ListIdentityPropagationConfigs",
+      "service": "quicksight",
+      "action": "ListIdentityPropagationConfigs",
+      "source_file": "aws_quicksight.go"
+    },
+    {
+      "permission": "quicksight:ListKnowledgeBaseRefreshSchedules",
+      "service": "quicksight",
+      "action": "ListKnowledgeBaseRefreshSchedules",
+      "source_file": "aws_quicksight_ai.go"
+    },
+    {
+      "permission": "quicksight:ListKnowledgeBases",
+      "service": "quicksight",
+      "action": "ListKnowledgeBases",
+      "source_file": "aws_quicksight_ai.go"
+    },
+    {
+      "permission": "quicksight:ListNamespaces",
+      "service": "quicksight",
+      "action": "ListNamespaces",
+      "source_file": "aws_quicksight.go"
+    },
+    {
+      "permission": "quicksight:ListRefreshSchedules",
+      "service": "quicksight",
+      "action": "ListRefreshSchedules",
+      "source_file": "aws_quicksight_ai.go"
+    },
+    {
+      "permission": "quicksight:ListRoleMemberships",
+      "service": "quicksight",
+      "action": "ListRoleMemberships",
+      "source_file": "aws_quicksight.go"
+    },
+    {
+      "permission": "quicksight:ListSpaces",
+      "service": "quicksight",
+      "action": "ListSpaces",
+      "source_file": "aws_quicksight_ai.go"
+    },
+    {
+      "permission": "quicksight:ListTagsForResource",
+      "service": "quicksight",
+      "action": "ListTagsForResource",
+      "source_file": "aws_quicksight.go"
+    },
+    {
+      "permission": "quicksight:ListTopicRefreshSchedules",
+      "service": "quicksight",
+      "action": "ListTopicRefreshSchedules",
+      "source_file": "aws_quicksight_ai.go"
+    },
+    {
+      "permission": "quicksight:ListTopics",
+      "service": "quicksight",
+      "action": "ListTopics",
+      "source_file": "aws_quicksight.go"
+    },
+    {
+      "permission": "quicksight:ListUserGroups",
+      "service": "quicksight",
+      "action": "ListUserGroups",
+      "source_file": "aws_quicksight.go"
+    },
+    {
+      "permission": "quicksight:ListUsers",
+      "service": "quicksight",
+      "action": "ListUsers",
+      "source_file": "aws_quicksight.go"
+    },
+    {
+      "permission": "quicksight:ListVPCConnections",
+      "service": "quicksight",
+      "action": "ListVPCConnections",
+      "source_file": "aws_quicksight.go"
+    },
+    {
       "permission": "ram:GetPermission",
       "service": "ram",
       "action": "GetPermission",
@@ -6344,6 +8112,12 @@
       "source_file": "aws_ram.go"
     },
     {
+      "permission": "rds:DescribeCertificates",
+      "service": "rds",
+      "action": "DescribeCertificates",
+      "source_file": "aws_rds_certificate.go"
+    },
+    {
       "permission": "rds:DescribeDBClusterAutomatedBackups",
       "service": "rds",
       "action": "DescribeDBClusterAutomatedBackups",
@@ -6359,6 +8133,12 @@
       "permission": "rds:DescribeDBClusterParameterGroups",
       "service": "rds",
       "action": "DescribeDBClusterParameterGroups",
+      "source_file": "aws_neptune_parametergroup.go"
+    },
+    {
+      "permission": "rds:DescribeDBClusterParameterGroups",
+      "service": "rds",
+      "action": "DescribeDBClusterParameterGroups",
       "source_file": "aws_rds.go"
     },
     {
@@ -6366,6 +8146,12 @@
       "service": "rds",
       "action": "DescribeDBClusterParameters",
       "source_file": "aws_documentdb.go"
+    },
+    {
+      "permission": "rds:DescribeDBClusterParameters",
+      "service": "rds",
+      "action": "DescribeDBClusterParameters",
+      "source_file": "aws_neptune_parametergroup.go"
     },
     {
       "permission": "rds:DescribeDBClusterParameters",
@@ -6378,6 +8164,12 @@
       "service": "rds",
       "action": "DescribeDBClusterSnapshotAttributes",
       "source_file": "aws_documentdb.go"
+    },
+    {
+      "permission": "rds:DescribeDBClusterSnapshotAttributes",
+      "service": "rds",
+      "action": "DescribeDBClusterSnapshotAttributes",
+      "source_file": "aws_neptune.go"
     },
     {
       "permission": "rds:DescribeDBClusterSnapshotAttributes",
@@ -6420,6 +8212,12 @@
       "service": "rds",
       "action": "DescribeDBClusters",
       "source_file": "aws_rds.go"
+    },
+    {
+      "permission": "rds:DescribeDBEngineVersions",
+      "service": "rds",
+      "action": "DescribeDBEngineVersions",
+      "source_file": "aws_rds_engine_support.go"
     },
     {
       "permission": "rds:DescribeDBInstanceAutomatedBackups",
@@ -6446,10 +8244,22 @@
       "source_file": "aws_rds.go"
     },
     {
+      "permission": "rds:DescribeDBMajorEngineVersions",
+      "service": "rds",
+      "action": "DescribeDBMajorEngineVersions",
+      "source_file": "aws_rds_engine_support.go"
+    },
+    {
       "permission": "rds:DescribeDBParameterGroups",
       "service": "rds",
       "action": "DescribeDBParameterGroups",
       "source_file": "aws_rds.go"
+    },
+    {
+      "permission": "rds:DescribeDBParameterGroups",
+      "service": "rds",
+      "action": "DescribeDBParameterGroups",
+      "source_file": "aws_transit_encryption.go"
     },
     {
       "permission": "rds:DescribeDBParameters",
@@ -6486,6 +8296,12 @@
       "service": "rds",
       "action": "DescribeDBSubnetGroups",
       "source_file": "aws_documentdb.go"
+    },
+    {
+      "permission": "rds:DescribeDBSubnetGroups",
+      "service": "rds",
+      "action": "DescribeDBSubnetGroups",
+      "source_file": "aws_neptune.go"
     },
     {
       "permission": "rds:DescribeEventSubscriptions",
@@ -6534,6 +8350,12 @@
       "service": "rds",
       "action": "ListTagsForResource",
       "source_file": "aws_neptune.go"
+    },
+    {
+      "permission": "rds:ListTagsForResource",
+      "service": "rds",
+      "action": "ListTagsForResource",
+      "source_file": "aws_neptune_parametergroup.go"
     },
     {
       "permission": "rds:ListTagsForResource",
@@ -6606,6 +8428,78 @@
       "service": "redshift",
       "action": "DescribeSnapshotSchedules",
       "source_file": "aws_redshift.go"
+    },
+    {
+      "permission": "rekognition:DescribeCollection",
+      "service": "rekognition",
+      "action": "DescribeCollection",
+      "source_file": "aws_rekognition.go"
+    },
+    {
+      "permission": "rekognition:DescribeDataset",
+      "service": "rekognition",
+      "action": "DescribeDataset",
+      "source_file": "aws_rekognition.go"
+    },
+    {
+      "permission": "rekognition:DescribeProjectVersions",
+      "service": "rekognition",
+      "action": "DescribeProjectVersions",
+      "source_file": "aws_rekognition.go"
+    },
+    {
+      "permission": "rekognition:DescribeProjects",
+      "service": "rekognition",
+      "action": "DescribeProjects",
+      "source_file": "aws_rekognition.go"
+    },
+    {
+      "permission": "rekognition:DescribeStreamProcessor",
+      "service": "rekognition",
+      "action": "DescribeStreamProcessor",
+      "source_file": "aws_rekognition.go"
+    },
+    {
+      "permission": "rekognition:ListCollections",
+      "service": "rekognition",
+      "action": "ListCollections",
+      "source_file": "aws_rekognition.go"
+    },
+    {
+      "permission": "rekognition:ListProjectPolicies",
+      "service": "rekognition",
+      "action": "ListProjectPolicies",
+      "source_file": "aws_rekognition.go"
+    },
+    {
+      "permission": "rekognition:ListStreamProcessors",
+      "service": "rekognition",
+      "action": "ListStreamProcessors",
+      "source_file": "aws_rekognition.go"
+    },
+    {
+      "permission": "rekognition:ListTagsForResource",
+      "service": "rekognition",
+      "action": "ListTagsForResource",
+      "source_file": "aws_rekognition.go"
+    },
+    {
+      "permission": "rolesanywhere:ListProfiles",
+      "service": "rolesanywhere",
+      "action": "ListProfiles",
+      "source_file": "aws_rolesanywhere.go"
+    },
+    {
+      "permission": "rolesanywhere:ListTagsForResource",
+      "service": "rolesanywhere",
+      "action": "ListTagsForResource",
+      "source_file": "aws_rolesanywhere.go"
+    },
+    {
+      "permission": "rolesanywhere:ListTrustAnchors",
+      "service": "rolesanywhere",
+      "action": "ListTrustAnchors",
+      "source_file": "aws_rolesanywhere.go"
     },
     {
       "permission": "route53:GetDNSSEC",
@@ -6713,6 +8607,12 @@
       "permission": "route53domains:ListDomains",
       "service": "route53domains",
       "action": "ListDomains",
+      "source_file": "aws_route53.go"
+    },
+    {
+      "permission": "route53domains:ListTagsForDomain",
+      "service": "route53domains",
+      "action": "ListTagsForDomain",
       "source_file": "aws_route53.go"
     },
     {
@@ -6962,6 +8862,12 @@
       "source_file": "aws_s3.go"
     },
     {
+      "permission": "s3:ListMultiRegionAccessPoints",
+      "service": "s3",
+      "action": "ListMultiRegionAccessPoints",
+      "source_file": "aws_s3_multiregion_accesspoint.go"
+    },
+    {
       "permission": "s3:ListTagsForResource",
       "service": "s3",
       "action": "ListTagsForResource",
@@ -6977,6 +8883,12 @@
       "permission": "s3vectors:GetVectorBucket",
       "service": "s3vectors",
       "action": "GetVectorBucket",
+      "source_file": "aws_s3vectors.go"
+    },
+    {
+      "permission": "s3vectors:GetVectorBucketLogging",
+      "service": "s3vectors",
+      "action": "GetVectorBucketLogging",
       "source_file": "aws_s3vectors.go"
     },
     {
@@ -7248,6 +9160,12 @@
       "service": "sagemaker",
       "action": "DescribePipeline",
       "source_file": "aws_sagemaker.go"
+    },
+    {
+      "permission": "sagemaker:DescribePipelineExecution",
+      "service": "sagemaker",
+      "action": "DescribePipelineExecution",
+      "source_file": "aws_sagemaker_identity.go"
     },
     {
       "permission": "sagemaker:DescribeProcessingJob",
@@ -7550,6 +9468,12 @@
       "source_file": "aws_sagemaker_mlflow.go"
     },
     {
+      "permission": "sagemaker:ListPipelineExecutions",
+      "service": "sagemaker",
+      "action": "ListPipelineExecutions",
+      "source_file": "aws_sagemaker_identity.go"
+    },
+    {
       "permission": "sagemaker:ListPipelines",
       "service": "sagemaker",
       "action": "ListPipelines",
@@ -7652,6 +9576,18 @@
       "source_file": "aws_eventbridge_scheduler.go"
     },
     {
+      "permission": "schemas:GetResourcePolicy",
+      "service": "schemas",
+      "action": "GetResourcePolicy",
+      "source_file": "aws_eventbridge_schemas.go"
+    },
+    {
+      "permission": "schemas:ListRegistries",
+      "service": "schemas",
+      "action": "ListRegistries",
+      "source_file": "aws_eventbridge_schemas.go"
+    },
+    {
       "permission": "secretsmanager:DescribeSecret",
       "service": "secretsmanager",
       "action": "DescribeSecret",
@@ -7700,6 +9636,12 @@
       "source_file": "aws_securityhub.go"
     },
     {
+      "permission": "securityhub:DescribeSecurityHubV2",
+      "service": "securityhub",
+      "action": "DescribeSecurityHubV2",
+      "source_file": "aws_securityhub_subscriptions.go"
+    },
+    {
       "permission": "securityhub:GetConfigurationPolicy",
       "service": "securityhub",
       "action": "GetConfigurationPolicy",
@@ -7740,6 +9682,12 @@
       "service": "securityhub",
       "action": "GetInsights",
       "source_file": "aws_securityhub.go"
+    },
+    {
+      "permission": "securityhub:GetProviderDeployment",
+      "service": "securityhub",
+      "action": "GetProviderDeployment",
+      "source_file": "aws_securityhub_providers.go"
     },
     {
       "permission": "securityhub:GetSoftwareResourcesV2",
@@ -7790,6 +9738,18 @@
       "source_file": "aws_securityhub.go"
     },
     {
+      "permission": "securityhub:ListProviderDeployments",
+      "service": "securityhub",
+      "action": "ListProviderDeployments",
+      "source_file": "aws_securityhub_providers.go"
+    },
+    {
+      "permission": "securityhub:ListProviderTenants",
+      "service": "securityhub",
+      "action": "ListProviderTenants",
+      "source_file": "aws_securityhub_providers.go"
+    },
+    {
       "permission": "securityhub:ListSecurityControlDefinitions",
       "service": "securityhub",
       "action": "ListSecurityControlDefinitions",
@@ -7808,6 +9768,18 @@
       "source_file": "aws_securitylake.go"
     },
     {
+      "permission": "servicecatalog:DescribePortfolioShares",
+      "service": "servicecatalog",
+      "action": "DescribePortfolioShares",
+      "source_file": "aws_servicecatalog.go"
+    },
+    {
+      "permission": "servicecatalog:ListPortfolios",
+      "service": "servicecatalog",
+      "action": "ListPortfolios",
+      "source_file": "aws_servicecatalog.go"
+    },
+    {
       "permission": "ses:GetAccount",
       "service": "ses",
       "action": "GetAccount",
@@ -7820,16 +9792,34 @@
       "source_file": "aws_ses.go"
     },
     {
+      "permission": "ses:GetContactList",
+      "service": "ses",
+      "action": "GetContactList",
+      "source_file": "aws_ses_contactlists.go"
+    },
+    {
       "permission": "ses:GetEmailIdentity",
       "service": "ses",
       "action": "GetEmailIdentity",
       "source_file": "aws_ses.go"
     },
     {
+      "permission": "ses:GetHealth",
+      "service": "ses",
+      "action": "GetHealth",
+      "source_file": "aws_ses_health.go"
+    },
+    {
       "permission": "ses:ListConfigurationSets",
       "service": "ses",
       "action": "ListConfigurationSets",
       "source_file": "aws_ses.go"
+    },
+    {
+      "permission": "ses:ListContactLists",
+      "service": "ses",
+      "action": "ListContactLists",
+      "source_file": "aws_ses_contactlists.go"
     },
     {
       "permission": "ses:ListEmailIdentities",
@@ -7842,6 +9832,12 @@
       "service": "ses",
       "action": "ListEmailIdentityCertificates",
       "source_file": "aws_ses_certificates.go"
+    },
+    {
+      "permission": "ses:ListRecommendations",
+      "service": "ses",
+      "action": "ListRecommendations",
+      "source_file": "aws_ses_recommendations.go"
     },
     {
       "permission": "shield:DescribeDRTAccess",
@@ -8090,6 +10086,30 @@
       "source_file": "aws_ssm_state.go"
     },
     {
+      "permission": "sso:DescribeInstance",
+      "service": "sso",
+      "action": "DescribeInstance",
+      "source_file": "aws_identitycenter.go"
+    },
+    {
+      "permission": "sso:DescribePermissionSet",
+      "service": "sso",
+      "action": "DescribePermissionSet",
+      "source_file": "aws_identitycenter.go"
+    },
+    {
+      "permission": "sso:GetInlinePolicyForPermissionSet",
+      "service": "sso",
+      "action": "GetInlinePolicyForPermissionSet",
+      "source_file": "aws_identitycenter.go"
+    },
+    {
+      "permission": "sso:GetPermissionsBoundaryForPermissionSet",
+      "service": "sso",
+      "action": "GetPermissionsBoundaryForPermissionSet",
+      "source_file": "aws_identitycenter.go"
+    },
+    {
       "permission": "sso:ListAccountAssignments",
       "service": "sso",
       "action": "ListAccountAssignments",
@@ -8246,6 +10266,60 @@
       "source_file": "connection.go"
     },
     {
+      "permission": "textract:GetAdapter",
+      "service": "textract",
+      "action": "GetAdapter",
+      "source_file": "aws_textract.go"
+    },
+    {
+      "permission": "textract:GetAdapterVersion",
+      "service": "textract",
+      "action": "GetAdapterVersion",
+      "source_file": "aws_textract.go"
+    },
+    {
+      "permission": "textract:GetBlueprint",
+      "service": "textract",
+      "action": "GetBlueprint",
+      "source_file": "aws_textract.go"
+    },
+    {
+      "permission": "textract:GetProject",
+      "service": "textract",
+      "action": "GetProject",
+      "source_file": "aws_textract.go"
+    },
+    {
+      "permission": "textract:ListAdapterVersions",
+      "service": "textract",
+      "action": "ListAdapterVersions",
+      "source_file": "aws_textract.go"
+    },
+    {
+      "permission": "textract:ListAdapters",
+      "service": "textract",
+      "action": "ListAdapters",
+      "source_file": "aws_textract.go"
+    },
+    {
+      "permission": "textract:ListBlueprints",
+      "service": "textract",
+      "action": "ListBlueprints",
+      "source_file": "aws_textract.go"
+    },
+    {
+      "permission": "textract:ListProjects",
+      "service": "textract",
+      "action": "ListProjects",
+      "source_file": "aws_textract.go"
+    },
+    {
+      "permission": "textract:ListTagsForResource",
+      "service": "textract",
+      "action": "ListTagsForResource",
+      "source_file": "aws_textract.go"
+    },
+    {
       "permission": "timestream-influxdb:GetDbCluster",
       "service": "timestream-influxdb",
       "action": "GetDbCluster",
@@ -8300,6 +10374,60 @@
       "source_file": "aws_timestream.go"
     },
     {
+      "permission": "transcribe:GetMedicalVocabulary",
+      "service": "transcribe",
+      "action": "GetMedicalVocabulary",
+      "source_file": "aws_transcribe.go"
+    },
+    {
+      "permission": "transcribe:GetVocabulary",
+      "service": "transcribe",
+      "action": "GetVocabulary",
+      "source_file": "aws_transcribe.go"
+    },
+    {
+      "permission": "transcribe:GetVocabularyFilter",
+      "service": "transcribe",
+      "action": "GetVocabularyFilter",
+      "source_file": "aws_transcribe.go"
+    },
+    {
+      "permission": "transcribe:ListCallAnalyticsCategories",
+      "service": "transcribe",
+      "action": "ListCallAnalyticsCategories",
+      "source_file": "aws_transcribe.go"
+    },
+    {
+      "permission": "transcribe:ListLanguageModels",
+      "service": "transcribe",
+      "action": "ListLanguageModels",
+      "source_file": "aws_transcribe.go"
+    },
+    {
+      "permission": "transcribe:ListMedicalVocabularies",
+      "service": "transcribe",
+      "action": "ListMedicalVocabularies",
+      "source_file": "aws_transcribe.go"
+    },
+    {
+      "permission": "transcribe:ListTagsForResource",
+      "service": "transcribe",
+      "action": "ListTagsForResource",
+      "source_file": "aws_transcribe.go"
+    },
+    {
+      "permission": "transcribe:ListVocabularies",
+      "service": "transcribe",
+      "action": "ListVocabularies",
+      "source_file": "aws_transcribe.go"
+    },
+    {
+      "permission": "transcribe:ListVocabularyFilters",
+      "service": "transcribe",
+      "action": "ListVocabularyFilters",
+      "source_file": "aws_transcribe.go"
+    },
+    {
       "permission": "transfer:DescribeConnector",
       "service": "transfer",
       "action": "DescribeConnector",
@@ -8348,6 +10476,12 @@
       "source_file": "aws_transfer.go"
     },
     {
+      "permission": "transfer:ListUsers",
+      "service": "transfer",
+      "action": "ListUsers",
+      "source_file": "aws_transfer.go"
+    },
+    {
       "permission": "transfer:ListWebApps",
       "service": "transfer",
       "action": "ListWebApps",
@@ -8358,6 +10492,24 @@
       "service": "transfer",
       "action": "ListWorkflows",
       "source_file": "aws_transfer.go"
+    },
+    {
+      "permission": "translate:ListParallelData",
+      "service": "translate",
+      "action": "ListParallelData",
+      "source_file": "aws_translate.go"
+    },
+    {
+      "permission": "translate:ListTagsForResource",
+      "service": "translate",
+      "action": "ListTagsForResource",
+      "source_file": "aws_translate.go"
+    },
+    {
+      "permission": "translate:ListTerminologies",
+      "service": "translate",
+      "action": "ListTerminologies",
+      "source_file": "aws_translate.go"
     },
     {
       "permission": "vpc-lattice:GetAuthPolicy",
@@ -8484,6 +10636,120 @@
       "service": "wafv2",
       "action": "ListWebACLs",
       "source_file": "aws_waf.go"
+    },
+    {
+      "permission": "wellarchitected:ListTagsForResource",
+      "service": "wellarchitected",
+      "action": "ListTagsForResource",
+      "source_file": "aws_wellarchitected.go"
+    },
+    {
+      "permission": "wellarchitected:ListWorkloads",
+      "service": "wellarchitected",
+      "action": "ListWorkloads",
+      "source_file": "aws_wellarchitected.go"
+    },
+    {
+      "permission": "wisdom:GetAIGuardrail",
+      "service": "wisdom",
+      "action": "GetAIGuardrail",
+      "source_file": "aws_qconnect.go"
+    },
+    {
+      "permission": "wisdom:GetAIPrompt",
+      "service": "wisdom",
+      "action": "GetAIPrompt",
+      "source_file": "aws_qconnect.go"
+    },
+    {
+      "permission": "wisdom:GetAssistant",
+      "service": "wisdom",
+      "action": "GetAssistant",
+      "source_file": "aws_qconnect.go"
+    },
+    {
+      "permission": "wisdom:GetKnowledgeBase",
+      "service": "wisdom",
+      "action": "GetKnowledgeBase",
+      "source_file": "aws_qconnect.go"
+    },
+    {
+      "permission": "wisdom:ListAIAgentVersions",
+      "service": "wisdom",
+      "action": "ListAIAgentVersions",
+      "source_file": "aws_qconnect.go"
+    },
+    {
+      "permission": "wisdom:ListAIAgents",
+      "service": "wisdom",
+      "action": "ListAIAgents",
+      "source_file": "aws_qconnect.go"
+    },
+    {
+      "permission": "wisdom:ListAIGuardrailVersions",
+      "service": "wisdom",
+      "action": "ListAIGuardrailVersions",
+      "source_file": "aws_qconnect.go"
+    },
+    {
+      "permission": "wisdom:ListAIGuardrails",
+      "service": "wisdom",
+      "action": "ListAIGuardrails",
+      "source_file": "aws_qconnect.go"
+    },
+    {
+      "permission": "wisdom:ListAIPromptVersions",
+      "service": "wisdom",
+      "action": "ListAIPromptVersions",
+      "source_file": "aws_qconnect.go"
+    },
+    {
+      "permission": "wisdom:ListAIPrompts",
+      "service": "wisdom",
+      "action": "ListAIPrompts",
+      "source_file": "aws_qconnect.go"
+    },
+    {
+      "permission": "wisdom:ListAssistantAssociations",
+      "service": "wisdom",
+      "action": "ListAssistantAssociations",
+      "source_file": "aws_qconnect.go"
+    },
+    {
+      "permission": "wisdom:ListAssistants",
+      "service": "wisdom",
+      "action": "ListAssistants",
+      "source_file": "aws_qconnect.go"
+    },
+    {
+      "permission": "wisdom:ListContents",
+      "service": "wisdom",
+      "action": "ListContents",
+      "source_file": "aws_qconnect.go"
+    },
+    {
+      "permission": "wisdom:ListImportJobs",
+      "service": "wisdom",
+      "action": "ListImportJobs",
+      "source_file": "aws_qconnect.go"
+    },
+    {
+      "permission": "wisdom:ListKnowledgeBases",
+      "service": "wisdom",
+      "action": "ListKnowledgeBases",
+      "source_file": "aws_qconnect.go"
+    },
+    {
+      "permission": "wisdom:ListMessageTemplates",
+      "service": "wisdom",
+      "action": "ListMessageTemplates",
+      "source_file": "aws_qconnect.go"
+    },
+    {
+      "permission": "wisdom:ListQuickResponses",
+      "service": "wisdom",
+      "action": "ListQuickResponses",
+      "source_file": "aws_qconnect.go"
     },
     {
       "permission": "workdocs:DescribeFolderContents",
@@ -8616,6 +10882,12 @@
       "service": "workspaces",
       "action": "DescribeWorkspaceImages",
       "source_file": "aws_workspaces.go"
+    },
+    {
+      "permission": "workspaces:DescribeWorkspaceSnapshots",
+      "service": "workspaces",
+      "action": "DescribeWorkspaceSnapshots",
+      "source_file": "aws_workspaces_snapshots.go"
     },
     {
       "permission": "workspaces:DescribeWorkspaces",

@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -59,6 +59,7 @@ func (r *mqlAlicloudAcr) instances() ([]any, error) {
 	}
 
 	res := []any{}
+	sweep := newRegionSweep("Container Registry", "cr:ListInstance")
 	for _, region := range regions {
 		client, err := conn.CrClient(region)
 		if err != nil {
@@ -67,22 +68,18 @@ func (r *mqlAlicloudAcr) instances() ([]any, error) {
 
 		pageNo := int32(1)
 		pageSize := int32(100)
-		firstPage := true
 		for {
 			resp, err := client.ListInstance(&crclient.ListInstanceRequest{
 				PageNo:   new(pageNo),
 				PageSize: new(pageSize),
 			})
 			if err != nil {
-				// A first-page error means the region has no Container Registry
-				// or the credential lacks access there; skip it. A later-page
-				// error is real, so surface it rather than truncating the list.
-				if firstPage {
-					break
+				if err := sweep.failed(region, err); err != nil {
+					return nil, err
 				}
-				return nil, err
+				break
 			}
-			firstPage = false
+			sweep.answered(region)
 			if resp == nil || resp.Body == nil {
 				break
 			}
@@ -111,7 +108,7 @@ func (r *mqlAlicloudAcr) instances() ([]any, error) {
 			pageNo++
 		}
 	}
-	return res, nil
+	return sweep.result(res, &r.Instances)
 }
 
 // mqlAlicloudAcrInstanceInternal caches the region needed to rebuild a
@@ -307,6 +304,34 @@ func (r *mqlAlicloudAcrInstance) internetEndpointDomains() ([]any, error) {
 		res = append(res, tea.StringValue(dom.Domain))
 	}
 	return res, nil
+}
+
+// acrInternetReachable decides whether an instance's internet endpoint
+// accepts connections from the internet: the endpoint is enabled, and either
+// no access control list gates it or the list admits the internet.
+func acrInternetReachable(d *crclient.GetInstanceEndpointResponseBody) bool {
+	if d == nil || !tea.BoolValue(d.Enable) {
+		return false
+	}
+	if !tea.BoolValue(d.AclEnable) {
+		return true
+	}
+	entries := []string{}
+	for _, e := range d.AclEntries {
+		if e == nil || tea.StringValue(e.Entry) == "" {
+			continue
+		}
+		entries = append(entries, tea.StringValue(e.Entry))
+	}
+	return whitelistAdmitsInternet(entries)
+}
+
+func (r *mqlAlicloudAcrInstance) internetReachable() (bool, error) {
+	d, err := r.internetEndpointDetail()
+	if err != nil {
+		return false, err
+	}
+	return acrInternetReachable(d), nil
 }
 
 func (r *mqlAlicloudAcrInstance) namespaces() ([]any, error) {

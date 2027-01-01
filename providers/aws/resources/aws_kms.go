@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -345,6 +345,18 @@ func kmsCustomKeyStoreID(region, storeID string) string {
 	return region + "/" + storeID
 }
 
+// kmsCustomKeyStoreLookupArgs are the arguments that make
+// initAwsKmsCustomKeyStore look a store up, in the cache first and with
+// DescribeCustomKeyStores otherwise. They must stay the two identifying fields
+// and nothing else: the init treats a longer argument list as a complete
+// resource and creates it as given, with every other field unset.
+func kmsCustomKeyStoreLookupArgs(region, storeID string) map[string]*llx.RawData {
+	return map[string]*llx.RawData{
+		"customKeyStoreId": llx.StringData(storeID),
+		"region":           llx.StringData(region),
+	}
+}
+
 func newMqlAwsKmsCustomKeyStore(runtime *plugin.Runtime, region string, entry types.CustomKeyStoresListEntry) (plugin.Resource, error) {
 	id := kmsCustomKeyStoreID(region, convert.ToValue(entry.CustomKeyStoreId))
 	xksProxy, err := kmsXksProxyConfigToDict(entry.XksProxyConfiguration)
@@ -365,6 +377,21 @@ func newMqlAwsKmsCustomKeyStore(runtime *plugin.Runtime, region string, entry ty
 			"trustAnchorCertificate": llx.StringDataPtr(entry.TrustAnchorCertificate),
 			"xksProxyConfiguration":  llx.DictData(xksProxy),
 		})
+}
+
+func (a *mqlAwsKmsCustomKeyStore) cloudHsmCluster() (*mqlAwsCloudhsmCluster, error) {
+	return setCloudhsmCluster(a.MqlRuntime, a.CloudHsmClusterId.Data, &a.CloudHsmCluster)
+}
+
+func (a *mqlAwsKmsCustomKeyStore) trustAnchor() (plugin.Resource, error) {
+	res, err := encodedCertificate(a.MqlRuntime, a.TrustAnchorCertificate.Data)
+	if err != nil {
+		return nil, err
+	}
+	if res == nil {
+		a.TrustAnchor.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return res, nil
 }
 
 func kmsXksProxyConfigToDict(c *types.XksProxyConfigurationType) (any, error) {
@@ -433,10 +460,19 @@ type kmsRotationReading struct {
 // call even to an account administrator, and it rotates. Folding that refusal
 // into keyRotationEnabled:false states the opposite of the truth about such a
 // key, so it is reported as unknown instead.
+//
+// A key in a custom key store (CloudHSM or external) is the other case AWS
+// answers with an error: UnsupportedOperationException, because KMS cannot
+// rotate key material it does not hold. That is an answer, not a refusal:
+// the key does not rotate, so it reads as rotation off with no period and no
+// dates, the same as any other key with rotation off.
 func kmsRotationReadingFrom(resp *kms.GetKeyRotationStatusOutput, err error) (kmsRotationReading, error) {
 	if err != nil {
 		if Is400AccessDeniedError(err) {
 			return kmsRotationReading{}, nil
+		}
+		if isKmsRotationUnsupportedError(err) {
+			return kmsRotationReading{known: true}, nil
 		}
 		return kmsRotationReading{}, err
 	}
@@ -455,6 +491,13 @@ func kmsRotationReadingFrom(resp *kms.GetKeyRotationStatusOutput, err error) (km
 		reading.periodDays = &days
 	}
 	return reading, nil
+}
+
+// isKmsRotationUnsupportedError reports whether GetKeyRotationStatus failed
+// because the key cannot be rotated by KMS at all.
+func isKmsRotationUnsupportedError(err error) bool {
+	_, ok := errors.AsType[*types.UnsupportedOperationException](err)
+	return ok
 }
 
 func (a *mqlAwsKmsKey) getRotationStatus() (kmsRotationReading, error) {
@@ -845,18 +888,10 @@ func (a *mqlAwsKmsKey) cloudHsmCluster() (*mqlAwsCloudhsmCluster, error) {
 	if err != nil {
 		return nil, err
 	}
-	if md.CloudHsmClusterId == nil || *md.CloudHsmClusterId == "" {
-		a.CloudHsmCluster.State = plugin.StateIsSet | plugin.StateIsNull
-		return nil, nil
-	}
-	cluster, err := NewResource(a.MqlRuntime, "aws.cloudhsm.cluster",
-		map[string]*llx.RawData{
-			"clusterId": llx.StringDataPtr(md.CloudHsmClusterId),
-		})
-	if err != nil {
-		return nil, err
-	}
-	return cluster.(*mqlAwsCloudhsmCluster), nil
+	// A key outlives its cluster: deleting the cluster leaves the key and its
+	// cluster ID behind. setCloudhsmCluster answers null for both that and a
+	// key that has no cluster ID.
+	return setCloudhsmCluster(a.MqlRuntime, convert.ToValue(md.CloudHsmClusterId), &a.CloudHsmCluster)
 }
 
 func (a *mqlAwsKmsKey) customKeyStore() (*mqlAwsKmsCustomKeyStore, error) {
@@ -870,11 +905,7 @@ func (a *mqlAwsKmsKey) customKeyStore() (*mqlAwsKmsCustomKeyStore, error) {
 	}
 
 	store, err := NewResource(a.MqlRuntime, "aws.kms.customKeyStore",
-		map[string]*llx.RawData{
-			"__id":             llx.StringData(kmsCustomKeyStoreID(a.Region.Data, *md.CustomKeyStoreId)),
-			"customKeyStoreId": llx.StringDataPtr(md.CustomKeyStoreId),
-			"region":           llx.StringData(a.Region.Data),
-		})
+		kmsCustomKeyStoreLookupArgs(a.Region.Data, *md.CustomKeyStoreId))
 	if err != nil {
 		return nil, err
 	}
@@ -1475,10 +1506,14 @@ func initAwsKmsCustomKeyStore(runtime *plugin.Runtime, args map[string]*llx.RawD
 	// Skip the DescribeCustomKeyStores call when the store was already
 	// materialized via aws.kms.customKeyStores() — that path puts it in
 	// the runtime cache under the same `__id` shape.
-	cacheID := "aws.kms.customKeyStore\x00" + kmsCustomKeyStoreID(region, customKeyStoreId)
-	if cached, ok := runtime.Resources.Get(cacheID); ok {
+	storeID := kmsCustomKeyStoreID(region, customKeyStoreId)
+	if cached, ok := runtime.Resources.Get("aws.kms.customKeyStore\x00" + storeID); ok {
 		return args, cached, nil
 	}
+	// The resource has no id() of its own. When the lookup below finds
+	// nothing, the store is created from these arguments, and without an
+	// `__id` every such store would share the empty one.
+	args["__id"] = llx.StringData(storeID)
 
 	conn := runtime.Connection.(*connection.AwsConnection)
 	svc := conn.Kms(region)
@@ -1533,6 +1568,78 @@ func (a *mqlAwsKmsKey) encryptedVolumes() ([]any, error) {
 		}
 	}
 	return res, nil
+}
+
+// granteeAccountId reads the account out of the grantee ARN. ListGrants
+// reports a service principal (dynamodb.us-west-2.amazonaws.com) when the
+// grantee is an AWS service, and that names no account.
+func (a *mqlAwsKmsGrant) granteeAccountId() (string, error) {
+	account := accountIdFromPrincipal(a.GranteePrincipal.Data)
+	if account == "" {
+		a.GranteeAccountId.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return account, nil
+}
+
+// kmsGrantCrossAccount reports whether a grantee belongs to another account
+// than the key. known is false when either side names no account: a service
+// principal as grantee, or a key ARN that could not be read. Answering false
+// there would claim that the grantee is in the key's account.
+func kmsGrantCrossAccount(granteePrincipal, keyArn string) (cross, known bool) {
+	grantee := accountIdFromPrincipal(granteePrincipal)
+	parsed, err := arn.Parse(keyArn)
+	if grantee == "" || err != nil || !isAwsAccountId(parsed.AccountID) {
+		return false, false
+	}
+	return grantee != parsed.AccountID, true
+}
+
+func (a *mqlAwsKmsGrant) crossAccount() (bool, error) {
+	cross, known := kmsGrantCrossAccount(a.GranteePrincipal.Data, a.cacheKeyArn)
+	if !known {
+		a.CrossAccount.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	return cross, nil
+}
+
+// kmsGrantRoleArgs returns the init arguments that resolve the IAM role a
+// grantee names, or nil when the grantee is not a role of account. The role
+// lookup goes by name in the scanned account, so a role of another account
+// would resolve to a same-named role here. A role ARN is passed as it is,
+// which lets the init answer from the cache; an assumed-role ARN drops the
+// role's path and can only give the name.
+func kmsGrantRoleArgs(granteePrincipal, account string) map[string]*llx.RawData {
+	p, ok := parseIamPrincipal(granteePrincipal)
+	if !ok || p.kind != "role" || account == "" || p.accountID != account {
+		return nil
+	}
+	if strings.Contains(granteePrincipal, ":assumed-role/") {
+		return map[string]*llx.RawData{"name": llx.StringData(p.name)}
+	}
+	return map[string]*llx.RawData{"arn": llx.StringData(granteePrincipal)}
+}
+
+func (a *mqlAwsKmsGrant) granteeRole() (*mqlAwsIamRole, error) {
+	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
+	args := kmsGrantRoleArgs(a.GranteePrincipal.Data, conn.AccountId())
+	if args == nil {
+		a.GranteeRole.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	res, err := NewResource(a.MqlRuntime, ResourceAwsIamRole, args)
+	if err != nil {
+		if Is400AccessDeniedError(err) {
+			return nil, llx.Forbidden(err, llx.WithPermissions("iam:GetRole"))
+		}
+		// A grant outlives the role it names.
+		if referencedResourceUnavailable(err) {
+			a.GranteeRole.State = plugin.StateIsSet | plugin.StateIsNull
+			return nil, nil
+		}
+		return nil, err
+	}
+	return res.(*mqlAwsIamRole), nil
 }
 
 type mqlAwsKmsGrantInternal struct {

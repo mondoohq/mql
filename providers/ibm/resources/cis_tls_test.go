@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -52,9 +52,18 @@ func TestCisTlsSettings(t *testing.T) {
 	v, err = cisTlsClientAuth(svc)
 	require.NoError(t, err)
 	assert.Equal(t, "on", v)
-	v, err = cisDnssecStatus(svc)
+	d, err := cisDnssec(svc)
 	require.NoError(t, err)
-	assert.Equal(t, "active", v)
+	require.NotNil(t, d)
+	assert.Equal(t, "active", *d.Status)
+	assert.Equal(t, "13", *d.Algorithm)
+	assert.Equal(t, "ECDSAP256SHA256", *d.KeyType)
+	assert.Equal(t, "2", *d.DigestType)
+	assert.Equal(t, "SHA256", *d.DigestAlgorithm)
+	assert.Equal(t, int64(257), *d.Flags)
+	assert.Equal(t, int64(2371), *d.KeyTag)
+	assert.Equal(t, "example.com. 3600 IN DS 2371 13 2 48E9", *d.Ds)
+	assert.Equal(t, "mdsswUyr", *d.PublicKey)
 
 	h, err := cisHsts(svc)
 	require.NoError(t, err)
@@ -85,9 +94,31 @@ func TestCisTlsSettingsDefaults(t *testing.T) {
 	h, err := cisHsts(svc)
 	require.NoError(t, err)
 	assert.Nil(t, h)
-	v, err := cisDnssecStatus(svc)
+	d, err := cisDnssec(svc)
 	require.NoError(t, err)
-	assert.Equal(t, "", v)
+	assert.Nil(t, d)
+}
+
+func TestDnssecValue(t *testing.T) {
+	keyTag := func(d *cisDnssecSetting) *int64 { return d.KeyTag }
+	algorithm := func(d *cisDnssecSetting) *string { return d.Algorithm }
+
+	// Synthetic: no DNSSEC setting at all; no target showed this.
+	_, ok := dnssecValue(nil, keyTag)
+	assert.False(t, ok)
+
+	// Synthetic: a disabled zone that reports only its status; no target
+	// showed this.
+	d := &cisDnssecSetting{Status: strp("disabled")}
+	_, ok = dnssecValue(d, algorithm)
+	assert.False(t, ok)
+
+	// Synthetic: key tag 0 is a value, not an absence.
+	zero := int64(0)
+	d.KeyTag = &zero
+	v, ok := dnssecValue(d, keyTag)
+	assert.True(t, ok)
+	assert.Equal(t, int64(0), v)
 }
 
 func TestCisTlsSettingsRefused(t *testing.T) {
@@ -103,7 +134,7 @@ func TestCisTlsSettingsRefused(t *testing.T) {
 	assert.Equal(t, forbidden, llx.KindOf(err))
 	_, err = cisTlsClientAuth(svc)
 	assert.Equal(t, forbidden, llx.KindOf(err))
-	_, err = cisDnssecStatus(svc)
+	_, err = cisDnssec(svc)
 	assert.Equal(t, forbidden, llx.KindOf(err))
 	_, err = cisHsts(svc)
 	assert.Equal(t, forbidden, llx.KindOf(err))
@@ -247,6 +278,42 @@ func TestListCisCertificatesEscapesCrn(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, raw, 3)
 	assert.Equal(t, "/v1/"+url.PathEscape(testCisCRN)+"/zones/"+testCisZone+"/ssl/certificate_packs", raw[0])
+}
+
+func TestListCisOriginPullCertificates(t *testing.T) {
+	// Synthetic: one uploaded zone-wide origin pull certificate, shaped after
+	// the SDK's CertificatePack model; no target showed this.
+	base := "/v1/" + testCisCRN + "/zones/" + testCisZone + "/"
+	var urls []*url.URL
+	u := cisServer(t, byPath(t, map[string]string{
+		base + "origin_tls_client_auth": `{"success": true, "errors": [], "messages": [],
+			"result": [{"id": "aop-1", "certificate": "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n",
+				"issuer": "Example CA", "signature": "ECDSAWithSHA384", "status": "active",
+				"expires_on": "2027-06-01T00:00:00Z", "uploaded_on": "2026-06-01T00:00:00Z"}]}`,
+	}), &urls)
+
+	certs, err := listCisOriginPullCertificates(cisSslClient(t, u))
+	require.NoError(t, err)
+	require.Len(t, certs, 1)
+	require.Len(t, urls, 1)
+	assert.Empty(t, urls[0].RawQuery, "the listing is not paged")
+
+	args := cisCertificateArgs(testCisCRN, testCisZone, certs[0])
+	assert.Equal(t, "ibm.cis.certificate/"+testCisCRN+"/"+testCisZone+"/originPull/aop-1", args["__id"].Value)
+	assert.Equal(t, "originPull", args["kind"].Value)
+	assert.Equal(t, "Example CA", args["issuer"].Value)
+	assert.Equal(t, "ECDSAWithSHA384", args["signature"].Value)
+	assert.Equal(t, "active", args["status"].Value)
+	assert.Equal(t, time.Date(2027, 6, 1, 0, 0, 0, 0, time.UTC), *args["expiresOn"].Value.(*time.Time))
+	assert.Contains(t, certs[0].PEM, "BEGIN CERTIFICATE")
+}
+
+func TestListCisOriginPullCertificatesRefused(t *testing.T) {
+	// Synthetic: the listing is refused; the refusal is an error, not an empty list.
+	u := cisServer(t, refuseAll, nil)
+	_, err := listCisOriginPullCertificates(cisSslClient(t, u))
+	require.Error(t, err)
+	assert.Equal(t, llx.ErrorKind_ERROR_KIND_FORBIDDEN, llx.KindOf(err))
 }
 
 func TestCisTimeData(t *testing.T) {

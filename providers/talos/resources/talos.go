@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -12,8 +12,10 @@ import (
 	"strings"
 
 	"github.com/cosi-project/runtime/pkg/resource"
-	"github.com/siderolabs/talos/pkg/machinery/config/configloader"
+	"github.com/cosi-project/runtime/pkg/resource/protobuf"
+	"github.com/siderolabs/talos/pkg/machinery/config"
 	"github.com/siderolabs/talos/pkg/machinery/config/encoder"
+	talosconfig "github.com/siderolabs/talos/pkg/machinery/resources/config"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/talos/connection"
@@ -23,22 +25,15 @@ import (
 const (
 	kernelParamStatusType      = "KernelParamStatuses.runtime.talos.dev"
 	kernelParamStatusNamespace = "runtime"
-	// machineConfigPath is where Talos keeps the machine configuration it
-	// applied, as `talosctl read` reads it.
-	machineConfigPath = "/system/state/config.yaml"
+	machineConfigType          = "MachineConfigs.config.talos.dev"
+	machineConfigNamespace     = "config"
+	// machineConfigID is the machine configuration applied to the running
+	// node, as `talosctl get machineconfig v1alpha1` shows it.
+	machineConfigID = "v1alpha1"
 )
 
 func talosConnection(runtime *plugin.Runtime) *connection.TalosConnection {
 	return runtime.Connection.(*connection.TalosConnection)
-}
-
-// refused classifies a refusal of the Talos API as Forbidden, naming the
-// os:admin role the read needs (ADR 046). Any other error is returned as is.
-func refused(err error) error {
-	if errors.Is(err, connection.ErrNeedsAdmin) {
-		return llx.Forbidden(err, llx.WithPermissions("os:admin"))
-	}
-	return err
 }
 
 func (r *mqlTalos) id() (string, error) {
@@ -48,7 +43,7 @@ func (r *mqlTalos) id() (string, error) {
 func (r *mqlTalos) version() (*mqlTalosVersion, error) {
 	v, err := talosConnection(r.MqlRuntime).Version()
 	if err != nil {
-		return nil, refused(err)
+		return nil, err
 	}
 	res, err := CreateResource(r.MqlRuntime, "talos.version", map[string]*llx.RawData{
 		"__id":      llx.StringData("talos.version"),
@@ -68,7 +63,7 @@ func (r *mqlTalos) kernelParameters() ([]any, error) {
 	conn := talosConnection(r.MqlRuntime)
 	items, err := conn.List(kernelParamStatusNamespace, kernelParamStatusType)
 	if err != nil {
-		return nil, refused(err)
+		return nil, err
 	}
 	list := make([]any, 0, len(items))
 	for _, item := range items {
@@ -142,7 +137,7 @@ func initTalosKernelParameter(runtime *plugin.Runtime, args map[string]*llx.RawD
 		return args, nil, nil
 	}
 	if !connection.IsNotFound(err) {
-		return nil, nil, refused(err)
+		return nil, nil, err
 	}
 
 	// Talos doesn't manage the parameter, so its value is the kernel's.
@@ -163,21 +158,47 @@ func initTalosKernelParameter(runtime *plugin.Runtime, args map[string]*llx.RawD
 	return args, nil, nil
 }
 
+// machineConfig reads the applied configuration from the MachineConfig
+// resource, not from /system/state/config.yaml: that file is on the STATE
+// partition, and the file read returns nothing when STATE is encrypted.
 func (r *mqlTalos) machineConfig() ([]any, error) {
-	data, err := talosConnection(r.MqlRuntime).ReadFile(machineConfigPath)
+	item, err := talosConnection(r.MqlRuntime).Get(machineConfigNamespace, machineConfigType, machineConfigID)
 	if err != nil {
-		return nil, refused(err)
+		if connection.IsNotFound(err) {
+			// No configuration is applied yet, as in maintenance mode.
+			return nil, nil
+		}
+		return nil, err
 	}
-	return machineConfigDocs(data)
+	cfg, err := machineConfigProvider(item)
+	if err != nil {
+		return nil, err
+	}
+	return redactedDocs(cfg)
 }
 
-// machineConfigDocs parses a machine configuration and returns its documents
-// with the secrets removed.
-func machineConfigDocs(data []byte) ([]any, error) {
-	cfg, err := configloader.NewFromBytes(data)
-	if err != nil {
-		return nil, fmt.Errorf("talos: parse the machine configuration: %w", err)
+// machineConfigProvider decodes the configuration a MachineConfig resource
+// holds. It reads the protobuf spec, which carries every document as Talos
+// stored it; the YAML spec the API sends next to it is not the configuration
+// as written and can't be parsed back.
+func machineConfigProvider(item resource.Resource) (config.Provider, error) {
+	switch r := item.(type) {
+	case *talosconfig.MachineConfig:
+		return r.Provider(), nil
+	case *protobuf.Resource:
+		var mc talosconfig.MachineConfig
+		if err := r.Unmarshal(&mc); err != nil {
+			return nil, fmt.Errorf("talos: decode the %s resource %s: %w", machineConfigType, item.Metadata().ID(), err)
+		}
+		return mc.Provider(), nil
+	default:
+		return nil, fmt.Errorf("talos: unexpected %T for the %s resource", item, machineConfigType)
 	}
+}
+
+// redactedDocs returns the documents of a machine configuration with the
+// secrets removed.
+func redactedDocs(cfg config.Provider) ([]any, error) {
 	// Talos's own redaction: every key, certificate and token is emptied.
 	redacted, err := cfg.RedactSecrets("").EncodeBytes(encoder.WithComments(encoder.CommentsDisabled))
 	if err != nil {
@@ -234,7 +255,7 @@ func initTalosResources(runtime *plugin.Runtime, args map[string]*llx.RawData) (
 	}
 	resolved, ns, err := talosConnection(runtime).ResolveType(typ)
 	if err != nil {
-		return nil, nil, refused(err)
+		return nil, nil, err
 	}
 	args["__id"] = llx.StringData("talos.resources/" + ns + "/" + resolved)
 	args["type"] = llx.StringData(typ)
@@ -244,13 +265,22 @@ func initTalosResources(runtime *plugin.Runtime, args map[string]*llx.RawData) (
 }
 
 func (r *mqlTalosResources) list() ([]any, error) {
-	items, err := talosConnection(r.MqlRuntime).List(r.Namespace.Data, r.ResolvedType.Data)
+	conn := talosConnection(r.MqlRuntime)
+	sensitive, err := conn.Sensitive(r.ResolvedType.Data)
 	if err != nil {
-		return nil, refused(err)
+		return nil, err
+	}
+	items, err := conn.List(r.Namespace.Data, r.ResolvedType.Data)
+	if err != nil {
+		return nil, err
 	}
 	list := make([]any, 0, len(items))
 	for _, item := range items {
-		res, err := newResource(r.MqlRuntime, item)
+		args, err := resourceArgs(item, sensitive)
+		if err != nil {
+			return nil, err
+		}
+		res, err := CreateResource(r.MqlRuntime, "talos.resource", args)
 		if err != nil {
 			return nil, err
 		}
@@ -259,7 +289,11 @@ func (r *mqlTalosResources) list() ([]any, error) {
 	return list, nil
 }
 
-func newResource(runtime *plugin.Runtime, item resource.Resource) (plugin.Resource, error) {
+// resourceArgs returns a Talos API resource as the fields of talos.resource.
+// The spec of a sensitive resource holds keys, tokens and passphrases, so it
+// is withheld and the field is null, as the machine configuration's secrets
+// are removed.
+func resourceArgs(item resource.Resource, sensitive bool) (map[string]*llx.RawData, error) {
 	m, err := connection.Marshal(item)
 	if err != nil {
 		return nil, err
@@ -268,18 +302,22 @@ func newResource(runtime *plugin.Runtime, item resource.Resource) (plugin.Resour
 	if err != nil {
 		return nil, err
 	}
-	spec, err := toDict(m["spec"])
-	if err != nil {
-		return nil, err
+	spec := llx.NilData
+	if !sensitive {
+		s, err := toDict(m["spec"])
+		if err != nil {
+			return nil, err
+		}
+		spec = llx.DictData(s)
 	}
 	md := item.Metadata()
-	return CreateResource(runtime, "talos.resource", map[string]*llx.RawData{
+	return map[string]*llx.RawData{
 		"__id":      llx.StringData("talos.resource/" + md.Namespace() + "/" + md.Type() + "/" + md.ID()),
 		"type":      llx.StringData(md.Type()),
 		"namespace": llx.StringData(md.Namespace()),
 		"id":        llx.StringData(md.ID()),
 		"version":   llx.StringData(md.Version().String()),
 		"metadata":  llx.DictData(metadata),
-		"spec":      llx.DictData(spec),
-	})
+		"spec":      spec,
+	}, nil
 }

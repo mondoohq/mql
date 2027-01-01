@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/rs/zerolog/log"
 	"github.com/spf13/afero"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
@@ -19,12 +20,14 @@ import (
 	"go.mondoo.com/mql/providers/os/connection/shared"
 	"go.mondoo.com/mql/providers/os/resources/powershell"
 	"go.mondoo.com/mql/providers/os/resources/procfs"
+	"go.mondoo.com/mql/providers/os/resources/windows"
 )
 
 type cpuInfo struct {
-	Cores          int64
-	Manufacturer   string
-	Model          string
+	Cores        int64
+	Manufacturer string
+	Model        string
+	// ProcessorCount is the number of sockets; 0 means unknown.
 	ProcessorCount int64
 	// MaxClockSpeed is in MHz; 0 means unknown.
 	MaxClockSpeed int64
@@ -33,6 +36,12 @@ type cpuInfo struct {
 func initMachineCpu(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
 	if len(args) > 2 {
 		return args, nil, nil
+	}
+
+	// init runs for every query that reads machine.cpu, before the runtime
+	// looks for an existing resource. Reuse it, so a scan reads the CPU once.
+	if cpu, ok := runtime.Resources.Get("machine.cpu\x00"); ok {
+		return nil, cpu, nil
 	}
 
 	conn := runtime.Connection.(shared.Connection)
@@ -66,11 +75,16 @@ func initMachineCpu(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[
 		maxClockSpeed = llx.IntData(info.MaxClockSpeed)
 	}
 
+	processorCount := llx.NilData
+	if info.ProcessorCount > 0 {
+		processorCount = llx.IntData(info.ProcessorCount)
+	}
+
 	return map[string]*llx.RawData{
 		"coreCount":      llx.IntData(info.Cores),
 		"manufacturer":   llx.StringData(info.Manufacturer),
 		"model":          llx.StringData(info.Model),
-		"processorCount": llx.IntData(info.ProcessorCount),
+		"processorCount": processorCount,
 		"maxClockSpeed":  maxClockSpeed,
 	}, nil, nil
 }
@@ -213,6 +227,23 @@ $result | ConvertTo-Json
 `
 
 func getCpuInfoWindows(conn shared.Connection) (*cpuInfo, error) {
+	if shared.WindowsNative(conn) {
+		done := shared.NativeCall("cpu")
+		cpu, err := windows.NativeProcessors()
+		done(err)
+		if err == nil {
+			return &cpuInfo{
+				Model:          strings.TrimSpace(cpu.Name),
+				Manufacturer:   normalizeManufacturer(strings.TrimSpace(cpu.Manufacturer)),
+				Cores:          cpu.Cores,
+				ProcessorCount: cpu.Count,
+				MaxClockSpeed:  cpu.MaxClockSpeed,
+			}, nil
+		}
+		shared.NativeFallback("cpu", err)
+		log.Debug().Err(err).Msg("could not read the processors natively, falling back to PowerShell")
+	}
+
 	cmd, err := conn.RunCommand(powershell.Encode(cpuWindowsScript))
 	if err != nil {
 		return nil, err
@@ -274,11 +305,20 @@ func getCpuInfoFreeBSD(conn shared.Connection) (*cpuInfo, error) {
 		return nil, fmt.Errorf("failed to parse kern.smp.cores: %w", err)
 	}
 
-	// FreeBSD doesn't expose socket/package count directly; default to 1
+	// No sysctl has the number of sockets. The kernel prints it at boot, and
+	// rc keeps those messages in a file.
+	var processors int64
+	bootMessages, err := afero.ReadFile(conn.FileSystem(), "/var/run/dmesg.boot")
+	if err != nil {
+		log.Debug().Err(err).Msg("cpu> could not read the boot messages")
+	} else {
+		processors = parseFreeBSDPackageCount(string(bootMessages))
+	}
+
 	info := &cpuInfo{
 		Model:          model,
 		Cores:          cores,
-		ProcessorCount: 1,
+		ProcessorCount: processors,
 	}
 
 	// Extract manufacturer from model string
@@ -289,6 +329,26 @@ func getCpuInfoFreeBSD(conn shared.Connection) (*cpuInfo, error) {
 	}
 
 	return info, nil
+}
+
+var freebsdPackages = regexp.MustCompile(`(?m)^FreeBSD/SMP: (\d+) package\(s\)`)
+
+// parseFreeBSDPackageCount reads the number of sockets from the boot messages:
+//
+//	FreeBSD/SMP: Multiprocessor System Detected: 4 CPUs
+//	FreeBSD/SMP: 2 package(s) x 2 core(s)
+//
+// A system with a single CPU prints neither line. arm64 prints only the first,
+// which leaves the number unknown (0).
+func parseFreeBSDPackageCount(bootMessages string) int64 {
+	if m := freebsdPackages.FindStringSubmatch(bootMessages); m != nil {
+		count, _ := strconv.ParseInt(m[1], 10, 64)
+		return count
+	}
+	if bootMessages == "" || strings.Contains(bootMessages, "FreeBSD/SMP: Multiprocessor System Detected") {
+		return 0
+	}
+	return 1
 }
 
 func getCpuInfoAIX(conn shared.Connection) (*cpuInfo, error) {
@@ -307,9 +367,12 @@ func getCpuInfoAIX(conn shared.Connection) (*cpuInfo, error) {
 		return nil, err
 	}
 
+	// ProcessorCount stays unknown. A partition sees the processors assigned to
+	// it, not the sockets they sit in. lparstat -i counts the physical
+	// processors (cores) of the whole server and lssrad groups processors by
+	// proximity; neither is documented to count sockets.
 	info := &cpuInfo{
-		Manufacturer:   "IBM",
-		ProcessorCount: 1,
+		Manufacturer: "IBM",
 	}
 
 	for line := range strings.SplitSeq(string(data), "\n") {

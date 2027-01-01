@@ -1,14 +1,32 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
 
 import (
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/base64"
+	"encoding/pem"
+	"errors"
+	"math/big"
+	"net/http"
 	"testing"
+	"time"
 
 	"cloud.google.com/go/aiplatform/apiv1/aiplatformpb"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql"
+	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/utils/syncx"
+	"google.golang.org/api/cloudresourcemanager/v3"
+	"google.golang.org/api/compute/v1"
+	"google.golang.org/api/iam/v1"
 	"google.golang.org/protobuf/types/known/wrapperspb"
 )
 
@@ -410,4 +428,254 @@ func TestResolveLocationScopedRef(t *testing.T) {
 	_, err = resolveLocationScopedRef("projects/p1/locations/global/serverTlsPolicies/a", "serverTlsPolicies", "p1", num,
 		func(string) ([]any, error) { return nil, assert.AnError }, nameOf)
 	assert.ErrorIs(t, err, assert.AnError)
+}
+
+func TestCheckEndpointLocation(t *testing.T) {
+	// Synthetic: a region, multi-regions and a dual-region, as GCP names them.
+	for _, l := range []string{"us-central1", "northamerica-northeast2", "us", "eu", "asia", "asia1"} {
+		assert.NoError(t, checkEndpointLocation("test", l), l)
+	}
+	// Synthetic: values that would change the endpoint host, and malformed ones.
+	for _, l := range []string{"", "evil.com/x", "evil.com", "us.attacker", "us-central1:8443", "us-central1@x", "us-central1/", "US-CENTRAL1", "Us", "-", "us-", "-us", "us--central1", "us central1", "us-central1\n"} {
+		assert.Error(t, checkEndpointLocation("test", l), l)
+	}
+}
+
+func TestResourceNameForInit(t *testing.T) {
+	const resource = "gcp.project.vertexaiService.notebookRuntime"
+	// The runtime has no GCP connection, so the asset-identifier path finds
+	// no asset; every case that passes must take the "name" argument.
+	runtime := &plugin.Runtime{}
+
+	t.Run("name argument is used as is", func(t *testing.T) {
+		// Synthetic: shape of a Vertex AI notebook runtime name.
+		name := "projects/my-project/locations/us-central1/notebookRuntimes/1234567890"
+		got, err := resourceNameForInit(runtime, map[string]*llx.RawData{"name": llx.StringData(name)}, resource, "notebookRuntimes")
+		require.NoError(t, err)
+		assert.Equal(t, name, got)
+	})
+
+	t.Run("empty name is refused", func(t *testing.T) {
+		_, err := resourceNameForInit(runtime, map[string]*llx.RawData{"name": llx.StringData("")}, resource, "notebookRuntimes")
+		assert.Error(t, err)
+	})
+
+	t.Run("non-string name is refused", func(t *testing.T) {
+		_, err := resourceNameForInit(runtime, map[string]*llx.RawData{"name": llx.IntData(7)}, resource, "notebookRuntimes")
+		assert.Error(t, err)
+	})
+
+	t.Run("other arguments without a name are refused", func(t *testing.T) {
+		_, err := resourceNameForInit(runtime, map[string]*llx.RawData{"displayName": llx.StringData("rt")}, resource, "notebookRuntimes")
+		assert.Error(t, err)
+	})
+
+	t.Run("no arguments and no discovered asset is refused", func(t *testing.T) {
+		_, err := resourceNameForInit(runtime, map[string]*llx.RawData{}, resource, "notebookRuntimes")
+		assert.Error(t, err)
+	})
+}
+
+// testCertificateDER returns a freshly generated self-signed ECDSA P-256
+// certificate with the given common name, DER-encoded.
+func testCertificateDER(t *testing.T, cn string) []byte {
+	t.Helper()
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	require.NoError(t, err)
+	tmpl := &x509.Certificate{
+		SerialNumber: big.NewInt(1),
+		Subject:      pkix.Name{CommonName: cn},
+		NotBefore:    time.Now().Add(-time.Hour),
+		NotAfter:     time.Now().Add(time.Hour),
+	}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
+	require.NoError(t, err)
+	return der
+}
+
+func TestPemFromDer(t *testing.T) {
+	// Synthetic: a generated certificate; no target showed this.
+	der := testCertificateDER(t, "der")
+	block, rest := pem.Decode([]byte(pemFromDer(der)))
+	require.NotNil(t, block)
+	assert.Equal(t, "CERTIFICATE", block.Type)
+	assert.Equal(t, der, block.Bytes)
+	assert.Empty(t, rest)
+
+	assert.Equal(t, "", pemFromDer(nil))
+}
+
+func TestPemFromBase64Der(t *testing.T) {
+	// Synthetic: XML signature KeyInfo wraps the base64 value over several
+	// lines; no target showed this.
+	der := testCertificateDER(t, "b64")
+	enc := base64.StdEncoding.EncodeToString(der)
+	wrapped := "\n  " + enc[:40] + "\n  " + enc[40:] + "\n"
+	got, err := pemFromBase64Der(wrapped)
+	require.NoError(t, err)
+	assert.Equal(t, pemFromDer(der), got)
+
+	got, err = pemFromBase64Der("  \n ")
+	require.NoError(t, err)
+	assert.Equal(t, "", got)
+
+	_, err = pemFromBase64Der("not*base64")
+	assert.Error(t, err)
+}
+
+func TestSamlSigningCertificatePems(t *testing.T) {
+	b64 := func(cn string) string { return base64.StdEncoding.EncodeToString(testCertificateDER(t, cn)) }
+	signing, both, encryption, sp := b64("signing"), b64("both"), b64("encryption"), b64("sp")
+
+	// Synthetic: the SAML 2.0 metadata layout with prefixed namespaces, one key
+	// descriptor per use, a repeated signing key, a value that is not base64,
+	// and an SP descriptor whose key must not be read; no target showed this.
+	metadata := `<?xml version="1.0"?>
+<md:EntitiesDescriptor xmlns:md="urn:oasis:names:tc:SAML:2.0:metadata" xmlns:ds="http://www.w3.org/2000/09/xmldsig#">
+ <md:EntityDescriptor entityID="https://idp.example.com">
+  <md:IDPSSODescriptor protocolSupportEnumeration="urn:oasis:names:tc:SAML:2.0:protocol">
+   <md:KeyDescriptor use="signing"><ds:KeyInfo><ds:X509Data><ds:X509Certificate>` + signing + `</ds:X509Certificate></ds:X509Data></ds:KeyInfo></md:KeyDescriptor>
+   <md:KeyDescriptor use="encryption"><ds:KeyInfo><ds:X509Data><ds:X509Certificate>` + encryption + `</ds:X509Certificate></ds:X509Data></ds:KeyInfo></md:KeyDescriptor>
+   <md:KeyDescriptor><ds:KeyInfo><ds:X509Data><ds:X509Certificate>` + both + `</ds:X509Certificate></ds:X509Data></ds:KeyInfo></md:KeyDescriptor>
+   <md:KeyDescriptor use="signing"><ds:KeyInfo><ds:X509Data><ds:X509Certificate>` + signing + `</ds:X509Certificate></ds:X509Data></ds:KeyInfo></md:KeyDescriptor>
+   <md:KeyDescriptor use="signing"><ds:KeyInfo><ds:X509Data><ds:X509Certificate>%%%</ds:X509Certificate></ds:X509Data></ds:KeyInfo></md:KeyDescriptor>
+   <md:SingleSignOnService Binding="urn:oasis:names:tc:SAML:2.0:bindings:HTTP-Redirect" Location="https://idp.example.com/sso"/>
+  </md:IDPSSODescriptor>
+ </md:EntityDescriptor>
+ <md:EntityDescriptor entityID="https://sp.example.com">
+  <md:SPSSODescriptor protocolSupportEnumeration="urn:oasis:names:tc:SAML:2.0:protocol">
+   <md:KeyDescriptor use="signing"><ds:KeyInfo><ds:X509Data><ds:X509Certificate>` + sp + `</ds:X509Certificate></ds:X509Data></ds:KeyInfo></md:KeyDescriptor>
+  </md:SPSSODescriptor>
+ </md:EntityDescriptor>
+</md:EntitiesDescriptor>`
+
+	pems, skipped, err := samlSigningCertificatePems(metadata)
+	require.NoError(t, err)
+	assert.Equal(t, 1, skipped)
+	wantSigning, err := pemFromBase64Der(signing)
+	require.NoError(t, err)
+	wantBoth, err := pemFromBase64Der(both)
+	require.NoError(t, err)
+	assert.Equal(t, []string{wantSigning, wantBoth}, pems)
+
+	// Synthetic: unprefixed default namespace.
+	pems, skipped, err = samlSigningCertificatePems(`<EntityDescriptor xmlns="urn:oasis:names:tc:SAML:2.0:metadata"><IDPSSODescriptor><KeyDescriptor use="signing"><KeyInfo xmlns="http://www.w3.org/2000/09/xmldsig#"><X509Data><X509Certificate>` + signing + `</X509Certificate></X509Data></KeyInfo></KeyDescriptor></IDPSSODescriptor></EntityDescriptor>`)
+	require.NoError(t, err)
+	assert.Equal(t, 0, skipped)
+	assert.Equal(t, []string{wantSigning}, pems)
+
+	// Synthetic: absent metadata is an empty list, not an error.
+	pems, skipped, err = samlSigningCertificatePems("")
+	require.NoError(t, err)
+	assert.Empty(t, pems)
+	assert.Equal(t, 0, skipped)
+
+	// Synthetic: truncated XML.
+	_, _, err = samlSigningCertificatePems(`<md:EntityDescriptor xmlns:md="urn:oasis:names:tc:SAML:2.0:metadata"><md:IDPSSODescriptor>`)
+	assert.Error(t, err)
+}
+
+func TestLocationFromResourceName(t *testing.T) {
+	// Synthetic: resource name shapes from the API references; no target showed these.
+	cases := map[string]string{
+		"projects/p/locations/us-central1/instances/i":                            "us-central1",
+		"projects/123/locations/us-central1-a/instances/nb":                       "us-central1-a",
+		"projects/p/locations/global/collections/default_collection/dataStores/d": "global",
+		"projects/p/global/networks/default":                                      "",
+		"projects/p/locations":                                                    "",
+		"":                                                                        "",
+	}
+	for in, want := range cases {
+		assert.Equal(t, want, locationFromResourceName(in), "locationFromResourceName(%q)", in)
+	}
+}
+
+func TestUrlHostScheme(t *testing.T) {
+	// Synthetic: credentials, port, path and query are dropped, host and
+	// scheme lower-cased.
+	host, scheme := urlHostScheme("HTTPS://user:token@MCP.Example.com:8443/mcp?key=secret")
+	assert.Equal(t, "mcp.example.com", host)
+	assert.Equal(t, "https", scheme)
+	// Synthetic: empty and unparsable URLs give empty parts.
+	host, scheme = urlHostScheme("")
+	assert.Empty(t, host)
+	assert.Empty(t, scheme)
+	host, scheme = urlHostScheme("https://exa mple.com/%zz")
+	assert.Empty(t, host)
+	assert.Empty(t, scheme)
+}
+
+func TestParentFolderFromId(t *testing.T) {
+	t.Cleanup(func() { plugin.ReadFeatures([]byte(mql.Features{byte(mql.ResourceContext)})) })
+	folderScopes := []string{cloudresourcemanager.CloudPlatformReadOnlyScope, iam.CloudPlatformScope, compute.CloudPlatformScope}
+	folderEnv := func(t *testing.T, status int, body string) *testEnv {
+		env := setupTestEnv(t, folderScopes)
+		env.Mux.HandleFunc("/v3/folders/123", func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(status)
+			_, _ = w.Write([]byte(body))
+		})
+		return env
+	}
+	// Synthetic: shaped like folders.get answers; ids and names invented.
+	readable := `{"name":"folders/123","displayName":"my-folder","parent":"organizations/456","state":"ACTIVE"}`
+	// Synthetic: the status and permission match the live 403 for an identity
+	// that can read a project but not its folder; the message is shortened.
+	denied := `{"error":{"code":403,"message":"Permission 'resourcemanager.folders.get' denied","status":"PERMISSION_DENIED"}}`
+
+	t.Run("readable folder", func(t *testing.T) {
+		f, err := parentFolderFromId("folders/123", folderEnv(t, http.StatusOK, readable).Runtime)
+		require.NoError(t, err)
+		require.NotNil(t, f)
+		assert.Equal(t, "123", f.Id.Data)
+		assert.Equal(t, "my-folder", f.Name.Data)
+	})
+
+	// Without structured errors an unreadable folder is null, so it does not
+	// fail every other field queried with it.
+	t.Run("unreadable folder", func(t *testing.T) {
+		plugin.ReadFeatures([]byte(mql.Features{byte(mql.ResourceContext)}))
+		f, err := parentFolderFromId("folders/123", folderEnv(t, http.StatusForbidden, denied).Runtime)
+		require.NoError(t, err)
+		assert.Nil(t, f)
+	})
+
+	t.Run("unreadable folder with structured errors", func(t *testing.T) {
+		plugin.ReadFeatures([]byte(mql.Features{byte(mql.StructuredErrors)}))
+		_, err := parentFolderFromId("folders/123", folderEnv(t, http.StatusForbidden, denied).Runtime)
+		require.Error(t, err)
+		assert.True(t, errors.Is(err, llx.ErrForbidden))
+	})
+
+	t.Run("parent is not a folder", func(t *testing.T) {
+		f, err := parentFolderFromId("organizations/456", nil)
+		require.NoError(t, err)
+		assert.Nil(t, f)
+	})
+}
+
+func TestCachedByResourceName(t *testing.T) {
+	const kind = ResourceGcpProjectVertexaiServiceEndpoint
+	runtime := &plugin.Runtime{Resources: &syncx.Map[plugin.Resource]{}, Callback: &testCallbacks{}}
+	add := func(kind, id string, res plugin.Resource) plugin.Resource {
+		runtime.Resources.Set(kind+"\x00"+id, res)
+		return res
+	}
+
+	// Measured: Vertex AI and Discovery Engine lists name resources by project
+	// number, 2026-12-24. Model Armor uses the project id.
+	byNumber := add(kind, "projects/123/locations/us-central1/endpoints/1", &mqlGcpProjectVertexaiServiceEndpoint{})
+	byId := add(kind, "projects/my-project/locations/us-central1/endpoints/2", &mqlGcpProjectVertexaiServiceEndpoint{})
+
+	const wantByNumber = "projects/my-project/locations/us-central1/endpoints/1"
+	assert.Nil(t, cachedByResourceName(runtime, kind, wantByNumber), "the project number is not known yet")
+
+	add(ResourceGcpProject, "my-project", &mqlGcpProject{
+		Number: plugin.TValue[string]{Data: "123", State: plugin.StateIsSet},
+	})
+	assert.Same(t, byNumber, cachedByResourceName(runtime, kind, wantByNumber))
+	assert.Same(t, byId, cachedByResourceName(runtime, kind, "projects/my-project/locations/us-central1/endpoints/2"))
+	assert.Nil(t, cachedByResourceName(runtime, kind, "projects/my-project/locations/europe-west4/endpoints/1"))
+	assert.Nil(t, cachedByResourceName(runtime, kind, "projects/other/locations/us-central1/endpoints/1"))
+	assert.Nil(t, cachedByResourceName(runtime, kind, ""))
 }

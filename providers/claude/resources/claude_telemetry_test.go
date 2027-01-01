@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -24,7 +24,7 @@ func TestEndpointWithoutCredentials(t *testing.T) {
 func TestTelemetryDestinationArgsDisabled(t *testing.T) {
 	// Synthetic: shaped like the telemetry destination object in the
 	// Telemetry Destinations API reference.
-	d := decodeAPI[anthropic.BetaTelemetryDestination](t, `{
+	d := decodeAPI[anthropic.TelemetryDestination](t, `{
 		"id": "tdst_01",
 		"type": "telemetry_destination",
 		"display_name": "Honeycomb",
@@ -33,7 +33,8 @@ func TestTelemetryDestinationArgsDisabled(t *testing.T) {
 		"state": {"type": "disabled", "reason": {"type": "redirect"}},
 		"traces": {"enabled": true, "content_mode": "content", "endpoint_url": "https://u:p@traces.example.com/v1/traces", "max_content_bytes": 4096},
 		"workspaces": {"type": "exclude"},
-		"delivery_health": {"last_error": "redirect (status 301)", "last_error_at": "2026-12-01T00:00:00Z", "last_success_at": null},
+		"delivery_health": {"last_error": "redirect (status 301)", "last_error_at": "2026-12-01T00:00:00Z", "last_success_at": null,
+			"traces": {"last_error": "redirect (status 301)", "last_error_at": "2026-12-01T00:00:00Z", "last_success_at": null}},
 		"created_at": "2026-11-01T00:00:00Z",
 		"updated_at": "2026-11-02T00:00:00Z"
 	}`)
@@ -56,7 +57,7 @@ func TestTelemetryDestinationArgsDisabled(t *testing.T) {
 func TestTelemetryDestinationArgsEnabledDefaults(t *testing.T) {
 	// Synthetic: an enabled destination with no traces URL, no content cap,
 	// no name and no delivery yet.
-	d := decodeAPI[anthropic.BetaTelemetryDestination](t, `{
+	d := decodeAPI[anthropic.TelemetryDestination](t, `{
 		"id": "tdst_02",
 		"display_name": null,
 		"endpoint_url": "https://otel.example.com",
@@ -64,7 +65,8 @@ func TestTelemetryDestinationArgsEnabledDefaults(t *testing.T) {
 		"state": {"type": "enabled"},
 		"traces": {"enabled": false, "content_mode": "metadata_only", "endpoint_url": null, "max_content_bytes": null},
 		"workspaces": {"type": "all"},
-		"delivery_health": {"last_error": null, "last_error_at": null, "last_success_at": null}
+		"delivery_health": {"last_error": null, "last_error_at": null, "last_success_at": null,
+			"traces": {"last_error": null, "last_error_at": null, "last_success_at": null}}
 	}`)
 	args := telemetryDestinationArgs(d)
 
@@ -75,6 +77,32 @@ func TestTelemetryDestinationArgsEnabledDefaults(t *testing.T) {
 	assert.Equal(t, false, args["tracesEnabled"].Value)
 	assert.Nil(t, args["lastError"].Value)
 	assert.Nil(t, args["lastErrorAt"].Value)
+	assert.Nil(t, args["tracesLastError"].Value)
+	assert.Nil(t, args["tracesLastSuccessAt"].Value)
+}
+
+func TestTelemetryDestinationArgsTracesDeliveryHealth(t *testing.T) {
+	// Synthetic: delivery results under delivery_health.traces, without the
+	// deprecated top-level copy, as the v2.21.0 SDK describes them; no target
+	// showed this.
+	d := decodeAPI[anthropic.TelemetryDestination](t, `{
+		"id": "tdst_03",
+		"state": {"type": "enabled"},
+		"traces": {"enabled": true, "content_mode": "metadata_only"},
+		"workspaces": {"type": "all"},
+		"delivery_health": {
+			"traces": {"last_error": "TLS failure", "last_error_at": "2026-12-03T00:00:00Z", "last_success_at": "2026-12-04T00:00:00Z"}
+		}
+	}`)
+	args := telemetryDestinationArgs(d)
+
+	assert.Equal(t, "TLS failure", args["tracesLastError"].Value)
+	assert.Equal(t, time.Date(2026, 12, 3, 0, 0, 0, 0, time.UTC), args["tracesLastErrorAt"].Value.(*time.Time).UTC())
+	assert.Equal(t, time.Date(2026, 12, 4, 0, 0, 0, 0, time.UTC), args["tracesLastSuccessAt"].Value.(*time.Time).UTC())
+	// The deprecated fields keep their values when the top-level copy is gone.
+	assert.Equal(t, "TLS failure", args["lastError"].Value)
+	assert.Equal(t, time.Date(2026, 12, 3, 0, 0, 0, 0, time.UTC), args["lastErrorAt"].Value.(*time.Time).UTC())
+	assert.Equal(t, time.Date(2026, 12, 4, 0, 0, 0, 0, time.UTC), args["lastSuccessAt"].Value.(*time.Time).UTC())
 }
 
 func TestCoveredWorkspaces(t *testing.T) {

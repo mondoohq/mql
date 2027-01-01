@@ -1,10 +1,11 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
 
 import (
 	"encoding/json"
+	"errors"
 	"testing"
 
 	"github.com/oracle/oci-go-sdk/v65/apigateway"
@@ -269,15 +270,15 @@ func TestFlattenCors(t *testing.T) {
 }
 
 func TestFlattenRateLimiting(t *testing.T) {
-	t.Run("nil policies yields (0, empty)", func(t *testing.T) {
+	t.Run("nil policies yields (nil, empty)", func(t *testing.T) {
 		rate, key := flattenRateLimiting(nil)
-		assert.Equal(t, int64(0), rate)
+		assert.Nil(t, rate)
 		assert.Equal(t, "", key)
 	})
 
-	t.Run("nil rate-limiting block yields (0, empty)", func(t *testing.T) {
+	t.Run("nil rate-limiting block yields (nil, empty)", func(t *testing.T) {
 		rate, key := flattenRateLimiting(&apigateway.ApiSpecificationRequestPolicies{})
-		assert.Equal(t, int64(0), rate)
+		assert.Nil(t, rate)
 		assert.Equal(t, "", key)
 	})
 
@@ -289,7 +290,8 @@ func TestFlattenRateLimiting(t *testing.T) {
 				RateKey:                 apigateway.RateLimitingPolicyRateKeyEnum("CLIENT_IP"),
 			},
 		})
-		assert.Equal(t, int64(500), rate)
+		require.NotNil(t, rate)
+		assert.Equal(t, 500, *rate)
 		assert.Equal(t, "CLIENT_IP", key)
 	})
 
@@ -299,7 +301,7 @@ func TestFlattenRateLimiting(t *testing.T) {
 				RateKey: apigateway.RateLimitingPolicyRateKeyEnum("TOTAL"),
 			},
 		})
-		assert.Equal(t, int64(0), rate)
+		assert.Nil(t, rate)
 		assert.Equal(t, "TOTAL", key)
 	})
 }
@@ -429,4 +431,72 @@ func TestFlattenApiRouteDynamicBackend(t *testing.T) {
 	stockOnly := flattenApiRoute(routes[2])
 	assert.Nil(t, stockOnly.IsSslVerifyDisabled)
 	assert.Empty(t, stockOnly.BackendURLs)
+}
+
+func TestApigatewayCertificateSubjectNames(t *testing.T) {
+	// Measured: OCI API Gateway us-sanjose-1, list vs get, 2026-12-09.
+	// ListCertificates returned "subject-names": null for a certificate whose
+	// GetCertificate returned the two names below (CN and SAN, both the same
+	// host).
+	t.Run("listing null, detail has names", func(t *testing.T) {
+		calls := 0
+		got, err := apigatewayCertificateSubjectNames(nil, true, func() ([]string, error) {
+			calls++
+			return []string{"mqlv-gw.example.com", "mqlv-gw.example.com"}, nil
+		})
+		require.NoError(t, err)
+		assert.Equal(t, []string{"mqlv-gw.example.com", "mqlv-gw.example.com"}, got)
+		assert.Equal(t, 1, calls)
+	})
+
+	// Synthetic: a listing that does carry the names; no target showed this.
+	t.Run("listing has names, no fetch", func(t *testing.T) {
+		got, err := apigatewayCertificateSubjectNames([]string{"a.example.com"}, true, func() ([]string, error) {
+			t.Fatal("fetch must not run when the listing has names")
+			return nil, nil
+		})
+		require.NoError(t, err)
+		assert.Equal(t, []string{"a.example.com"}, got)
+	})
+
+	// Synthetic: no region to call GetCertificate in; no target showed this.
+	t.Run("no region, no fetch", func(t *testing.T) {
+		got, err := apigatewayCertificateSubjectNames(nil, false, func() ([]string, error) {
+			t.Fatal("fetch must not run without a region")
+			return nil, nil
+		})
+		require.NoError(t, err)
+		assert.Empty(t, got)
+	})
+
+	// Synthetic: GetCertificate fails; no target showed this.
+	t.Run("detail error is returned", func(t *testing.T) {
+		_, err := apigatewayCertificateSubjectNames(nil, true, func() ([]string, error) {
+			return nil, errors.New("denied")
+		})
+		assert.EqualError(t, err, "denied")
+	})
+}
+
+func TestDeploymentRateLimitPerSecond(t *testing.T) {
+	deployment := func(rl *apigateway.RateLimitingPolicy) *mqlOciApigatewayDeployment {
+		d := &mqlOciApigatewayDeployment{}
+		// Fill the lazy spec, so the accessor makes no API call.
+		_, err := d.spec.get(func() (*apigateway.ApiSpecification, error) {
+			return &apigateway.ApiSpecification{RequestPolicies: &apigateway.ApiSpecificationRequestPolicies{RateLimiting: rl}}, nil
+		})
+		require.NoError(t, err)
+		return d
+	}
+
+	limited := deployment(&apigateway.RateLimitingPolicy{RateInRequestsPerSecond: new(500)})
+	rate, err := limited.rateLimitPerSecond()
+	require.NoError(t, err)
+	assert.Equal(t, int64(500), rate)
+	assert.False(t, limited.RateLimitPerSecond.IsNull())
+
+	unlimited := deployment(nil)
+	_, err = unlimited.rateLimitPerSecond()
+	require.NoError(t, err)
+	assert.True(t, unlimited.RateLimitPerSecond.IsNull())
 }

@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -108,11 +108,6 @@ func initFromServiceList[S azureListService](
 		if strings.EqualFold(item.GetId().Data, id) {
 			return args, item, nil
 		}
-	}
-
-	// A tag filter may have left it out of the list it was read from.
-	if filtered := tagFilteredOut(runtime, resourceName, id); filtered != nil {
-		return args, filtered, nil
 	}
 
 	// Deliberately an error rather than falling through with (args, nil, nil):

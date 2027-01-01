@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -911,4 +911,12 @@ func (a *mqlAzureSubscriptionKustoServiceClusterDatabase) dataConnections() ([]a
 		}
 	}
 	return res, nil
+}
+
+func (a *mqlAzureSubscriptionKustoServiceCluster) cmkKey() (*mqlAzureSubscriptionKeyVaultServiceKey, error) {
+	return keyVaultKeyField(a.MqlRuntime, keyVaultKeyURI(a.CmkKeyVaultUri.Data, a.CmkKeyName.Data, a.CmkKeyVersion.Data), &a.CmkKey)
+}
+
+func (a *mqlAzureSubscriptionKustoServiceClusterDatabase) cmkKey() (*mqlAzureSubscriptionKeyVaultServiceKey, error) {
+	return keyVaultKeyField(a.MqlRuntime, keyVaultKeyURI(a.CmkKeyVaultUri.Data, a.CmkKeyName.Data, a.CmkKeyVersion.Data), &a.CmkKey)
 }

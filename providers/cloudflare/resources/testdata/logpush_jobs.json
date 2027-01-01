@@ -10,6 +10,7 @@
       "enabled": true,
       "logpull_options": "fields=RayID,ClientIP&timestamps=rfc3339",
       "destination_conf": "s3://mybucket/logs?region=us-east-1",
+      "destination_name": "s3://mybucket/logs",
       "frequency": "high",
       "filter_attack_traffic": true,
       "error_message": "",

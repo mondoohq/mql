@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package connection
@@ -229,6 +229,23 @@ func TestDoRequest_ErrorStatusPropagates(t *testing.T) {
 	_, err := c.get(context.Background(), "/v1/things")
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "403")
+}
+
+func TestDoRequest_AuthTokenGoesInTheAuthorizationHeader(t *testing.T) {
+	const placeholder = "oauth-placeholder"
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// An OAuth access token travels in Authorization, never as
+		// x-api-key, which the Admin API reads as an admin key.
+		assert.Equal(t, "Bearer"+" "+placeholder, r.Header.Get("Authorization"))
+		assert.Empty(t, r.Header.Get("x-api-key"))
+		assert.Equal(t, adminAPIVersion, r.Header.Get("anthropic-version"))
+		_, _ = w.Write([]byte(`{"id":"org-1","name":"Acme","type":"organization"}`))
+	}))
+	defer srv.Close()
+
+	org, err := NewAdminClientWithAuthToken(placeholder, srv.URL).GetOrganization(context.Background())
+	require.NoError(t, err)
+	assert.Equal(t, "org-1", org.ID)
 }
 
 func TestListUsageReport_GroupsByCaller(t *testing.T) {

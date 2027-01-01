@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/rs/zerolog/log"
 	"github.com/spf13/afero"
@@ -20,6 +21,7 @@ import (
 	"go.mondoo.com/mql/providers/os/resources/apache2"
 	"go.mondoo.com/mql/providers/os/resources/serverlaunch"
 	"go.mondoo.com/mql/types"
+	"golang.org/x/net/publicsuffix"
 )
 
 // websiteEntry is one site as one web server's configuration declares it,
@@ -183,6 +185,103 @@ func (w *mqlWebsites) list() ([]any, error) {
 	return res, nil
 }
 
+// domains collects the domain name of every site, once each, sorted.
+func (w *mqlWebsites) domains() ([]any, error) {
+	list := w.GetList()
+	if list.Error != nil {
+		return nil, list.Error
+	}
+	seen := map[string]bool{}
+	var names []string
+	for _, s := range list.Data {
+		d, ok := websiteDomainName(s.(*mqlWebsite).Name.Data)
+		if !ok || seen[d] {
+			continue
+		}
+		seen[d] = true
+		names = append(names, d)
+	}
+	slices.Sort(names)
+
+	res := make([]any, 0, len(names))
+	for _, d := range names {
+		r, err := newDomainName(w.MqlRuntime, d)
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, r)
+	}
+	return res, nil
+}
+
+func (w *mqlWebsite) domain() (plugin.Resource, error) {
+	d, ok := websiteDomainName(w.Name.Data)
+	if !ok {
+		w.Domain.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return newDomainName(w.MqlRuntime, d)
+}
+
+// newDomainName creates the network provider's domainName for fqdn.
+func newDomainName(runtime *plugin.Runtime, fqdn string) (plugin.Resource, error) {
+	return runtime.CreateSharedResource("domainName", map[string]*llx.RawData{
+		"fqdn": llx.StringData(fqdn),
+	})
+}
+
+// websiteDomainName returns the domain name a site name stands for, as
+// written, lowercased and without a trailing root `.`. A leading `*.`
+// wildcard is kept; nginx's leading `.` (the name and every name under it)
+// gives the name itself. It reports false for a name with no registrable
+// domain: empty, a regular expression (`~...`), a pattern with another
+// wildcard (`www.*`, Apache's `?`), an IP address, a single label, or a
+// public suffix itself.
+func websiteDomainName(name string) (string, bool) {
+	host := strings.ToLower(strings.TrimSpace(name))
+	host = strings.TrimSuffix(host, ".")
+	host = strings.TrimPrefix(host, ".")
+	bare := strings.TrimPrefix(host, "*.")
+	if bare == "" {
+		return "", false
+	}
+	if _, err := netip.ParseAddr(strings.Trim(bare, "[]")); err == nil {
+		return "", false
+	}
+	labels := strings.Split(bare, ".")
+	if len(labels) < 2 {
+		return "", false
+	}
+	for _, l := range labels {
+		if !isHostLabel(l) {
+			return "", false
+		}
+	}
+	if _, err := publicsuffix.EffectiveTLDPlusOne(bare); err != nil {
+		return "", false
+	}
+	return host, true
+}
+
+// isHostLabel reports whether l is a non-empty DNS label: letters, digits,
+// hyphens and underscores, or non-ASCII letters of an internationalized
+// name. Anything else, such as `*`, `?` or regular expression syntax, marks
+// a pattern rather than a name.
+func isHostLabel(l string) bool {
+	if l == "" {
+		return false
+	}
+	for _, r := range l {
+		switch {
+		case r >= 'a' && r <= 'z', r >= '0' && r <= '9', r == '-', r == '_':
+		case r > 0x7f && unicode.IsLetter(r):
+		default:
+			return false
+		}
+	}
+	return true
+}
+
 // websiteKey is the identity of a site: a name on one listener.
 func websiteKey(address string, port int64, name string) string {
 	return address + "|" + strconv.FormatInt(port, 10) + "|" + name
@@ -324,8 +423,7 @@ func wildcardCovers(names []string, name string) bool {
 
 // readSiteCertificate reads a certificate file into a siteCertificate: its
 // leaf certificate, presented for names, or for the certificate's own names
-// when names is empty. It reports false when the file does not exist or
-// holds no certificate.
+// when names is empty. It reports false when the file does not exist.
 func readSiteCertificate(runtime *plugin.Runtime, path string, names, excluded []string) (siteCertificate, bool, error) {
 	content, err := readCertificateFile(runtime, path)
 	if err != nil || content == "" {
@@ -337,7 +435,11 @@ func readSiteCertificate(runtime *plugin.Runtime, path string, names, excluded [
 // newSiteCertificate is the siteCertificate of a PEM bundle, which holds the
 // leaf certificate first.
 func newSiteCertificate(runtime *plugin.Runtime, content string, names, excluded []string) (siteCertificate, bool, error) {
-	leaf := leafCertificates(certificatesFromPEM(runtime, content))
+	certs, err := certificatesFromPEM(runtime, content)
+	if err != nil {
+		return siteCertificate{}, false, err
+	}
+	leaf := leafCertificates(certs)
 	if len(leaf) == 0 {
 		return siteCertificate{}, false, nil
 	}
@@ -502,7 +604,7 @@ func anyPathExists(afs *afero.Afero, paths []string) bool {
 
 // nginxInstallPaths are where nginx's binary lives when a distribution
 // package or Homebrew installs it.
-var nginxInstallPaths = append(slices.Clone(nginxVersionBinaries), "/opt/homebrew/bin/nginx")
+var nginxInstallPaths = slices.Clone(nginxVersionBinaries)
 
 // nginxInstalled reports whether nginx is on the host: its configuration at
 // the platform's default location, its binary at a well-known path, or a pid

@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -343,5 +343,12 @@ func assertNullState(t *testing.T, field string, state plugin.State) {
 	}
 	if state&plugin.StateIsNull == 0 {
 		t.Errorf("%s: StateIsNull not set; a nil result would read as unset", field)
+	}
+}
+
+func assertBoolValue(t *testing.T, field string, v plugin.TValue[bool], want bool) {
+	t.Helper()
+	if v.State != plugin.StateIsSet || v.Data != want {
+		t.Errorf("%s = %v (state %v), want %v", field, v.Data, v.State, want)
 	}
 }

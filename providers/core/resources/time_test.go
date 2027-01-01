@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources_test
@@ -201,6 +201,42 @@ func TestTime_Methods(t *testing.T) {
 		{
 			Code:        "Never * 3",
 			Expectation: &llx.NeverFutureTime,
+		},
+		{
+			Code:        "Never > time.now",
+			ResultIndex: 2, Expectation: true,
+		},
+		{
+			Code:        "time.now < Never",
+			ResultIndex: 2, Expectation: true,
+		},
+		{
+			Code:        "Never >= time.now",
+			ResultIndex: 2, Expectation: true,
+		},
+		{
+			Code:        "time.now <= Never",
+			ResultIndex: 2, Expectation: true,
+		},
+		{
+			Code:        "Never < time.now",
+			ResultIndex: 2, Expectation: false,
+		},
+		{
+			Code:        "time.now > Never",
+			ResultIndex: 2, Expectation: false,
+		},
+		{
+			Code:        "Never <= time.now",
+			ResultIndex: 2, Expectation: false,
+		},
+		{
+			Code:        "time.now >= Never",
+			ResultIndex: 2, Expectation: false,
+		},
+		{
+			Code:        "Never - time.now > 90 * time.day",
+			ResultIndex: 2, Expectation: true,
 		},
 		{
 			Code:        "a = Never - time.now; a.days",

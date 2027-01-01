@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -11,6 +11,7 @@ import (
 	"github.com/spf13/afero"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
 
@@ -220,4 +221,36 @@ func TestGeminiSettingsRedactsSecrets(t *testing.T) {
 	assert.Equal(t, redactedValue, gh["env"].(map[string]any)["GITHUB_PERSONAL_ACCESS_TOKEN"])
 	remote := servers["remote"].(map[string]any)
 	assert.Equal(t, redactedValue, remote["headers"].(map[string]any)["Authorization"])
+}
+
+func TestGeminiChildrenPerUser(t *testing.T) {
+	rt := newAIToolsTestRuntime(t, perUserFiles(map[string]string{
+		"/home/{u}/.gemini/settings.json": `{"mcpServers":{"fs":{"command":"{u}-cmd"}}}`,
+	}))
+	assertPerUser(t, childValues(t, rt, "gemini", ".gemini", func(p plugin.Resource) (string, string, error) {
+		l := p.(*mqlGemini).GetMcpServers()
+		s, err := only[*mqlGeminiMcpServer](t, l.Data, l.Error)
+		if err != nil {
+			return "", "", err
+		}
+		return s.MqlID(), s.Command.Data, nil
+	}), "%s-cmd")
+}
+
+// Synthetic: google_accounts.json as Gemini CLI writes it.
+func TestGeminiEmail(t *testing.T) {
+	fs := afero.NewMemMapFs()
+	writeMemFSFile(t, fs, "/home/in/.gemini/google_accounts.json", []byte(`{"active":"a@example.com","old":["b@example.com"]}`))
+	writeMemFSFile(t, fs, "/home/out/.gemini/google_accounts.json", []byte(`{"active":null,"old":["b@example.com"]}`))
+	writeMemFSFile(t, fs, "/home/bad/.gemini/google_accounts.json", []byte(`{"active":`))
+	rt := memFSRuntime(t, fs)
+	email := func(user string) *plugin.TValue[string] {
+		res, err := CreateResource(rt, "gemini", map[string]*llx.RawData{"configPath": llx.StringData("/home/" + user + "/.gemini")})
+		require.NoError(t, err)
+		return res.(*mqlGemini).GetEmail()
+	}
+	assert.Equal(t, "a@example.com", email("in").Data)
+	assert.True(t, email("out").IsNull())
+	assert.True(t, email("absent").IsNull())
+	assert.ErrorIs(t, email("bad").Error, llx.ErrMalformedData)
 }

@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -15,6 +15,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers/vault/connection"
 )
 
@@ -176,6 +177,10 @@ func TestPkiSubResourcesNotStandalone(t *testing.T) {
 			_, _, err := initVaultPkiCertificate(nil, nil)
 			return err
 		},
+		"vault.pki.key": func() error {
+			_, _, err := initVaultPkiKey(nil, nil)
+			return err
+		},
 	} {
 		assert.ErrorContains(t, init(), name+" cannot be created on its own")
 	}
@@ -184,6 +189,8 @@ func TestPkiSubResourcesNotStandalone(t *testing.T) {
 	_, err := issuer.certificate()
 	assert.ErrorContains(t, err, "vault.pki.issuer cannot be created on its own")
 	_, err = issuer.caChain()
+	assert.ErrorContains(t, err, "vault.pki.issuer cannot be created on its own")
+	_, err = issuer.key()
 	assert.ErrorContains(t, err, "vault.pki.issuer cannot be created on its own")
 }
 
@@ -227,4 +234,21 @@ func TestFetchAll(t *testing.T) {
 		t.Fatal("no serial, no request")
 		return nil, nil
 	}))
+}
+
+// Measured: keys and roles of pki_pq/ on Vault 2.2.2, 2026-12-09. The server
+// sends ml-dsa-44 as the parameter set of its RSA and EC keys.
+func TestMlDsaParameterSet(t *testing.T) {
+	assert.Equal(t, "ml-dsa-65", mlDsaParameterSet("ml-dsa", "ml-dsa-65"))
+	assert.Equal(t, "", mlDsaParameterSet("rsa", "ml-dsa-44"))
+	assert.Equal(t, "", mlDsaParameterSet("ec", "ml-dsa-44"))
+	assert.Equal(t, "", mlDsaParameterSet("rsa", ""))
+}
+
+func TestManagedKeyName(t *testing.T) {
+	// Measured: Vault 2.2.2 sends no managed_key_name for a key it stores.
+	assert.Equal(t, llx.NilData, managedKeyName(&connection.PKIKey{Type: "ec"}))
+	// Synthetic: a key held in an HSM through a managed key; no target showed this.
+	got := managedKeyName(&connection.PKIKey{Type: "ec", ManagedKeyName: "pkcs11-root"})
+	assert.Equal(t, "pkcs11-root", got.Value)
 }

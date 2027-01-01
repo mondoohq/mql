@@ -1,18 +1,21 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
 
 import (
+	"encoding/base64"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"net/http"
 	"testing"
 	"time"
 
-	"github.com/google/go-github/v93/github"
+	"github.com/google/go-github/v94/github"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
 )
 
 func ghErrorResponse(status int) error {
@@ -238,4 +241,98 @@ func TestAuditLogStreamDecodeOmittedFields(t *testing.T) {
 	assert.Nil(t, stream.PausedAt)
 	assert.Nil(t, stream.CreatedAt)
 	assert.Nil(t, stream.UpdatedAt)
+}
+
+// sshBlobLine builds an OpenSSH key line whose blob is the given type string
+// followed by one opaque string field.
+func sshBlobLine(keyType string, payload []byte) string {
+	blob := binary.BigEndian.AppendUint32(nil, uint32(len(keyType)))
+	blob = append(blob, keyType...)
+	blob = binary.BigEndian.AppendUint32(blob, uint32(len(payload)))
+	blob = append(blob, payload...)
+	return keyType + " " + base64.StdEncoding.EncodeToString(blob)
+}
+
+func TestSshKeyArgs(t *testing.T) {
+	strPtr := func(s string) *string { return &s }
+	tests := []struct {
+		name            string
+		key             *string
+		wantAlgorithm   any
+		wantBits        any
+		wantFingerprint any
+	}{
+		{
+			// Measured: deploy key on a mondoohq repository, GET /repos/{owner}/{repo}/keys, 2026-12-09.
+			// Expected values from ssh-keygen -lf on the same key text.
+			name:            "ed25519 deploy key",
+			key:             strPtr("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIK7a8XunSboWrSMR34zG2j+ODZTBWjJnaejoOFfvUII5"),
+			wantAlgorithm:   "ssh-ed25519",
+			wantBits:        int64(256),
+			wantFingerprint: "SHA256:koSBOWXH69515JQfjtBSViHvRvujk1Ca65t8FNVzVh4",
+		},
+		{
+			// Synthetic: RSA key made with ssh-keygen -t rsa -b 3072; expected values from ssh-keygen -lf.
+			// No GitHub key read live was RSA.
+			name:            "rsa 3072",
+			key:             strPtr("ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABgQCvNyf6vyOwOvdsxlqCuviaAElakEjXlF/hLViiTALnvP3bDGeKE0AWypZSLaFYGhNONAV+NRiF8PliAE1Dh4hVi3lTAlsDICzCJ+bXDs0EeBRh8RrqpvmCgpuotIcYfDwXGbxLV3LlnaoV4g9Sj4MKItoUUSENeNnNkaDPKUneMi63U8Bj64yemmPaN+xxyMX/v9XFJg1Ezd7F4l0y66EairIPLWXjr1STPAYVjFyI/O/56zUiQ5YoMKkkasjHv8Ez+Ed7VepnNtqTCqxl8fEhba+hOaZvTNlXuAHEjdDLdBkXL6LcVqNovS/i/NdRKs884AgKtx6/kcGIr4908A0pUidPreHukPtNLoRTj+gZT7Y1q/Q+8L7uO2vb6ekvR2nBmkMbGEpC1kC/HHfzJSji0qAg03Se9eoGL5Yx0puuYOlJaL1SQ/jaWNXq7w6OGq/gS+LiYbs5d1WF0sqRorZIiDhBM7E1OfiFdXvpCQEnCe6YjBWUM6K++SJgIGBYi0c="),
+			wantAlgorithm:   "ssh-rsa",
+			wantBits:        int64(3072),
+			wantFingerprint: "SHA256:naIXS0LLKmXhjVcpgb7njYlMkCtXM++1B2+WzeXd/Oo",
+		},
+		{
+			// Synthetic: a key type x/crypto/ssh does not know and OpenSSH
+			// does not define has no known size.
+			name:          "unknown type without size",
+			key:           strPtr(sshBlobLine("ssh-future@example.com", []byte("opaque"))),
+			wantAlgorithm: "ssh-future@example.com",
+			wantBits:      nil,
+		},
+		{
+			// Synthetic: an ML-DSA hybrid key under the name OpenSSH 10.5 gave
+			// it, which golang.org/x/crypto/ssh does not know (v0.61 reads the
+			// unsuffixed name), has the size ssh-keygen -l prints for its type.
+			name:          "ML-DSA hybrid type",
+			key:           strPtr(sshBlobLine("ssh-mldsa44-ed25519@openssh.com", []byte("opaque"))),
+			wantAlgorithm: "ssh-mldsa44-ed25519@openssh.com",
+			wantBits:      int64(256),
+		},
+		{
+			// Synthetic: GitHub omitted the key.
+			name: "absent key",
+			key:  nil,
+		},
+		{
+			// Synthetic: key text that is not an OpenSSH public key.
+			name: "unparseable key",
+			key:  strPtr("not-a-key"),
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			args := map[string]*llx.RawData{}
+			sshKeyArgs(args, tt.key)
+			require.Contains(t, args, "algorithm")
+			require.Contains(t, args, "bits")
+			require.Contains(t, args, "fingerprint")
+			assert.Equal(t, tt.wantAlgorithm, args["algorithm"].Value)
+			assert.Equal(t, tt.wantBits, args["bits"].Value)
+			if tt.wantFingerprint != nil || tt.wantAlgorithm == nil {
+				assert.Equal(t, tt.wantFingerprint, args["fingerprint"].Value)
+			} else {
+				assert.NotNil(t, args["fingerprint"].Value)
+			}
+		})
+	}
+}
+
+// Measured: a predefined role on api.github.com, 2026-12-24 (id, name, source).
+func TestCustomRoleSource(t *testing.T) {
+	org := &mqlGithubOrganization{Login: setValue("acme"), MqlRuntime: runtimeOr404(t, map[string]githubReply{
+		"/api/v3/orgs/acme/organization-roles": {http.StatusOK, `{"roles":[{"id":138,"name":"security_manager","source":"Predefined"}]}`},
+	})}
+	roles := org.GetCustomRoles()
+	require.NoError(t, roles.Error)
+	require.Len(t, roles.Data, 1)
+	assert.Equal(t, "Predefined", roles.Data[0].(*mqlGithubOrganizationCustomRole).Source.Data)
 }

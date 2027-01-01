@@ -1,10 +1,12 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
 
 import (
+	"fmt"
 	"testing"
+	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/bedrock"
@@ -12,6 +14,7 @@ import (
 	bedrockagenttypes "github.com/aws/aws-sdk-go-v2/service/bedrockagent/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers-sdk/v1/util/convert"
 )
 
@@ -52,9 +55,15 @@ func TestBedrockCustomModelArgsAreSettableFields(t *testing.T) {
 		aws.String("tuned-claude"),
 		"us-east-1",
 		bedrocktypes.CustomizationTypeFineTuning,
+		aws.Time(time.Date(2026, 3, 4, 5, 6, 7, 0, time.UTC)),
+		bedrocktypes.ModelStatusActive,
 	)
 
 	require.NotEmpty(t, args)
+	// Synthetic: creation time and status from the ListCustomModels summary
+	// reach the resource as its createdAt and status fields.
+	assert.Equal(t, time.Date(2026, 3, 4, 5, 6, 7, 0, time.UTC), *args["createdAt"].Value.(*time.Time))
+	assert.Equal(t, "Active", args["status"].Value)
 	for key := range args {
 		if key == "__id" {
 			continue
@@ -66,6 +75,44 @@ func TestBedrockCustomModelArgsAreSettableFields(t *testing.T) {
 	// The base model reaches the resource through the typed baseModel
 	// accessor, never as a raw ARN argument.
 	assert.NotContains(t, args, "baseModelArn")
+}
+
+// TestBedrockGuardrailArgsAreSettableFields pins every argument the guardrail
+// lister and init pass to a field the schema can set, and the timestamps and
+// description to the values the API returned.
+func TestBedrockGuardrailArgsAreSettableFields(t *testing.T) {
+	created := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	updated := time.Date(2026, 2, 3, 4, 5, 6, 0, time.UTC)
+	// Synthetic: a READY guardrail as ListGuardrails summarizes it.
+	args := bedrockGuardrailArgs(
+		aws.String("arn:aws:bedrock:us-east-1:123456789012:guardrail/abc123"),
+		aws.String("abc123"),
+		aws.String("pii-filter"),
+		"us-east-1",
+		bedrocktypes.GuardrailStatusReady,
+		aws.String("DRAFT"),
+		aws.String("Blocks PII in prompts"),
+		&created,
+		&updated,
+	)
+	for key := range args {
+		if key == "__id" {
+			continue
+		}
+		_, ok := setDataFields["aws.bedrock.guardrail."+key]
+		assert.True(t, ok, "aws.bedrock.guardrail has no settable field %q", key)
+	}
+	assert.Equal(t, created, *args["createdAt"].Value.(*time.Time))
+	assert.Equal(t, updated, *args["updatedAt"].Value.(*time.Time))
+	assert.Equal(t, "Blocks PII in prompts", args["description"].Value)
+	assert.Equal(t, "READY", args["status"].Value)
+
+	// Synthetic: a guardrail with no description and no update time reads
+	// both as null rather than an empty string or the zero time.
+	args = bedrockGuardrailArgs(aws.String("arn:aws:bedrock:us-east-1:123456789012:guardrail/def456"),
+		aws.String("def456"), aws.String("g"), "us-east-1", bedrocktypes.GuardrailStatusCreating, aws.String("DRAFT"), nil, &created, nil)
+	assert.Nil(t, args["description"].Value)
+	assert.Nil(t, args["updatedAt"].Value)
 }
 
 func TestBedrockLoggingDestinationsFrom(t *testing.T) {
@@ -236,4 +283,127 @@ func TestModelImportJobVpcIds(t *testing.T) {
 	subnets, sgs = modelImportJobVpcIds(nil)
 	assert.Nil(t, subnets)
 	assert.Nil(t, sgs)
+}
+
+func TestBedrockTrustedIdentitySourceArns(t *testing.T) {
+	// Synthetic: one identity provider and one identity store trusted; no target showed this.
+	providers, stores := bedrockTrustedIdentitySourceArns([]bedrockagenttypes.TrustedIdentitySource{
+		&bedrockagenttypes.TrustedIdentitySourceMemberIdentityProviderArn{Value: "arn:aws:iam::111122223333:saml-provider/corp"},
+		&bedrockagenttypes.TrustedIdentitySourceMemberIdentityStoreArn{Value: "arn:aws:identitystore::111122223333:identitystore/d-1234567890"},
+		&bedrockagenttypes.TrustedIdentitySourceMemberIdentityProviderArn{Value: ""},
+	})
+	assert.Equal(t, []any{"arn:aws:iam::111122223333:saml-provider/corp"}, providers)
+	assert.Equal(t, []any{"arn:aws:identitystore::111122223333:identitystore/d-1234567890"}, stores)
+
+	// Synthetic: no trusted identity sources gives empty lists, not null.
+	providers, stores = bedrockTrustedIdentitySourceArns(nil)
+	assert.Equal(t, []any{}, providers)
+	assert.Equal(t, []any{}, stores)
+}
+
+// Synthetic: a refused GetResourcePolicy. The policy, its statements and the
+// verdicts drawn from them are all unknown.
+func TestBedrockCustomModelRefusedResourcePolicy(t *testing.T) {
+	model := func(rt *plugin.Runtime) *mqlAwsBedrockCustomModel {
+		return &mqlAwsBedrockCustomModel{
+			MqlRuntime: rt,
+			Region:     setString("us-east-1"),
+			ModelArn:   setString("arn:aws:bedrock:us-east-1:123456789012:custom-model/m"),
+		}
+	}
+	t.Run("resourcePolicy", func(t *testing.T) {
+		testRefusedRead(t, "bedrock:GetResourcePolicy", refuseAll, func(rt *plugin.Runtime) *plugin.TValue[string] {
+			return model(rt).GetResourcePolicy()
+		})
+	})
+	t.Run("policyStatements", func(t *testing.T) {
+		testRefusedRead(t, "bedrock:GetResourcePolicy", refuseAll, func(rt *plugin.Runtime) *plugin.TValue[[]any] {
+			return model(rt).GetPolicyStatements()
+		})
+	})
+	t.Run("isPublic", func(t *testing.T) {
+		testRefusedRead(t, "bedrock:GetResourcePolicy", refuseAll, func(rt *plugin.Runtime) *plugin.TValue[bool] {
+			return model(rt).GetIsPublic()
+		})
+	})
+	t.Run("hasWildcardPolicy", func(t *testing.T) {
+		testRefusedRead(t, "bedrock:GetResourcePolicy", refuseAll, func(rt *plugin.Runtime) *plugin.TValue[bool] {
+			return model(rt).GetHasWildcardPolicy()
+		})
+	})
+
+	// Synthetic: a model without a policy still reads as one that grants nothing.
+	t.Run("no policy attached", func(t *testing.T) {
+		rt := testRuntime()
+		rt.Connection = stubAwsConn(t, func(params any) (any, error) {
+			if _, ok := params.(*bedrock.GetResourcePolicyInput); !ok {
+				return nil, fmt.Errorf("unexpected operation %T", params)
+			}
+			return nil, awsAPIErr(404, "ResourceNotFoundException", "no resource policy")
+		})
+		m := model(rt)
+		policy := m.GetResourcePolicy()
+		require.NoError(t, policy.Error)
+		assert.False(t, policy.IsNull())
+		assert.Empty(t, policy.Data)
+		wildcard := m.GetHasWildcardPolicy()
+		require.NoError(t, wildcard.Error)
+		assert.False(t, wildcard.IsNull())
+		assert.False(t, wildcard.Data)
+	})
+}
+
+func TestBedrockGuardrailVersions(t *testing.T) {
+	const guardrailArn = "arn:aws:bedrock:us-east-1:123456789012:guardrail/g-1"
+	guardrail := func(rt *plugin.Runtime) *mqlAwsBedrockGuardrail {
+		return &mqlAwsBedrockGuardrail{MqlRuntime: rt, Region: setString("us-east-1"), Arn: setString(guardrailArn)}
+	}
+
+	// Synthetic: the working version and one published version.
+	t.Run("versions", func(t *testing.T) {
+		created := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+		rt := testRuntime()
+		rt.Connection = stubAwsConn(t, func(params any) (any, error) {
+			in, ok := params.(*bedrock.ListGuardrailsInput)
+			if !ok {
+				return nil, fmt.Errorf("unexpected operation %T", params)
+			}
+			assert.Equal(t, guardrailArn, *in.GuardrailIdentifier)
+			draft, one := "DRAFT", "1"
+			id := guardrailArn
+			return &bedrock.ListGuardrailsOutput{Guardrails: []bedrocktypes.GuardrailSummary{
+				{Arn: &id, Version: &draft, Status: bedrocktypes.GuardrailStatusUpdating},
+				{Arn: &id, Version: &one, Status: bedrocktypes.GuardrailStatusReady, CreatedAt: &created},
+			}}, nil
+		})
+		got := guardrail(rt).GetVersions()
+		require.NoError(t, got.Error)
+		require.Len(t, got.Data, 2)
+		draft := got.Data[0].(*mqlAwsBedrockGuardrailVersion)
+		assert.Equal(t, "DRAFT", draft.Version.Data)
+		assert.Equal(t, "UPDATING", draft.Status.Data)
+		one := got.Data[1].(*mqlAwsBedrockGuardrailVersion)
+		assert.Equal(t, "1", one.Version.Data)
+		assert.Equal(t, "READY", one.Status.Data)
+		assert.Equal(t, created, *one.CreatedAt.Data)
+	})
+
+	t.Run("refused", func(t *testing.T) {
+		testRefusedRead(t, "bedrock:ListGuardrails", refuseAll, func(rt *plugin.Runtime) *plugin.TValue[[]any] {
+			return guardrail(rt).GetVersions()
+		})
+	})
+}
+
+func TestBedrockCustomModelExternalAccountPrincipals(t *testing.T) {
+	// Synthetic: no target showed these policies; the cases are in
+	// checkExternalAccountPrincipals.
+	checkExternalAccountPrincipals(t, func(doc, account string) externalAccountsSubject {
+		r := &mqlAwsBedrockCustomModel{
+			MqlRuntime: testRuntime(),
+			ModelArn:   setString("arn:aws:bedrock:us-east-1:" + account + ":custom-model/example-model"),
+		}
+		r.ResourcePolicy = setString(doc)
+		return externalAccountsSubject{r.externalAccountPrincipals, &r.ExternalAccountPrincipals, &r.PolicyStatements}
+	})
 }

@@ -1,10 +1,11 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -78,6 +79,56 @@ func certificateSelfSigned(issuer, commonName string) *bool {
 	return &self
 }
 
+// rowSelfSigned reports whether the certificate of a `/certificate` row is
+// self-signed. RouterOS names no issuer for a certificate the device made
+// itself. One signed by a CA in the device store names it in `ca`, and one
+// that is an authority and names none signed itself. A template that is not
+// signed yet has no fingerprint, and is neither.
+func rowSelfSigned(row map[string]string) *bool {
+	if row["issuer"] == "" && row["fingerprint"] != "" {
+		if row["ca"] != "" {
+			return new(false)
+		}
+		if parseBool(row["authority"]) {
+			return new(true)
+		}
+	}
+	return certificateSelfSigned(row["issuer"], row["common-name"])
+}
+
+// ecCurveBits maps the curve names RouterOS accepts as a certificate
+// `key-size` or an SSH `host-key-type` to the curve size in bits.
+var ecCurveBits = map[string]int64{
+	"prime256v1": 256,
+	"secp256r1":  256,
+	"secp384r1":  384,
+	"secp521r1":  521,
+}
+
+// certificateKeySize returns the key size of a certificate in bits. RouterOS
+// reports `key-size` as the bit count for an RSA key and as the curve name for
+// an EC key, so a curve is mapped to its size. Any other word is null.
+func certificateKeySize(row map[string]string) *llx.RawData {
+	if bits, ok := ecCurveBits[strings.TrimSpace(row["key-size"])]; ok {
+		return llx.IntData(bits)
+	}
+	return intField(row, "key-size")
+}
+
+// certificateKeyCurve returns the elliptic curve of a certificate key, which
+// RouterOS reports in `key-size` in place of a bit count. A bit count, or no
+// key size at all, is null.
+func certificateKeyCurve(row map[string]string) *llx.RawData {
+	v := strings.TrimSpace(row["key-size"])
+	if v == "" {
+		return llx.NilData
+	}
+	if _, err := strconv.ParseInt(v, 10, 64); err == nil {
+		return llx.NilData
+	}
+	return llx.StringData(v)
+}
+
 func certificateArgs(row map[string]string, now time.Time) map[string]*llx.RawData {
 	return map[string]*llx.RawData{
 		"__id":            llx.StringData(rowID("mikrotik.certificate/", row, row["name"])),
@@ -88,14 +139,15 @@ func certificateArgs(row map[string]string, now time.Time) map[string]*llx.RawDa
 		"serialNumber":    llx.StringData(row["serial-number"]),
 		"fingerprint":     llx.StringData(row["fingerprint"]),
 		"keyType":         llx.StringData(row["key-type"]),
-		"keySize":         intField(row, "key-size"),
+		"keySize":         certificateKeySize(row),
+		"keyCurve":        certificateKeyCurve(row),
 		"digestAlgorithm": llx.StringData(row["digest-algorithm"]),
 		"keyUsage":        listField(row, "key-usage"),
 		"invalidBefore":   llx.TimeDataPtr(parseRouterOSTime(row["invalid-before"])),
 		"invalidAfter":    llx.TimeDataPtr(parseRouterOSTime(row["invalid-after"])),
 		"expiresAfter":    llx.StringData(row["expires-after"]),
 		"expired":         llx.BoolDataPtr(certificateExpired(row["invalid-after"], now)),
-		"selfSigned":      llx.BoolDataPtr(certificateSelfSigned(row["issuer"], row["common-name"])),
+		"selfSigned":      llx.BoolDataPtr(rowSelfSigned(row)),
 		// the private key itself is never read; only whether the device has one
 		"hasPrivateKey": boolField(row, "private-key"),
 		"trusted":       boolField(row, "trusted"),

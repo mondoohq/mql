@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package provider
@@ -7,7 +7,6 @@ import (
 	"context"
 	"errors"
 	"maps"
-	"os"
 	"slices"
 
 	"go.mondoo.com/mql/llx"
@@ -75,8 +74,17 @@ func (s *Service) ParseCLI(req *plugin.ParseCLIReq) (*plugin.ParseCLIRes, error)
 	if x, ok := flags["token"]; ok && len(x.Value) != 0 {
 		token = string(x.Value)
 	}
-	if token == "" {
-		token = os.Getenv("DIGITALOCEAN_TOKEN")
+	authContext := ""
+	if x, ok := flags["context"]; ok && len(x.Value) != 0 {
+		authContext = string(x.Value)
+		conf.Options[connection.OptionContext] = authContext
+	}
+	// Resolve here, on the machine that runs the CLI and holds doctl's
+	// config, so the token travels with the inventory. The connection
+	// resolves again only for inventories that carry no credential.
+	token, err := connection.ResolveToken(token, authContext)
+	if err != nil {
+		return nil, err
 	}
 	if token != "" {
 		conf.Credentials = append(conf.Credentials, vault.NewPasswordCredential("", token))
@@ -84,7 +92,8 @@ func (s *Service) ParseCLI(req *plugin.ParseCLIReq) (*plugin.ParseCLIRes, error)
 
 	// Discovery expands the account into specific child assets
 	// (databases, Kubernetes clusters, load balancers, firewalls,
-	// Spaces buckets, and GradientAI agents). Default to "auto" so a
+	// Spaces buckets, GradientAI agents, App Platform apps, and Functions
+	// namespaces; MicroDroplets only by name or with "all"). Default to "auto" so a
 	// plain `digitalocean` scan surfaces per-resource assets alongside
 	// the account.
 	discoverTargets := []string{connection.DiscoveryAuto}
@@ -199,7 +208,12 @@ func (s *Service) detect(asset *inventory.Asset, conn *connection.DigitaloceanCo
 	}
 
 	asset.Id = conn.Conf.Type
-	asset.Name = "DigitalOcean Account"
+	if asset.Name == "" {
+		asset.Name = conn.AccountName()
+	}
+	if asset.Name == "" {
+		asset.Name = "DigitalOcean"
+	}
 	asset.Platform = connection.AccountPlatform()
 	asset.PlatformIds = []string{connection.NewAccountIdentifier(conn.AccountUUID())}
 	return nil

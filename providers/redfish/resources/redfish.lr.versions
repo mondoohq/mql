@@ -1,4 +1,4 @@
-# Copyright Mondoo, Inc. 2024, 2026
+# Copyright Mondoo, Inc. 2024, 2027
 # SPDX-License-Identifier: BUSL-1.1
 
 redfish 13.0.0
@@ -41,6 +41,8 @@ redfish.accountService.tacacsPlusEnabled 13.1.1
 redfish.accountService.tacacsPlusServiceAddresses 13.1.1
 redfish.accounts 13.0.0
 redfish.certificate 13.0.7
+redfish.certificate.certificate 14.1.2
+redfish.certificate.certificateChain 14.1.2
 redfish.certificate.certificateType 13.0.7
 redfish.certificate.certificateUsageTypes 13.0.7
 redfish.certificate.fingerprint 13.0.7
@@ -71,6 +73,27 @@ redfish.dell 13.0.0
 redfish.dell.biosReleaseDate 13.0.0
 redfish.dell.generation 13.0.0
 redfish.dell.systemID 13.0.0
+redfish.drive 14.2.2
+redfish.drive.capableSpeedGbs 14.2.2
+redfish.drive.capacityBytes 14.2.2
+redfish.drive.encryptionAbility 14.2.2
+redfish.drive.encryptionStatus 14.2.2
+redfish.drive.failurePredicted 14.2.2
+redfish.drive.firmwareVersion 14.2.2
+redfish.drive.health 14.2.2
+redfish.drive.hotspareType 14.2.2
+redfish.drive.id 14.2.2
+redfish.drive.manufacturer 14.2.2
+redfish.drive.mediaType 14.2.2
+redfish.drive.model 14.2.2
+redfish.drive.name 14.2.2
+redfish.drive.negotiatedSpeedGbs 14.2.2
+redfish.drive.partNumber 14.2.2
+redfish.drive.predictedMediaLifeLeftPercent 14.2.2
+redfish.drive.protocol 14.2.2
+redfish.drive.serialNumber 14.2.2
+redfish.drive.state 14.2.2
+redfish.drive.storage 14.2.2
 redfish.ethernetInterface 13.0.0
 redfish.ethernetInterface.fullDuplex 13.0.0
 redfish.ethernetInterface.interfaceEnabled 13.0.0
@@ -113,6 +136,7 @@ redfish.manager.manufacturer 13.0.0
 redfish.manager.model 13.0.0
 redfish.manager.networkProtocol 13.0.0
 redfish.manager.powerState 13.0.0
+redfish.manager.securityPolicy 14.1.2
 redfish.manager.serialConsoleConnectTypes 13.1.1
 redfish.manager.serialConsoleEnabled 13.1.1
 redfish.manager.serialConsoleMaxConcurrentSessions 13.1.1
@@ -158,6 +182,37 @@ redfish.processor.processorType 13.0.0
 redfish.processor.socket 13.0.0
 redfish.processor.totalCores 13.0.0
 redfish.processor.totalThreads 13.0.0
+redfish.securityPolicy 14.1.2
+redfish.securityPolicy.overrideParentManager 14.1.2
+redfish.securityPolicy.spdmAllowExtendedAlgorithms 14.1.2
+redfish.securityPolicy.spdmAllowedAeadAlgorithms 14.1.2
+redfish.securityPolicy.spdmAllowedBaseAsymAlgorithms 14.1.2
+redfish.securityPolicy.spdmAllowedBaseHashAlgorithms 14.1.2
+redfish.securityPolicy.spdmAllowedVersions 14.1.2
+redfish.securityPolicy.spdmDeniedAeadAlgorithms 14.1.2
+redfish.securityPolicy.spdmDeniedBaseAsymAlgorithms 14.1.2
+redfish.securityPolicy.spdmDeniedBaseHashAlgorithms 14.1.2
+redfish.securityPolicy.spdmDeniedVersions 14.1.2
+redfish.securityPolicy.spdmEnabled 14.1.2
+redfish.securityPolicy.spdmSecureSessionEnabled 14.1.2
+redfish.securityPolicy.spdmTrustedCertificates 14.1.2
+redfish.securityPolicy.spdmVerifyCertificate 14.1.2
+redfish.securityPolicy.tlsClientAllowedCipherSuites 14.1.2
+redfish.securityPolicy.tlsClientAllowedSignatureAlgorithms 14.1.2
+redfish.securityPolicy.tlsClientAllowedVersions 14.1.2
+redfish.securityPolicy.tlsClientDeniedCipherSuites 14.1.2
+redfish.securityPolicy.tlsClientDeniedSignatureAlgorithms 14.1.2
+redfish.securityPolicy.tlsClientDeniedVersions 14.1.2
+redfish.securityPolicy.tlsClientTrustedCertificates 14.1.2
+redfish.securityPolicy.tlsClientVerifyCertificate 14.1.2
+redfish.securityPolicy.tlsServerAllowedCipherSuites 14.1.2
+redfish.securityPolicy.tlsServerAllowedSignatureAlgorithms 14.1.2
+redfish.securityPolicy.tlsServerAllowedVersions 14.1.2
+redfish.securityPolicy.tlsServerDeniedCipherSuites 14.1.2
+redfish.securityPolicy.tlsServerDeniedSignatureAlgorithms 14.1.2
+redfish.securityPolicy.tlsServerDeniedVersions 14.1.2
+redfish.securityPolicy.tlsServerTrustedCertificates 14.1.2
+redfish.securityPolicy.tlsServerVerifyCertificate 14.1.2
 redfish.serviceRootUnauthenticated 13.0.7
 redfish.session 13.0.7
 redfish.session.clientOriginIPAddress 13.0.7
@@ -183,6 +238,15 @@ redfish.softwareInventory.releaseDate 13.0.0
 redfish.softwareInventory.softwareId 13.0.0
 redfish.softwareInventory.updateable 13.0.0
 redfish.softwareInventory.version 13.0.0
+redfish.storage 14.2.2
+redfish.storage.drives 14.2.2
+redfish.storage.drivesCount 14.2.2
+redfish.storage.encryptionMode 14.2.2
+redfish.storage.health 14.2.2
+redfish.storage.id 14.2.2
+redfish.storage.name 14.2.2
+redfish.storage.state 14.2.2
+redfish.storage.system 14.2.2
 redfish.supermicro 13.0.0
 redfish.supermicro.ipAccessControlEnabled 13.1.1
 redfish.supermicro.ipAccessControlRules 13.1.1
@@ -221,6 +285,7 @@ redfish.system.secureBootEnabled 13.0.0
 redfish.system.secureBootMode 13.1.1
 redfish.system.serialNumber 13.0.0
 redfish.system.sku 13.0.0
+redfish.system.storage 14.2.2
 redfish.system.systemType 13.0.0
 redfish.system.trustedModules 13.1.1
 redfish.system.uuid 13.0.0

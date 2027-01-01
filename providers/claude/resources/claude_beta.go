@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -6,6 +6,8 @@ package resources
 import (
 	"context"
 	"fmt"
+	"maps"
+	"slices"
 	"strconv"
 	"sync"
 
@@ -154,8 +156,8 @@ func (r *mqlClaudeAgentSkill) skill() (*mqlClaudeSkill, error) {
 }
 
 // agentTools splits the agent's tool entries into toolsets, which carry a
-// permission policy and the tools configured under it, and custom tools, which
-// are declared inline on the agent and have no policy of their own.
+// default permission policy and the tools configured under it, and custom
+// tools, which are declared inline on the agent with a policy of their own.
 func agentTools(runtime *plugin.Runtime, agentID string, entries []anthropic.BetaManagedAgentsAgentToolUnion) ([]any, []any, error) {
 	toolsets := []any{}
 	customTools := []any{}
@@ -210,10 +212,11 @@ func agentTools(runtime *plugin.Runtime, agentID string, entries []anthropic.Bet
 			}
 
 			mqlTool, err := CreateResource(runtime, "claude.agent.customTool", map[string]*llx.RawData{
-				"__id":        llx.StringData(agentID + "/customTool/" + tool.Name),
-				"name":        llx.StringData(tool.Name),
-				"description": llx.StringData(tool.Description),
-				"inputSchema": llx.DictData(inputSchema),
+				"__id":             llx.StringData(agentID + "/customTool/" + tool.Name),
+				"name":             llx.StringData(tool.Name),
+				"description":      llx.StringData(tool.Description),
+				"inputSchema":      llx.DictData(inputSchema),
+				"permissionPolicy": llx.StringDataPtr(nullableString(tool.PermissionPolicy.Type)),
 			})
 			if err != nil {
 				return nil, nil, err
@@ -395,6 +398,7 @@ func sessionArgs(s anthropic.BetaManagedAgentsSession) (map[string]*llx.RawData,
 		"agentVersion":             llx.IntData(s.Agent.Version),
 		"executionIdentityType":    llx.StringDataPtr(nullableString(s.Agent.ExecutionIdentity.Type)),
 		"executionRoleArn":         executionRoleArn(s.Agent.ExecutionIdentity.Type, s.Agent.ExecutionIdentity.RoleARN),
+		"asyncTools":               asyncToolsEnabled(s.AsyncTools),
 		"metadata":                 llx.MapData(toInterfaceMap(s.Metadata), types.String),
 		"budgetAmount":             llx.NilData,
 		"budgetCurrency":           llx.NilData,
@@ -438,6 +442,20 @@ func sessionArgs(s anthropic.BetaManagedAgentsSession) (map[string]*llx.RawData,
 	return args, nil
 }
 
+// asyncToolsEnabled reads the async tools setting of a session or deployment.
+// It is null when the API returns no setting or a value it did not have when
+// this was written, rather than reading an unknown mode as disabled.
+func asyncToolsEnabled(u anthropic.BetaManagedAgentsSessionAsyncToolsUnion) *llx.RawData {
+	switch u.Type {
+	case "enabled":
+		return llx.BoolData(true)
+	case "disabled":
+		return llx.BoolData(false)
+	default:
+		return llx.NilData
+	}
+}
+
 // claude.session.resource
 
 type mqlClaudeSessionResourceInternal struct {
@@ -470,7 +488,7 @@ func sessionResourceArgs(sessionID string, res anthropic.BetaManagedAgentsSessio
 		case "branch":
 			args["checkoutRef"] = llx.StringDataPtr(nullableString(res.Checkout.Name))
 		case "commit":
-			args["checkoutRef"] = llx.StringDataPtr(nullableString(res.Checkout.Sha))
+			args["checkoutRef"] = llx.StringDataPtr(nullableString(res.Checkout.SHA))
 		}
 	case "memory_store":
 		args["access"] = llx.StringDataPtr(nullableString(string(res.Access)))
@@ -1052,6 +1070,46 @@ func (r *mqlClaudeUserProfile) enforcementActions() ([]any, error) {
 		res = append(res, mqlAction)
 	}
 	return res, nil
+}
+
+// policyAttestations reads the profile's policy attestations. The profile
+// returns them only when the request sends the attestation beta header;
+// without it the API may answer `{}` whatever the profile holds, so neither
+// the profile list nor the program fetch can be reused.
+func (r *mqlClaudeUserProfile) policyAttestations() ([]any, error) {
+	p, err := conn(r.MqlRuntime).Client().Beta.UserProfiles.Get(context.Background(), r.Id.Data,
+		anthropic.BetaUserProfileGetParams{
+			Betas: []anthropic.AnthropicBeta{anthropic.AnthropicBetaPlatformEFSAttestation2026_11_05},
+		})
+	if err != nil {
+		return nil, fmt.Errorf("retrieving policy attestations of user profile %s: %w", r.Id.Data, err)
+	}
+
+	res := make([]any, 0, len(p.PolicyAttestations))
+	for _, key := range slices.Sorted(maps.Keys(p.PolicyAttestations)) {
+		mqlAttestation, err := CreateResource(r.MqlRuntime, "claude.userProfile.policyAttestation",
+			policyAttestationArgs(r.Id.Data, key, p.PolicyAttestations[key]))
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, mqlAttestation)
+	}
+	return res, nil
+}
+
+// policyAttestationArgs maps one attestation onto resource arguments. Only a
+// list match names an eligibility list version.
+func policyAttestationArgs(profileID, key string, a anthropic.BetaUserProfilePolicyAttestationUnion) map[string]*llx.RawData {
+	listID := llx.NilData
+	if a.Type == "list" && a.EligibilityListID != "" {
+		listID = llx.StringData(a.EligibilityListID)
+	}
+	return map[string]*llx.RawData{
+		"__id":              llx.StringData(profileID + "/policyAttestation/" + key),
+		"key":               llx.StringData(key),
+		"type":              llx.StringDataPtr(nullableString(a.Type)),
+		"eligibilityListId": listID,
+	}
 }
 
 // lookupUserProfile resolves a user profile id against the profile list.

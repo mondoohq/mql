@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package users
@@ -23,6 +23,9 @@ type User struct {
 	// example /etc/shadow is not readable by a non-root user. Enabled is then
 	// meaningless and the user's enabled field is reported as null.
 	EnabledUnknown bool
+	// EnabledErr is why the account state could not be read, when reading
+	// failed. It is nil for an account the readable source has no entry for.
+	EnabledErr error
 }
 
 type OSUserManager interface {

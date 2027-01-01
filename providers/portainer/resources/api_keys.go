@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -51,16 +51,17 @@ func (r *mqlPortainerUser) apiKeys() ([]any, error) {
 	conn := r.MqlRuntime.Connection.(*connection.PortainerConnection)
 
 	keys, err := conn.APIKeys(r.Id.Data)
-	if connection.IsForbidden(err) {
-		// Only an administrator, or the owner of the account, may list its
-		// keys. A refusal is not evidence that the account holds none, so the
-		// field is reported as null rather than as an empty list.
-		log.Debug().Int64("user", r.Id.Data).Msg("not permitted to list Portainer API keys for this account")
-		r.ApiKeys.State = plugin.StateIsNull | plugin.StateIsSet
-		return nil, nil
-	}
 	if err != nil {
-		return nil, err
+		if !plugin.StructuredErrors() && connection.IsForbidden(err) {
+			// v13 behavior: the refusal is reported as null.
+			log.Debug().Int64("user", r.Id.Data).Msg("not permitted to list Portainer API keys for this account")
+			r.ApiKeys.State = plugin.StateIsNull | plugin.StateIsSet
+			return nil, nil
+		}
+		// Portainer documents that only the account itself or an administrator
+		// may list its keys, but it also refuses an administrator reading
+		// another administrator's keys, with 403.
+		return nil, refusalError(err)
 	}
 
 	res := make([]any, 0, len(keys))
@@ -112,27 +113,18 @@ func userEnvironmentAuthorizationIDs(auths models.PortainerEndpointAuthorization
 // environmentAuthorizations reports the authorization set the server itself
 // computed for the account on each environment.
 func (r *mqlPortainerUser) environmentAuthorizations() ([]any, error) {
-	conn := r.MqlRuntime.Connection.(*connection.PortainerConnection)
-	users, err := conn.Users()
+	u, ok, err := r.details()
 	if err != nil {
 		return nil, err
 	}
-	var auths models.PortainerEndpointAuthorizations
-	found := false
-	for _, u := range users {
-		if u.ID == r.Id.Data {
-			auths = u.EndpointAuthorizations
-			found = true
-			break
-		}
-	}
-	if !found || auths == nil {
+	if !ok || u.EndpointAuthorizations == nil {
 		// The instance computes no per-environment authorizations, or the
 		// account is not visible to this token. Either way nothing was read, so
 		// the field is null rather than an empty list.
 		r.EnvironmentAuthorizations.State = plugin.StateIsNull | plugin.StateIsSet
 		return nil, nil
 	}
+	auths := u.EndpointAuthorizations
 
 	res := []any{}
 	for _, endpointID := range userEnvironmentAuthorizationIDs(auths) {

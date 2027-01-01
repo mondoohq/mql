@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -269,7 +269,7 @@ func (st *mycnfState) locate(runtime *plugin.Runtime, afs *afero.Afero, wantFlav
 
 	// Without option file arguments the server reads every default option
 	// file it names, in its order, and the groups it names.
-	if done, err := st.readServerDefaults(runtime, afs, wantFlavor, reader, dirLister, probe); done {
+	if done, err := st.readServerDefaults(runtime, afs, wantFlavor, reader, dirLister); done {
 		return err
 	}
 
@@ -330,7 +330,7 @@ func (st *mycnfState) locate(runtime *plugin.Runtime, afs *afero.Afero, wantFlav
 // without structured errors, one of the global files was refused, which v13
 // handled through the probe. A refused ~/.my.cnf is skipped then, as v13 never
 // read it.
-func (st *mycnfState) readServerDefaults(runtime *plugin.Runtime, afs *afero.Afero, wantFlavor string, reader mycnf.FileReader, dirLister mycnf.DirLister, probe mycnf.FileProbe) (bool, error) {
+func (st *mycnfState) readServerDefaults(runtime *plugin.Runtime, afs *afero.Afero, wantFlavor string, reader mycnf.FileReader, dirLister mycnf.DirLister) (bool, error) {
 	raw, err := CreateResource(runtime, "mysql", nil)
 	if err != nil {
 		return false, nil
@@ -391,10 +391,10 @@ func (st *mycnfState) readServerDefaults(runtime *plugin.Runtime, afs *afero.Afe
 		// defaults, and this resource reports no file.
 		return true, nil
 	}
-	banner := func() string { return installedServerFlavor(runtime) }
-	if mycnf.DetectFlavor(conf, probe, banner) != wantFlavor {
-		return true, nil
-	}
+	// The binary that listed these files named wantFlavor in its banner
+	// (checked above), which settles the product. Probing the known install
+	// paths again would drop the configuration of a server installed
+	// anywhere else on PATH.
 	st.rootPath = root
 	st.conf = conf
 	st.groups = defaults.Groups
@@ -602,12 +602,11 @@ func isServerInstanceUnit(unit string) bool {
 	return false
 }
 
-// mysqlServerPidsCmd lists the server processes. pgrep exits 1 when nothing
-// matches.
-const mysqlServerPidsCmd = "pgrep -x 'mysqld|mariadbd'"
+// mysqlLaunchSpec recognizes the server processes.
+var mysqlLaunchSpec = serverLaunchSpec{Names: []string{"mysqld", "mariadbd"}}
 
 // mysqlServerLaunch returns the command line the wantFlavor server is started
-// with: a running server's own, read from /proc, or else the ExecStart= of
+// with: a running server's own (see runningServerArgs), or else the ExecStart= of
 // its systemd unit with the unit's environment expanded (see
 // serverUnitCandidates for which units). It reports false
 // when neither names a server of this product.
@@ -673,55 +672,17 @@ func launchFlavorMatches(runtime *plugin.Runtime, launch mycnf.ServerLaunch, wan
 	return true
 }
 
-// runningServerArgs reads the command line of every running server process
-// from /proc. Where commands run, pgrep narrows the processes to read;
-// otherwise every /proc entry is read. A process whose command line cannot be
-// read is skipped: it may be gone by now.
+// runningServerArgs returns the command line of every running server
+// process (see runningServerLaunches: /proc where it has command lines,
+// otherwise ps, whose processes must be trusted).
 func runningServerArgs(runtime *plugin.Runtime, afs *afero.Afero) [][]string {
 	conn, ok := runtime.Connection.(shared.Connection)
 	if !ok {
 		return nil
 	}
-	var pids []string
-	listed := false
-	if conn.Capabilities().Has(shared.Capability_RunCommand) {
-		o, err := CreateResource(runtime, "command", map[string]*llx.RawData{
-			"command": llx.StringData(mysqlServerPidsCmd),
-		})
-		if err == nil {
-			cmd := o.(*mqlCommand)
-			switch cmd.GetExitcode().Data {
-			case 0:
-				pids = strings.Fields(cmd.GetStdout().Data)
-				listed = true
-			case 1:
-				return nil
-			}
-		}
-	}
-	if !listed {
-		entries, err := afs.ReadDir("/proc")
-		if err != nil {
-			return nil
-		}
-		for _, e := range entries {
-			pids = append(pids, e.Name())
-		}
-	}
-
 	var out [][]string
-	for _, pid := range pids {
-		if _, err := strconv.Atoi(pid); err != nil {
-			continue
-		}
-		raw, err := afs.ReadFile("/proc/" + pid + "/cmdline")
-		if err != nil || len(raw) == 0 {
-			continue
-		}
-		argv := haproxy.SplitProcCmdline(raw)
-		if len(argv) > 0 && mycnf.IsServerBinary(argv[0]) {
-			out = append(out, argv)
-		}
+	for _, l := range runningServerLaunches(runtime, conn, afs, mysqlLaunchSpec) {
+		out = append(out, l.Argv)
 	}
 	return out
 }
@@ -1067,16 +1028,28 @@ func detectServer(runtime *plugin.Runtime) (version string, flavor string, bin s
 		return "", "", ""
 	}
 
-	bins := []string{"mariadbd", "mysqld"}
+	// A server binary at a known path is run only when the scan may run it
+	// (see runnableServerBinary): Homebrew's belongs to the admin who
+	// installed it, and the AIX Toolbox's /opt/freeware/libexec/mysqld is
+	// root's but not on the PATH. The running server's binary goes first, so
+	// with MySQL 8.0 and 8.4 side by side on Solaris the version is the
+	// running one's.
 	afs := &afero.Afero{Fs: conn.FileSystem()}
+	var installed []string
 	for _, path := range mycnf.ServerBinaries() {
-		if ok, err := afs.Exists(path); err == nil && ok {
+		if ok, err := afs.Exists(path); err == nil && ok && runnableServerBinary(runtime, conn, path) {
+			installed = append(installed, path)
+		}
+	}
+	bins := append(runningServerBinaries(runtime, conn, installed), "mariadbd", "mysqld")
+	for _, path := range installed {
+		if !slices.Contains(bins, path) {
 			bins = append(bins, path)
 		}
 	}
 
 	for _, bin := range bins {
-		res, err := conn.RunCommand(bin + " --version")
+		res, err := conn.RunCommand(shellQuote(bin) + " --version")
 		if err != nil || res.ExitStatus != 0 {
 			continue
 		}
@@ -1090,6 +1063,30 @@ func detectServer(runtime *plugin.Runtime) (version string, flavor string, bin s
 	}
 
 	return "", "", ""
+}
+
+// runningServerBinaries returns those of installed that a running process
+// was started from. It matters only where several are installed: Solaris
+// installs MySQL 8.0 and 8.4 side by side, and without it the version of
+// whichever comes first in mysqldBinaries is reported, not the one running.
+// A process only picks among installed, binaries that are known server paths
+// and runnable (see runnableServerBinary); the path a process names is
+// never run itself, since any user can start a process with any argv[0].
+func runningServerBinaries(runtime *plugin.Runtime, conn shared.Connection, installed []string) []string {
+	if len(installed) < 2 {
+		return nil
+	}
+	var out []string
+	for _, p := range psProcesses(runtime, conn) {
+		if len(p.Argv) == 0 {
+			continue
+		}
+		bin := p.Argv[0]
+		if slices.Contains(installed, bin) && !slices.Contains(out, bin) {
+			out = append(out, bin)
+		}
+	}
+	return out
 }
 
 // ---------------------------------------------------------------------------

@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -6,6 +6,7 @@ package resources
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -13,6 +14,7 @@ import (
 	"github.com/vmware/govmomi/simulator"
 	"github.com/vmware/govmomi/simulator/esx"
 	"github.com/vmware/govmomi/vim25"
+	"github.com/vmware/govmomi/vim25/mo"
 	"github.com/vmware/govmomi/vim25/types"
 	"go.mondoo.com/mql/providers/vsphere/resources/resourceclient"
 )
@@ -188,4 +190,54 @@ func TestVmConfigSettingsFrom_ConfidentialComputing(t *testing.T) {
 		assert.False(t, *got.sgxEnabled)
 		assert.Nil(t, got.sgxRequireAttestation)
 	})
+}
+
+// Synthetic: VM configurations built by hand; no vSphere target was available.
+func TestVmCryptoKeyIds(t *testing.T) {
+	keyId, providerId := vmCryptoKeyIds(nil)
+	assert.Equal(t, "", keyId)
+	assert.Equal(t, "", providerId)
+
+	// Unencrypted VM: a config without a KeyId.
+	keyId, providerId = vmCryptoKeyIds(&mo.VirtualMachine{Config: &types.VirtualMachineConfigInfo{}})
+	assert.Equal(t, "", keyId)
+	assert.Equal(t, "", providerId)
+
+	keyId, providerId = vmCryptoKeyIds(&mo.VirtualMachine{Config: &types.VirtualMachineConfigInfo{
+		KeyId: &types.CryptoKeyId{
+			KeyId:      "4a1f9e5c-0000-4000-8000-000000000002",
+			ProviderId: &types.KeyProviderId{Id: "kms-cluster-b"},
+		},
+	}})
+	assert.Equal(t, "4a1f9e5c-0000-4000-8000-000000000002", keyId)
+	assert.Equal(t, "kms-cluster-b", providerId)
+
+	// A key without a provider keeps its key ID and reports no provider.
+	keyId, providerId = vmCryptoKeyIds(&mo.VirtualMachine{Config: &types.VirtualMachineConfigInfo{
+		KeyId: &types.CryptoKeyId{KeyId: "k2"},
+	}})
+	assert.Equal(t, "k2", keyId)
+	assert.Equal(t, "", providerId)
+}
+
+// Synthetic: vCenter returns no configuration for a VM whose files it cannot
+// reach; no target showed this.
+func TestVmArgsWithoutConfig(t *testing.T) {
+	vm := &mo.VirtualMachine{}
+	vm.Name = "unreachable"
+	args := vmArgs(vm)
+	assert.Equal(t, "unreachable", args["name"].Value)
+	for _, field := range []string{"secureBootEnabled", "encrypted", "numCpu", "bootFirmware", "createDate"} {
+		assert.Nil(t, args[field].Value, field)
+	}
+}
+
+// Synthetic: a creation date vCenter leaves unset decodes to year 1.
+func TestVmArgsCreateDate(t *testing.T) {
+	vm := &mo.VirtualMachine{Config: &types.VirtualMachineConfigInfo{CreateDate: &time.Time{}}}
+	assert.Nil(t, vmArgs(vm)["createDate"].Value)
+
+	created := time.Date(2026, 12, 21, 20, 11, 54, 0, time.UTC)
+	vm.Config.CreateDate = &created
+	assert.Equal(t, &created, vmArgs(vm)["createDate"].Value)
 }

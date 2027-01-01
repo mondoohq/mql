@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 package config
 
@@ -15,7 +15,7 @@ var Config = plugin.Provider{
 	// Every kind this provider hands out as its own asset is a root (ADR 031).
 	Root:    "tailscale",
 	ID:      "go.mondoo.com/mql/providers/tailscale",
-	Version: "14.1.14",
+	Version: "14.1.19",
 	// Every root carries `asset`, which core owns (ADR 042).
 	Requires: []plugin.ProviderDep{
 		{ID: "go.mondoo.com/mql/providers/core", Name: "core", MinVersion: "13.0.0"},
@@ -41,6 +41,11 @@ To authenticate using an API access token:
 To authenticate using an OAuth client:
 
   cnspec shell tailscale --client-id <id> --client-secret <secret>
+
+To authenticate with workload identity federation, pass the client ID of a
+federated identity and a file holding the workload's OIDC identity token:
+
+  cnspec shell tailscale --client-id <id> --identity-token-file <path>
 
 You can also use the default environment variables '%s', '%s',
 and '%s' to provide your credentials.
@@ -82,6 +87,12 @@ If you are using an API access token instead of an OAuth client, use the '%s' va
 					Type:    plugin.FlagType_String,
 					Default: "",
 					Desc:    "Tailscale OAuth client secret for authentication",
+				},
+				{
+					Long:    connection.OPTION_IDENTITY_TOKEN_FILE,
+					Type:    plugin.FlagType_String,
+					Default: "",
+					Desc:    "Path to an OIDC identity token file for workload identity federation, used with --client-id",
 				},
 			},
 		},

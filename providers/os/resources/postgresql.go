@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -48,16 +48,38 @@ func postgresqlConfigSearchPaths(fs afero.Fs, name string) []string {
 	paths = append(paths,
 		"/var/lib/postgresql/data/"+name,
 		"/var/lib/pgsql/data/"+name,
+		// The AIX Toolbox's postgresql-server
+		"/opt/freeware/var/lib/pgsql/data/"+name,
 	)
 	// Only PGDATA names this directory, and a scan without CAP_SYS_PTRACE (a
 	// container's default) cannot read the postmaster's environment.
 	paths = append(paths, versionedPostgresqlPaths(fs, "/var/lib/postgresql", "docker", name)...)
 	paths = append(paths, versionedPostgresqlPaths(fs, "/var/lib/pgsql", "data", name)...)
 	paths = append(paths, freebsdPostgresqlPaths(fs, name)...)
+	paths = append(paths, homebrewPostgresqlPaths(fs, name)...)
 	return append(paths,
+		"/opt/homebrew/var/postgres/"+name,
 		"/usr/local/var/postgres/"+name,
 		"/usr/local/pgsql/data/"+name,
 	)
+}
+
+// homebrewPostgresqlPaths expands the data directories Homebrew's versioned
+// formulae initialize: postgresql@17 runs initdb on
+// <prefix>/var/postgresql@17, under /opt/homebrew on Apple Silicon and
+// /usr/local on Intel. Each prefix is ranked highest version first.
+func homebrewPostgresqlPaths(fs afero.Fs, name string) []string {
+	var out []string
+	for _, prefix := range homebrewPrefixes {
+		out = append(out, postgresqlPathsByMajor(fs, prefix+"/var/postgresql@*/"+name, func(match string) (int, bool) {
+			_, version, ok := strings.Cut(path.Base(path.Dir(match)), "@")
+			if !ok {
+				return 0, false
+			}
+			return postgresqlVersionRank(version)
+		})...)
+	}
+	return out
 }
 
 // versionedPostgresqlPaths expands <root>/*/<cluster>/<name> and returns the
@@ -252,10 +274,18 @@ const postgresqlPidsCmd = "pgrep -x 'postgres|postmaster'"
 // /proc. Where commands run, pgrep narrows the processes to read; otherwise
 // every /proc entry is read. A process whose command line cannot be read is
 // skipped: it may be gone by now, and postmasters do not hide their command
-// line.
+// line. Where /proc has no command lines, ps lists the processes instead:
+// macOS ships pgrep but has no /proc, so there the pids pgrep lists are read
+// from ps, and AIX has neither pgrep nor command lines in /proc.
 func runningPostmasters(runtime *plugin.Runtime) []postgresql.Instance {
 	conn := runtime.Connection.(shared.Connection)
 	afs := &afero.Afero{Fs: conn.FileSystem()}
+	// A command line from ps is the process owner's to choose: -D must not
+	// point the scan at another account's files.
+	trusted := func(p serverlaunch.Process) bool {
+		uid, ok := processUID(runtime, afs, p.Pid)
+		return ok && trustedServerProcess(runtime, conn, uid, p.Argv[0])
+	}
 
 	var pids []string
 	listed := false
@@ -275,6 +305,9 @@ func runningPostmasters(runtime *plugin.Runtime) []postgresql.Instance {
 		}
 	}
 	if !listed {
+		if !hasProcfsCmdlines(afs) {
+			return psPostmasters(psProcesses(runtime, conn), trusted)
+		}
 		entries, err := afs.ReadDir("/proc")
 		if err != nil {
 			return nil
@@ -308,6 +341,32 @@ func runningPostmasters(runtime *plugin.Runtime) []postgresql.Instance {
 				inst.ApplyEnv(serverlaunch.ParseEnviron(env))
 			}
 		}
+		out = append(out, inst)
+	}
+	if len(out) == 0 && listed && len(pids) > 0 && !hasProcfsCmdlines(afs) {
+		return psPostmasters(listedPsProcesses(psProcesses(runtime, conn), pids), trusted)
+	}
+	return out
+}
+
+// psPostmasters returns the postmasters among procs, as ps lists them, that
+// trusted admits. The environment is not readable this way, so a postmaster
+// started without -D is tied to its data directory by postmaster.pid (see
+// instanceFor). Backends are left out by their parent: AIX's ps shows their
+// titles without the colon ("postgres checkpointer"), so their argv[0] reads
+// as a bare postgres.
+func psPostmasters(procs []serverlaunch.Process, trusted func(serverlaunch.Process) bool) []postgresql.Instance {
+	var out []postgresql.Instance
+	isPostmaster := func(argv []string) bool {
+		_, ok := postgresql.ParsePostmasterArgs(argv)
+		return ok
+	}
+	for _, p := range serverlaunch.Masters(procs, isPostmaster) {
+		inst, ok := postgresql.ParsePostmasterArgs(p.Argv)
+		if !ok || !trusted(p) {
+			continue
+		}
+		inst.Pid = p.Pid
 		out = append(out, inst)
 	}
 	return out
@@ -678,19 +737,14 @@ func (s *mqlPostgresqlConf) parse(file *mqlFile) error {
 
 // applyAutoConf overlays postgresql.auto.conf, which ALTER SYSTEM writes in
 // the data directory and the server reads after postgresql.conf, so each of
-// its settings wins. The data directory is data_directory from the config,
-// else the -D of the cluster that loads it, else the config's own directory,
+// its settings wins. The data directory is data_directory from the config
+// or the cluster's command line, else the -D of the cluster that loads it, else the config's own directory,
 // which is where RHEL and the PGDG packages keep postgresql.conf. A missing
 // file means ALTER SYSTEM never ran. A refused one is a Forbidden error with
 // structured errors; without them it is skipped, as v13 never read it, and
 // Debian's data directory is 0700 postgres.
 func (s *mqlPostgresqlConf) applyAutoConf(cfg *postgresql.Conf, confPath string, fileReader postgresql.FileReader, dirLister postgresql.DirLister) error {
-	instDataDir := ""
-	if s.inst != nil {
-		instDataDir = s.inst.DataDir
-	}
-	dataDir := postgresql.DataDirectory(confPath, cfg.Params, instDataDir)
-	autoPath := path.Join(dataDir, "postgresql.auto.conf")
+	autoPath := postgresql.AutoConfPath(confPath, cfg.Params, s.inst)
 	auto, err := postgresql.ParseConf(autoPath, fileReader, dirLister)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
@@ -805,6 +859,63 @@ func (s *mqlPostgresqlConf) sslCaFile(params map[string]any) (string, error) {
 	}
 
 	return paramString(params, "ssl_ca_file"), nil
+}
+
+// certificate parses the certificate the server presents. PostgreSQL reads
+// server.crt from the data directory when ssl is on and ssl_cert_file is
+// unset.
+func (s *mqlPostgresqlConf) certificate() ([]any, error) {
+	return s.tlsCertificates("ssl_cert_file", "server.crt")
+}
+
+func (s *mqlPostgresqlConf) caCertificates() ([]any, error) {
+	return s.tlsCertificates("ssl_ca_file", "")
+}
+
+// tlsCertificates reads the certificate file a TLS setting names. def is the
+// file the server uses when the setting is unset and ssl is on; "" when the
+// setting has no default.
+func (s *mqlPostgresqlConf) tlsCertificates(param, def string) ([]any, error) {
+	file := s.GetFile()
+	if file.Error != nil {
+		return nil, file.Error
+	}
+	if file.Data == nil {
+		return []any{}, nil
+	}
+	params := s.GetParams()
+	if params.Error != nil {
+		return nil, params.Error
+	}
+	values := make(map[string]string, len(params.Data))
+	for k, v := range params.Data {
+		if str, ok := v.(string); ok {
+			values[k] = str
+		}
+	}
+	instDataDir := ""
+	if inst := s.instance(); inst != nil {
+		instDataDir = inst.DataDir
+	}
+	p := postgresqlTLSFile(file.Data.Path.Data, values, instDataDir, param, def)
+	if p == "" {
+		return []any{}, nil
+	}
+	return readCertificatesFromPath(s.MqlRuntime, p)
+}
+
+// postgresqlTLSFile returns the file a TLS setting of the postgresql.conf at
+// confPath points the server at, or "" when there is none: the setting's
+// value, otherwise def while ssl is on.
+func postgresqlTLSFile(confPath string, values map[string]string, instDataDir, param, def string) string {
+	v := values[param]
+	if v == "" {
+		if def == "" || !postgresql.IsTruthy(values["ssl"]) {
+			return ""
+		}
+		v = def
+	}
+	return postgresql.DataFilePath(confPath, values, instDataDir, v)
 }
 
 func (s *mqlPostgresqlConf) sslMinProtocolVersion(params map[string]any) (string, error) {
@@ -974,8 +1085,8 @@ func postgresqlAuxFile(runtime *plugin.Runtime, param, name string) (string, err
 				values[k] = str
 			}
 		}
-		// A server started with -c config_file outside its data directory
-		// still reads these files from the -D it was given.
+		// The server reads these files from the -D it was given, also when
+		// -c config_file or data_directory point elsewhere.
 		instDataDir := ""
 		if inst := conf.instance(); inst != nil {
 			instDataDir = inst.DataDir

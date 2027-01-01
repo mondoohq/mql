@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -171,6 +171,16 @@ func TestParseStsDirectives(t *testing.T) {
 		assert.Equal(t, llx.TimeData(llx.DurationToTime(31536000)), maxAge)
 	})
 
+	// Synthetic: two headers, as an application and the proxy in front of it
+	// can each add one.
+	t.Run("processes only the first header", func(t *testing.T) {
+		// RFC 6797 section 8.1
+		preload, includeSubDomains, maxAge := parseStsDirectives([]any{"max-age=0", "max-age=31536000; includeSubDomains; preload"})
+		assert.False(t, preload)
+		assert.False(t, includeSubDomains)
+		assert.Equal(t, llx.TimeData(llx.DurationToTime(0)), maxAge)
+	})
+
 	t.Run("leaves absent directives unset", func(t *testing.T) {
 		preload, includeSubDomains, maxAge := parseStsDirectives([]any{"max-age=600"})
 		assert.False(t, preload)
@@ -256,6 +266,12 @@ func TestParseSetCookieDirectives(t *testing.T) {
 		name, value, _ := parseSetCookieDirectives("justaflag; Path=/")
 		assert.Equal(t, llx.NilData, name)
 		assert.Equal(t, llx.NilData, value)
+	})
+
+	// Synthetic: a trailing semicolon after the last attribute.
+	t.Run("a trailing semicolon adds no attribute", func(t *testing.T) {
+		_, _, params := parseSetCookieDirectives("a=1; HttpOnly;")
+		assert.Equal(t, map[string]any{"httponly": ""}, params.Value)
 	})
 }
 
@@ -353,6 +369,64 @@ func TestParseCspDirectives(t *testing.T) {
 		m := parseCspDirectives([]any{"Default-Src 'self'; SCRIPT-SRC https://CDN.example.com"})
 		assert.Equal(t, map[string]any{"default-src": "'self'", "script-src": "https://CDN.example.com"}, m)
 	})
+
+	// Synthetic: a trailing semicolon and a repeated directive, both common in
+	// hand-written policies.
+	t.Run("a trailing semicolon adds no directive, the first of a repeated one counts", func(t *testing.T) {
+		m := parseCspDirectives([]any{"default-src 'self'; script-src 'none'; script-src *;"})
+		assert.Equal(t, map[string]any{"default-src": "'self'", "script-src": "'none'"}, m)
+	})
+
+	// Synthetic: CSP3 splits a directive on any ASCII whitespace.
+	t.Run("collapses whitespace between tokens", func(t *testing.T) {
+		m := parseCspDirectives([]any{"default-src  'self'   https://a.example.com;\tscript-src\t'self'\t'unsafe-inline' ; ;upgrade-insecure-requests"})
+		assert.Equal(t, map[string]any{
+			"default-src":               "'self' https://a.example.com",
+			"script-src":                "'self' 'unsafe-inline'",
+			"upgrade-insecure-requests": "",
+		}, m)
+	})
+
+	// Synthetic: several policies, which a browser all enforces.
+	policies := map[string]struct {
+		first, second string
+		want          map[string]any
+	}{
+		"different directives": {
+			"default-src 'self'", "frame-ancestors 'none'",
+			map[string]any{"default-src": "'self'", "frame-ancestors": "'none'"},
+		},
+		"same value": {
+			"default-src 'self'; upgrade-insecure-requests", "default-src  'self'; upgrade-insecure-requests",
+			map[string]any{"default-src": "'self'", "upgrade-insecure-requests": ""},
+		},
+		"different values are all reported": {
+			"script-src 'self' 'unsafe-inline'", "script-src https://a.example.com",
+			map[string]any{"script-src": "'self' 'unsafe-inline', https://a.example.com"},
+		},
+		"none in the second policy": {
+			"object-src *", "object-src 'None'",
+			map[string]any{"object-src": "'None'"},
+		},
+		"none in the first policy": {
+			"object-src 'none'", "object-src *",
+			map[string]any{"object-src": "'none'"},
+		},
+		"an empty sandbox allows nothing": {
+			"sandbox allow-scripts", "sandbox",
+			map[string]any{"sandbox": ""},
+		},
+		"a repeat counts within its own policy only": {
+			"img-src 'self'; img-src *", "img-src https://a.example.com; img-src *",
+			map[string]any{"img-src": "'self', https://a.example.com"},
+		},
+	}
+	for name, tc := range policies {
+		t.Run(name, func(t *testing.T) {
+			assert.Equal(t, tc.want, parseCspDirectives([]any{tc.first, tc.second}), "two headers")
+			assert.Equal(t, tc.want, parseCspDirectives([]any{tc.first + ", " + tc.second}), "one header with a list")
+		})
+	}
 }
 
 func TestHttpBodyRejectsOversize(t *testing.T) {
@@ -557,4 +631,17 @@ func TestRequestHeadersChecksum(t *testing.T) {
 func TestRequestHeadersDropsNonStrings(t *testing.T) {
 	got := requestHeaders(map[string]any{"Accept": "text/plain", "X-Count": int64(3), "X-Nil": nil})
 	assert.Equal(t, map[string]string{"Accept": "text/plain"}, got)
+}
+
+// Synthetic: a local httptest server that answers with the path it was asked
+// for.
+func TestHttpGetKeepsPathEscaping(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.WriteString(w, r.RequestURI)
+	}))
+	defer srv.Close()
+
+	body, err := newTestHttpGet(t, srv.URL+"/group%2Fproject?ref=a%2Fb", false, nil).body()
+	require.NoError(t, err)
+	assert.Equal(t, "/group%2Fproject?ref=a%2Fb", body)
 }

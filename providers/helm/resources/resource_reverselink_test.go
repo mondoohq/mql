@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -88,7 +88,7 @@ func TestResourceTemplateReverseLinkFromTemplate(t *testing.T) {
 // happens for crds/) reports its template as null rather than a husk.
 func TestResourceTemplateReverseLinkNoOwner(t *testing.T) {
 	rt := newTestRuntime()
-	resources, err := parseK8sResources(rt, "mychart/crds/foo.yaml",
+	resources, err := parseK8sResources(rt, "", "mychart/crds/foo.yaml",
 		"apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: cm", true)
 	require.NoError(t, err)
 	require.Len(t, resources, 1)
@@ -116,7 +116,7 @@ metadata:
     weight: 10`
 
 	rt := newTestRuntime()
-	resources, err := parseK8sResources(rt, "mychart/templates/cm.yaml", yaml, false)
+	resources, err := parseK8sResources(rt, "", "mychart/templates/cm.yaml", yaml, false)
 	require.NoError(t, err)
 	require.Len(t, resources, 1)
 	res := resources[0].(*mqlHelmResource)

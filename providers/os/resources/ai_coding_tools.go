@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -206,6 +206,16 @@ func contentSHA256(s string) string {
 	return hex.EncodeToString(h[:])
 }
 
+// aiChildID builds the cache id of a child resource of an AI tool instance.
+// Several instances of a tool (one per user's configPath) can appear in one
+// query, and their children often share names (an MCP server called
+// "filesystem", a rule called "style"). The resource cache returns the first
+// instance for a repeated id, so an id without the parent's configPath would
+// report one user's values for another user's child.
+func aiChildID(kind, configPath string, keys ...string) string {
+	return kind + "/" + configPath + "/" + strings.Join(keys, "/")
+}
+
 // Skill parsing types and functions shared by claude.code and openai.codex.
 
 type skillInfo struct {
@@ -334,8 +344,7 @@ func targetHomeDir(runtime *plugin.Runtime) (string, error) {
 		return "", err
 	}
 
-	conn := runtime.Connection.(shared.Connection)
-	loggedIn, _ := loggedInUsers(runtime, conn)
+	loggedIn, _ := loggedInUsers(runtime)
 
 	var fallback string
 	for _, u := range users {

@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -89,8 +89,8 @@ func (a *mqlActivedirectory) domainControllers() ([]any, error) {
 				"operatingSystemVersion": llx.StringData(osVersion),
 				"isGlobalCatalog":        llx.BoolData(isGlobalCatalog),
 				"isRODC":                 llx.BoolData(isRODC),
-				"pwdLastSet":             llx.TimeData(pwdLastSet),
-				"lastLogonTimestamp":     llx.TimeData(lastLogon),
+				"pwdLastSet":             timeData(pwdLastSet),
+				"lastLogonTimestamp":     timeData(lastLogon),
 				"site":                   llx.StringData(site),
 			})
 		if err != nil {

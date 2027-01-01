@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -86,7 +86,7 @@ func (l *mqlAixSecurityLimits) list() ([]any, error) {
 			"rss": "rss", "rssHard": "rss_hard",
 			"nofiles": "nofiles", "nofilesHard": "nofiles_hard",
 		} {
-			v, ok := eff[key]
+			v, ok := st.EffectiveInt(name, key)
 			args[field] = aix.IntData(v, ok)
 		}
 		r, err := CreateResource(l.MqlRuntime, "aix.security.limit", args)

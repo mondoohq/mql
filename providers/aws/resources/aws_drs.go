@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -298,6 +298,7 @@ func (a *mqlAwsDrs) createSourceServerResource(server drstypes.SourceServer, reg
 			"sourceCloudOriginAccountID":             llx.StringData(sourceCloudOriginAccountID),
 			"sourceCloudOriginRegion":                llx.StringData(sourceCloudOriginRegion),
 			"sourceCloudOriginAvailabilityZone":      llx.StringData(sourceCloudOriginAZ),
+			"multiAzEnabledType":                     llx.StringDataPtr(nonEmptyEnum(server.MultiAzEnabledType)),
 			"sourceNetworkID":                        llx.StringDataPtr(server.SourceNetworkID),
 			"stagingArea":                            llx.DictData(stagingArea),
 			"replicationDirection":                   llx.StringData(string(server.ReplicationDirection)),

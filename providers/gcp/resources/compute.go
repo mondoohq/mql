@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -790,13 +790,27 @@ func (g *mqlGcpProjectComputeServiceAttachedDisk) id() (string, error) {
 }
 
 func (g *mqlGcpProjectComputeServiceAttachedDisk) source() (*mqlGcpProjectComputeServiceDisk, error) {
-	diskId, err := getDiskIdByUrl(g.attachedDiskSource)
+	disk, err := findComputeDiskByUrl(g.MqlRuntime, g.ProjectId.Data, g.attachedDiskSource)
+	if err != nil {
+		return nil, err
+	}
+	if disk == nil {
+		return nil, errors.New("disk not found")
+	}
+	return disk, nil
+}
+
+// findComputeDiskByUrl finds a disk in the project's disk listing by its
+// self-link or resource path ("projects/p/zones/z/disks/d"). It returns nil
+// when no listed disk matches.
+func findComputeDiskByUrl(runtime *plugin.Runtime, projectId, diskUrl string) (*mqlGcpProjectComputeServiceDisk, error) {
+	diskId, err := getDiskIdByUrl(diskUrl)
 	if err != nil {
 		return nil, err
 	}
 
-	obj, err := CreateResource(g.MqlRuntime, "gcp.project.computeService", map[string]*llx.RawData{
-		"projectId": llx.StringData(g.ProjectId.Data),
+	obj, err := CreateResource(runtime, "gcp.project.computeService", map[string]*llx.RawData{
+		"projectId": llx.StringData(projectId),
 	})
 	if err != nil {
 		return nil, err
@@ -824,7 +838,7 @@ func (g *mqlGcpProjectComputeServiceAttachedDisk) source() (*mqlGcpProjectComput
 			Msg("resolving regional attached disk by name only; result may be ambiguous across regions")
 		return disk, nil
 	}
-	return nil, errors.New("disk not found")
+	return nil, nil
 }
 
 type mqlGcpProjectComputeServiceInstanceInternal struct {
@@ -894,6 +908,10 @@ func newMqlComputeServiceInstance(projectId string, zone *mqlGcpProjectComputeSe
 	}
 
 	guestAccelerators, err := convert.JsonToDictSlice(instance.GuestAccelerators)
+	if err != nil {
+		return nil, err
+	}
+	accelerators, err := newMqlComputeAccelerators(runtime, "gcp.project.computeService.instance/"+strconv.FormatUint(instance.Id, 10), instance.GuestAccelerators)
 	if err != nil {
 		return nil, err
 	}
@@ -1006,9 +1024,11 @@ func newMqlComputeServiceInstance(projectId string, zone *mqlGcpProjectComputeSe
 	var mqlConfidentialCompute plugin.Resource
 	if instance.ConfidentialInstanceConfig != nil {
 		mqlConfidentialCompute, err = CreateResource(runtime, "gcp.project.computeService.instance.confidentialCompute", map[string]*llx.RawData{
-			"__id":         llx.StringData(fmt.Sprintf("%d/confidentialCompute", instance.Id)),
-			"enabled":      llx.BoolData(instance.ConfidentialInstanceConfig.EnableConfidentialCompute),
-			"instanceType": llx.StringData(instance.ConfidentialInstanceConfig.ConfidentialInstanceType),
+			"__id":                   llx.StringData(fmt.Sprintf("%d/confidentialCompute", instance.Id)),
+			"enabled":                llx.BoolData(instance.ConfidentialInstanceConfig.EnableConfidentialCompute),
+			"instanceType":           llx.StringData(instance.ConfidentialInstanceConfig.ConfidentialInstanceType),
+			"paravisorTpmType":       llx.StringDataPtr(paravisorTpmType(instance.ConfidentialInstanceConfig)),
+			"paravisorSevSnpIrqMode": llx.StringDataPtr(paravisorSevSnpIrqMode(instance.ConfidentialInstanceConfig)),
 		})
 		if err != nil {
 			return nil, err
@@ -1032,6 +1052,7 @@ func newMqlComputeServiceInstance(projectId string, zone *mqlGcpProjectComputeSe
 		"deletionProtection":              llx.BoolData(instance.DeletionProtection),
 		"enableDisplay":                   llx.BoolData(enableDisplay),
 		"guestAccelerators":               llx.ArrayData(guestAccelerators, types.Dict),
+		"accelerators":                    llx.ArrayData(accelerators, types.Resource("gcp.project.computeService.instance.accelerator")),
 		"fingerprint":                     llx.StringData(instance.Fingerprint),
 		"selfLink":                        llx.StringData(instance.SelfLink),
 		"hostname":                        llx.StringData(instance.Hostname),
@@ -1088,6 +1109,40 @@ func newMqlComputeServiceInstance(projectId string, zone *mqlGcpProjectComputeSe
 	mqlR.cacheSubnetworkUrls = subnetworkUrls
 	mqlR.cacheServiceAccountEmails = serviceAccountEmails
 	return mqlR, nil
+}
+
+// acceleratorTypeName returns the accelerator type name from a Compute Engine
+// accelerator type reference. Instances report a zonal URL
+// (https://www.googleapis.com/compute/v1/projects/p/zones/z/acceleratorTypes/nvidia-tesla-t4),
+// instance templates and machine images the bare name.
+func acceleratorTypeName(ref string) string {
+	ref = strings.TrimRight(ref, "/")
+	if i := strings.LastIndex(ref, "/"); i >= 0 {
+		return ref[i+1:]
+	}
+	return ref
+}
+
+// newMqlComputeAccelerators builds the accelerator resources of a VM, an
+// instance template or a machine image. parentId scopes the ids, and the
+// position keeps two entries of one parent apart.
+func newMqlComputeAccelerators(runtime *plugin.Runtime, parentId string, cfgs []*compute.AcceleratorConfig) ([]any, error) {
+	res := make([]any, 0, len(cfgs))
+	for i, c := range cfgs {
+		if c == nil {
+			continue
+		}
+		r, err := CreateResource(runtime, "gcp.project.computeService.instance.accelerator", map[string]*llx.RawData{
+			"__id":  llx.StringData(fmt.Sprintf("%s/accelerator/%d", parentId, i)),
+			"type":  llx.StringData(acceleratorTypeName(c.AcceleratorType)),
+			"count": llx.IntData(c.AcceleratorCount),
+		})
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, r)
+	}
+	return res, nil
 }
 
 func (g *mqlGcpProjectComputeServiceInstance) managedBy() (string, error) {
@@ -1267,28 +1322,15 @@ func (g *mqlGcpProjectComputeServiceDisk) sourceDisk() (*mqlGcpProjectComputeSer
 }
 
 func (g *mqlGcpProjectComputeServiceDisk) sourceImage() (*mqlGcpProjectComputeServiceImage, error) {
-	url := g.cacheSourceImageUrl
-	if url == "" {
-		g.SourceImage.State = plugin.StateIsNull | plugin.StateIsSet
-		return nil, nil
-	}
-	// URL format: https://www.googleapis.com/compute/v1/projects/{project}/global/images/{image}
-	const computePrefix = "https://www.googleapis.com/compute/v1/"
-	if !strings.HasPrefix(url, computePrefix) {
-		return nil, errors.New("invalid source image URL: " + url)
-	}
-	parts := strings.Split(strings.TrimPrefix(url, computePrefix), "/")
-	if len(parts) < 5 {
-		return nil, errors.New("invalid source image URL: " + url)
-	}
-	res, err := NewResource(g.MqlRuntime, "gcp.project.computeService.image", map[string]*llx.RawData{
-		"name":      llx.StringData(parts[len(parts)-1]),
-		"projectId": llx.StringData(parts[1]),
-	})
+	img, err := getComputeImageByUrl(g.MqlRuntime, g.cacheSourceImageUrl)
 	if err != nil {
 		return nil, err
 	}
-	return res.(*mqlGcpProjectComputeServiceImage), nil
+	if img == nil {
+		g.SourceImage.State = plugin.StateIsNull | plugin.StateIsSet
+		return nil, nil
+	}
+	return img, nil
 }
 
 func (g *mqlGcpProjectComputeServiceDisk) sourceSnapshot() (*mqlGcpProjectComputeServiceSnapshot, error) {
@@ -2020,28 +2062,15 @@ func (g *mqlGcpProjectComputeServiceImage) sourceDisk() (*mqlGcpProjectComputeSe
 }
 
 func (g *mqlGcpProjectComputeServiceImage) sourceImage() (*mqlGcpProjectComputeServiceImage, error) {
-	url := g.cacheSourceImageUrl
-	if url == "" {
-		g.SourceImage.State = plugin.StateIsNull | plugin.StateIsSet
-		return nil, nil
-	}
-	// URL format: https://www.googleapis.com/compute/v1/projects/{project}/global/images/{image}
-	const computePrefix = "https://www.googleapis.com/compute/v1/"
-	if !strings.HasPrefix(url, computePrefix) {
-		return nil, errors.New("invalid source image URL: " + url)
-	}
-	parts := strings.Split(strings.TrimPrefix(url, computePrefix), "/")
-	if len(parts) < 5 {
-		return nil, errors.New("invalid source image URL: " + url)
-	}
-	res, err := NewResource(g.MqlRuntime, "gcp.project.computeService.image", map[string]*llx.RawData{
-		"name":      llx.StringData(parts[len(parts)-1]),
-		"projectId": llx.StringData(parts[1]),
-	})
+	img, err := getComputeImageByUrl(g.MqlRuntime, g.cacheSourceImageUrl)
 	if err != nil {
 		return nil, err
 	}
-	return res.(*mqlGcpProjectComputeServiceImage), nil
+	if img == nil {
+		g.SourceImage.State = plugin.StateIsNull | plugin.StateIsSet
+		return nil, nil
+	}
+	return img, nil
 }
 
 func (g *mqlGcpProjectComputeServiceImage) sourceSnapshot() (*mqlGcpProjectComputeServiceSnapshot, error) {
@@ -2102,56 +2131,9 @@ func (g *mqlGcpProjectComputeService) images() ([]any, error) {
 	req := computeSvc.Images.List(projectId)
 	if err := req.Pages(ctx, func(page *compute.ImageList) error {
 		for _, image := range page.Items {
-			var shieldedInitialState map[string]any
-			if image.ShieldedInstanceInitialState != nil {
-				d, err := convert.JsonToDict(image.ShieldedInstanceInitialState)
-				if err != nil {
-					return err
-				}
-				shieldedInitialState = d
-			}
-			imageEncryption, err := newMqlCustomerEncryptionKey(g.MqlRuntime, "gcp.project.computeService.image/"+strconv.FormatUint(image.Id, 10), "imageEncryption", image.ImageEncryptionKey)
+			mqlImage, err := newMqlComputeImage(g.MqlRuntime, projectId, image)
 			if err != nil {
 				return err
-			}
-			dep := imageDeprecation(image.Deprecated)
-			mqlImage, err := CreateResource(g.MqlRuntime, "gcp.project.computeService.image", map[string]*llx.RawData{
-				"id":                           llx.StringData(strconv.FormatUint(image.Id, 10)),
-				"projectId":                    llx.StringData(projectId),
-				"name":                         llx.StringData(image.Name),
-				"description":                  llx.StringData(image.Description),
-				"architecture":                 llx.StringData(image.Architecture),
-				"archiveSizeBytes":             llx.IntData(image.ArchiveSizeBytes),
-				"diskSizeGb":                   llx.IntData(image.DiskSizeGb),
-				"family":                       llx.StringData(image.Family),
-				"licenses":                     llx.ArrayData(convert.SliceAnyToInterface(image.Licenses), types.String),
-				"labels":                       llx.MapData(convert.MapToInterfaceMap(image.Labels), types.String),
-				"status":                       llx.StringData(image.Status),
-				"created":                      llx.TimeDataPtr(parseTime(image.CreationTimestamp)),
-				"enableConfidentialCompute":    llx.BoolData(image.EnableConfidentialCompute),
-				"satisfiesPzi":                 llx.BoolData(image.SatisfiesPzi),
-				"satisfiesPzs":                 llx.BoolData(image.SatisfiesPzs),
-				"storageLocations":             llx.ArrayData(convert.SliceAnyToInterface(image.StorageLocations), types.String),
-				"imageEncryptionKey":           llx.DictData(customerEncryptionKeyToDict(image.ImageEncryptionKey)),
-				"imageEncryption":              imageEncryption,
-				"shieldedInstanceInitialState": llx.DictData(shieldedInitialState),
-				"deprecationState":             llx.StringData(dep.state),
-				"deprecatedAt":                 llx.TimeDataPtr(parseTime(dep.deprecated)),
-				"obsoleteAt":                   llx.TimeDataPtr(parseTime(dep.obsolete)),
-				"deletedAt":                    llx.TimeDataPtr(parseTime(dep.deleted)),
-				"guestOsFeatures":              llx.ArrayData(guestOsFeatureTypes(image.GuestOsFeatures), types.String),
-				"licenseCodes":                 llx.ArrayData(int64sToInterface(image.LicenseCodes), types.Int),
-			})
-			if err != nil {
-				return err
-			}
-			mqlI := mqlImage.(*mqlGcpProjectComputeServiceImage)
-			mqlI.cacheReplacementUrl = dep.replacement
-			mqlI.cacheSourceDiskUrl = image.SourceDisk
-			mqlI.cacheSourceImageUrl = image.SourceImage
-			mqlI.cacheSourceSnapshotUrl = image.SourceSnapshot
-			if image.ImageEncryptionKey != nil {
-				mqlI.cacheKmsKeyName = image.ImageEncryptionKey.KmsKeyName
 			}
 			res = append(res, mqlImage)
 		}
@@ -2161,6 +2143,126 @@ func (g *mqlGcpProjectComputeService) images() ([]any, error) {
 	}
 
 	return res, nil
+}
+
+// newMqlComputeImage builds a gcp.project.computeService.image from the API
+// object, for the images list and for direct lookups by URL.
+func newMqlComputeImage(runtime *plugin.Runtime, projectId string, image *compute.Image) (*mqlGcpProjectComputeServiceImage, error) {
+	var shieldedInitialState map[string]any
+	if image.ShieldedInstanceInitialState != nil {
+		d, err := convert.JsonToDict(image.ShieldedInstanceInitialState)
+		if err != nil {
+			return nil, err
+		}
+		shieldedInitialState = d
+	}
+	imageEncryption, err := newMqlCustomerEncryptionKey(runtime, "gcp.project.computeService.image/"+strconv.FormatUint(image.Id, 10), "imageEncryption", image.ImageEncryptionKey)
+	if err != nil {
+		return nil, err
+	}
+	dep := imageDeprecation(image.Deprecated)
+	mqlImage, err := CreateResource(runtime, "gcp.project.computeService.image", map[string]*llx.RawData{
+		"id":                           llx.StringData(strconv.FormatUint(image.Id, 10)),
+		"projectId":                    llx.StringData(projectId),
+		"name":                         llx.StringData(image.Name),
+		"description":                  llx.StringData(image.Description),
+		"architecture":                 llx.StringData(image.Architecture),
+		"archiveSizeBytes":             llx.IntData(image.ArchiveSizeBytes),
+		"diskSizeGb":                   llx.IntData(image.DiskSizeGb),
+		"family":                       llx.StringData(image.Family),
+		"licenses":                     llx.ArrayData(convert.SliceAnyToInterface(image.Licenses), types.String),
+		"labels":                       llx.MapData(convert.MapToInterfaceMap(image.Labels), types.String),
+		"status":                       llx.StringData(image.Status),
+		"created":                      llx.TimeDataPtr(parseTime(image.CreationTimestamp)),
+		"enableConfidentialCompute":    llx.BoolData(image.EnableConfidentialCompute),
+		"satisfiesPzi":                 llx.BoolData(image.SatisfiesPzi),
+		"satisfiesPzs":                 llx.BoolData(image.SatisfiesPzs),
+		"storageLocations":             llx.ArrayData(convert.SliceAnyToInterface(image.StorageLocations), types.String),
+		"imageEncryptionKey":           llx.DictData(customerEncryptionKeyToDict(image.ImageEncryptionKey)),
+		"imageEncryption":              imageEncryption,
+		"shieldedInstanceInitialState": llx.DictData(shieldedInitialState),
+		"deprecationState":             llx.StringData(dep.state),
+		"deprecatedAt":                 llx.TimeDataPtr(parseTime(dep.deprecated)),
+		"obsoleteAt":                   llx.TimeDataPtr(parseTime(dep.obsolete)),
+		"deletedAt":                    llx.TimeDataPtr(parseTime(dep.deleted)),
+		"guestOsFeatures":              llx.ArrayData(guestOsFeatureTypes(image.GuestOsFeatures), types.String),
+		"licenseCodes":                 llx.ArrayData(int64sToInterface(image.LicenseCodes), types.Int),
+	})
+	if err != nil {
+		return nil, err
+	}
+	mqlI := mqlImage.(*mqlGcpProjectComputeServiceImage)
+	mqlI.cacheReplacementUrl = dep.replacement
+	mqlI.cacheSourceDiskUrl = image.SourceDisk
+	mqlI.cacheSourceImageUrl = image.SourceImage
+	mqlI.cacheSourceSnapshotUrl = image.SourceSnapshot
+	if image.ImageEncryptionKey != nil {
+		mqlI.cacheKmsKeyName = image.ImageEncryptionKey.KmsKeyName
+	}
+	return mqlI, nil
+}
+
+// getComputeImageByUrl resolves an image self-link with images.get, or an
+// image family URL (.../global/images/family/{family}) with
+// images.getFromFamily, which returns the family's latest image that is not
+// deprecated.
+//
+// Disks and images usually point at a public image project such as
+// debian-cloud. Its images are readable by anyone, but the project is not the
+// caller's: listing it through gcp.project.computeService first checks the
+// enabled services there, which the caller has no permission to do. A direct
+// get needs only read access to the image. Returns nil when the URL is not an
+// image URL or the image cannot be read (deleted, or in a private project).
+func getComputeImageByUrl(runtime *plugin.Runtime, url string) (*mqlGcpProjectComputeServiceImage, error) {
+	project, name := globalComputeResourceRef(url, "images")
+	family := ""
+	if project == "" {
+		project, family = computeImageFamilyRef(url)
+		if project == "" {
+			return nil, nil
+		}
+	}
+
+	conn := runtime.Connection.(*connection.GcpConnection)
+	client, err := conn.Client(cloudresourcemanager.CloudPlatformReadOnlyScope, iam.CloudPlatformScope, compute.CloudPlatformScope)
+	if err != nil {
+		return nil, err
+	}
+	ctx := context.Background()
+	computeSvc, err := compute.NewService(ctx, option.WithHTTPClient(client))
+	if err != nil {
+		return nil, err
+	}
+
+	var image *compute.Image
+	if family != "" {
+		image, err = computeSvc.Images.GetFromFamily(project, family).Context(ctx).Do()
+	} else {
+		image, err = computeSvc.Images.Get(project, name).Context(ctx).Do()
+	}
+	if err != nil {
+		if isSkippable(err) {
+			log.Debug().Err(err).Str("image", url).Msg("gcp> cannot read image")
+			return nil, nil
+		}
+		return nil, err
+	}
+	return newMqlComputeImage(runtime, project, image)
+}
+
+// computeImageFamilyRef parses an image family URL,
+// https://www.googleapis.com/compute/v1/projects/{project}/global/images/family/{family}.
+func computeImageFamilyRef(ref string) (project, family string) {
+	ref = strings.TrimPrefix(ref, "https://www.googleapis.com/compute/v1/")
+	ref = strings.TrimPrefix(ref, "https://compute.googleapis.com/compute/v1/")
+	parts := strings.Split(ref, "/")
+	if len(parts) != 6 || parts[0] != "projects" || parts[2] != "global" || parts[3] != "images" || parts[4] != "family" {
+		return "", ""
+	}
+	if parts[1] == "" || parts[5] == "" {
+		return "", ""
+	}
+	return parts[1], parts[5]
 }
 
 type mqlGcpProjectComputeServiceNetworkInternal struct {
@@ -2269,7 +2371,18 @@ func (g *mqlGcpProjectComputeServiceNetworkPeering) network() (*mqlGcpProjectCom
 	}
 	net, err := getNetworkByUrl(url, g.MqlRuntime)
 	if err != nil {
-		return nil, err
+		// A peer can be a network the scanning identity cannot read, such as
+		// a Google-managed producer network in a tenant project.
+		rerr := classifyRefusal(err, "resourcemanager.projects.get")
+		if rerr == nil {
+			return nil, err
+		}
+		if !plugin.StructuredErrors() {
+			log.Warn().Err(err).Str("network", url).Msg("cannot read peer network; reporting it as null")
+			g.Network.State = plugin.StateIsNull | plugin.StateIsSet
+			return nil, nil
+		}
+		return nil, rerr
 	}
 	if net == nil {
 		g.Network.State = plugin.StateIsNull | plugin.StateIsSet
@@ -2376,12 +2489,22 @@ func initGcpProjectComputeServiceNetwork(runtime *plugin.Runtime, args map[strin
 		return nil, nil, err
 	}
 
+	mqlNetwork, err := newMqlComputeNetwork(runtime, projectId, network)
+	if err != nil {
+		return nil, nil, err
+	}
+	return args, mqlNetwork, nil
+}
+
+// newMqlComputeNetwork maps one VPC network onto its MQL resource. The list
+// and the direct lookup in the init share it so both set every field.
+func newMqlComputeNetwork(runtime *plugin.Runtime, projectId string, network *compute.Network) (*mqlGcpProjectComputeServiceNetwork, error) {
 	var routingMode string
 	if network.RoutingConfig != nil {
 		routingMode = network.RoutingConfig.RoutingMode
 	}
 
-	mqlNetwork, err := CreateResource(runtime, "gcp.project.computeService.network", map[string]*llx.RawData{
+	res, err := CreateResource(runtime, "gcp.project.computeService.network", map[string]*llx.RawData{
 		"id":                                    llx.StringData(strconv.FormatUint(network.Id, 10)),
 		"projectId":                             llx.StringData(projectId),
 		"name":                                  llx.StringData(network.Name),
@@ -2395,11 +2518,17 @@ func initGcpProjectComputeServiceNetwork(runtime *plugin.Runtime, args map[strin
 		"routingMode":                           llx.StringData(routingMode),
 		"mode":                                  llx.StringData(networkMode(network)),
 		"subnetworkUrls":                        llx.ArrayData(convert.SliceAnyToInterface(network.Subnetworks), types.String),
+		"internalIpv6Range":                     llx.StringData(network.InternalIpv6Range),
+		"firewallPolicy":                        llx.StringData(network.FirewallPolicy),
+		"networkProfile":                        llx.StringData(network.NetworkProfile),
+		"additionalTags":                        llx.ArrayData(convert.SliceAnyToInterface(network.AdditionalTags), types.String),
 	})
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
-	return args, mqlNetwork.(*mqlGcpProjectComputeServiceNetwork), nil
+	mqlNet := res.(*mqlGcpProjectComputeServiceNetwork)
+	mqlNet.cachePeerings = network.Peerings
+	return mqlNet, nil
 }
 
 func (g *mqlGcpProjectComputeService) networks() ([]any, error) {
@@ -2434,34 +2563,10 @@ func (g *mqlGcpProjectComputeService) networks() ([]any, error) {
 	req := computeSvc.Networks.List(projectId)
 	if err := req.Pages(ctx, func(page *compute.NetworkList) error {
 		for _, network := range page.Items {
-			var routingMode string
-			if network.RoutingConfig != nil {
-				routingMode = network.RoutingConfig.RoutingMode
-			}
-
-			mqlNetwork, err := CreateResource(g.MqlRuntime, "gcp.project.computeService.network", map[string]*llx.RawData{
-				"id":                                    llx.StringData(strconv.FormatUint(network.Id, 10)),
-				"projectId":                             llx.StringData(projectId),
-				"name":                                  llx.StringData(network.Name),
-				"description":                           llx.StringData(network.Description),
-				"autoCreateSubnetworks":                 llx.BoolData(network.AutoCreateSubnetworks),
-				"enableUlaInternalIpv6":                 llx.BoolData(network.EnableUlaInternalIpv6),
-				"gatewayIPv4":                           llx.StringData(network.GatewayIPv4),
-				"mtu":                                   llx.IntData(network.Mtu),
-				"networkFirewallPolicyEnforcementOrder": llx.StringData(network.NetworkFirewallPolicyEnforcementOrder),
-				"created":                               llx.TimeDataPtr(parseTime(network.CreationTimestamp)),
-				"routingMode":                           llx.StringData(routingMode),
-				"mode":                                  llx.StringData(networkMode(network)),
-				"subnetworkUrls":                        llx.ArrayData(convert.SliceAnyToInterface(network.Subnetworks), types.String),
-				"internalIpv6Range":                     llx.StringData(network.InternalIpv6Range),
-				"firewallPolicy":                        llx.StringData(network.FirewallPolicy),
-				"networkProfile":                        llx.StringData(network.NetworkProfile),
-			})
+			mqlNetwork, err := newMqlComputeNetwork(g.MqlRuntime, projectId, network)
 			if err != nil {
 				return err
 			}
-			mqlNet := mqlNetwork.(*mqlGcpProjectComputeServiceNetwork)
-			mqlNet.cachePeerings = network.Peerings
 			res = append(res, mqlNetwork)
 		}
 		return nil
@@ -2616,7 +2721,30 @@ func (g *mqlGcpProjectComputeServiceSubnetwork) region() (*mqlGcpProjectComputeS
 		}
 	}
 
-	return nil, errors.New(fmt.Sprintf("region %s not found", regionName))
+	if regionName == "" {
+		g.Region.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+
+	// Subnets of an auto-mode network exist in every region, including regions
+	// that neither regions.list nor regions.get returns for this project. The
+	// subnet's region URL still names the region, so return a region carrying
+	// only that name rather than failing the field.
+	res, err := CreateResource(g.MqlRuntime, "gcp.project.computeService.region", map[string]*llx.RawData{
+		"__id":        llx.StringData("gcp.project.computeService.region/" + projectId + "/" + regionName),
+		"id":          llx.NilData,
+		"name":        llx.StringData(regionName),
+		"description": llx.NilData,
+		"status":      llx.NilData,
+		"created":     llx.NilData,
+		"quotas":      llx.NilData,
+		"deprecated":  llx.NilData,
+		"supportsPzs": llx.NilData,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlGcpProjectComputeServiceRegion), nil
 }
 
 func (g *mqlGcpProjectComputeServiceSubnetwork) network() (*mqlGcpProjectComputeServiceNetwork, error) {
@@ -3300,6 +3428,27 @@ func (g *mqlGcpProjectComputeServiceBackendServiceCdnPolicy) id() (string, error
 	return g.Id.Data, g.Id.Error
 }
 
+// paravisorTpmType returns the vTPM type of an instance's Confidential
+// Paravisor (SVSM) settings, or nil when the instance has none.
+func paravisorTpmType(cfg *compute.ConfidentialInstanceConfig) *string {
+	if cfg == nil || cfg.ConfidentialParavisorConfig == nil {
+		return nil
+	}
+	v := cfg.ConfidentialParavisorConfig.ConfidentialTpmType
+	return &v
+}
+
+// paravisorSevSnpIrqMode returns the SEV-SNP interrupt injection mode of an
+// instance's Confidential Paravisor (SVSM) settings, or nil when the instance
+// has none.
+func paravisorSevSnpIrqMode(cfg *compute.ConfidentialInstanceConfig) *string {
+	if cfg == nil || cfg.ConfidentialParavisorConfig == nil {
+		return nil
+	}
+	v := cfg.ConfidentialParavisorConfig.SevSnpIrqMode
+	return &v
+}
+
 func networkMode(n *compute.Network) string {
 	if n.IPv4Range != "" {
 		return "legacy"
@@ -3343,20 +3492,22 @@ func (g *mqlGcpProjectComputeService) addresses() ([]any, error) {
 		for _, as := range page.Items {
 			for _, a := range as.Addresses {
 				mqlA, err := CreateResource(g.MqlRuntime, "gcp.project.computeService.address", map[string]*llx.RawData{
-					"id":               llx.StringData(fmt.Sprintf("%d", a.Id)),
-					"address":          llx.StringData(a.Address),
-					"addressType":      llx.StringData(a.AddressType),
-					"created":          llx.TimeDataPtr(parseTime(a.CreationTimestamp)),
-					"description":      llx.StringData(a.Description),
-					"ipVersion":        llx.StringData(a.IpVersion),
-					"ipv6EndpointType": llx.StringData(a.Ipv6EndpointType),
-					"name":             llx.StringData(a.Name),
-					"labels":           llx.MapData(convert.MapToInterfaceMap(a.Labels), types.String),
-					"networkTier":      llx.StringData(a.NetworkTier),
-					"prefixLength":     llx.IntData(a.PrefixLength),
-					"purpose":          llx.StringData(a.Purpose),
-					"status":           llx.StringData(a.Status),
-					"resourceUrls":     llx.ArrayData(convert.SliceAnyToInterface(a.Users), types.String),
+					"id":                llx.StringData(fmt.Sprintf("%d", a.Id)),
+					"address":           llx.StringData(a.Address),
+					"addressType":       llx.StringData(a.AddressType),
+					"created":           llx.TimeDataPtr(parseTime(a.CreationTimestamp)),
+					"description":       llx.StringData(a.Description),
+					"ipVersion":         llx.StringData(a.IpVersion),
+					"ipv6EndpointType":  llx.StringData(a.Ipv6EndpointType),
+					"name":              llx.StringData(a.Name),
+					"labels":            llx.MapData(convert.MapToInterfaceMap(a.Labels), types.String),
+					"networkTier":       llx.StringData(a.NetworkTier),
+					"prefixLength":      llx.IntData(a.PrefixLength),
+					"purpose":           llx.StringData(a.Purpose),
+					"status":            llx.StringData(a.Status),
+					"resourceUrls":      llx.ArrayData(convert.SliceAnyToInterface(a.Users), types.String),
+					"networkAttachment": llx.StringData(a.NetworkAttachment),
+					"serviceClassId":    llx.StringData(a.ServiceClassId),
 				})
 				if err != nil {
 					return err
@@ -4508,19 +4659,11 @@ func (g *mqlGcpProjectComputeServiceSnapshot) iamPolicy() ([]any, error) {
 }
 
 func (g *mqlGcpProjectComputeServiceSnapshot) public() (bool, error) {
-	bindings := g.GetIamPolicy()
-	if bindings.Error != nil {
-		return false, bindings.Error
-	}
-	return iamPolicyHasPublicMember(bindings.Data)
+	return publicFromIamPolicy(&g.Public, g.GetIamPolicy())
 }
 
 func (g *mqlGcpProjectComputeServiceImage) public() (bool, error) {
-	bindings := g.GetIamPolicy()
-	if bindings.Error != nil {
-		return false, bindings.Error
-	}
-	return iamPolicyHasPublicMember(bindings.Data)
+	return publicFromIamPolicy(&g.Public, g.GetIamPolicy())
 }
 
 var defaultComputeServiceAccountRe = regexp.MustCompile(`^\d+-compute@developer\.gserviceaccount\.com$`)
@@ -4571,6 +4714,20 @@ func (g *mqlGcpProjectComputeServiceInstance) hasFullCloudPlatformScope() (bool,
 	return false, nil
 }
 
+// guestAgentBoolKeys are the boolean metadata keys that the guest agent inside
+// the VM acts on. It parses them with Go's strconv.ParseBool and ignores a
+// value that does not parse, so "Y" or "Yes" leaves the setting off.
+var guestAgentBoolKeys = map[string]bool{
+	"block-project-ssh-keys": true,
+	"enable-oslogin":         true,
+	"enable-oslogin-2fa":     true,
+}
+
+// metadataBoolFlag reports whether a boolean metadata key is switched on.
+//
+// Compute Engine accepts TRUE, Y, Yes and 1 in any letter case, see
+// https://docs.cloud.google.com/compute/docs/metadata/setting-custom-metadata.
+// Keys that the guest agent reads accept fewer spellings (guestAgentBoolKeys).
 func metadataBoolFlag(metadata map[string]any, key string) bool {
 	v, ok := metadata[key]
 	if !ok {
@@ -4583,6 +4740,8 @@ func metadataBoolFlag(metadata map[string]any, key string) bool {
 	switch strings.ToLower(s) {
 	case "true", "1":
 		return true
+	case "y", "yes":
+		return !guestAgentBoolKeys[key]
 	}
 	return false
 }
@@ -4600,8 +4759,7 @@ func (g *mqlGcpProjectComputeServiceInstance) hasInstanceSshKeys() (bool, error)
 	if md.Error != nil {
 		return false, md.Error
 	}
-	s, _ := md.Data["ssh-keys"].(string)
-	return s != "", nil
+	return instanceMetadataSSHKeys(md.Data) != "", nil
 }
 
 func (g *mqlGcpProjectComputeServiceInstance) instanceSshKeys() ([]any, error) {
@@ -4609,8 +4767,7 @@ func (g *mqlGcpProjectComputeServiceInstance) instanceSshKeys() ([]any, error) {
 	if md.Error != nil {
 		return nil, md.Error
 	}
-	raw, _ := md.Data["ssh-keys"].(string)
-	return parseInstanceSSHKeys(raw), nil
+	return parseInstanceSSHKeys(instanceMetadataSSHKeys(md.Data)), nil
 }
 
 func (g *mqlGcpProjectComputeServiceInstance) osLoginEnabled() (bool, error) {
@@ -4657,7 +4814,13 @@ func (g *mqlGcpProjectComputeServiceInstance) projectMetadataFlag(key string) (b
 	if projectId == "" {
 		return false, nil
 	}
-	projRes, err := NewResource(g.MqlRuntime, "gcp.project", map[string]*llx.RawData{
+	return projectMetadataBoolFlag(g.MqlRuntime, projectId, key)
+}
+
+// projectMetadataBoolFlag reads a boolean key from the commonInstanceMetadata
+// of the given project.
+func projectMetadataBoolFlag(runtime *plugin.Runtime, projectId, key string) (bool, error) {
+	projRes, err := NewResource(runtime, "gcp.project", map[string]*llx.RawData{
 		"id": llx.StringData(projectId),
 	})
 	if err != nil {
@@ -4673,29 +4836,46 @@ func (g *mqlGcpProjectComputeServiceInstance) projectMetadataFlag(key string) (b
 	return metadataBoolFlag(projMd.Data, key), nil
 }
 
-func (g *mqlGcpProjectComputeService) projectMetadataFlag(key string) (bool, error) {
+// projectMetadata returns the project's commonInstanceMetadata, or nil when
+// the service has no project ID.
+func (g *mqlGcpProjectComputeService) projectMetadata() (map[string]any, error) {
 	if g.ProjectId.Error != nil {
-		return false, g.ProjectId.Error
+		return nil, g.ProjectId.Error
 	}
 	projectId := g.ProjectId.Data
 	if projectId == "" {
-		return false, nil
+		return nil, nil
 	}
 	projRes, err := NewResource(g.MqlRuntime, "gcp.project", map[string]*llx.RawData{
 		"id": llx.StringData(projectId),
 	})
 	if err != nil {
+		return nil, err
+	}
+	projMd := projRes.(*mqlGcpProject).GetCommonInstanceMetadata()
+	if projMd.Error != nil {
+		return nil, projMd.Error
+	}
+	return projMd.Data, nil
+}
+
+func (g *mqlGcpProjectComputeService) projectMetadataFlag(key string) (bool, error) {
+	md, err := g.projectMetadata()
+	if err != nil {
 		return false, err
 	}
-	proj := projRes.(*mqlGcpProject)
-	projMd := proj.GetCommonInstanceMetadata()
-	if projMd.Error != nil {
-		return false, projMd.Error
+	return metadataBoolFlag(md, key), nil
+}
+
+// projectSshKeys parses the project-wide `ssh-keys` and legacy `sshKeys`
+// metadata values, which the guest environment adds to every VM that does not
+// block project keys.
+func (g *mqlGcpProjectComputeService) projectSshKeys() ([]any, error) {
+	md, err := g.projectMetadata()
+	if err != nil {
+		return nil, err
 	}
-	if projMd.Data == nil {
-		return false, nil
-	}
-	return metadataBoolFlag(projMd.Data, key), nil
+	return parseInstanceSSHKeys(instanceMetadataSSHKeys(md)), nil
 }
 
 func (g *mqlGcpProjectComputeService) projectOsLoginEnabled() (bool, error) {

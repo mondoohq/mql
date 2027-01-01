@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package provider
@@ -47,6 +47,12 @@ func (s *Service) ParseCLI(req *plugin.ParseCLIReq) (*plugin.ParseCLIRes, error)
 
 	if token, ok := flags["token"]; ok {
 		conf.Options[connection.TokenOption] = string(token.Value)
+	}
+
+	if insecure, ok := flags["insecure"]; ok && insecure != nil {
+		if raw := insecure.RawData(); raw != nil && raw.Error == nil {
+			conf.Insecure, _ = raw.Value.(bool)
+		}
 	}
 
 	asset := inventory.Asset{

@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -53,6 +53,12 @@ type mqlGcpProjectInternal struct {
 	computeRegions       []string
 	computeZones         []string
 	computeLocationsErr  error
+	// computeProject caches the Compute Engine project record. The project's
+	// commonInstanceMetadata and the compute service's project-level defaults
+	// all come from this one projects.get call.
+	computeProjectOnce sync.Once
+	computeProject     *compute.Project
+	computeProjectErr  error
 }
 
 func initGcpProject(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
@@ -117,6 +123,7 @@ func initGcpProject(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[
 	args["parentId"] = llx.StringData(project.Parent)
 	args["state"] = llx.StringData(project.State)
 	args["createTime"] = llx.TimeDataPtr(parseTime(project.CreateTime))
+	args["updateTime"] = llx.TimeDataPtr(parseTime(project.UpdateTime))
 	args["labels"] = llx.MapData(convert.MapToInterfaceMap(project.Labels), types.String)
 	args["deleteTime"] = llx.TimeDataPtr(parseTime(project.DeleteTime))
 	args["number"] = llx.StringData(strings.TrimPrefix(project.Name, "projects/"))
@@ -178,6 +185,12 @@ func (g *mqlGcpProject) state() (string, error) {
 }
 
 func (g *mqlGcpProject) createTime() (*time.Time, error) {
+	// placeholder to convince MQL that this is an optional field
+	// should never be called since the data is initialized in init
+	return nil, errors.New("not implemented")
+}
+
+func (g *mqlGcpProject) updateTime() (*time.Time, error) {
 	// placeholder to convince MQL that this is an optional field
 	// should never be called since the data is initialized in init
 	return nil, errors.New("not implemented")
@@ -276,11 +289,7 @@ func (g *mqlGcpProject) iamPolicy() ([]any, error) {
 }
 
 func (g *mqlGcpProject) hasPublicIamBinding() (bool, error) {
-	bindings := g.GetIamPolicy()
-	if bindings.Error != nil {
-		return false, bindings.Error
-	}
-	return iamPolicyHasPublicMember(bindings.Data)
+	return publicFromIamPolicy(&g.HasPublicIamBinding, g.GetIamPolicy())
 }
 
 func (g *mqlGcpProject) primitiveRoleBindings() ([]any, error) {
@@ -372,27 +381,39 @@ func (g *mqlGcpProject) auditConfig() ([]any, error) {
 	return extractAuditConfigs(g.MqlRuntime, fmt.Sprintf("projects/%s", projectId), policy.AuditConfigs)
 }
 
-func (g *mqlGcpProject) commonInstanceMetadata() (map[string]any, error) {
+// fetchComputeProject returns the Compute Engine record of the project, read
+// once per project. It carries the common instance metadata and the
+// project-level Compute Engine defaults.
+func (g *mqlGcpProject) fetchComputeProject() (*compute.Project, error) {
 	if g.Id.Error != nil {
 		return nil, g.Id.Error
 	}
 	projectId := g.Id.Data
 
-	conn := g.MqlRuntime.Connection.(*connection.GcpConnection)
+	g.computeProjectOnce.Do(func() {
+		conn := g.MqlRuntime.Connection.(*connection.GcpConnection)
 
-	client, err := conn.Client(cloudresourcemanager.CloudPlatformReadOnlyScope, iam.CloudPlatformScope, compute.CloudPlatformScope)
-	if err != nil {
-		return nil, err
-	}
+		client, err := conn.Client(cloudresourcemanager.CloudPlatformReadOnlyScope, iam.CloudPlatformScope, compute.CloudPlatformScope)
+		if err != nil {
+			g.computeProjectErr = err
+			return
+		}
 
-	ctx := context.Background()
+		ctx := context.Background()
 
-	computeSvc, err := compute.NewService(ctx, option.WithHTTPClient(client))
-	if err != nil {
-		return nil, err
-	}
+		computeSvc, err := compute.NewService(ctx, option.WithHTTPClient(client))
+		if err != nil {
+			g.computeProjectErr = err
+			return
+		}
 
-	p, err := computeSvc.Projects.Get(projectId).Do()
+		g.computeProject, g.computeProjectErr = computeSvc.Projects.Get(projectId).Do()
+	})
+	return g.computeProject, g.computeProjectErr
+}
+
+func (g *mqlGcpProject) commonInstanceMetadata() (map[string]any, error) {
+	p, err := g.fetchComputeProject()
 	if err != nil {
 		return nil, err
 	}

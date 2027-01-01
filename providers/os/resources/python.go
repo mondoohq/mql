@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -29,14 +29,16 @@ import (
 	"go.mondoo.com/mql/types"
 )
 
-// defaultPythonPaths lists the directories that *contain* a site-packages or
-// dist-packages directory; collectPythonPackagesInPaths appends those names.
+// unixPythonPaths and windowsPythonPaths list the directories that *contain* a
+// site-packages, dist-packages or vendor-packages directory;
+// collectPythonPackagesInPaths appends those names (see pythonPackageDirs).
+// pythonSearchPaths picks the list for the scanned asset.
 //
-// These are glob patterns evaluated by afero.Glob, which supports "*" but not
+// These are glob patterns evaluated by fsutil.Glob, which supports "*" but not
 // "**", so every directory level has to be spelled out. Note that, unlike shell
 // globbing, "*" here does match dot-directories, so "/app/*/lib/python*" picks
 // up "/app/.venv/lib/python3.13".
-var defaultPythonPaths = []string{
+var unixPythonPaths = []string{
 	// Linux
 	"/usr/local/lib/python*",
 	"/usr/local/lib64/python*",
@@ -73,7 +75,16 @@ var defaultPythonPaths = []string{
 	"/root/.virtualenvs/*/lib/python*",
 	"/home/*/*/lib/python*",
 	"/home/*/.virtualenvs/*/lib/python*",
-	// Windows
+	// macOS
+	"/opt/homebrew/lib/python*",
+	"/System/Library/Frameworks/Python.framework/Versions/*/lib/python*",
+	// we use 3.x to exclude the macOS 'Current' symlink
+	"/Library/Developer/CommandLineTools/Library/Frameworks/Python3.framework/Versions/3.*/lib/python*",
+	"/Users/*/*/lib/python*",
+	"/Users/*/.virtualenvs/*/lib/python*",
+}
+
+var windowsPythonPaths = []string{
 	"C:\\Python*\\Lib",
 	"C:\\Program Files\\Python*\\Lib",
 	// per-user installs across all profiles
@@ -83,13 +94,17 @@ var defaultPythonPaths = []string{
 	"C:\\.venv\\Lib",
 	"C:\\Users\\*\\.venv\\Lib",
 	"C:\\Users\\*\\*\\.venv\\Lib",
-	// macOS
-	"/opt/homebrew/lib/python*",
-	"/System/Library/Frameworks/Python.framework/Versions/*/lib/python*",
-	// we use 3.x to exclude the macOS 'Current' symlink
-	"/Library/Developer/CommandLineTools/Library/Frameworks/Python3.framework/Versions/3.*/lib/python*",
-	"/Users/*/*/lib/python*",
-	"/Users/*/.virtualenvs/*/lib/python*",
+}
+
+// pythonSearchPaths returns the default search paths for the scanned asset.
+// The Unix paths must not be searched on Windows: the target resolves
+// /Users/*/*/lib/python* to C:\Users and lists every profile directory, one
+// round trip each over WinRM, without ever finding a package.
+func pythonSearchPaths(windows bool) []string {
+	if windows {
+		return windowsPythonPaths
+	}
+	return unixPythonPaths
 }
 
 func initPython(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
@@ -192,7 +207,7 @@ func (r *mqlPython) getAllPackages() ([]python.PackageDetails, error) {
 
 		return allResults, nil
 	} else {
-		return collectPythonPackagesInPaths(r.MqlRuntime, fs, defaultPythonPaths)
+		return collectPythonPackagesInPaths(r.MqlRuntime, fs, pythonSearchPaths(isWindowsAsset(conn)))
 	}
 }
 
@@ -220,6 +235,13 @@ func pythonPackageDetailsWithDependenciesToResource(
 	return r, nil
 }
 
+// pythonPackageDirs are the package directories of an interpreter's lib
+// directory: site-packages, Debian's dist-packages, and vendor-packages, where
+// Oracle Solaris IPS installs the python packages it ships
+// (/usr/lib/python3.11/vendor-packages, added to sys.path by a .pth file in
+// site-packages).
+var pythonPackageDirs = []string{"site-packages", "dist-packages", "vendor-packages"}
+
 func collectPythonPackagesInPaths(runtime *plugin.Runtime, fs afero.Fs, paths []string) ([]python.PackageDetails, error) {
 	allResults := []python.PackageDetails{}
 
@@ -229,34 +251,107 @@ func collectPythonPackagesInPaths(runtime *plugin.Runtime, fs afero.Fs, paths []
 	// is reported that many times, which inflates the inventory and emits one
 	// duplicate SBOM entry and vulnerability finding per extra match.
 	seen := map[string]struct{}{}
+	var dirs []string
+	afs := &afero.Afero{Fs: fs}
 
 	err := fsutil.WalkGlob(fs, paths, func(fs afero.Fs, walkPath string) error {
 		log.Debug().Str("filepath", walkPath).Msg("found matching python path")
-		packageDirs := []string{"site-packages", "dist-packages"}
-		for _, packageDir := range packageDirs {
+		for _, packageDir := range pythonPackageDirs {
 			pythonPackageDir := filepath.Join(walkPath, packageDir)
 			if _, ok := seen[pythonPackageDir]; ok {
 				continue
 			}
 			seen[pythonPackageDir] = struct{}{}
-
-			results, err := collectPythonPackages(runtime, fs, pythonPackageDir)
-			if err != nil {
-				// Skip this directory rather than abandoning the whole search.
-				// The default paths are broad globs, so a single match that is
-				// unreadable, or is a file rather than a directory, must not
-				// cost us every other venv on the system.
-				log.Debug().Err(err).Str("dir", pythonPackageDir).Msg("skipping unreadable python package directory")
+			if ok, err := afs.DirExists(pythonPackageDir); err == nil && !ok {
 				continue
 			}
-			allResults = append(allResults, results...)
+			dirs = append(dirs, pythonPackageDir)
 		}
 		return nil
 	})
 	if err != nil {
 		return nil, err
 	}
+
+	for _, pythonPackageDir := range dedupePythonDirs(dirs, resolvePythonDirs(runtime, fs, dirs)) {
+		results, err := collectPythonPackages(runtime, fs, pythonPackageDir)
+		if err != nil {
+			// Skip this directory rather than abandoning the whole search.
+			// The default paths are broad globs, so a single match that is
+			// unreadable, or is a file rather than a directory, must not
+			// cost us every other venv on the system.
+			log.Debug().Err(err).Str("dir", pythonPackageDir).Msg("skipping unreadable python package directory")
+			continue
+		}
+		allResults = append(allResults, results...)
+	}
 	return allResults, nil
+}
+
+// resolvePythonDirs maps each directory to its real path once every symlink
+// is followed. A filesystem that can read links is walked directly;
+// otherwise (SSH, sudo) one shell loop asks `cd <dir> && pwd -P` for all of
+// them, which, unlike readlink -f, every unix has (AIX has no readlink). A
+// directory that cannot be resolved is left out and keeps its own name.
+func resolvePythonDirs(runtime *plugin.Runtime, fs afero.Fs, dirs []string) map[string]string {
+	real := make(map[string]string, len(dirs))
+	if len(dirs) == 0 {
+		return real
+	}
+	if lr, ok := fs.(afero.LinkReader); ok {
+		for _, p := range dirs {
+			if r, err := resolveSymlinks(lr, p); err == nil {
+				real[p] = r
+			}
+		}
+		return real
+	}
+	if runtime == nil {
+		return real
+	}
+	conn, ok := runtime.Connection.(shared.Connection)
+	if !ok || !conn.Capabilities().Has(shared.Capability_RunCommand) {
+		return real
+	}
+	res, err := runPathLoop(conn, dirs, `cd "$p" 2>/dev/null && pwd -P`)
+	if err != nil {
+		return real
+	}
+	return res
+}
+
+// dedupePythonDirs keeps one name per package directory, in the order
+// found. AIX links /usr/lib/python2.7 to /opt/freeware/lib/python2.7, and
+// the default paths match both, which listed every package twice. Of the
+// names of one directory, its real path wins when it is among them, so a
+// package keeps the path its OS package owns; otherwise the first name
+// found does.
+func dedupePythonDirs(dirs []string, real map[string]string) []string {
+	key := func(p string) string {
+		if r, ok := real[p]; ok && r != "" {
+			return r
+		}
+		return p
+	}
+	chosen := map[string]string{}
+	var order []string
+	for _, p := range dirs {
+		k := key(p)
+		cur, ok := chosen[k]
+		if !ok {
+			order = append(order, k)
+			chosen[k] = p
+			continue
+		}
+		if cur != k && p == k {
+			chosen[k] = p
+		}
+	}
+	res := make([]string, 0, len(order))
+	for _, k := range order {
+		res = append(res, chosen[k])
+	}
+	return res
 }
 
 func collectPythonPackages(runtime *plugin.Runtime, fs afero.Fs, path string) ([]python.PackageDetails, error) {
@@ -504,7 +599,7 @@ type mqlPythonPackageInternal struct {
 }
 
 func (r *mqlPythonPackage) dependencies() ([]any, error) {
-	obj, err := CreateResource(r.MqlRuntime, "python", nil)
+	obj, err := NewResource(r.MqlRuntime, "python", map[string]*llx.RawData{"path": llx.StringData(r.siteDir)})
 	if err != nil {
 		return nil, err
 	}
@@ -703,13 +798,9 @@ func (r *mqlPythonPackage) pythonOwner() (string, packages.OwnerState, error) {
 	if err != nil {
 		return "", packages.OwnerUndetermined, err
 	}
-	idx := raw.(*mqlPackages).pythonOwnership()
-
-	var fs afero.Fs
-	if conn, ok := r.MqlRuntime.Connection.(shared.Connection); ok {
-		fs = conn.FileSystem()
-	}
-	owner, state := idx.Lookup(idx.LookupPaths(fs, file.Path.Data)...)
+	pkgs := raw.(*mqlPackages)
+	idx := pkgs.pythonOwnership()
+	owner, state := idx.Lookup(idx.LookupPaths(pkgs.pythonLookupFs(), file.Path.Data)...)
 	return owner, state, nil
 }
 

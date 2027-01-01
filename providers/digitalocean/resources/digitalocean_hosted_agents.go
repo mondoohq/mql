@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -240,9 +240,9 @@ func listHostedAgentTriggers(ctx context.Context, svc godo.HostedAgentTriggersSe
 }
 
 // hostedAgentTriggerArgs maps a trigger to its MQL fields. The prompt and
-// session templates, the bound session, and the webhook URL are left out:
-// they carry workload content or delivery endpoints, not configuration an
-// audit reads.
+// session templates and the webhook URL are left out: they carry workload
+// content or delivery endpoints, not configuration an audit reads. The bound
+// session is resolved by boundSession().
 func hostedAgentTriggerArgs(t *godo.HostedAgentTrigger) (map[string]*llx.RawData, error) {
 	id, err := resourceID("digitalocean.hostedAgentTrigger", t.TriggerID)
 	if err != nil {
@@ -289,6 +289,7 @@ func hostedAgentTriggerArgs(t *godo.HostedAgentTrigger) (map[string]*llx.RawData
 		"outputMode":            llx.StringData(outputMode),
 		"outputEmailConfigured": llx.BoolData(emailConfigured),
 		"outputSlackConfigured": llx.BoolData(slackConfigured),
+		"keepSessionAwake":      llx.BoolData(t.KeepSessionAwake),
 		"createdAt":             llx.TimeDataPtr(hostedAgentTime(t.CreatedAt)),
 		"updatedAt":             llx.TimeDataPtr(hostedAgentTime(t.UpdatedAt)),
 	}, nil
@@ -310,9 +311,16 @@ func (r *mqlDigitalocean) hostedAgentTriggers() ([]any, error) {
 		if err != nil {
 			return nil, err
 		}
+		res.(*mqlDigitaloceanHostedAgentTrigger).cacheBoundSessionID = triggers[i].BoundSessionID
 		out = append(out, res)
 	}
 	return out, nil
+}
+
+// mqlDigitaloceanHostedAgentTriggerInternal keeps the id of the session a
+// reuse trigger runs in, which boundSession() resolves from the listing.
+type mqlDigitaloceanHostedAgentTriggerInternal struct {
+	cacheBoundSessionID string
 }
 
 func (r *mqlDigitaloceanHostedAgentTrigger) id() (string, error) {
@@ -466,4 +474,48 @@ func (r *mqlDigitalocean) hostedAgentConnections() ([]any, error) {
 
 func (r *mqlDigitaloceanHostedAgentConnection) id() (string, error) {
 	return resourceID("digitalocean.hostedAgentConnection", r.Provider.Data, r.Id.Data)
+}
+
+// hostedAgentConfigByID resolves a hosted agent config from the team's
+// config listing, read once per scan.
+func (r *mqlDigitalocean) hostedAgentConfigByID(id string) (*mqlDigitaloceanHostedAgentConfig, error) {
+	r.hostedAgentConfigIndexOnce.Do(func() {
+		configs := r.GetHostedAgentConfigs()
+		if configs.Error != nil {
+			r.hostedAgentConfigIndexErr = configs.Error
+			return
+		}
+		idx := make(map[string]*mqlDigitaloceanHostedAgentConfig, len(configs.Data))
+		for _, c := range configs.Data {
+			mc := c.(*mqlDigitaloceanHostedAgentConfig)
+			idx[mc.Id.Data] = mc
+		}
+		r.hostedAgentConfigIndex = idx
+	})
+	if r.hostedAgentConfigIndexErr != nil {
+		return nil, r.hostedAgentConfigIndexErr
+	}
+	return r.hostedAgentConfigIndex[id], nil
+}
+
+// hostedAgentConfigRef resolves the config an id names, or null when the id
+// is empty or the listing no longer holds the config.
+func hostedAgentConfigRef(runtime *plugin.Runtime, id string, target *plugin.TValue[*mqlDigitaloceanHostedAgentConfig]) (*mqlDigitaloceanHostedAgentConfig, error) {
+	if id == "" {
+		target.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	parent, err := parentDigitalocean(runtime)
+	if err != nil {
+		return nil, err
+	}
+	c, err := parent.hostedAgentConfigByID(id)
+	if err != nil {
+		return nil, err
+	}
+	if c == nil {
+		target.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return c, nil
 }

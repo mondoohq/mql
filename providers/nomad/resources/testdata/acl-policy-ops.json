@@ -1,0 +1,3 @@
+{"Name": "ops", "Description": "Operators",
+ "Rules": "namespace \"*\" {\n  policy = \"read\"\n  capabilities = [\"alloc-exec\"]\n}\noperator {\n  policy = \"write\"\n}\n",
+ "CreateIndex": 20, "ModifyIndex": 20}

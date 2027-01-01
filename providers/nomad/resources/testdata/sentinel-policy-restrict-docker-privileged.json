@@ -1,0 +1,4 @@
+{"Name": "restrict-docker-privileged", "Description": "No privileged containers", "Scope": "submit-job",
+ "EnforcementLevel": "hard-mandatory",
+ "Policy": "main = rule { all job.task_groups as tg { all tg.tasks as t { t.config.privileged is not true } } }",
+ "CreateIndex": 300, "ModifyIndex": 300}

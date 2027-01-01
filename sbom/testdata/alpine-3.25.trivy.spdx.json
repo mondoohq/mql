@@ -1,0 +1,236 @@
+{
+  "spdxVersion": "SPDX-2.3",
+  "dataLicense": "CC0-1.0",
+  "SPDXID": "SPDXRef-DOCUMENT",
+  "name": "alpine:3",
+  "documentNamespace": "http://trivy.dev/container_image/alpine:3-fc623956-9822-4472-a0b0-49bc6c44455b",
+  "creationInfo": {
+    "creators": [
+      "Organization: aquasecurity",
+      "Tool: trivy-0.77.0"
+    ],
+    "created": "2026-12-12T01:48:16Z"
+  },
+  "packages": [
+    {
+      "name": "alpine:3",
+      "SPDXID": "SPDXRef-ContainerImage-75209a444c89ae15",
+      "downloadLocation": "NONE",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseDeclared": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:oci/alpine@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc?arch=arm64&repository_url=index.docker.io%2Flibrary%2Falpine"
+        }
+      ],
+      "primaryPackagePurpose": "CONTAINER",
+      "annotations": [
+        {
+          "annotator": "Tool: trivy-0.77.0",
+          "annotationDate": "2026-12-12T01:48:16Z",
+          "annotationType": "OTHER",
+          "comment": "DiffID: sha256:f9f9b7ca103292ac81a8ccdb82a3874cc27a33f3a46f479da289acf3af0fc871"
+        },
+        {
+          "annotator": "Tool: trivy-0.77.0",
+          "annotationDate": "2026-12-12T01:48:16Z",
+          "annotationType": "OTHER",
+          "comment": "ImageID: sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc"
+        },
+        {
+          "annotator": "Tool: trivy-0.77.0",
+          "annotationDate": "2026-12-12T01:48:16Z",
+          "annotationType": "OTHER",
+          "comment": "Reference: alpine:3"
+        },
+        {
+          "annotator": "Tool: trivy-0.77.0",
+          "annotationDate": "2026-12-12T01:48:16Z",
+          "annotationType": "OTHER",
+          "comment": "RepoDigest: alpine@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc"
+        },
+        {
+          "annotator": "Tool: trivy-0.77.0",
+          "annotationDate": "2026-12-12T01:48:16Z",
+          "annotationType": "OTHER",
+          "comment": "RepoTag: alpine:3"
+        },
+        {
+          "annotator": "Tool: trivy-0.77.0",
+          "annotationDate": "2026-12-12T01:48:16Z",
+          "annotationType": "OTHER",
+          "comment": "SchemaVersion: 2"
+        },
+        {
+          "annotator": "Tool: trivy-0.77.0",
+          "annotationDate": "2026-12-12T01:48:16Z",
+          "annotationType": "OTHER",
+          "comment": "Size: 8942080"
+        }
+      ]
+    },
+    {
+      "name": "alpine-baselayout",
+      "SPDXID": "SPDXRef-Package-882d5f4fc52f2b4",
+      "versionInfo": "3.8.0-r0",
+      "supplier": "Organization: Natanael Copa <ncopa@alpinelinux.org>",
+      "downloadLocation": "NONE",
+      "filesAnalyzed": false,
+      "checksums": [
+        {
+          "algorithm": "SHA1",
+          "checksumValue": "2b24ff8c0a51c871e30fee35dbbc7136e89ea496"
+        }
+      ],
+      "sourceInfo": "built package from: alpine-baselayout 3.8.0-r0",
+      "licenseConcluded": "GPL-2.0-only",
+      "licenseDeclared": "GPL-2.0-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:apk/alpine/alpine-baselayout@3.8.0-r0?arch=aarch64&distro=3.25.0"
+        }
+      ],
+      "primaryPackagePurpose": "LIBRARY",
+      "annotations": [
+        {
+          "annotator": "Tool: trivy-0.77.0",
+          "annotationDate": "2026-12-12T01:48:16Z",
+          "annotationType": "OTHER",
+          "comment": "LayerDiffID: sha256:f9f9b7ca103292ac81a8ccdb82a3874cc27a33f3a46f479da289acf3af0fc871"
+        },
+        {
+          "annotator": "Tool: trivy-0.77.0",
+          "annotationDate": "2026-12-12T01:48:16Z",
+          "annotationType": "OTHER",
+          "comment": "LayerDigest: sha256:9da433b04da59ef99c04cb4adb18de4b272fa6f5116efa4eb779876d95e50f39"
+        },
+        {
+          "annotator": "Tool: trivy-0.77.0",
+          "annotationDate": "2026-12-12T01:48:16Z",
+          "annotationType": "OTHER",
+          "comment": "PkgID: alpine-baselayout@3.8.0-r0"
+        },
+        {
+          "annotator": "Tool: trivy-0.77.0",
+          "annotationDate": "2026-12-12T01:48:16Z",
+          "annotationType": "OTHER",
+          "comment": "PkgType: alpine"
+        },
+        {
+          "annotator": "Tool: trivy-0.77.0",
+          "annotationDate": "2026-12-12T01:48:16Z",
+          "annotationType": "OTHER",
+          "comment": "SourcedDigest: apk-installed-db:sha1:2b24ff8c0a51c871e30fee35dbbc7136e89ea496"
+        }
+      ]
+    },
+    {
+      "name": "alpine-baselayout-data",
+      "SPDXID": "SPDXRef-Package-16fd0062863f92ed",
+      "versionInfo": "3.8.0-r0",
+      "supplier": "Organization: Natanael Copa <ncopa@alpinelinux.org>",
+      "downloadLocation": "NONE",
+      "filesAnalyzed": false,
+      "checksums": [
+        {
+          "algorithm": "SHA1",
+          "checksumValue": "1fc55f2f699184428253edbf204081e615f5f91d"
+        }
+      ],
+      "sourceInfo": "built package from: alpine-baselayout 3.8.0-r0",
+      "licenseConcluded": "GPL-2.0-only",
+      "licenseDeclared": "GPL-2.0-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:apk/alpine/alpine-baselayout-data@3.8.0-r0?arch=aarch64&distro=3.25.0"
+        }
+      ],
+      "primaryPackagePurpose": "LIBRARY",
+      "annotations": [
+        {
+          "annotator": "Tool: trivy-0.77.0",
+          "annotationDate": "2026-12-12T01:48:16Z",
+          "annotationType": "OTHER",
+          "comment": "LayerDiffID: sha256:f9f9b7ca103292ac81a8ccdb82a3874cc27a33f3a46f479da289acf3af0fc871"
+        },
+        {
+          "annotator": "Tool: trivy-0.77.0",
+          "annotationDate": "2026-12-12T01:48:16Z",
+          "annotationType": "OTHER",
+          "comment": "LayerDigest: sha256:9da433b04da59ef99c04cb4adb18de4b272fa6f5116efa4eb779876d95e50f39"
+        },
+        {
+          "annotator": "Tool: trivy-0.77.0",
+          "annotationDate": "2026-12-12T01:48:16Z",
+          "annotationType": "OTHER",
+          "comment": "PkgID: alpine-baselayout-data@3.8.0-r0"
+        },
+        {
+          "annotator": "Tool: trivy-0.77.0",
+          "annotationDate": "2026-12-12T01:48:16Z",
+          "annotationType": "OTHER",
+          "comment": "PkgType: alpine"
+        },
+        {
+          "annotator": "Tool: trivy-0.77.0",
+          "annotationDate": "2026-12-12T01:48:16Z",
+          "annotationType": "OTHER",
+          "comment": "SourcedDigest: apk-installed-db:sha1:1fc55f2f699184428253edbf204081e615f5f91d"
+        }
+      ]
+    },
+    {
+      "name": "alpine",
+      "SPDXID": "SPDXRef-OperatingSystem-4da230927bce3a2c",
+      "versionInfo": "3.25.0",
+      "downloadLocation": "NONE",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseDeclared": "NOASSERTION",
+      "primaryPackagePurpose": "OPERATING-SYSTEM",
+      "annotations": [
+        {
+          "annotator": "Tool: trivy-0.77.0",
+          "annotationDate": "2026-12-12T01:48:16Z",
+          "annotationType": "OTHER",
+          "comment": "Class: os-pkgs"
+        },
+        {
+          "annotator": "Tool: trivy-0.77.0",
+          "annotationDate": "2026-12-12T01:48:16Z",
+          "annotationType": "OTHER",
+          "comment": "Type: alpine"
+        }
+      ]
+    }
+  ],
+  "relationships": [
+    {
+      "spdxElementId": "SPDXRef-ContainerImage-75209a444c89ae15",
+      "relatedSpdxElement": "SPDXRef-OperatingSystem-4da230927bce3a2c",
+      "relationshipType": "CONTAINS"
+    },
+    {
+      "spdxElementId": "SPDXRef-DOCUMENT",
+      "relatedSpdxElement": "SPDXRef-ContainerImage-75209a444c89ae15",
+      "relationshipType": "DESCRIBES"
+    },
+    {
+      "spdxElementId": "SPDXRef-OperatingSystem-4da230927bce3a2c",
+      "relatedSpdxElement": "SPDXRef-Package-882d5f4fc52f2b4",
+      "relationshipType": "CONTAINS"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-882d5f4fc52f2b4",
+      "relatedSpdxElement": "SPDXRef-Package-16fd0062863f92ed",
+      "relationshipType": "DEPENDS_ON"
+    }
+  ]
+}

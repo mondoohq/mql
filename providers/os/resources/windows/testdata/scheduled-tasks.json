@@ -11,9 +11,11 @@
     "Source": null,
     "Date": "2023-05-01T12:00:00",
     "Principal": {
-      "UserId": "S-1-5-18",
+      "UserId": "SYSTEM",
       "GroupId": null,
       "DisplayName": null,
+      "UserSid": "S-1-5-18",
+      "GroupSid": null,
       "LogonType": "ServiceAccount",
       "RunLevel": "Highest"
     },

@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -219,7 +219,10 @@ func (g *mqlGcpProjectNetworkSecurityService) authorizationPolicies() ([]any, er
 	}
 
 	res := []any{}
-	err = nsSvc.Projects.Locations.AuthorizationPolicies.List(parent).Pages(ctx, func(page *networksecurity.ListAuthorizationPoliciesResponse) error {
+	err = nsSvc.Projects.Locations.AuthorizationPolicies.List(parent).ReturnPartialSuccess(true).Pages(ctx, func(page *networksecurity.ListAuthorizationPoliciesResponse) error {
+		for _, u := range page.Unreachable {
+			log.Warn().Str("location", u).Msg("could not list authorization policies in an unreachable location")
+		}
 		for _, p := range page.AuthorizationPolicies {
 			rules, err := convert.JsonToDictSlice(p.Rules)
 			if err != nil {
@@ -383,8 +386,7 @@ func (g *mqlGcpProjectNetworkSecurityService) clientTlsPolicies() ([]any, error)
 		return nil, err
 	}
 
-	res := []any{}
-	listPage := func(page *networksecurity.ListClientTlsPoliciesResponse) error {
+	listPage := func(res *[]any, page *networksecurity.ListClientTlsPoliciesResponse) error {
 		for _, p := range page.ClientTlsPolicies {
 			clientCertificate, err := convert.JsonToDict(p.ClientCertificate)
 			if err != nil {
@@ -407,25 +409,34 @@ func (g *mqlGcpProjectNetworkSecurityService) clientTlsPolicies() ([]any, error)
 			if err != nil {
 				return err
 			}
-			res = append(res, mqlPolicy)
+			*res = append(*res, mqlPolicy)
 		}
 		return nil
 	}
 
-	for _, location := range locations {
+	results := fanOut(locations, func(location string) ([]any, error) {
+		var res []any
 		locParent := fmt.Sprintf("projects/%s/locations/%s", g.ProjectId.Data, location)
-		if err := nsSvc.Projects.Locations.ClientTlsPolicies.List(locParent).Pages(ctx, listPage); err != nil {
+		err := nsSvc.Projects.Locations.ClientTlsPolicies.List(locParent).Pages(ctx, func(page *networksecurity.ListClientTlsPoliciesResponse) error {
+			return listPage(&res, page)
+		})
+		return res, err
+	})
+
+	res := []any{}
+	for i, r := range results {
+		if r.err != nil {
 			// One unreadable location establishes nothing about the others, and
 			// the policies already collected are real. Keep them and carry on:
 			// abandoning the walk here would report a field that is populated
 			// in most regions as empty because one region refused.
-			if isSkippable(err) {
-				log.Warn().Err(err).Str("location", location).
-					Msg("could not list client TLS policies")
-				continue
+			if !isSkippable(r.err) {
+				return nil, r.err
 			}
-			return nil, err
+			log.Warn().Err(r.err).Str("location", locations[i]).
+				Msg("could not list client TLS policies")
 		}
+		res = append(res, r.items...)
 	}
 	return res, nil
 }
@@ -475,6 +486,7 @@ func (g *mqlGcpProjectNetworkSecurityService) tlsInspectionPolicies() ([]any, er
 			if err != nil {
 				return err
 			}
+			mqlPolicy.(*mqlGcpProjectNetworkSecurityServiceTlsInspectionPolicy).cacheProjectId = g.ProjectId.Data
 			res = append(res, mqlPolicy)
 		}
 		return nil
@@ -807,4 +819,39 @@ func authorizationPolicyByRef(runtime *plugin.Runtime, ref, defaultProject strin
 // isEnabled reports whether the API is enabled on this project.
 func (g *mqlGcpProjectNetworkSecurityService) isEnabled() (bool, error) {
 	return g.resolveEnabled(g.MqlRuntime, g.ProjectId, service_networksecurity)
+}
+
+type mqlGcpProjectNetworkSecurityServiceTlsInspectionPolicyInternal struct {
+	// cacheProjectId is the ID of the project the policy was listed in.
+	cacheProjectId string
+}
+
+func (g *mqlGcpProjectNetworkSecurityServiceTlsInspectionPolicy) interceptCaPool() (*mqlGcpProjectCertificateAuthorityServiceCaPool, error) {
+	if g.CaPool.Error != nil {
+		return nil, g.CaPool.Error
+	}
+	pool, err := getCaPoolByName(g.MqlRuntime, g.CaPool.Data, g.cacheProjectId)
+	if err != nil {
+		return nil, err
+	}
+	if pool == nil {
+		g.InterceptCaPool.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return pool, nil
+}
+
+func (g *mqlGcpProjectNetworkSecurityServiceTlsInspectionPolicy) upstreamTrustConfig() (*mqlGcpProjectCertificateManagerServiceTrustConfig, error) {
+	if g.TrustConfig.Error != nil {
+		return nil, g.TrustConfig.Error
+	}
+	tc, err := trustConfigByRef(g.MqlRuntime, g.TrustConfig.Data, g.cacheProjectId)
+	if err != nil {
+		return nil, err
+	}
+	if tc == nil {
+		g.UpstreamTrustConfig.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return tc, nil
 }

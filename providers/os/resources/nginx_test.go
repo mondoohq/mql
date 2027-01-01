@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers/os/connection/shared"
 	"go.mondoo.com/mql/providers/os/resources/nginx"
 	"go.mondoo.com/mql/utils/syncx"
 )
@@ -914,4 +915,42 @@ stream {
 	assert.Equal(t, map[string]any{"Groups": "X25519MLKEM768"}, w.streamServers[0].SSLConfCommands)
 	assert.Equal(t, "secp384r1", w.streamServers[1].SSLEcdhCurve)
 	assert.Equal(t, map[string]any{"Options": "ServerPreference"}, w.streamServers[1].SSLConfCommands)
+}
+
+// Homebrew's nginx is built with --conf-path=<prefix>/etc/nginx/nginx.conf
+// and is not on the PATH of an SSH or sudo scan. Measured: nginx 1.31.8 on
+// macOS 27.2 and 26.6.2 VMs, 2026-12-05. Synthetic: a Linux host keeps its
+// default. Fails if nginxConfPath does not look in the Homebrew prefix on a
+// Mac.
+func TestNginxConfPathHomebrew(t *testing.T) {
+	rt, _ := mockRuntime(t, macosPlatform, map[string]string{"/opt/homebrew/etc/nginx/nginx.conf": "events {}\n"}, nil)
+	assert.Equal(t, "/opt/homebrew/etc/nginx/nginx.conf", nginxConfPath(rt.Connection.(shared.Connection)))
+
+	rt, _ = mockRuntime(t, debianPlatform, map[string]string{"/opt/homebrew/etc/nginx/nginx.conf": "events {}\n"}, nil)
+	assert.Equal(t, "/etc/nginx/nginx.conf", nginxConfPath(rt.Connection.(shared.Connection)))
+}
+
+// aixNginxBuild is `/opt/freeware/sbin/nginx -V` of the AIX Toolbox's nginx,
+// cut after its first modules.
+// Measured: AIX 7.3 TL4 SP2 (7300-04-02-2633), nginx 1.29.7, 2026-12-05.
+const aixNginxBuild = "nginx version: nginx/1.29.7\nbuilt by gcc 10.3.0 (GCC) \n" +
+	"configure arguments: --prefix=/opt/freeware/share/nginx --sbin-path=/opt/freeware/sbin/nginx --conf-path=/etc/nginx/nginx.conf " +
+	"--pid-path=/var/run/nginx.pid --with-http_ssl_module --with-http_v2_module --with-mail\n"
+
+// The Toolbox's nginx is not on the PATH of a scan, so `nginx -V` is not
+// found; the binary at its known path answers when the scan may run it.
+// Fails if installedNginxBuildOutput only runs nginx by bare name, or runs a
+// binary runnable refuses.
+func TestInstalledNginxBuildOutputAix(t *testing.T) {
+	rt := aixRuntime(t, nil, nil, map[string]string{"/opt/freeware/sbin/nginx -V 2>&1": aixNginxBuild})
+	conn := rt.Connection.(shared.Connection)
+	assert.Equal(t, aixNginxBuild, installedNginxBuildOutput(conn, func(string) bool { return true }))
+	assert.Empty(t, installedNginxBuildOutput(conn, func(string) bool { return false }), "a binary the scan may not run")
+
+	modules, _ := parseNginxConfigureModules(installedNginxBuildOutput(conn, func(string) bool { return true }))
+	names := []string{}
+	for _, m := range modules {
+		names = append(names, m.name)
+	}
+	assert.Contains(t, names, "http_ssl_module")
 }

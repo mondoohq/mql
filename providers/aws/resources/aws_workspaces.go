@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -345,6 +345,11 @@ type mqlAwsWorkspacesWorkspaceInternal struct {
 	cacheSubnetId     string
 	connStatusFetched bool
 	connStatusLock    sync.Mutex
+	snapshotsLock     sync.Mutex
+	snapshots         *workspaces.DescribeWorkspaceSnapshotsOutput
+	// snapshotsDenied is the refusal of the snapshots call, kept so that the
+	// second field doesn't repeat it.
+	snapshotsDenied error
 }
 
 func (a *mqlAwsWorkspacesWorkspace) id() (string, error) {

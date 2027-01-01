@@ -1,0 +1,33 @@
+{
+  "orchestrations": [
+    {
+      "id": "b02e973d-9620-4e0a-9edc-00fedf7d4694",
+      "self": "https://api.pagerduty.com/event_orchestrations/b02e973d-9620-4e0a-9edc-00fedf7d4694",
+      "name": "Shopping Cart Orchestration",
+      "description": "Send shopping cart alerts to the right services",
+      "team": {
+        "id": "PQYP5MN",
+        "type": "team_reference",
+        "self": "https://api.pagerduty.com/teams/PQYP5MN"
+      },
+      "routes": 0,
+      "created_at": "2021-11-18T16:42:01Z",
+      "created_by": {
+        "id": "P8B9WR8",
+        "self": "https://api.pagerduty.com/users/P8B9WR8",
+        "type": "user_reference"
+      },
+      "updated_at": "2021-11-18T16:42:01Z",
+      "updated_by": {
+        "id": "P8B9WR8",
+        "self": "https://api.pagerduty.com/users/P8B9WR8",
+        "type": "user_reference"
+      },
+      "version": "9co0z4b152oICsoV91_PW2.ww8ip_xap"
+    }
+  ],
+  "limit": 25,
+  "offset": 0,
+  "more": false,
+  "total": 1
+}

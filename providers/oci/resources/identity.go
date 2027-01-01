@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -70,10 +70,6 @@ func (o *mqlOciIdentity) getUsers(conn *connection.OciConnection) []*jobpool.Job
 
 		for i := range users {
 			user := users[i]
-
-			if conn.Filters.IsFilteredOutByTags(user.FreeformTags, user.DefinedTags) {
-				continue
-			}
 
 			var created *time.Time
 			if user.TimeCreated != nil {
@@ -531,10 +527,6 @@ func (o *mqlOciIdentity) policiesIn(ctx context.Context, conn *connection.OciCon
 
 		for i := range policies {
 			policy := policies[i]
-
-			if conn.Filters.IsFilteredOutByTags(policy.FreeformTags, policy.DefinedTags) {
-				continue
-			}
 
 			var created *time.Time
 			if policy.TimeCreated != nil {
@@ -1303,4 +1295,14 @@ func (o *mqlOciIdentityAuthenticationPolicy) networkSources() ([]any, error) {
 		}
 		return ns.Id.Data, "", true
 	}), nil
+}
+
+// createdBy reports the principal the Oracle-Tags.CreatedBy tag recorded.
+func (o *mqlOciIdentityUser) createdBy() (string, error) {
+	return ociCreatedByFromTags(o.GetDefinedTags(), &o.CreatedBy)
+}
+
+// createdBy reports the principal the Oracle-Tags.CreatedBy tag recorded.
+func (o *mqlOciIdentityPolicy) createdBy() (string, error) {
+	return ociCreatedByFromTags(o.GetDefinedTags(), &o.CreatedBy)
 }

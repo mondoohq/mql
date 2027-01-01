@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package config
@@ -14,10 +14,11 @@ var Config = plugin.Provider{
 	// Every kind this provider hands out as its own asset is a root (ADR 031).
 	Root:    "mssql",
 	ID:      "go.mondoo.com/mql/providers/mssql",
-	Version: "14.0.16",
+	Version: "14.2.1",
 	// Every root carries `asset`, which core owns (ADR 042).
 	Requires: []plugin.ProviderDep{
 		{ID: "go.mondoo.com/mql/providers/core", Name: "core", MinVersion: "13.0.0"},
+		{ID: "go.mondoo.com/mql/providers/network", Name: "network", MinVersion: "13.0.0"},
 	},
 	ConnectionTypes: []string{provider.DefaultConnectionType},
 	Platforms:       connection.Platforms,
@@ -110,7 +111,7 @@ Examples:
 					Long:    "auth",
 					Type:    plugin.FlagType_String,
 					Default: "sql",
-					Desc:    "Authentication mode: sql, windows, kerberos, or azure",
+					Desc:    "Authentication mode: sql, windows, or azure",
 					// Not persisted to the CLI config: cnquery's own config
 					// reserves the top-level `auth` key for an authentication
 					// map, and binding a string flag onto it makes every

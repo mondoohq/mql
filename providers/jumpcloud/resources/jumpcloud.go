@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -159,7 +159,7 @@ func (r *mqlJumpcloud) radiusServers() ([]any, error) {
 	out := make([]any, 0, len(list))
 	for _, rs := range list {
 		res, err := CreateResource(r.MqlRuntime, "jumpcloud.radiusServer", map[string]*llx.RawData{
-			"id":              llx.StringData(rs.ID),
+			"id":              llx.StringData(rs.EffectiveID()),
 			"name":            llx.StringData(rs.Name),
 			"networkSourceIp": llx.StringData(rs.NetworkSourceIP),
 			"mfa":             llx.StringData(rs.MFA),

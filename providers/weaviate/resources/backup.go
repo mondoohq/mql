@@ -1,15 +1,18 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
 
 import (
+	"errors"
+	"fmt"
+	"net/http"
 	"strings"
 	"time"
 
 	"github.com/rs/zerolog/log"
-	"github.com/weaviate/weaviate/entities/models"
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers/weaviate/connection"
 	"go.mondoo.com/mql/types"
 )
 
@@ -40,7 +43,7 @@ func backupResourceID(serverID, backend, id string) string {
 
 // backupArgs builds the fields of a backup resource from one entry of a
 // backend's backup list.
-func backupArgs(serverID, backend string, b *models.BackupListResponseItems0) map[string]*llx.RawData {
+func backupArgs(serverID, backend string, b *connection.Backup) map[string]*llx.RawData {
 	var size *float64
 	if b.Size != 0 {
 		size = &b.Size
@@ -61,6 +64,13 @@ func backupArgs(serverID, backend string, b *models.BackupListResponseItems0) ma
 	}
 }
 
+// isNotImplemented reports whether the server answered that it cannot list
+// backups. Older releases, 1.29 among them, answer 500 "not implemented".
+func isNotImplemented(err error) bool {
+	ae, ok := errors.AsType[*connection.APIError](err)
+	return ok && ae.StatusCode == http.StatusInternalServerError && strings.Contains(ae.Body, "not implemented")
+}
+
 // backups lists the backups of every enabled backup backend. A backend this
 // credential may not read is skipped, so the backups of the others still
 // report.
@@ -69,18 +79,18 @@ func (r *mqlWeaviateInstance) backups() ([]any, error) {
 	if len(backends) == 0 {
 		return []any{}, nil
 	}
-	client, err := weaviateConnection(r.MqlRuntime).Client()
-	if err != nil {
-		return nil, err
-	}
+	conn := weaviateConnection(r.MqlRuntime)
 
 	list := []any{}
 	for _, backend := range backends {
-		items, err := client.Backup().Lister().WithBackend(backend).Do(weaviateContext())
+		items, err := conn.Backups(weaviateContext(), backend)
 		if err != nil {
 			if isForbidden(err) {
 				log.Debug().Err(err).Str("backend", backend).Msg("weaviate> cannot list backups of backend")
 				continue
+			}
+			if isNotImplemented(err) {
+				return nil, llx.NotApplicable(fmt.Errorf("this Weaviate version cannot list the backups of backend %q: %w", backend, err))
 			}
 			return nil, err
 		}

@@ -392,6 +392,142 @@ gap, it does not overrule a schema.
 Reached as a member, it resolves through the runtime the chain is bound to, so
 on a cross-connected root it answers about that asset.
 
+### 5c. A resource on another asset, through the edge the source stores
+
+[ADR 030](030-asset-tree-anchored-relationships.md) lets a field of the
+resource an edge starts from return the resource the edge points at, on the
+target asset: `terraform.state.hclRootModule` is a `terraform.rootModule` on
+the configuration asset. This point is how a query crosses to it. It reuses
+the path of point 5; nothing about reaching the asset is new.
+
+**Routing is per value, so the type carries no mark.** llx already routes a
+field read per value: a resource that implements `llx.RuntimeBoundResource` is
+answered by the runtime it names (see "Resolution mechanics" below). The
+field's type comes from the schema, not from where the value lives, so an
+ordinary resource type is enough.
+
+**The engine binds the resource; the provider only names it.** The provider
+answers the field with a reference to the target resource by the type and id
+the edge stores, and does not create it in its own runtime. `providers.Runtime`
+reads every resource-valued field through one place (`watchAndUpdateCallback`).
+When the connected asset stores a traversable relationship that starts from
+the resource the field was read on (`from_resource_type`,
+`from_resource_id`) and points at the type and id of a resource in the value,
+that resource is bound to the runtime of the asset the relationship points at
+(`providers/related_resource.go`). Anything else in the value stays on this
+asset. A value that holds no resource is not looked at, and on almost every
+asset the relationships hold none that start from the resource.
+
+**The other asset is reached as for `asset<root>`, on the first read.** The
+target asset is found by the identity the relationship names it with:
+
+- **From the recording**, by MRN or platform id, connected with a `mock`
+  connection, as phase 7 does.
+- **Otherwise live**: the provider that owns the resource the relationship
+  starts from is asked how to reach the asset (`ResolveAsset`,
+  `plugin.AssetSource`), as phase 8 does for an `asset<root>` value anchored
+  on that resource.
+
+The runtime is cached on the parent, owned by it, and bounded in depth and time
+exactly like the runtimes `asset<root>` reaches; it is the same
+`connectedRuntime`, keyed by the resource the relationship starts from and the
+target asset's identity.
+
+The connect happens when a field of the resource is first read, not when the
+field that returned it is read: the bound resource names a runtime that
+connects on first use. `terraform.state.hclRootModule != null` connects
+nothing. A relationship to an asset that is neither recorded nor reachable (a
+git URL or an MRN for `--hcl-source`) still returns the resource; reading a
+field of it fails and says why. That is what reading through `hclSource` does
+in the same situation.
+
+**The resource is found on the other asset by its type and id.** A recording
+replays the resource by its id. A live provider has usually not created it: on
+the configuration asset nothing listed the root modules yet. So
+`plugin.Runtime` gains an optional hook,
+
+```go
+// FindResource returns the resource of the given type and id, or nil
+// and no error when this runtime has no such resource.
+FindResource func(runtime *Runtime, name string, id string) (Resource, error)
+```
+
+which `plugin.Service.GetData` asks when a resource is not in the runtime's
+cache, and which caches what it returns. A provider sets it for the resources
+other assets can name by id; the terraform provider finds
+`terraform.rootModule` by building the root modules the way
+`terraform.rootModules` does. It is asked before the existing search of the
+provider's other runtimes, because a resource with the same id there can
+belong to another asset (two configurations each have a
+`terraform.rootModule/.`).
+
+**`asset<root>` reads the source's record first.** ADR 030 says a reader takes
+the source's edge when there is one. Resolving an `asset<root>` value whose
+anchor is the resource a relationship of this asset starts from follows that
+relationship (`runtimeForAnchor`), and shares the runtime with the resources
+it points at, so `hclSource` and `hclRootModule` of one state reach one
+configuration runtime. Several relationships from that resource to different
+assets are ambiguous and are not followed. Without a usable record on the
+source, resolution is unchanged: the record on the discovered asset, then the
+provider.
+
+**A foreign runtime's binding is kept.** llx binds every resource a foreign
+runtime returns to that runtime, so a chain that crossed into another asset
+stays there. A resource that runtime already bound to a third asset keeps its
+binding, so a chain can cross more than one asset.
+
+**The inverse: the provider asks, the runtime answers.** An inverse field
+(ADR 030) lists the resources of a source type, on other assets, whose edge
+points at the resource the field is read on. Its provider says so in the
+field's implementation, `plugin.RelatedSources(&r.States, "terraform.state")`,
+and the runtime answers it. The answer has to come from the runtime, and the
+request has to come back from the provider as the field's answer rather than
+as a call the provider makes:
+
+- The records are on the source assets. Only `providers.Runtime` can reach
+  them.
+- A resource crosses the plugin boundary as a type and an id. Its binding to
+  another asset's runtime is a Go value in the host and cannot cross it. So a
+  provider that asked the host for the sources over a callback, and returned
+  them as its field's value, would hand back resources the host can no longer
+  place, and every `terraform.state` has the id `terraform.state`, so the
+  host could not tell them apart again.
+
+So the field answers with a request instead of data. `DataRes` carries it as
+`related_sources`, the source type, with null data. Inside the provider the
+request is the field's error value, the way `llx.Partial` carries coverage
+gaps (ADR 046 §8): code in the provider that reads the field
+learns that it cannot know the answer. `TValue.ToDataRes` turns it into the
+`DataRes`. A host that predates it reads null.
+
+`providers.Runtime` reads every field through `fieldContext`. When the answer
+is a request, the field's schema type must be a list of the type the request
+names, or the field fails; the runtime then answers from the records it can
+reach (`relatedSources` in `providers/related_resource.go`):
+
+- **The assets that reached this one.** A runtime connected through a
+  relationship or an `asset<root>` value remembers the runtime that reached it
+  (`resolvedFrom`). `terraform.state.hclRootModule.states` lists that state,
+  answered by that runtime, which is connected already.
+- **The assets of the recording.** Each one is connected to its recorded data
+  on the first read of a field of its resource, through the same
+  `connectedRuntime`.
+
+It answers null where neither holds another asset (no runtime reached this
+one, and the recording holds at most this asset), an empty list where they do
+and no record points here, and the list otherwise, each resource bound to its
+asset's runtime. The answer is neither recorded nor cached as this asset's
+data: in a recording it would read as resources of this asset, and it depends
+on what is reachable, which can grow during a run. The provider keeps the
+request like any field value, so reading the field again costs one plugin
+call and no work in the provider.
+
+A read that cannot bind, such as another provider reading the field through
+`ProviderCallback.GetData`, gets null.
+
+Only records the query can reach are read. The coordinator's runtimes across
+the process are not searched: a process can serve unrelated scans.
+
 ### 6. Top-level `_` is the connected asset's root
 
 Inside a block, `_` already names the block's binding (`mqlc/mqlc.go:1492`). At the
@@ -666,6 +802,11 @@ itself `asset<…>` resolves through the *target* runtime's own resolver.
    The imperative entry point for Go callers is `Runtime.RuntimeForAsset`, the
    same implementation the anchor path uses with the anchor step replaced by a
    caller-supplied asset. **Landed.**
+
+   A field that returns a *resource* on another asset, rather than its root,
+   reaches it over this same path through the relationship stored on the
+   source asset (point 5c). First used by `terraform.state.hclRootModule` and
+   `terraform.plan.hclRootModule`.
 9. **Namespace migration + other providers.** Roots for the remaining providers,
    `os`'s deprecated fields removed in v15, global names retired, `RootedNamespace`
    becomes the default.
@@ -701,6 +842,14 @@ they land with the resolution they guard, in phase 7.
 - Reconciles with ADR 030: the anchor is the identity for both correlation and
   recording lookup; the type carries the root, so the value keeps the shape ADR 030
   chose and stays secret-free.
+- Replaying a recorded target needs that provider's `MockConnect`. The
+  terraform provider has none yet, so a recorded configuration asset is not
+  reachable through `hclSource` or `hclRootModule` today; the mechanism reads
+  the recording, and the provider is the gap. The same holds for a recorded
+  state reached through `terraform.rootModule.states`.
+- The plugin protocol grows by one field, `DataRes.related_sources`, and the
+  SDK by `plugin.RelatedSources`. A provider that does not call it sends
+  nothing new.
 
 ## Alternatives considered
 
@@ -717,6 +866,23 @@ they land with the resolution they guard, in phase 7.
   would have to be both the union receiver and the universal base, which is the
   ambiguity the taxonomy removes. `os.base` is the base, `os.any` the receiver, and
   bare `os` holds nothing.
+- **A new plugin RPC to fetch a resource on another asset by id** (point 5c).
+  Rejected for an optional hook in the existing `GetData` path, which every
+  provider already serves.
+- **Connect when the field that returns a resource on another asset is read**
+  (point 5c). Rejected: it connects for a null check, and an unreachable target
+  would fail the field instead of the read.
+- **A provider-to-host callback that returns the sources of an inverse field**
+  (point 5c). Rejected: the provider would return them as its field's value,
+  and a resource crosses the plugin boundary as a type and an id, without the
+  binding to its asset. The field answers with a request the runtime fulfils.
+- **The runtime answers any field typed as a list of a resource type from the
+  edges that point here**, without the provider (point 5c). Rejected: one type
+  is used across call chains that mean different things, so a type rule is
+  not stable. The provider decides per field.
+- **Search every runtime of the coordinator for the sources of an inverse
+  field** (point 5c). Rejected: a process can serve unrelated scans, and the
+  inverse reads only records the query can reach.
 
 ## Resolved (from review)
 

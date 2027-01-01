@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -123,8 +123,20 @@ func (a *mqlAzureSubscriptionStorageServiceAccount) id() (string, error) {
 	return a.Id.Data, nil
 }
 
+// roleAssignments lists the role assignments ARM reports for the storage account scope.
+// See roleAssignmentsForScope for what that covers.
+func (a *mqlAzureSubscriptionStorageServiceAccount) roleAssignments() ([]any, error) {
+	return roleAssignmentsForScope(a.MqlRuntime, a.Id.Data, &a.RoleAssignments)
+}
+
 func (a *mqlAzureSubscriptionStorageServiceAccountContainer) id() (string, error) {
 	return a.Id.Data, nil
+}
+
+// roleAssignments lists the role assignments ARM reports for the container scope.
+// See roleAssignmentsForScope for what that covers.
+func (a *mqlAzureSubscriptionStorageServiceAccountContainer) roleAssignments() ([]any, error) {
+	return roleAssignmentsForScope(a.MqlRuntime, a.Id.Data, &a.RoleAssignments)
 }
 
 type mqlAzureSubscriptionStorageServiceAccountContainerInternal struct {
@@ -135,6 +147,48 @@ type mqlAzureSubscriptionStorageServiceAccountContainerInternal struct {
 
 func (a *mqlAzureSubscriptionStorageServiceAccountContainer) systemMetadata() (*mqlAzureSubscriptionSystemData, error) {
 	return systemMetadataFromRaw(a.MqlRuntime, a.Id.Data, a.cacheSystemData, &a.SystemMetadata)
+}
+
+// storageAccountIDOfContainer returns the ARM ID of the storage account a blob
+// container ID sits under: everything before its blobServices segment. Empty
+// when the ID names no blob service.
+func storageAccountIDOfContainer(containerID string) string {
+	i := strings.Index(strings.ToLower(containerID), "/blobservices/")
+	if i <= 0 {
+		return ""
+	}
+	return containerID[:i]
+}
+
+func (a *mqlAzureSubscriptionStorageServiceAccountContainer) storageAccount() (*mqlAzureSubscriptionStorageServiceAccount, error) {
+	accountID := storageAccountIDOfContainer(a.Id.Data)
+	if accountID == "" {
+		a.StorageAccount.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	conn, ok := a.MqlRuntime.Connection.(*connection.AzureConnection)
+	if !ok {
+		return nil, errors.New("invalid connection provided, it is not an Azure connection")
+	}
+	svc, err := NewResource(a.MqlRuntime, "azure.subscription.storageService", map[string]*llx.RawData{
+		"subscriptionId": llx.StringData(conn.SubId()),
+	})
+	if err != nil {
+		return nil, err
+	}
+	accounts := svc.(*mqlAzureSubscriptionStorageService).GetAccounts()
+	if accounts.Error != nil {
+		return nil, accounts.Error
+	}
+	// ARM IDs are case-insensitive, and a container ID may spell the account
+	// path differently from the account's own record.
+	for _, entry := range accounts.Data {
+		if acc, ok := entry.(*mqlAzureSubscriptionStorageServiceAccount); ok && strings.EqualFold(acc.Id.Data, accountID) {
+			return acc, nil
+		}
+	}
+	a.StorageAccount.State = plugin.StateIsSet | plugin.StateIsNull
+	return nil, nil
 }
 
 func (a *mqlAzureSubscriptionStorageServiceAccountDataProtection) id() (string, error) {
@@ -193,7 +247,7 @@ func (a *mqlAzureSubscriptionStorageService) accounts() ([]any, error) {
 		}
 	}
 
-	return keepTagMatches(a.MqlRuntime, res), nil
+	return res, nil
 }
 
 func (a *mqlAzureSubscriptionStorageServiceAccount) containers() ([]any, error) {
@@ -265,8 +319,14 @@ func (a *mqlAzureSubscriptionStorageServiceAccount) containers() ([]any, error) 
 			name := *container.Name
 			g.Go(func() error {
 				detail, err := client.Get(gctx, resourceID.ResourceGroup, account, name, nil)
-				if err == nil && detail.BlobContainer.ContainerProperties != nil {
-					detailedProps[i] = detail.BlobContainer.ContainerProperties
+				if err != nil {
+					// The listed record still says that a policy or hold exists.
+					// Its details are reported as null.
+					log.Warn().Err(err).Str("container", name).Msg("could not read the immutability details of the storage container")
+					return nil
+				}
+				if detail.ContainerProperties != nil {
+					detailedProps[i] = detail.ContainerProperties
 				}
 				return nil
 			})
@@ -288,6 +348,7 @@ func (a *mqlAzureSubscriptionStorageServiceAccount) containers() ([]any, error) 
 			if err != nil {
 				return nil, err
 			}
+			immutability := newContainerImmutability(containerProps)
 
 			var publicAccess string
 			var hasImmutabilityPolicy, hasLegalHold bool
@@ -298,11 +359,7 @@ func (a *mqlAzureSubscriptionStorageServiceAccount) containers() ([]any, error) 
 			var deleted *bool
 			var deletedTime, lastModifiedTime *time.Time
 			var remainingRetentionDays *int32
-			var immutabilityPolicyState string
-			var immutabilityPeriodInDays int64
-			var immutabilityAllowProtectedAppendWrites, immutabilityAllowProtectedAppendWritesAll bool
 			var objectLevelImmutabilityEnabled bool
-			var legalHoldTags []any
 			metadata := map[string]any{}
 			if containerProps != nil {
 				if containerProps.PublicAccess != nil {
@@ -336,46 +393,8 @@ func (a *mqlAzureSubscriptionStorageServiceAccount) containers() ([]any, error) 
 						metadata[k] = *v
 					}
 				}
-				if ip := containerProps.ImmutabilityPolicy; ip != nil && ip.Properties != nil {
-					if ip.Properties.State != nil {
-						immutabilityPolicyState = string(*ip.Properties.State)
-					}
-					if ip.Properties.ImmutabilityPeriodSinceCreationInDays != nil {
-						immutabilityPeriodInDays = int64(*ip.Properties.ImmutabilityPeriodSinceCreationInDays)
-					}
-					if ip.Properties.AllowProtectedAppendWrites != nil {
-						immutabilityAllowProtectedAppendWrites = *ip.Properties.AllowProtectedAppendWrites
-					}
-					if ip.Properties.AllowProtectedAppendWritesAll != nil {
-						immutabilityAllowProtectedAppendWritesAll = *ip.Properties.AllowProtectedAppendWritesAll
-					}
-				}
 				if isv := containerProps.ImmutableStorageWithVersioning; isv != nil && isv.Enabled != nil {
 					objectLevelImmutabilityEnabled = *isv.Enabled
-				}
-				if lh := containerProps.LegalHold; lh != nil {
-					for _, tag := range lh.Tags {
-						if tag == nil {
-							continue
-						}
-						entry := map[string]any{}
-						if tag.Tag != nil {
-							entry["tag"] = *tag.Tag
-						}
-						if tag.ObjectIdentifier != nil {
-							entry["objectIdentifier"] = *tag.ObjectIdentifier
-						}
-						if tag.TenantID != nil {
-							entry["tenantId"] = *tag.TenantID
-						}
-						if tag.Upn != nil {
-							entry["upn"] = *tag.Upn
-						}
-						if tag.Timestamp != nil {
-							entry["timestamp"] = tag.Timestamp.Format(time.RFC3339)
-						}
-						legalHoldTags = append(legalHoldTags, entry)
-					}
 				}
 			}
 
@@ -389,12 +408,12 @@ func (a *mqlAzureSubscriptionStorageServiceAccount) containers() ([]any, error) 
 					"publicAccess":             llx.StringData(publicAccess),
 					"hasImmutabilityPolicy":    llx.BoolData(hasImmutabilityPolicy),
 					"hasLegalHold":             llx.BoolData(hasLegalHold),
-					"immutabilityPolicyState":  llx.StringData(immutabilityPolicyState),
-					"immutabilityPeriodInDays": llx.IntData(immutabilityPeriodInDays),
-					"immutabilityPolicyAllowProtectedAppendWrites":    llx.BoolData(immutabilityAllowProtectedAppendWrites),
-					"immutabilityPolicyAllowProtectedAppendWritesAll": llx.BoolData(immutabilityAllowProtectedAppendWritesAll),
+					"immutabilityPolicyState":  llx.StringDataPtr(immutability.state),
+					"immutabilityPeriodInDays": llx.IntDataPtr(immutability.periodDays),
+					"immutabilityPolicyAllowProtectedAppendWrites":    llx.BoolDataPtr(immutability.allowAppendWrites),
+					"immutabilityPolicyAllowProtectedAppendWritesAll": llx.BoolDataPtr(immutability.allowAppendWritesAll),
 					"objectLevelImmutabilityEnabled":                  llx.BoolData(objectLevelImmutabilityEnabled),
-					"legalHoldTags":                                   llx.ArrayData(legalHoldTags, types.Dict),
+					"legalHoldTags":                                   containerLegalHoldTags(containerProps),
 					"defaultEncryptionScope":                          llx.StringData(defaultEncryptionScope),
 					"denyEncryptionScopeOverride":                     llx.BoolData(denyEncryptionScopeOverride),
 					"metadata":                                        llx.MapData(metadata, types.String),
@@ -426,6 +445,78 @@ func (a *mqlAzureSubscriptionStorageServiceAccount) containers() ([]any, error) 
 	return res, nil
 }
 
+// containerImmutability holds the settings of a container's immutability policy.
+// A nil value was not reported.
+type containerImmutability struct {
+	state                *string
+	periodDays           *int32
+	allowAppendWrites    *bool
+	allowAppendWritesAll *bool
+}
+
+// newContainerImmutability reads the immutability policy out of a container
+// record. The listing says whether a container has a policy but not what it
+// contains, so a record that has one without its settings is a container whose
+// detail read failed. Its settings are nil: 0 days and an empty state would
+// claim there is no policy. A container without a policy keeps those values.
+func newContainerImmutability(props *storage.ContainerProperties) containerImmutability {
+	if props != nil {
+		if ip := props.ImmutabilityPolicy; ip != nil && ip.Properties != nil {
+			return containerImmutability{
+				state:                stringEnumPtr(ip.Properties.State),
+				periodDays:           ip.Properties.ImmutabilityPeriodSinceCreationInDays,
+				allowAppendWrites:    new(convert.ToValue(ip.Properties.AllowProtectedAppendWrites)),
+				allowAppendWritesAll: new(convert.ToValue(ip.Properties.AllowProtectedAppendWritesAll)),
+			}
+		}
+		if convert.ToValue(props.HasImmutabilityPolicy) {
+			return containerImmutability{}
+		}
+	}
+	return containerImmutability{
+		state:                new(""),
+		periodDays:           new(int32(0)),
+		allowAppendWrites:    new(false),
+		allowAppendWritesAll: new(false),
+	}
+}
+
+// containerLegalHoldTags reads the legal hold tags out of a container record.
+// A legal hold always has a tag, so a record with a hold and no tags is a
+// container whose detail read failed, and the tags are null.
+func containerLegalHoldTags(props *storage.ContainerProperties) *llx.RawData {
+	tags := []any{}
+	if props == nil {
+		return llx.ArrayData(tags, types.Dict)
+	}
+	for _, tag := range orZero(props.LegalHold).Tags {
+		if tag == nil {
+			continue
+		}
+		entry := map[string]any{}
+		if tag.Tag != nil {
+			entry["tag"] = *tag.Tag
+		}
+		if tag.ObjectIdentifier != nil {
+			entry["objectIdentifier"] = *tag.ObjectIdentifier
+		}
+		if tag.TenantID != nil {
+			entry["tenantId"] = *tag.TenantID
+		}
+		if tag.Upn != nil {
+			entry["upn"] = *tag.Upn
+		}
+		if tag.Timestamp != nil {
+			entry["timestamp"] = tag.Timestamp.Format(time.RFC3339)
+		}
+		tags = append(tags, entry)
+	}
+	if len(tags) == 0 && convert.ToValue(props.HasLegalHold) {
+		return llx.NilData
+	}
+	return llx.ArrayData(tags, types.Dict)
+}
+
 func (a *mqlAzureSubscriptionStorageServiceAccount) queueProperties() (*mqlAzureSubscriptionStorageServiceAccountServiceProperties, error) {
 	props, err := a.getServiceStorageProperties("queue")
 	if err != nil {
@@ -441,6 +532,46 @@ func (a *mqlAzureSubscriptionStorageServiceAccount) diagnosticSettings() ([]any,
 		return nil, errors.New("invalid connection provided, it is not an Azure connection")
 	}
 	return getDiagnosticSettings(a.Id.Data, a.MqlRuntime, conn)
+}
+
+// storageServiceResourceID returns the ARM ID of one service of a storage
+// account, which is the resource its Azure Monitor resource logs are
+// configured on. service is the ARM collection name: blobServices,
+// queueServices, tableServices, or fileServices. Every account has exactly one
+// instance of each, named default.
+func storageServiceResourceID(accountID, service string) string {
+	return strings.TrimRight(accountID, "/") + "/" + service + "/default"
+}
+
+// serviceDiagnosticSettings lists the diagnostic settings of one service of
+// the account. A refused read is returned as the error it is, as for the
+// account's own diagnosticSettings: an empty list would claim the service has
+// no setting.
+func (a *mqlAzureSubscriptionStorageServiceAccount) serviceDiagnosticSettings(service string) ([]any, error) {
+	if a.Id.Error != nil {
+		return nil, a.Id.Error
+	}
+	conn, ok := a.MqlRuntime.Connection.(*connection.AzureConnection)
+	if !ok {
+		return nil, errors.New("invalid connection provided, it is not an Azure connection")
+	}
+	return getDiagnosticSettings(storageServiceResourceID(a.Id.Data, service), a.MqlRuntime, conn)
+}
+
+func (a *mqlAzureSubscriptionStorageServiceAccount) blobDiagnosticSettings() ([]any, error) {
+	return a.serviceDiagnosticSettings("blobServices")
+}
+
+func (a *mqlAzureSubscriptionStorageServiceAccount) queueDiagnosticSettings() ([]any, error) {
+	return a.serviceDiagnosticSettings("queueServices")
+}
+
+func (a *mqlAzureSubscriptionStorageServiceAccount) tableDiagnosticSettings() ([]any, error) {
+	return a.serviceDiagnosticSettings("tableServices")
+}
+
+func (a *mqlAzureSubscriptionStorageServiceAccount) fileDiagnosticSettings() ([]any, error) {
+	return a.serviceDiagnosticSettings("fileServices")
 }
 
 func (a *mqlAzureSubscriptionStorageServiceAccount) diagnosticSettingsCategories() ([]any, error) {
@@ -489,12 +620,11 @@ func (a *mqlAzureSubscriptionStorageServiceAccount) blobProperties() (*mqlAzureS
 }
 
 func (a *mqlAzureSubscriptionStorageServiceAccount) dataProtection() (*mqlAzureSubscriptionStorageServiceAccountDataProtection, error) {
-	// Data Lake Storage Gen2 (HNS-enabled) accounts don't support the Blob services API.
-	if a.GetIsHnsEnabled().Data {
-		a.DataProtection.State = plugin.StateIsNull | plugin.StateIsSet
-		return nil, nil
-	}
-
+	// No hierarchical-namespace guard: this reads the ARM control-plane
+	// blobServices/default resource, which Azure serves for Data Lake Storage
+	// Gen2 accounts too, and blob and container soft delete are both supported
+	// there. Skipping HNS accounts made dataProtection null for every ADLS Gen2
+	// account.
 	properties, err := a.fetchBlobServiceProps()
 	if err != nil {
 		if isFeatureNotSupportedForAccountError(err) {
@@ -1105,6 +1235,7 @@ func storageAccountToMql(runtime *plugin.Runtime, account *storage.Account) (*mq
 	if account.Kind != nil {
 		kind = string(*account.Kind)
 	}
+	collaboration := orZero(orZero(account.Properties).DataCollaborationPolicyProperties)
 	args := map[string]*llx.RawData{
 		"id":                                   llx.StringDataPtr(account.ID),
 		"name":                                 llx.StringDataPtr(account.Name),
@@ -1123,6 +1254,10 @@ func storageAccountToMql(runtime *plugin.Runtime, account *storage.Account) (*mq
 		"allowSharedKeyAccess":                 llx.BoolDataPtr(allowSharedKeyAccess),
 		"allowCrossTenantReplication":          llx.BoolDataPtr(allowCrossTenantReplication),
 		"allowCrossTenantDelegationSas":        llx.BoolDataPtr(allowCrossTenantDelegationSas),
+		"allowBlobAccessPoints":                llx.BoolDataPtr(collaboration.AllowBlobAccessPoints),
+		"allowCrossTenantDataSharing":          llx.BoolDataPtr(collaboration.AllowCrossTenantDataSharing),
+		"allowStorageConnectors":               llx.BoolDataPtr(collaboration.AllowStorageConnectors),
+		"allowStorageDataShares":               llx.BoolDataPtr(collaboration.AllowStorageDataShares),
 		"isLocalUserEnabled":                   llx.BoolDataPtr(isLocalUserEnabled),
 		"isSftpEnabled":                        llx.BoolDataPtr(isSftpEnabled),
 		"isHnsEnabled":                         llx.BoolDataPtr(isHnsEnabled),
@@ -1253,6 +1388,15 @@ func getStorageAccount(id string, runtime *plugin.Runtime, azureConnection *conn
 	if subscriptionID == "" {
 		subscriptionID = azureConnection.SubId()
 	}
+
+	// One account often receives the diagnostic settings of a whole
+	// subscription, so answer from the account list, which one call returns.
+	if listed, ok := lookupInServiceList(runtime, ResourceAzureSubscriptionStorageService,
+		func(s *mqlAzureSubscriptionStorageService) *plugin.TValue[[]any] { return s.GetAccounts() },
+		id).(*mqlAzureSubscriptionStorageServiceAccount); ok {
+		return listed, nil
+	}
+
 	client, err := storage.NewAccountsClient(subscriptionID, azureConnection.Token(), &arm.ClientOptions{
 		ClientOptions: azureConnection.ClientOptions(),
 	})
@@ -1307,13 +1451,6 @@ func storageAccountByName(runtime *plugin.Runtime, name string) (*mqlAzureSubscr
 			return account, nil
 		}
 	}
-	// A tag filter may have left the account out of the list.
-	for _, entry := range tagFilteredOutOfType(runtime, ResourceAzureSubscriptionStorageServiceAccount) {
-		account, ok := entry.(*mqlAzureSubscriptionStorageServiceAccount)
-		if ok && strings.EqualFold(account.Name.Data, name) {
-			return account, nil
-		}
-	}
 	return nil, nil
 }
 
@@ -1356,10 +1493,6 @@ func initAzureSubscriptionStorageServiceAccount(runtime *plugin.Runtime, args ma
 		if storageAcc.Id.Data == id {
 			return args, storageAcc, nil
 		}
-	}
-
-	if filtered := tagFilteredOut(runtime, ResourceAzureSubscriptionStorageServiceAccount, id); filtered != nil {
-		return args, filtered, nil
 	}
 
 	return nil, nil, errors.New("azure storage account does not exist")
@@ -1414,22 +1547,6 @@ func initAzureSubscriptionStorageServiceAccountContainer(runtime *plugin.Runtime
 	}
 	for _, entry := range accs.Data {
 		container, err := findIn(entry.(*mqlAzureSubscriptionStorageServiceAccount))
-		if err != nil {
-			return nil, nil, err
-		}
-		if container != nil {
-			return args, container, nil
-		}
-	}
-
-	// A tag filter may have left the container's account out of the list. Only
-	// the account the container id names is worth listing containers for.
-	for _, r := range tagFilteredOutOfType(runtime, ResourceAzureSubscriptionStorageServiceAccount) {
-		storageAcc := r.(*mqlAzureSubscriptionStorageServiceAccount)
-		if !strings.HasPrefix(strings.ToLower(id), strings.ToLower(storageAcc.Id.Data)+"/") {
-			continue
-		}
-		container, err := findIn(storageAcc)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -1846,4 +1963,8 @@ func sasPolicyUserBoundDelegation(sas *storage.SasPolicy) (*bool, *string) {
 		return nil, nil
 	}
 	return sas.RequireUserBoundUserDelegationSas, (*string)(sas.RequireUserBoundUserDelegationSasAction)
+}
+
+func (a *mqlAzureSubscriptionStorageServiceAccountEncryptionScope) key() (*mqlAzureSubscriptionKeyVaultServiceKey, error) {
+	return keyVaultKeyField(a.MqlRuntime, a.KeyVaultKeyUri.Data, &a.Key)
 }

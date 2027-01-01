@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -28,6 +28,7 @@ func discoverCrossReferences(t *testing.T, staged bool) *inventory.Inventory {
 	}
 	if staged {
 		cfg.Options[plugin.OptionStagedDiscovery] = ""
+		cfg.Options[shared.OPTION_NAMESPACE_STAGE] = ""
 	}
 	conn, err := manifest.NewConnection(0, &inventory.Asset{Connections: []*inventory.Config{cfg}}, manifest.WithManifestFile(crossRefFixture))
 	require.NoError(t, err)

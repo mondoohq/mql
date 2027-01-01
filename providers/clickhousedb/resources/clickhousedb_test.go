@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -77,5 +77,13 @@ func TestRefusedListPassesOtherErrorsThrough(t *testing.T) {
 		if on && (err == nil || errors.Is(err, llx.ErrForbidden)) {
 			t.Errorf("492 classified as %v, want unclassified", llx.KindOf(err))
 		}
+	}
+}
+
+// Measured: ClickHouse 26.12.3.7 lists the user dupe twice after it was created
+// with SQL and then added to an XML users file.
+func TestEntityIDSeparatesStorages(t *testing.T) {
+	if a, b := entityID("s", "user", "users_xml", "dupe"), entityID("s", "user", "local_directory", "dupe"); a == b {
+		t.Errorf("users of the same name in two storages share the id %q", a)
 	}
 }

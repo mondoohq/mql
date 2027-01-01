@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package client
@@ -28,6 +28,7 @@ const (
 	commandGetChannelAccess    = ipmiTransport.Command(0x41)
 	commandGetChannelInfo      = ipmiTransport.Command(0x42)
 	commandGetUserAccess       = ipmiTransport.Command(0x44)
+	commandGetCipherSuites     = ipmiTransport.Command(0x54)
 )
 
 // ChannelSelf addresses the channel the current session is running over
@@ -66,7 +67,7 @@ func (c *IpmiClient) sendRaw(netfn ipmiTransport.NetworkFunction, cmd ipmiTransp
 		Data:            data,
 	}
 	res := &rawResponse{}
-	if err := c.Client.Send(req, res); err != nil {
+	if err := c.Send(req, res); err != nil {
 		return nil, err
 	}
 	return res.Data, nil

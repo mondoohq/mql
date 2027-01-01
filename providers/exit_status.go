@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package providers
@@ -34,6 +34,21 @@ func (t *processTracker) track(client *plugin.Client, cmd *exec.Cmd) {
 	defer t.lock.Unlock()
 	t.client = client
 	t.cmd = cmd
+}
+
+// pid returns the tracked plugin subprocess's process ID while it is running.
+// A subprocess that has exited reports false: its ID may already belong to
+// another process, and measuring that one would misattribute its usage.
+func (t *processTracker) pid() (int, bool) {
+	t.lock.Lock()
+	defer t.lock.Unlock()
+	if t.cmd == nil || t.cmd.Process == nil {
+		return 0, false
+	}
+	if t.client != nil && t.client.Exited() {
+		return 0, false
+	}
+	return t.cmd.Process.Pid, true
 }
 
 // exitInfo reports whether the tracked plugin subprocess has been reaped

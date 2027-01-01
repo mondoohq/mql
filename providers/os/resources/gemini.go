@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -42,6 +42,21 @@ func (r *mqlGemini) authType() (string, error) {
 	return settings.authType(), nil
 }
 
+func (r *mqlGemini) email() (string, error) {
+	data, err := readBoundedRegularFile(connectionAfs(r.MqlRuntime), childPath(r.ConfigPath.Data, geminiGoogleAccountsFile), maxConfigFileSize)
+	if err != nil {
+		if isAbsentPath(err) {
+			return stringOrNull(&r.Email, ""), nil
+		}
+		return "", err
+	}
+	var accounts geminiGoogleAccounts
+	if err := unmarshalGeminiJSON(data, &accounts); err != nil {
+		return "", llx.MalformedData(fmt.Errorf("failed to parse gemini %s: %w", geminiGoogleAccountsFile, err))
+	}
+	return stringOrNull(&r.Email, accounts.Active), nil
+}
+
 func (r *mqlGemini) model() (string, error) {
 	afs := connectionAfs(r.MqlRuntime)
 	var settings geminiSettings
@@ -81,7 +96,7 @@ func (r *mqlGemini) mcpServers() ([]any, error) {
 
 	var result []any
 	for _, name := range names {
-		res, err := NewResource(r.MqlRuntime, "gemini.mcpServer", geminiMcpServerArgs(servers[name]))
+		res, err := NewResource(r.MqlRuntime, "gemini.mcpServer", geminiMcpServerArgs(r.ConfigPath.Data, servers[name]))
 		if err != nil {
 			return nil, err
 		}
@@ -131,7 +146,7 @@ func (r *mqlGeminiMcpServer) MqlAsset() (*inventory.Asset, error) {
 }
 
 func (r *mqlGeminiMcpServer) id() (string, error) {
-	return geminiMcpServerID(r.Source.Data, r.Name.Data), nil
+	return geminiMcpServerID("", r.Source.Data, r.Name.Data), nil
 }
 
 func (r *mqlGeminiSkill) id() (string, error) {

@@ -1,15 +1,17 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
 
 import (
+	"maps"
 	"net/url"
+	"slices"
 	"strings"
 
-	"github.com/weaviate/weaviate/entities/models"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers/weaviate/connection"
 	"go.mondoo.com/mql/types"
 )
 
@@ -71,6 +73,40 @@ func moduleEndpoints(moduleConfig any) map[string]any {
 	return out
 }
 
+// configuredModules returns the sorted names of every module a collection
+// configures: those in its module configuration and the vectorizers of its
+// named vectors, which the server keeps apart from it.
+func configuredModules(class *connection.Class) []any {
+	names := map[string]any{}
+	for _, name := range moduleNames(class.ModuleConfig) {
+		names[name.(string)] = nil
+	}
+	for _, cfg := range class.VectorConfig {
+		for _, name := range moduleNames(cfg.Vectorizer) {
+			if name != vectorizerNone {
+				names[name.(string)] = nil
+			}
+		}
+	}
+	return moduleNames(names)
+}
+
+// collectionEndpoints maps each module of a collection to the endpoint it is
+// pointed at, including the vectorizers of named vectors. Two vectors can point
+// one module at different endpoints; the first vector in name order is
+// reported then.
+func collectionEndpoints(class *connection.Class) map[string]any {
+	out := moduleEndpoints(class.ModuleConfig)
+	for _, vector := range slices.Sorted(maps.Keys(class.VectorConfig)) {
+		for module, endpoint := range moduleEndpoints(class.VectorConfig[vector].Vectorizer) {
+			if _, ok := out[module]; !ok {
+				out[module] = endpoint
+			}
+		}
+	}
+	return out
+}
+
 // redactEndpoint drops the user info, query string, and fragment from an
 // endpoint URL, which is where a credential embedded in it would sit. A value
 // that is not an absolute URL, such as a bare host name or an AWS endpoint
@@ -95,7 +131,7 @@ const vectorizerNone = "none"
 // namedVectorizers maps each named vector of a collection to its vectorizer
 // module. A named vector's vectorizer setting is an object keyed by the module
 // name.
-func namedVectorizers(vectorConfig map[string]models.VectorConfig) map[string]any {
+func namedVectorizers(vectorConfig map[string]connection.VectorConfig) map[string]any {
 	out := make(map[string]any, len(vectorConfig))
 	for name, cfg := range vectorConfig {
 		module := vectorizerNone
@@ -150,7 +186,7 @@ func moduleModel(moduleConfig any, module *string) *string {
 // namedVectorizerModels maps each named vector whose vectorizer names a model
 // to that model. A named vector's vectorizer setting is an object keyed by the
 // module name, holding that module's settings.
-func namedVectorizerModels(vectorConfig map[string]models.VectorConfig) map[string]any {
+func namedVectorizerModels(vectorConfig map[string]connection.VectorConfig) map[string]any {
 	out := map[string]any{}
 	for name, cfg := range vectorConfig {
 		modules, ok := cfg.Vectorizer.(map[string]any)
@@ -212,7 +248,7 @@ func indexQuantization(cfg any) *string {
 
 // namedVectorIndexes maps each named vector to what read returns for its index
 // configuration. Vectors for which read returns nil are left out.
-func namedVectorIndexes(vectorConfig map[string]models.VectorConfig, read func(any) *string) map[string]any {
+func namedVectorIndexes(vectorConfig map[string]connection.VectorConfig, read func(any) *string) map[string]any {
 	out := map[string]any{}
 	for name, cfg := range vectorConfig {
 		if v := read(cfg.VectorIndexConfig); v != nil {
@@ -230,7 +266,7 @@ type collectionTTL struct {
 	deleteOn   *string
 }
 
-func objectTTL(cfg *models.ObjectTTLConfig) collectionTTL {
+func objectTTL(cfg *connection.ObjectTTLConfig) collectionTTL {
 	if cfg == nil {
 		return collectionTTL{}
 	}
@@ -250,9 +286,23 @@ func nonEmpty(s string) *string {
 	return &s
 }
 
+// asyncReplication reports whether a collection replicates asynchronously, or
+// nil when the server does not say. A collection with a single replica has
+// nothing to replicate, whatever its setting says.
+func asyncReplication(rc *connection.ReplicationConfig) *bool {
+	if rc == nil {
+		return nil
+	}
+	if rc.Factor == 1 {
+		off := false
+		return &off
+	}
+	return rc.AsyncEnabled
+}
+
 // collectionArgs builds the fields of a collection resource from the class the
 // schema reports.
-func collectionArgs(serverID string, class *models.Class) map[string]*llx.RawData {
+func collectionArgs(serverID string, class *connection.Class) map[string]*llx.RawData {
 	multiEnabled := false
 	autoCreate := false
 	autoActivate := false
@@ -262,12 +312,9 @@ func collectionArgs(serverID string, class *models.Class) map[string]*llx.RawDat
 		autoActivate = mt.AutoTenantActivation
 	}
 	replFactor := int64(0)
-	asyncRepl := false
 	var deletionStrategy *string
 	if rc := class.ReplicationConfig; rc != nil {
 		replFactor = rc.Factor
-		// Async replication is signaled by a present async config block.
-		asyncRepl = rc.AsyncConfig != nil
 		deletionStrategy = nonEmpty(rc.DeletionStrategy)
 	}
 	ttl := objectTTL(class.ObjectTTLConfig)
@@ -282,12 +329,12 @@ func collectionArgs(serverID string, class *models.Class) map[string]*llx.RawDat
 		"name":                        llx.StringData(class.Class),
 		"description":                 llx.StringData(class.Description),
 		"vectorizer":                  llx.StringData(class.Vectorizer),
-		"modules":                     llx.ArrayData(moduleNames(class.ModuleConfig), types.String),
+		"modules":                     llx.ArrayData(configuredModules(class), types.String),
 		"multiTenancyEnabled":         llx.BoolData(multiEnabled),
 		"autoTenantCreation":          llx.BoolData(autoCreate),
 		"autoTenantActivation":        llx.BoolData(autoActivate),
 		"replicationFactor":           llx.IntData(replFactor),
-		"asyncReplicationEnabled":     llx.BoolData(asyncRepl),
+		"asyncReplicationEnabled":     llx.BoolDataPtr(asyncReplication(class.ReplicationConfig)),
 		"vectorIndexType":             llx.StringData(class.VectorIndexType),
 		"generativeModule":            llx.StringDataPtr(generativeModule),
 		"generativeModel":             llx.StringDataPtr(moduleModel(class.ModuleConfig, generativeModule)),
@@ -298,7 +345,7 @@ func collectionArgs(serverID string, class *models.Class) map[string]*llx.RawDat
 		"vectorIndexDistances":        llx.MapData(namedVectorIndexes(class.VectorConfig, indexDistance), types.String),
 		"vectorIndexQuantizations":    llx.MapData(namedVectorIndexes(class.VectorConfig, indexQuantization), types.String),
 		"rerankerModule":              llx.StringDataPtr(moduleWithPrefix(class.ModuleConfig, rerankerModulePrefix)),
-		"moduleEndpoints":             llx.MapData(moduleEndpoints(class.ModuleConfig), types.String),
+		"moduleEndpoints":             llx.MapData(collectionEndpoints(class), types.String),
 		"vectorizers":                 llx.MapData(namedVectorizers(class.VectorConfig), types.String),
 		"objectTtlEnabled":            llx.BoolData(ttl.enabled),
 		"objectTtlDefault":            llx.IntDataPtr(ttl.defaultTTL),
@@ -311,6 +358,26 @@ func tenantResourceID(collectionID, name string) string {
 	return collectionID + "/tenant/" + name
 }
 
+// tenantStatusNames maps the tenant statuses the server's REST API answers with
+// to the current names. The API accepts both but keeps answering with the
+// original ones.
+var tenantStatusNames = map[string]string{
+	"HOT":        "ACTIVE",
+	"COLD":       "INACTIVE",
+	"FROZEN":     "OFFLOADED",
+	"FREEZING":   "OFFLOADING",
+	"UNFREEZING": "ONLOADING",
+}
+
+// tenantStatus returns the current name of a tenant status. A status without a
+// newer name is returned as the server sent it.
+func tenantStatus(status string) string {
+	if name, ok := tenantStatusNames[status]; ok {
+		return name
+	}
+	return status
+}
+
 // tenants lists the tenants of a multi-tenant collection. A collection without
 // multi-tenancy has none, and the server refuses the request for it, so no
 // request is made.
@@ -318,11 +385,7 @@ func (r *mqlWeaviateCollection) tenants() ([]any, error) {
 	if !r.MultiTenancyEnabled.Data {
 		return []any{}, nil
 	}
-	client, err := weaviateConnection(r.MqlRuntime).Client()
-	if err != nil {
-		return nil, err
-	}
-	tenants, err := client.Schema().TenantsGetter().WithClassName(r.Name.Data).Do(weaviateContext())
+	tenants, err := weaviateConnection(r.MqlRuntime).Tenants(weaviateContext(), r.Name.Data)
 	if err != nil {
 		if !plugin.StructuredErrors() && isForbidden(err) {
 			return []any{}, nil
@@ -334,7 +397,7 @@ func (r *mqlWeaviateCollection) tenants() ([]any, error) {
 		res, err := CreateResource(r.MqlRuntime, "weaviate.collection.tenant", map[string]*llx.RawData{
 			"__id":           llx.StringData(tenantResourceID(r.__id, t.Name)),
 			"name":           llx.StringData(t.Name),
-			"activityStatus": llx.StringData(t.ActivityStatus),
+			"activityStatus": llx.StringData(tenantStatus(t.ActivityStatus)),
 		})
 		if err != nil {
 			return nil, err

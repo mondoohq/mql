@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package connection
@@ -95,6 +95,16 @@ func TestSubAssetPlatformsAreConsistent(t *testing.T) {
 		"stackit-mongodb-flex-instance",
 		"stackit-sqlserver-flex-instance",
 		"stackit-secrets-manager-instance",
+		"stackit-opensearch-instance",
+		"stackit-mariadb-instance",
+		"stackit-redis-instance",
+		"stackit-rabbitmq-instance",
+		"stackit-logme-instance",
+		"stackit-valkey-instance",
+		"stackit-load-balancer",
+		"stackit-alb-load-balancer",
+		"stackit-observability-instance",
+		"stackit-dns-zone",
 	} {
 		pi := PlatformByName(name)
 		if pi == nil {

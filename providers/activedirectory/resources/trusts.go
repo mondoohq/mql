@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -24,6 +24,7 @@ func (a *mqlActivedirectory) trusts() ([]any, error) {
 		"trustAttributes",
 		"securityIdentifier",
 		"whenCreated",
+		"msDS-SupportedEncryptionTypes",
 	}
 
 	entries, err := connection.PagedSearch(conn.LDAPConn(), ldap.NewSearchRequest(
@@ -46,6 +47,7 @@ func (a *mqlActivedirectory) trusts() ([]any, error) {
 		trustTypeRaw := parseInt64Attr(connection.GetStringAttr(entry, "trustType"))
 		trustDirRaw := parseInt64Attr(connection.GetStringAttr(entry, "trustDirection"))
 		trustAttrs := parseInt64Attr(connection.GetStringAttr(entry, "trustAttributes"))
+		supportedEncTypes := parseInt64Attr(connection.GetStringAttr(entry, "msDS-SupportedEncryptionTypes"))
 		whenCreated := parseADGeneralizedTime(connection.GetStringAttr(entry, "whenCreated"))
 
 		trustTypeStr := parseTrustType(sourceDomain, targetDomain, trustTypeRaw, trustAttrs)
@@ -57,8 +59,8 @@ func (a *mqlActivedirectory) trusts() ([]any, error) {
 		tgtDelegation := trustAllowsTGTDelegation(trustAttrs)
 		isAzureADTrust := trustTypeRaw == trustTypeAAD
 		sidHistoryEnabled := trustHasSIDHistoryEnabled(trustAttrs)
-		aesEncryption := trustUsesAES(trustAttrs)
-		rc4Encryption := trustUsesRC4(trustTypeRaw, trustAttrs)
+		aesEncryption := trustUsesAES(trustAttrs, supportedEncTypes)
+		rc4Encryption := trustUsesRC4(trustTypeRaw, trustAttrs, supportedEncTypes)
 
 		resource, err := CreateResource(a.MqlRuntime, "activedirectory.trust",
 			map[string]*llx.RawData{
@@ -72,7 +74,7 @@ func (a *mqlActivedirectory) trusts() ([]any, error) {
 				"aesEncryption":           llx.BoolData(aesEncryption),
 				"rc4Encryption":           llx.BoolData(rc4Encryption),
 				"tgtDelegation":           llx.BoolData(tgtDelegation),
-				"whenCreated":             llx.TimeData(whenCreated),
+				"whenCreated":             timeData(whenCreated),
 				"isAzureADTrust":          llx.BoolData(isAzureADTrust),
 				"isTransitive":            llx.BoolData(isTransitive),
 				"trustAttributes":         llx.IntData(trustAttrs),

@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -34,7 +34,7 @@ func (k *mqlK8s) deployments() ([]any, error) {
 		ts := obj.GetCreationTimestamp()
 
 		r, err := CreateResource(k.MqlRuntime, "k8s.deployment", map[string]*llx.RawData{
-			"id":              llx.StringData(objIdFromK8sObj(obj, objT)),
+			"id":              llx.StringData(objIdFromK8sObj(k.MqlRuntime, obj, objT)),
 			"uid":             llx.StringData(string(obj.GetUID())),
 			"resourceVersion": llx.StringData(obj.GetResourceVersion()),
 			"name":            llx.StringData(obj.GetName()),
@@ -149,6 +149,18 @@ func (k *mqlK8sDeployment) strategy() (map[string]any, error) {
 		return nil, err
 	}
 	return convert.JsonToDict(d.Spec.Strategy)
+}
+
+func (k *mqlK8sDeployment) scheduling() (map[string]any, error) {
+	d, err := k.getDeployment()
+	if err != nil {
+		return nil, err
+	}
+	if d.Spec.Scheduling == nil {
+		k.Scheduling.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return convert.JsonToDict(d.Spec.Scheduling)
 }
 
 func (k *mqlK8sDeployment) revisionHistoryLimit() (int64, error) {

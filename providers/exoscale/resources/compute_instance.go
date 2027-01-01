@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -20,6 +20,8 @@ type mqlExoscaleComputeInstanceInternal struct {
 	cacheSecurityGroupIDs  []string
 	cachePrivateNetworkIDs []string
 	cacheSSHKeyNames       []string
+	// ID of the SKS node pool that manages the instance; empty otherwise.
+	cacheSksNodepoolID string
 
 	// The list call returns a reduced record. The detail fields come from one
 	// GetInstance call, shared by all of them.
@@ -29,6 +31,7 @@ type mqlExoscaleComputeInstanceInternal struct {
 	cacheElasticIPIDs         []string
 	cacheAntiAffinityGroupIDs []string
 	cacheSnapshotIDs          []string
+	cacheVpcSubnetIDs         []string
 }
 
 func (r *mqlExoscaleComputeInstance) id() (string, error) {
@@ -99,6 +102,7 @@ func newMqlExoscaleComputeInstance(runtime *plugin.Runtime, zone string, i v3.Li
 	m.cacheSecurityGroupIDs = uuidStrings(i.SecurityGroups, func(s v3.SecurityGroup) v3.UUID { return s.ID })
 	m.cachePrivateNetworkIDs = uuidStrings(i.PrivateNetworks, func(p v3.ListInstancesResponseInstancesPrivateNetworks) v3.UUID { return p.ID })
 	m.cacheSSHKeyNames = sshKeyNames(i.SSHKey, i.SSHKeys)
+	m.cacheSksNodepoolID = managerID(i.Manager, v3.ManagerTypeSKSNodepool)
 	return m, nil
 }
 
@@ -202,10 +206,98 @@ func (r *mqlExoscaleComputeInstance) loadDetail() error {
 	setBool(&r.TpmEnabled, d.TpmEnabled)
 	setBool(&r.IpForwarding, d.IPForwarding)
 	setBool(&r.ApplicationConsistentSnapshotEnabled, d.ApplicationConsistentSnapshotEnabled)
+	// Only whether user data is set leaves this function, never the content.
+	r.HasUserData.Data, r.HasUserData.State = d.UserData != "", plugin.StateIsSet
 	r.cacheElasticIPIDs = uuidStrings(d.ElasticIPS, func(e v3.ElasticIP) v3.UUID { return e.ID })
 	r.cacheAntiAffinityGroupIDs = uuidStrings(d.AntiAffinityGroups, func(a v3.AntiAffinityGroup) v3.UUID { return a.ID })
 	r.cacheSnapshotIDs = uuidStrings(d.Snapshots, func(s v3.Snapshot) v3.UUID { return s.ID })
+	if d.Vpc != nil {
+		r.cacheVpcSubnetIDs = uuidStrings(d.Vpc.Subnets, func(s v3.InstanceVpcSubnets) v3.UUID { return s.ID })
+	}
+	if dt := deployTargetDict(d.DeployTarget); dt != nil {
+		r.DeployTarget.Data, r.DeployTarget.State = dt, plugin.StateIsSet
+	} else {
+		r.DeployTarget.State = plugin.StateIsSet | plugin.StateIsNull
+	}
 	return nil
+}
+
+// managerID returns the id of the resource manager when it has the given
+// type, or "" when the instance has no manager of that type.
+func managerID(m *v3.Manager, kind v3.ManagerType) string {
+	if m == nil || m.Type != kind {
+		return ""
+	}
+	return string(m.ID)
+}
+
+// deployTargetDict renders an instance's deploy target, or nil when it runs
+// on shared infrastructure.
+func deployTargetDict(dt *v3.DeployTarget) map[string]any {
+	if dt == nil || dt.ID == "" {
+		return nil
+	}
+	return map[string]any{
+		"id":          string(dt.ID),
+		"name":        dt.Name,
+		"type":        string(dt.Type),
+		"description": dt.Description,
+	}
+}
+
+func (r *mqlExoscaleComputeInstance) deployTarget() (any, error) {
+	if err := r.loadDetail(); err != nil {
+		return nil, err
+	}
+	return r.DeployTarget.Data, nil
+}
+
+func (r *mqlExoscaleComputeInstance) organization() (*mqlExoscaleOrganization, error) {
+	return organizationResource(r.MqlRuntime)
+}
+
+// sksNodepool scans the node pools of the listed SKS clusters for the one
+// the instance's manager names.
+func (r *mqlExoscaleComputeInstance) sksNodepool() (*mqlExoscaleSksNodepool, error) {
+	if r.cacheSksNodepoolID == "" {
+		nullResource(&r.SksNodepool)
+		return nil, nil
+	}
+	ns, err := root(r.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	clusters := ns.GetSksClusters()
+	if clusters.Error != nil {
+		return nil, clusters.Error
+	}
+	for _, c := range clusters.Data {
+		pools := c.(*mqlExoscaleSksCluster).GetNodepools()
+		if pools.Error != nil {
+			return nil, pools.Error
+		}
+		if np, ok := pickOneByID(pools.Data, r.cacheSksNodepoolID, func(n *mqlExoscaleSksNodepool) string { return n.Id.Data }); ok {
+			return np, nil
+		}
+	}
+	nullResource(&r.SksNodepool)
+	return nil, nil
+}
+
+func (r *mqlExoscaleComputeInstance) internetIngressRules() ([]any, error) {
+	groups := r.GetSecurityGroups()
+	if groups.Error != nil {
+		return nil, groups.Error
+	}
+	open, err := openIngressRules(groups.Data)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]any, 0, len(open))
+	for _, rule := range open {
+		out = append(out, rule)
+	}
+	return out, nil
 }
 
 func (r *mqlExoscaleComputeInstance) macAddress() (string, error) {
@@ -257,6 +349,13 @@ func (r *mqlExoscaleComputeInstance) applicationConsistentSnapshotEnabled() (boo
 	return r.ApplicationConsistentSnapshotEnabled.Data, nil
 }
 
+func (r *mqlExoscaleComputeInstance) hasUserData() (bool, error) {
+	if err := r.loadDetail(); err != nil {
+		return false, err
+	}
+	return r.HasUserData.Data, nil
+}
+
 func (r *mqlExoscaleComputeInstance) elasticIps() ([]any, error) {
 	if err := r.loadDetail(); err != nil {
 		return nil, err
@@ -269,6 +368,13 @@ func (r *mqlExoscaleComputeInstance) antiAffinityGroups() ([]any, error) {
 		return nil, err
 	}
 	return antiAffinityGroupsByID(r.MqlRuntime, r.cacheAntiAffinityGroupIDs)
+}
+
+func (r *mqlExoscaleComputeInstance) vpcSubnets() ([]any, error) {
+	if err := r.loadDetail(); err != nil {
+		return nil, err
+	}
+	return vpcSubnetsByID(r.MqlRuntime, r.cacheVpcSubnetIDs)
 }
 
 func (r *mqlExoscaleComputeInstance) snapshots() ([]any, error) {

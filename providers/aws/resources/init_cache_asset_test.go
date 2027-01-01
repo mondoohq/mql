@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -74,19 +74,6 @@ func assetInitCacheCases() []assetInitCacheCase {
 		},
 		args: map[string]*llx.RawData{"arn": llx.StringData(poolArn)},
 		init: initAwsCognitoUserPool,
-	})
-
-	// aws.codebuild.project keys its __id on the name alone, so the name is the
-	// probe key and the ARN is not usable as one.
-	cases = append(cases, assetInitCacheCase{
-		resource: ResourceAwsCodebuildProject,
-		cacheKey: "my-project",
-		seed:     map[string]*llx.RawData{"name": llx.StringData("my-project")},
-		args: map[string]*llx.RawData{
-			"name":   llx.StringData("my-project"),
-			"region": llx.StringData("us-east-1"),
-		},
-		init: initAwsCodebuildProject,
 	})
 
 	return cases

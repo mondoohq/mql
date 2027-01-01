@@ -1,11 +1,14 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
 
 import (
+	"slices"
 	"strings"
 	"testing"
+
+	"go.mondoo.com/mql/providers/activedirectory/connection"
 )
 
 // Documentation-example domain SIDs. S-1-5-21-100-200-300 stands in for the
@@ -17,12 +20,12 @@ const (
 
 // testSIDIndex mirrors what privilegedGroupSIDIndex builds from a connection,
 // without needing a live directory.
-func testSIDIndex() map[string]string {
-	return map[string]string{
-		testDomainSID + "-512":     "DomainAdmins",
-		testDomainSID + "-525":     "ProtectedUsers",
-		testRootDomainSID + "-518": "SchemaAdmins",
-		testRootDomainSID + "-519": "EnterpriseAdmins",
+func testSIDIndex() map[string][]string {
+	return map[string][]string{
+		testDomainSID + "-512":     {"DomainAdmins"},
+		testDomainSID + "-525":     {"ProtectedUsers"},
+		testRootDomainSID + "-518": {"SchemaAdmins"},
+		testRootDomainSID + "-519": {"EnterpriseAdmins"},
 	}
 }
 
@@ -89,27 +92,37 @@ func TestPrimaryGroupSIDForAccount(t *testing.T) {
 }
 
 func TestPrimaryGroupCandidateRIDs(t *testing.T) {
-	rids := primaryGroupCandidateRIDs()
+	index := testSIDIndex()
+	// Synthetic: the same RID in two domains; no target showed this.
+	index[testRootDomainSID+"-512"] = []string{""}
 
-	want := map[string]bool{"512": true, "518": true, "519": true, "525": true}
-	got := make(map[string]bool, len(rids))
-	for _, rid := range rids {
-		if got[rid] {
-			t.Errorf("duplicate RID %q in candidate list", rid)
-		}
-		got[rid] = true
+	want := []string{"512", "518", "519", "525"}
+	if got := primaryGroupCandidateRIDs(index); !slices.Equal(got, want) {
+		t.Errorf("primaryGroupCandidateRIDs = %v, want %v", got, want)
+	}
+}
+
+// Measured: Samba 4.22.10 AD DC, 2026-12-22: an account whose primary group is
+// nested in Domain Admins, with no memberOf value that leads there, read
+// isDomainAdmin and isPrivileged false.
+func TestPrivilegedGroupSIDIndexNested(t *testing.T) {
+	const nestedSID, dn = testDomainSID + "-1127", "CN=heidi,DC=example,DC=com"
+	index, err := privilegedGroupSIDIndex(&connection.ActiveDirectoryConnection{}, map[string][]string{
+		nestedSID: {"DomainAdmins", ""},
+		// Synthetic: a domain-local BUILTIN group is never a primary group.
+		"S-1-5-32-548": {""},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := primaryGroupCandidateRIDs(index); !slices.Equal(got, []string{"1127"}) {
+		t.Errorf("candidate RIDs = %v, want [1127]", got)
 	}
 
-	for rid := range want {
-		if !got[rid] {
-			t.Errorf("candidate RIDs missing %q, got %v", rid, rids)
-		}
-	}
-	// BUILTIN groups are domain-local and can never be a primary group.
-	for _, builtin := range []string{"544", "548", "549", "550", "551"} {
-		if got[builtin] {
-			t.Errorf("candidate RIDs must not contain BUILTIN RID %q, got %v", builtin, rids)
-		}
+	pm := newTestMemberships()
+	applyPrimaryGroupMemberships(pm, index, []primaryGroupRecord{{dn: dn, objectSID: testDomainSID + "-1118", primaryGroupID: 1127}})
+	if !pm.DomainAdmins[dn] || !pm.AllPrivileged[dn] {
+		t.Errorf("DomainAdmins = %v, AllPrivileged = %v, want both to hold %s", pm.DomainAdmins, pm.AllPrivileged, dn)
 	}
 }
 
@@ -170,8 +183,12 @@ func TestApplyPrimaryGroupMemberships(t *testing.T) {
 	if !pm.SchemaAdmins[schemaAdminDN] || !pm.AllPrivileged[schemaAdminDN] {
 		t.Errorf("forest-root account with primaryGroupID 518 is not a Schema Admin")
 	}
-	if !pm.ProtectedUsers[protectedDN] || !pm.AllPrivileged[protectedDN] {
+	if !pm.ProtectedUsers[protectedDN] {
 		t.Errorf("account with primaryGroupID 525 is not in Protected Users")
+	}
+	// Protected Users restricts its members and grants no privilege.
+	if pm.AllPrivileged[protectedDN] {
+		t.Errorf("account with primaryGroupID 525 (Protected Users) must not be privileged")
 	}
 	if pm.AllPrivileged["CN=Child 519,CN=Users,DC=child,DC=example,DC=com"] {
 		t.Errorf("RID 519 relative to a non-root domain must not map to Enterprise Admins")
@@ -216,5 +233,18 @@ func TestMarkPrivileged(t *testing.T) {
 	if len(pm.DomainAdmins) != 0 || len(pm.EnterpriseAdmins) != 0 ||
 		len(pm.SchemaAdmins) != 0 || len(pm.ProtectedUsers) != 0 {
 		t.Errorf("markPrivileged with no field must not populate a dedicated set")
+	}
+
+	// Measured: Samba 4.22.11 AD DC (cep test bed, pass state), 2026-12-20:
+	// a plain user added to Protected Users read protectedUser true and
+	// isPrivileged true. Protected Users restricts its members and grants
+	// no privilege.
+	const plainDN = "CN=cep-plain,CN=Users,DC=cep,DC=test"
+	markPrivileged(pm, "ProtectedUsers", plainDN)
+	if !pm.ProtectedUsers[plainDN] {
+		t.Errorf("Protected Users member is not recorded in ProtectedUsers")
+	}
+	if pm.AllPrivileged[plainDN] {
+		t.Errorf("Protected Users member must not be privileged")
 	}
 }

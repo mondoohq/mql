@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package config
@@ -15,7 +15,7 @@ import (
 var Config = plugin.Provider{
 	Name:    "aws",
 	ID:      "go.mondoo.com/mql/providers/aws",
-	Version: "14.23.0",
+	Version: "14.38.0",
 	Requires: []plugin.ProviderDep{
 		{ID: "go.mondoo.com/mql/providers/core", Name: "core", MinVersion: "13.0.0"},
 		{ID: "go.mondoo.com/mql/providers/network", Name: "network", MinVersion: "13.0.0"},
@@ -129,6 +129,15 @@ Notes:
 				resources.DiscoveryBedrockAgents,
 				resources.DiscoveryBedrockAgentCoreGateways,
 				resources.DiscoveryBedrockAgentCoreRuntimes,
+				resources.DiscoveryBedrockGuardrails,
+				resources.DiscoveryBedrockKnowledgeBases,
+				resources.DiscoveryBedrockCustomModels,
+				resources.DiscoveryBedrockImportedModels,
+				resources.DiscoverySagemakerEndpoints,
+				resources.DiscoveryElasticbeanstalkEnvironments,
+				resources.DiscoveryGlueJobs,
+				resources.DiscoveryKinesisStreams,
+				resources.DiscoveryRoute53Domains,
 				resources.DiscoveryVPCs,
 			},
 			Flags: []plugin.Flag{
@@ -166,7 +175,13 @@ Notes:
 					Long:    "scope",
 					Type:    plugin.FlagType_String,
 					Default: "",
-					Desc:    "Set the scope for the AWS WAFV2 to either CLOUDFRONT or REGIONAL",
+					Desc:    "Limit aws.waf to CLOUDFRONT or REGIONAL resources. Without it, aws.waf lists both",
+				},
+				{
+					Long:    "ssh-agent",
+					Type:    plugin.FlagType_Bool,
+					Default: "false",
+					Desc:    "For discovered EC2 instances, also try the keys in the local ssh agent after EC2 Instance Connect. Use it for instances without the Instance Connect agent, such as SUSE. Host keys of discovered instances are not verified.",
 				},
 				{
 					Long:    "filters",

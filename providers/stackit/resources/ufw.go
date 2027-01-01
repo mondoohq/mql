@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -131,6 +131,9 @@ func ufwRuleKey(projectID, region string, rule *ufw.RuleResponse) string {
 		rule.GetDestination(), rule.GetPortRange(), rule.GetProtocol(), rule.GetEtherType(),
 		rule.GetSecurityGroupId(), rule.GetRemoteSecurityGroupId(), offset,
 	}
+	if icmp, ok := rule.GetIcmpParametersOk(); ok && icmp != nil {
+		parts = append(parts, strconv.Itoa(int(icmp.Type)), strconv.Itoa(int(icmp.Code)))
+	}
 	sum := sha256.Sum256([]byte(strings.Join(parts, "\x00")))
 	return base + "/" + hex.EncodeToString(sum[:8])
 }
@@ -148,6 +151,12 @@ func ufwRuleArgs(key string, rule *ufw.RuleResponse) map[string]*llx.RawData {
 		v := int64(*o)
 		offset = &v
 	}
+	// Type 0 (echo reply) and code 0 are real values, so their absence has to
+	// stay distinct from zero.
+	icmpType, icmpCode := llx.NilData, llx.NilData
+	if icmp, ok := rule.GetIcmpParametersOk(); ok && icmp != nil {
+		icmpType, icmpCode = llx.IntData(int64(icmp.Type)), llx.IntData(int64(icmp.Code))
+	}
 	return map[string]*llx.RawData{
 		"__id":         llx.StringData(key),
 		"refId":        llx.StringData(rule.GetRefId()),
@@ -162,9 +171,12 @@ func ufwRuleArgs(key string, rule *ufw.RuleResponse) map[string]*llx.RawData {
 		"portRange":    llx.StringData(rule.GetPortRange()),
 		"protocol":     llx.StringData(rule.GetProtocol()),
 		"etherType":    llx.StringData(rule.GetEtherType()),
+		"icmpType":     icmpType,
+		"icmpCode":     icmpCode,
 		"stateful":     llx.BoolDataPtr(optBool(rule.GetStatefulOk())),
 		"status":       llx.StringData(string(rule.GetStatus())),
 		"errorMessage": llx.StringData(rule.GetErrorMessage()),
+		"synced":       llx.BoolDataPtr(ufwRuleSynced(rule)),
 		"description":  llx.StringData(rule.GetDescription()),
 		"offset":       llx.IntDataPtr(offset),
 		"region":       llx.StringData(rule.GetRegion()),
@@ -214,4 +226,21 @@ func projectSecurityGroup(runtime *plugin.Runtime, id string, field *plugin.TVal
 		return nil, err
 	}
 	return res.(*mqlStackitSecurityGroup), nil
+}
+
+// ufwRuleSynced reads the rule's sync status as a bool: true for SYNCED,
+// false for NOT_SYNCED, nil when the service reports none or a value this
+// SDK does not know.
+func ufwRuleSynced(rule *ufw.RuleResponse) *bool {
+	st, ok := rule.GetSyncStatusOk()
+	if !ok || st == nil {
+		return nil
+	}
+	switch *st {
+	case ufw.RULERESPONSESYNCSTATUS_SYNCED:
+		return new(true)
+	case ufw.RULERESPONSESYNCSTATUS_NOT_SYNCED:
+		return new(false)
+	}
+	return nil
 }

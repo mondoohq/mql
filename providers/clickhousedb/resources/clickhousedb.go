@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -17,6 +17,14 @@ func (r *mqlClickhousedb) id() (string, error) {
 
 func clickhousedbConnection(runtime *plugin.Runtime) *connection.ClickhousedbConnection {
 	return runtime.Connection.(*connection.ClickhousedbConnection)
+}
+
+// entityID builds the cache id of a user, role, quota, or settings profile. The
+// name alone is not unique: ClickHouse refuses to create a second entity with a
+// name in use, but one added to an XML users file later coexists with the
+// SQL-managed one, and the system table lists both.
+func entityID(serverID, kind, storage, name string) string {
+	return serverID + "/" + kind + "/" + storage + "/" + name
 }
 
 // refusedList is what a list accessor returns for a failed catalog query. v13

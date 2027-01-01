@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package connection
@@ -16,7 +16,6 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/weaviate/weaviate-go-client/v5/weaviate/fault"
 )
 
 // Synthetic: a GET /v1/authz/roles body shaped after the server's models.Role
@@ -128,7 +127,7 @@ func TestRolesReadsServerResponseOnce(t *testing.T) {
 	require.Equal(t, int32(1), calls.Load(), "the role list is read once per connection")
 }
 
-// A refusal must surface as the Go client's error type, which is what the
+// A refusal must surface as the provider's error type, which is what the
 // resources classify to decide that role-based access control is enabled but
 // the credential cannot read roles.
 func TestRolesRefusalKeepsClientErrorType(t *testing.T) {
@@ -143,8 +142,8 @@ func TestRolesRefusalKeepsClientErrorType(t *testing.T) {
 	c := testServerConnection(t, srv, "")
 	_, err := c.Roles()
 	require.Error(t, err)
-	ce, ok := errors.AsType[*fault.WeaviateClientError](err)
-	require.True(t, ok, "want *fault.WeaviateClientError, got %T", err)
+	ce, ok := errors.AsType[*APIError](err)
+	require.True(t, ok, "want *APIError, got %T", err)
 	require.Equal(t, http.StatusForbidden, ce.StatusCode)
 
 	// The error is remembered: a second caller costs no request.
@@ -168,4 +167,25 @@ func TestGroupRoles(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, roles, 2)
 	require.Equal(t, "tenantA", *roles[0].Permissions[1].Tenants.Tenant)
+}
+
+// Measured: Weaviate 1.29.0, 2026-12-23, for the shape of the answer, which
+// names users and groups in one list.
+func TestRoleMembersReadOnce(t *testing.T) {
+	var calls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		assert.Equal(t, "/v1/authz/roles/custom/users", r.URL.Path)
+		_, _ = w.Write([]byte(`["low-user","group:eng/platform"]`))
+	}))
+	defer srv.Close()
+
+	c := testServerConnection(t, srv, "")
+	for range 2 {
+		members, err := c.RoleMembers(t.Context(), "custom")
+		require.NoError(t, err)
+		require.Equal(t, []string{"low-user"}, members.Users)
+		require.Equal(t, []string{"eng/platform"}, members.Groups)
+	}
+	require.Equal(t, int32(1), calls.Load())
 }

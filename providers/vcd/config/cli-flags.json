@@ -10,10 +10,13 @@
         },
         {
           "long": "host",
-          "type": "String",
-          "options": [
-            "Required"
-          ]
+          "type": "String"
+        },
+        {
+          "long": "insecure",
+          "short": "k",
+          "type": "Bool",
+          "default": "false"
         },
         {
           "long": "organization",
@@ -29,10 +32,7 @@
         },
         {
           "long": "user",
-          "type": "String",
-          "options": [
-            "Required"
-          ]
+          "type": "String"
         }
       ]
     }

@@ -1,11 +1,15 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
 
 import (
+	"bytes"
+	"encoding/json"
 	"errors"
+	"fmt"
 
+	"github.com/portainer/client-api-go/v2/pkg/models"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/portainer/connection"
@@ -33,15 +37,92 @@ func initPortainerSettings(runtime *plugin.Runtime, args map[string]*llx.RawData
 	return args, settings.Data, nil
 }
 
-func (r *mqlPortainer) settings() (*mqlPortainerSettings, error) {
-	conn := r.MqlRuntime.Connection.(*connection.PortainerConnection)
+// reportedSettingsBools holds every boolean setting of portainer.settings, and
+// the settings derived from the agent secret and LDAP, as pointers, so that a
+// key the server left out of GET /settings stays nil. The
+// generated model decodes the same body into plain booleans, which turns an
+// omitted key into false. Field names match the server's keys; encoding/json
+// matches them without regard to case, as it does for the generated model.
+type reportedSettingsBools struct {
+	EnableTelemetry                           *bool
+	TrustOnFirstConnect                       *bool
+	EnableEdgeComputeFeatures                 *bool
+	AllowPrivilegedModeForRegularUsers        *bool
+	AllowBindMountsForRegularUsers            *bool
+	AllowDeviceMappingForRegularUsers         *bool
+	AllowHostNamespaceForRegularUsers         *bool
+	AllowContainerCapabilitiesForRegularUsers *bool
+	AllowStackManagementForRegularUsers       *bool
+	AllowVolumeBrowserForRegularUsers         *bool
+	DisableKubeShell                          *bool
+	DisableKubeconfigDownload                 *bool
+	DisableKubeRolesSync                      *bool
+	EnforceEdgeID                             *bool
+	DisplayExternalContributors               *bool
+	IsDockerDesktopExtension                  *bool
+	ForceSecureCookies                        *bool
 
-	settings, err := conn.Client().GetSettings()
-	if err != nil {
-		return nil, err
+	// AgentSecret is the shared secret itself. It is read only to tell
+	// whether one is set and never leaves decodeSettings.
+	AgentSecret  *string
+	LDAPSettings *reportedLDAPSettings
+}
+
+// reportedLDAPSettings is the transport-security part of the LDAP settings,
+// with pointers for the same reason as reportedSettingsBools.
+type reportedLDAPSettings struct {
+	URL           *string
+	StartTLS      *bool
+	AnonymousMode *bool
+	TLSConfig     *struct {
+		TLS           *bool
+		TLSSkipVerify *bool
 	}
-	if settings == nil {
-		return nil, errors.New("Portainer returned no settings")
+}
+
+// ldapFields reads the LDAP connection settings. Every field is null when the
+// server reports no LDAP settings.
+func ldapFields(l *reportedLDAPSettings) map[string]*llx.RawData {
+	res := map[string]*llx.RawData{
+		"ldapServer":               llx.NilData,
+		"ldapStartTlsEnabled":      llx.NilData,
+		"ldapTlsEnabled":           llx.NilData,
+		"ldapTlsSkipVerify":        llx.NilData,
+		"ldapAnonymousBindEnabled": llx.NilData,
+	}
+	if l == nil {
+		return res
+	}
+	res["ldapServer"] = llx.StringDataPtr(l.URL)
+	res["ldapStartTlsEnabled"] = llx.BoolDataPtr(l.StartTLS)
+	res["ldapAnonymousBindEnabled"] = llx.BoolDataPtr(l.AnonymousMode)
+	if l.TLSConfig != nil {
+		res["ldapTlsEnabled"] = llx.BoolDataPtr(l.TLSConfig.TLS)
+		res["ldapTlsSkipVerify"] = llx.BoolDataPtr(l.TLSConfig.TLSSkipVerify)
+	}
+	return res
+}
+
+// agentSecretSet reports whether a shared agent secret is configured, null
+// when the server does not report the setting.
+func agentSecretSet(secret *string) *llx.RawData {
+	if secret == nil {
+		return llx.NilData
+	}
+	return llx.BoolData(*secret != "")
+}
+
+// decodeSettings reads one GET /settings body into the resource's fields. The
+// boolean fields are null when the server did not report the setting, and
+// hold the reported value otherwise.
+func decodeSettings(body []byte) (map[string]*llx.RawData, error) {
+	var settings models.PortainereeSettings
+	if err := json.Unmarshal(body, &settings); err != nil {
+		return nil, fmt.Errorf("failed to decode Portainer settings: %w", err)
+	}
+	var reported reportedSettingsBools
+	if err := json.Unmarshal(body, &reported); err != nil {
+		return nil, fmt.Errorf("failed to decode Portainer settings: %w", err)
 	}
 
 	var requiredPasswordLength int64
@@ -49,36 +130,61 @@ func (r *mqlPortainer) settings() (*mqlPortainerSettings, error) {
 		requiredPasswordLength = settings.InternalAuthSettings.RequiredPasswordLength
 	}
 
-	res, err := CreateResource(r.MqlRuntime, "portainer.settings", map[string]*llx.RawData{
-		"__id":                                      llx.StringData("portainer.settings"),
+	res := map[string]*llx.RawData{
 		"authenticationMethod":                      llx.StringData(connection.AuthenticationMethod(settings.AuthenticationMethod)),
 		"requiredPasswordLength":                    llx.IntData(requiredPasswordLength),
 		"userSessionTimeout":                        llx.StringData(settings.UserSessionTimeout),
-		"enableTelemetry":                           llx.BoolData(settings.EnableTelemetry),
-		"trustOnFirstConnect":                       llx.BoolData(settings.TrustOnFirstConnect),
-		"enableEdgeComputeFeatures":                 llx.BoolData(settings.EnableEdgeComputeFeatures),
-		"allowPrivilegedModeForRegularUsers":        llx.BoolData(settings.AllowPrivilegedModeForRegularUsers),
-		"allowBindMountsForRegularUsers":            llx.BoolData(settings.AllowBindMountsForRegularUsers),
-		"allowDeviceMappingForRegularUsers":         llx.BoolData(settings.AllowDeviceMappingForRegularUsers),
-		"allowHostNamespaceForRegularUsers":         llx.BoolData(settings.AllowHostNamespaceForRegularUsers),
-		"allowContainerCapabilitiesForRegularUsers": llx.BoolData(settings.AllowContainerCapabilitiesForRegularUsers),
-		"allowStackManagementForRegularUsers":       llx.BoolData(settings.AllowStackManagementForRegularUsers),
-		"allowVolumeBrowserForRegularUsers":         llx.BoolData(settings.AllowVolumeBrowserForRegularUsers),
-		"disableKubeShell":                          llx.BoolData(settings.DisableKubeShell),
-		"disableKubeconfigDownload":                 llx.BoolData(settings.DisableKubeconfigDownload),
-		"disableKubeRolesSync":                      llx.BoolData(settings.DisableKubeRolesSync),
+		"enableTelemetry":                           llx.BoolDataPtr(reported.EnableTelemetry),
+		"trustOnFirstConnect":                       llx.BoolDataPtr(reported.TrustOnFirstConnect),
+		"enableEdgeComputeFeatures":                 llx.BoolDataPtr(reported.EnableEdgeComputeFeatures),
+		"allowPrivilegedModeForRegularUsers":        llx.BoolDataPtr(reported.AllowPrivilegedModeForRegularUsers),
+		"allowBindMountsForRegularUsers":            llx.BoolDataPtr(reported.AllowBindMountsForRegularUsers),
+		"allowDeviceMappingForRegularUsers":         llx.BoolDataPtr(reported.AllowDeviceMappingForRegularUsers),
+		"allowHostNamespaceForRegularUsers":         llx.BoolDataPtr(reported.AllowHostNamespaceForRegularUsers),
+		"allowContainerCapabilitiesForRegularUsers": llx.BoolDataPtr(reported.AllowContainerCapabilitiesForRegularUsers),
+		"allowStackManagementForRegularUsers":       llx.BoolDataPtr(reported.AllowStackManagementForRegularUsers),
+		"allowVolumeBrowserForRegularUsers":         llx.BoolDataPtr(reported.AllowVolumeBrowserForRegularUsers),
+		"disableKubeShell":                          llx.BoolDataPtr(reported.DisableKubeShell),
+		"disableKubeconfigDownload":                 llx.BoolDataPtr(reported.DisableKubeconfigDownload),
+		"disableKubeRolesSync":                      llx.BoolDataPtr(reported.DisableKubeRolesSync),
 		"kubectlShellImage":                         llx.StringData(settings.KubectlShellImage),
 		"kubeconfigExpiry":                          llx.StringData(settings.KubeconfigExpiry),
 		"helmRepositoryUrl":                         llx.StringData(settings.HelmRepositoryURL),
 		"snapshotInterval":                          llx.StringData(settings.SnapshotInterval),
 		"edgePortainerUrl":                          llx.StringData(settings.EdgePortainerURL),
 		"edgeAgentCheckinInterval":                  llx.IntData(settings.EdgeAgentCheckinInterval),
-		"enforceEdgeId":                             llx.BoolData(settings.EnforceEdgeID),
+		"enforceEdgeId":                             llx.BoolDataPtr(reported.EnforceEdgeID),
 		"customLoginBanner":                         llx.StringData(settings.CustomLoginBanner),
 		"logoUrl":                                   llx.StringData(settings.LogoURL),
-		"displayExternalContributors":               llx.BoolData(settings.DisplayExternalContributors),
-		"isDockerDesktopExtension":                  llx.BoolData(settings.IsDockerDesktopExtension),
-	})
+		"displayExternalContributors":               llx.BoolDataPtr(reported.DisplayExternalContributors),
+		"isDockerDesktopExtension":                  llx.BoolDataPtr(reported.IsDockerDesktopExtension),
+		"forceSecureCookies":                        llx.BoolDataPtr(reported.ForceSecureCookies),
+		"agentSecretSet":                            agentSecretSet(reported.AgentSecret),
+	}
+	for k, v := range ldapFields(reported.LDAPSettings) {
+		res[k] = v
+	}
+	return res, nil
+}
+
+func (r *mqlPortainer) settings() (*mqlPortainerSettings, error) {
+	conn := r.MqlRuntime.Connection.(*connection.PortainerConnection)
+
+	body, err := conn.SettingsJSON()
+	if err != nil {
+		return nil, fmt.Errorf("failed to get settings: %w", err)
+	}
+	if len(bytes.TrimSpace(body)) == 0 || bytes.Equal(bytes.TrimSpace(body), []byte("null")) {
+		return nil, errors.New("the Portainer server returned no settings")
+	}
+
+	args, err := decodeSettings(body)
+	if err != nil {
+		return nil, err
+	}
+	args["__id"] = llx.StringData("portainer.settings")
+
+	res, err := CreateResource(r.MqlRuntime, "portainer.settings", args)
 	if err != nil {
 		return nil, err
 	}

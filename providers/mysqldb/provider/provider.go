@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package provider
@@ -68,7 +68,20 @@ func (s *Service) ParseCLI(req *plugin.ParseCLIReq) (*plugin.ParseCLIRes, error)
 	}
 
 	user := flagString("user")
-	conf.Credentials = append(conf.Credentials, vault.NewPasswordCredential(user, flagString("password")))
+	// A token is a complete authentication method on its own; combining it
+	// with a password is ambiguous, so reject that up front.
+	if token := flagString("oidc-token"); token != "" {
+		if flagString("password") != "" || flagBool(flags, "ask-pass") {
+			return nil, errors.New("cannot combine --oidc-token with --password or --ask-pass; choose one authentication method")
+		}
+		conf.Credentials = append(conf.Credentials, &vault.Credential{
+			Type:   vault.CredentialType_bearer,
+			User:   user,
+			Secret: []byte(token),
+		})
+	} else {
+		conf.Credentials = append(conf.Credentials, vault.NewPasswordCredential(user, flagString("password")))
+	}
 
 	discoverTargets := []string{}
 	if x, ok := flags["discover"]; ok && len(x.Array) != 0 {
@@ -169,23 +182,18 @@ func (s *Service) detect(asset *inventory.Asset, conn *connection.MysqldbConnect
 	if err != nil {
 		return err
 	}
+	version, err := conn.Version()
+	if err != nil {
+		return err
+	}
 
 	if db := conn.ScopedDatabase(); db != "" {
 		id := connection.NewMysqldbDatabaseIdentifier(serverID, db)
 		asset.Id = id
 		asset.Name = db
-		asset.Platform = connection.NewMysqldbDatabasePlatform(serverID, db)
+		asset.Platform = connection.NewMysqldbDatabasePlatform(serverID, db, version)
 		asset.PlatformIds = []string{id}
 		return nil
-	}
-
-	client, err := conn.Client()
-	if err != nil {
-		return err
-	}
-	var version string
-	if err := client.QueryRowContext(context.Background(), "SELECT @@version").Scan(&version); err != nil {
-		return err
 	}
 
 	id := connection.NewMysqldbServerIdentifier(serverID)
@@ -199,4 +207,9 @@ func (s *Service) detect(asset *inventory.Asset, conn *connection.MysqldbConnect
 
 func (s *Service) MockConnect(req *plugin.ConnectReq, callback plugin.ProviderCallback) (*plugin.ConnectRes, error) {
 	return nil, errors.New("mock connect not yet implemented")
+}
+
+func flagBool(flags map[string]*llx.Primitive, name string) bool {
+	x, ok := flags[name]
+	return ok && x.RawData().Value == true
 }

@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package connection
@@ -16,6 +16,7 @@ import (
 	directory "google.golang.org/api/admin/directory/v1"
 	reports "google.golang.org/api/admin/reports/v1"
 	"google.golang.org/api/calendar/v3"
+	chat "google.golang.org/api/chat/v1"
 	cloudidentity "google.golang.org/api/cloudidentity/v1"
 	"google.golang.org/api/groupssettings/v1"
 	"google.golang.org/api/option"
@@ -49,6 +50,7 @@ var DefaultWorkspaceClientScopes = []string{
 	cloudidentity.CloudIdentityGroupsReadonlyScope,
 	cloudidentity.CloudIdentityDevicesReadonlyScope,
 	cloudidentity.CloudIdentityPoliciesReadonlyScope,
+	chat.ChatAdminSpacesReadonlyScope,
 }
 
 func (c *GoogleWorkspaceConnection) GetWorkspaceCustomer(customerID string) (*directory.Customer, error) {

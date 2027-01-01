@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -87,7 +87,7 @@ func (m *mqlMysql) serverDefaults() (mycnf.ServerDefaults, bool) {
 	}
 	// The header lines are printed by --verbose --help only. The server
 	// prints them and exits without touching its data directory.
-	res, err := conn.RunCommand(m.bannerBin + " --verbose --help")
+	res, err := conn.RunCommand(shellQuote(m.bannerBin) + " --verbose --help")
 	if err != nil || res.ExitStatus != 0 {
 		return m.defaults, false
 	}
@@ -126,6 +126,10 @@ type mqlMysqlConfInternal struct {
 }
 
 func initMysqlConf(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
+	if len(args) == 0 {
+		res, err := discoveredResource(runtime, "mysql.conf")
+		return nil, res, err
+	}
 	if x, ok := args["path"]; ok {
 		path, ok := x.Value.(string)
 		if !ok {

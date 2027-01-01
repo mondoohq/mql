@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -129,6 +129,7 @@ type mqlDigitaloceanAppInternal struct {
 	cacheBuildpacks           []*godo.Buildpack
 	cachePinnedDeployment     *godo.Deployment
 	cacheInProgressDeployment *godo.Deployment
+	cacheDomains              []*godo.AppDomain
 }
 
 func (r *mqlDigitaloceanApp) vpc() (*mqlDigitaloceanVpc, error) {

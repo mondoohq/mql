@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package packages
@@ -915,7 +915,8 @@ func (w *WinPkgManager) remoteComponentSource(pkgs []Package, hints componentHin
 // here fails the package list: a source that can't be read is skipped.
 //
 // A remote scan (WinRM, SSH) reads through PowerShell, in two runs: the hints,
-// then the directories. Local Windows and offline images read files directly.
+// then the directories. Local Windows and offline images read files directly;
+// see liveComponentHints for the hints of a local scan.
 func (w *WinPkgManager) bundledComponents(pkgs []Package) []Package {
 	var hints componentHints
 	var src componentSource
@@ -924,7 +925,7 @@ func (w *WinPkgManager) bundledComponents(pkgs []Package) []Package {
 		hints = w.offlineComponentHints()
 		src = fsComponentSource{fs: w.conn.FileSystem(), toFsPath: mountedSystemDrivePath}
 	case w.conn.Capabilities().Has(shared.Capability_RunCommand):
-		hints = w.remoteComponentHints()
+		hints = w.liveComponentHints()
 		if w.conn.Type() == shared.Type_Local && runtime.GOOS == "windows" {
 			src = fsComponentSource{fs: w.conn.FileSystem(), toFsPath: nativeWindowsPath}
 		} else {
@@ -1015,8 +1016,77 @@ func parseComponentHints(r io.Reader) (componentHints, error) {
 	return h, nil
 }
 
+// liveComponentHints reads the hints from the running machine: from the
+// registry on a local scan with the native paths on, with PowerShell otherwise
+// and when the native read fails.
+func (w *WinPkgManager) liveComponentHints() componentHints {
+	if shared.WindowsNative(w.conn) {
+		done := shared.NativeCall("packages-component-hints")
+		h, err := nativeComponentHints(defaultNativeRegistryReader{})
+		done(err)
+		if err == nil {
+			return h
+		}
+		shared.NativeFallback("packages-component-hints", err)
+		log.Debug().Err(err).Msg("could not read PATH and services natively, falling back to PowerShell")
+	}
+	return w.remoteComponentHints()
+}
+
+// nativeComponentHints is componentHintsScript on the live registry of this
+// machine. Like the script it skips a service or a user hive it cannot read.
+func nativeComponentHints(reader nativeRegistryReader) (componentHints, error) {
+	const (
+		environment = `HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Environment`
+		services    = `HKLM\SYSTEM\CurrentControlSet\Services`
+	)
+	var h componentHints
+	items, err := reader.Items(environment)
+	if err != nil {
+		return componentHints{}, err
+	}
+	h.MachinePath = expandedItemString(items, "Path")
+
+	children, err := reader.Children(services)
+	if err != nil {
+		return componentHints{}, err
+	}
+	for _, ch := range children {
+		items, err := reader.Items(services + `\` + ch.Name)
+		if err != nil {
+			continue
+		}
+		if img := expandedItemString(items, "ImagePath"); img != "" {
+			h.Services = append(h.Services, img)
+		}
+	}
+
+	children, err = reader.Children(profileListPath)
+	if err != nil {
+		return componentHints{}, err
+	}
+	for _, ch := range children {
+		if isWellKnownSystemSID(ch.Name) {
+			continue
+		}
+		items, err := reader.Items(profileListPath + `\` + ch.Name)
+		if err != nil {
+			continue
+		}
+		p := componentProfile{Dir: expandedItemString(items, "ProfileImagePath")}
+		if p.Dir == "" {
+			continue
+		}
+		if items, err := reader.Items(`HKEY_USERS\` + ch.Name + `\Environment`); err == nil {
+			p.Path = itemString(items, "Path")
+		}
+		h.Profiles = append(h.Profiles, p)
+	}
+	return h, nil
+}
+
 // remoteComponentHints reads the hints with one PowerShell run over the
-// active connection; local scans on Windows take the same route.
+// active connection.
 func (w *WinPkgManager) remoteComponentHints() componentHints {
 	cmd, err := runComponentScript(w.conn, "componenthints", componentHintsScript)
 	if err != nil || cmd.ExitStatus != 0 {
@@ -1034,8 +1104,7 @@ func (w *WinPkgManager) remoteComponentHints() componentHints {
 // componentRegistry is the subset of *registry.RegistryHandler the offline
 // hints need.
 type componentRegistry interface {
-	GetNativeRegistryKeyItems(registryId, path string) ([]registry.RegistryKeyItem, error)
-	GetNativeRegistryKeyChildren(registryId, path string) ([]registry.RegistryKeyChild, error)
+	profileListRegistry
 	LoadUserHive(sid, filepath string) error
 	GetUserHiveKeyItems(sid, path string) ([]registry.RegistryKeyItem, error)
 }
@@ -1085,11 +1154,36 @@ func offlineComponentHints(reg componentRegistry, userHivePath func(profileDir s
 		log.Debug().Err(err).Msg("could not read the services from the SYSTEM hive")
 	}
 
+	for _, prof := range offlineProfileList(reg) {
+		p := componentProfile{Dir: prof.Path}
+		if hive, ok := userHivePath(prof.Path); ok {
+			if err := reg.LoadUserHive(prof.SID, hive); err != nil {
+				log.Debug().Err(err).Str("sid", prof.SID).Msg("could not load the user hive")
+			} else if uitems, err := reg.GetUserHiveKeyItems(prof.SID, "Environment"); err == nil {
+				p.Path = itemString(uitems, "Path")
+			}
+		}
+		h.Profiles = append(h.Profiles, p)
+	}
+	return h
+}
+
+// profileListRegistry is the subset of *registry.RegistryHandler that reads a
+// loaded SOFTWARE hive.
+type profileListRegistry interface {
+	GetNativeRegistryKeyItems(registryId, path string) ([]registry.RegistryKeyItem, error)
+	GetNativeRegistryKeyChildren(registryId, path string) ([]registry.RegistryKeyChild, error)
+}
+
+// offlineProfileList reads the user profiles from the ProfileList of a loaded
+// SOFTWARE hive, skipping the service accounts and entries that are not a SID.
+func offlineProfileList(reg profileListRegistry) []windowsProfile {
 	children, err := reg.GetNativeRegistryKeyChildren(registry.Software, `Microsoft\Windows NT\CurrentVersion\ProfileList`)
 	if err != nil {
 		log.Debug().Err(err).Msg("could not read the profile list from the SOFTWARE hive")
-		return h
+		return nil
 	}
+	var out []windowsProfile
 	for _, ch := range children {
 		if isWellKnownSystemSID(ch.Name) || !isValidSID(ch.Name) {
 			continue
@@ -1102,18 +1196,9 @@ func offlineComponentHints(reg componentRegistry, userHivePath func(profileDir s
 		if dir == "" {
 			continue
 		}
-		dir = expandComponentEnv(dir, "")
-		p := componentProfile{Dir: dir}
-		if hive, ok := userHivePath(dir); ok {
-			if err := reg.LoadUserHive(ch.Name, hive); err != nil {
-				log.Debug().Err(err).Str("sid", ch.Name).Msg("could not load the user hive")
-			} else if uitems, err := reg.GetUserHiveKeyItems(ch.Name, "Environment"); err == nil {
-				p.Path = itemString(uitems, "Path")
-			}
-		}
-		h.Profiles = append(h.Profiles, p)
+		out = append(out, windowsProfile{SID: ch.Name, Path: expandComponentEnv(dir, "")})
 	}
-	return h
+	return out
 }
 
 func leftPad3(n int64) string {

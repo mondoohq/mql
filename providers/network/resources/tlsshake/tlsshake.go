@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 // shake that SSL
@@ -18,6 +18,7 @@ import (
 	"math/rand"
 	"net"
 	"net/http"
+	"net/netip"
 	"strconv"
 	"strings"
 	"sync"
@@ -38,6 +39,10 @@ type ScanConfig struct {
 	// ConnectTimeout is used to check if a connection exists in the first place.
 	// It is only used for the initial verification OSI Layer 4
 	ConnectTimeout time.Duration
+	// SkipRevocation leaves out the OCSP and CRL lookups for the certificate
+	// chain, so the test contacts only the target. Findings.Revocations then
+	// stays empty: every certificate's revocation status is unknown.
+	SkipRevocation bool
 
 	// internal scan fields that users don't configure
 	version       string
@@ -60,6 +65,13 @@ const DefaultTimeout = 2 * time.Second
 // a peer that silently drops one probe's SYN, e.g. a rate limiter, held the
 // scan until the job deadline. A var so tests can shorten it.
 var probeDialTimeout = 10 * time.Second
+
+// probeResponseTimeout bounds each probe handshake once connected. A TLS
+// server answers a ClientHello within milliseconds; a listener that speaks
+// another protocol and waits for its client never answers and costs this
+// long. Scans probe listening ports one after another, so a host pays it once
+// for every such port. A var so tests can shorten it.
+var probeResponseTimeout = 2 * time.Second
 
 var ErrFailedToConnect = errors.New("failed to connect")
 
@@ -87,6 +99,43 @@ type Tester struct {
 	proto      string
 	target     string
 	domainName string
+	// skipRevocation is ScanConfig.SkipRevocation of the running Test. It lives
+	// here because the probes build their own ScanConfig per handshake.
+	skipRevocation bool
+	// StartTLS, when set, runs on every probe connection before its
+	// ClientHello: the exchange an application protocol needs before it
+	// upgrades to TLS, such as SMTP's EHLO and STARTTLS. Nil for a port that
+	// speaks TLS from the first byte.
+	StartTLS func(net.Conn) error
+}
+
+// StartTLSTimeout bounds the StartTLS exchange of one probe connection. Mail
+// servers that delay their greeting to catch clients that talk first commonly
+// wait 5 to 15 seconds. A var so tests can shorten it.
+var StartTLSTimeout = 30 * time.Second
+
+// dialProbe connects for one probe handshake, runs StartTLS when it is set,
+// and leaves the connection with the probe's response deadline.
+func (s *Tester) dialProbe() (net.Conn, error) {
+	conn, err := net.DialTimeout(s.proto, s.target, probeDialTimeout)
+	if err != nil {
+		return nil, multierr.Wrap(err, "failed to connect to target")
+	}
+	if s.StartTLS != nil {
+		if err := conn.SetDeadline(time.Now().Add(StartTLSTimeout)); err != nil {
+			conn.Close()
+			return nil, err
+		}
+		if err := s.StartTLS(conn); err != nil {
+			conn.Close()
+			return nil, multierr.Wrap(err, "failed to start TLS")
+		}
+	}
+	if err := conn.SetDeadline(time.Now().Add(probeResponseTimeout)); err != nil {
+		conn.Close()
+		return nil, err
+	}
+	return conn, nil
 }
 
 // Findings tracks the current state of tested components and their findings
@@ -102,6 +151,18 @@ type Findings struct {
 	// Groups maps a TLS 1.3 key exchange group name to whether the server
 	// accepts it.
 	Groups map[string]bool
+	// SignatureSchemes maps a TLS 1.3 signature scheme name to whether the
+	// server signs its handshake with it when it is the only one offered.
+	SignatureSchemes map[string]bool
+	// TLS12Groups maps an elliptic curve name to whether the server accepts
+	// it for a TLS 1.2 ECDHE key exchange.
+	TLS12Groups map[string]bool
+	// DHParameterBits is the size of the prime the server sends for a TLS 1.2
+	// DHE key exchange, 0 when it negotiates no DHE suite.
+	DHParameterBits int
+	// TLS12SignatureScheme is the scheme the server signs its TLS 1.2
+	// ServerKeyExchange with.
+	TLS12SignatureScheme string
 }
 
 type Revocation struct {
@@ -118,16 +179,45 @@ func New(proto string, domainName string, host string, port int) *Tester {
 
 	return &Tester{
 		Findings: Findings{
-			Versions:    map[string]bool{},
-			Ciphers:     map[string]bool{},
-			Extensions:  map[string]bool{},
-			Revocations: map[string]*Revocation{},
-			Groups:      map[string]bool{},
+			Versions:         map[string]bool{},
+			Ciphers:          map[string]bool{},
+			Extensions:       map[string]bool{},
+			Revocations:      map[string]*Revocation{},
+			Groups:           map[string]bool{},
+			TLS12Groups:      map[string]bool{},
+			SignatureSchemes: map[string]bool{},
 		},
 		proto:      proto,
 		target:     target,
 		domainName: domainName,
 	}
+}
+
+// undialable reports whether target's address can never be a TLS server a
+// probe reaches. A socket bound to a multicast group (SSDP and WS-Discovery
+// join 239.255.255.250) or the limited broadcast address accepts a datagram
+// but never answers it, so every probe waited out its deadline. An IPv6
+// link-local address without a zone names no interface to dial on. Host names
+// and every other address are dialed.
+func undialable(target string) bool {
+	host, _, err := net.SplitHostPort(target)
+	if err != nil {
+		return false
+	}
+	addr, err := netip.ParseAddr(host)
+	if err != nil {
+		return false
+	}
+	addr = addr.Unmap()
+	switch {
+	case addr.IsMulticast():
+		return true
+	case addr == netip.AddrFrom4([4]byte{255, 255, 255, 255}):
+		return true
+	case addr.IsLinkLocalUnicast() && addr.Is6() && addr.Zone() == "":
+		return true
+	}
+	return false
 }
 
 // Test runs the TLS/SSL probes for a given scan configuration
@@ -137,6 +227,14 @@ func (s *Tester) Test(conf ScanConfig) error {
 	// Default minimum timeout if none is set
 	if conf.ConnectTimeout == 0 {
 		conf.ConnectTimeout = DefaultTimeout
+	}
+	s.skipRevocation = conf.SkipRevocation
+
+	// The probes write TLS records to a stream. Over UDP that is no protocol a
+	// server speaks (DTLS frames its records differently), so a bound UDP
+	// socket only ever ignored them and every probe waited out its deadline.
+	if strings.HasPrefix(s.proto, "udp") || undialable(s.target) {
+		return ErrFailedToConnect
 	}
 
 	// Check if we can connect to the endpoint at all.
@@ -201,7 +299,7 @@ func (s *Tester) Test(conf ScanConfig) error {
 						SecureClientRenegotiation: conf.SecureClientRenegotiation,
 					}
 					// we don't record separate per-version errors for now
-					_, _ = s.testTLS(s.proto, s.target, curConf)
+					_, _ = s.testTLS(curConf)
 				}
 
 				if conf.FakeSNI {
@@ -211,7 +309,7 @@ func (s *Tester) Test(conf ScanConfig) error {
 						FakeSNI:       conf.FakeSNI,
 					}
 					// we don't record separate per-version errors for now
-					_, _ = s.testTLS(s.proto, s.target, curConf)
+					_, _ = s.testTLS(curConf)
 				}
 			}
 		})
@@ -220,10 +318,15 @@ func (s *Tester) Test(conf ScanConfig) error {
 	workers.Wait()
 
 	s.sync.Lock()
+	tls12 := s.Findings.Versions["tls1.2"]
 	tls13 := s.Findings.Versions["tls1.3"]
 	s.sync.Unlock()
 	if tls13 {
 		s.probeGroups()
+		s.probeSignatureSchemes()
+	}
+	if tls12 {
+		s.probeKeyExchange12()
 	}
 
 	resErr := errs.Deduplicate()
@@ -261,7 +364,7 @@ func (s *Tester) probeCiphers(conf *ScanConfig) error {
 
 	for round := 0; ; round++ {
 		conf.negotiatedID = ""
-		remaining, err := s.testTLS(s.proto, s.target, conf)
+		remaining, err := s.testTLS(conf)
 		if err != nil {
 			return err
 		}
@@ -319,7 +422,7 @@ func (s *Tester) probeGroup(id string) {
 		ciphersFilter: func(string) bool { return true },
 		groupProbe:    id,
 	}
-	if _, err := s.testTLS(s.proto, s.target, conf); err != nil {
+	if _, err := s.testTLS(conf); err != nil {
 		s.addError("failed to probe key exchange group " + NAMED_GROUPS[id] + ": " + err.Error())
 		return
 	}
@@ -349,15 +452,12 @@ func (s *Tester) recordGroup(id []byte) {
 // results in the Tester.
 // Returns the number of remaining ciphers to test (if so desired)
 // and any potential error
-func (s *Tester) testTLS(proto string, target string, conf *ScanConfig) (int, error) {
-	conn, err := net.DialTimeout(proto, target, probeDialTimeout)
+func (s *Tester) testTLS(conf *ScanConfig) (int, error) {
+	conn, err := s.dialProbe()
 	if err != nil {
-		return 0, multierr.Wrap(err, "failed to connect to target")
-	}
-	defer conn.Close()
-	if err := conn.SetDeadline(time.Now().Add(5 * time.Second)); err != nil {
 		return 0, err
 	}
+	defer conn.Close()
 
 	return s.testTLSWithConn(conn, conf)
 }
@@ -463,17 +563,6 @@ var helloRetryRequestRandom = []byte{
 	0xbe, 0x1d, 0x8c, 0x02, 0x1e, 0x65, 0xb8, 0x91,
 	0xc2, 0xa2, 0x11, 0x16, 0x7a, 0xbb, 0x8c, 0x5e,
 	0x07, 0x9e, 0x09, 0xe2, 0xc8, 0xa8, 0x33, 0x9c,
-}
-
-func hexdump(data []byte) string {
-	var res bytes.Buffer
-	for i := range data {
-		if i > 0 {
-			res.WriteString(" ")
-		}
-		res.WriteString(hex.EncodeToString(data[i : i+1]))
-	}
-	return res.String()
 }
 
 func (s *Tester) parseServerHello(data []byte, version string, conf *ScanConfig) (bool, error) {
@@ -662,7 +751,7 @@ func (s *Tester) parseCertificate(data []byte, conf *ScanConfig) error {
 	}
 	s.sync.Unlock()
 
-	for i := 0; i+1 < len(certs); i++ {
+	for i := 0; !s.skipRevocation && i+1 < len(certs); i++ {
 		err := s.checkRevocation(certs[i], certs[i+1])
 		if err != nil {
 			s.addError(err.Error())
@@ -909,8 +998,12 @@ func sniMsg(domainName string) []byte {
 // signature_algorithms extension (RFC 8446 4.2.3): ecdsa_secp256r1_sha256,
 // rsa_pss_rsae_sha256, rsa_pkcs1_sha256, ecdsa_secp384r1_sha384,
 // rsa_pss_rsae_sha384, rsa_pkcs1_sha384, rsa_pss_rsae_sha512,
-// rsa_pkcs1_sha512 and rsa_pkcs1_sha1.
-const signatureSchemes = "\x04\x03\x08\x04\x04\x01\x05\x03\x08\x05\x05\x01\x08\x06\x06\x01\x02\x01"
+// rsa_pkcs1_sha512, ecdsa_secp521r1_sha512, ed25519, ed448,
+// rsa_pss_pss_sha256, rsa_pss_pss_sha384, rsa_pss_pss_sha512 and
+// rsa_pkcs1_sha1. A server whose only certificate is signed with a scheme
+// missing here has none in common with the probe and fails the handshake.
+const signatureSchemes = "\x04\x03\x08\x04\x04\x01\x05\x03\x08\x05\x05\x01\x08\x06\x06\x01" +
+	"\x06\x03\x08\x07\x08\x08\x08\x09\x08\x0a\x08\x0b\x02\x01"
 
 // signatureSchemesMLDSA are mldsa44, mldsa65 and mldsa87 (IANA TLS
 // SignatureScheme registry, draft-ietf-tls-mldsa), which TLS 1.3 probes offer
@@ -979,8 +1072,11 @@ func (s *Tester) helloTLSMsg(conf *ScanConfig) ([]byte, int, error) {
 		extensions.WriteString("\x00\x0f\x00\x01\x01")
 		// add ec_points_format
 		extensions.WriteString("\x00\x0b\x00\x02\x01\x00")
-		// add elliptic_curve
-		extensions.WriteString("\x00\x0a\x00\x0a\x00\x08\xfa\xfa\x00\x1d\x00\x17\x00\x18")
+		// add elliptic_curve: GREASE, x25519, secp256r1, secp384r1 and
+		// secp521r1. In TLS 1.2 the curve of an ECDSA certificate must be in
+		// this list (RFC 8422 5.1.1), so leaving out secp521r1 fails the
+		// handshake with a server that only has a P-521 certificate.
+		extensions.WriteString("\x00\x0a\x00\x0c\x00\x0a\xfa\xfa\x00\x1d\x00\x17\x00\x18\x00\x19")
 
 	case "tls1.3":
 		org, n1 := filterCipherMsg(TLS10_CIPHERS, conf.ciphersFilter, conf.excludedIDs)
@@ -1003,10 +1099,11 @@ func (s *Tester) helloTLSMsg(conf *ScanConfig) ([]byte, int, error) {
 
 		// supported_groups: x25519, secp256r1 and secp384r1, then the hybrid
 		// post-quantum groups X25519MLKEM768, SecP256r1MLKEM768 and
-		// SecP384r1MLKEM1024. Only x25519 and secp256r1 get a key share below,
-		// so a server that requires any other of these groups answers with a
+		// SecP384r1MLKEM1024, then the pure ML-KEM groups MLKEM1024, MLKEM768
+		// and MLKEM512. Only x25519 and secp256r1 get a key share below, so a
+		// server that requires any other of these groups answers with a
 		// HelloRetryRequest naming it instead of failing the handshake.
-		extensions.WriteString("\x00\x0a\x00\x0e\x00\x0c\x00\x1d\x00\x17\x00\x18\x11\xec\x11\xeb\x11\xed")
+		extensions.WriteString("\x00\x0a\x00\x14\x00\x12\x00\x1d\x00\x17\x00\x18\x11\xec\x11\xeb\x11\xed\x02\x02\x02\x01\x02\x00")
 
 		// This is a pre-generated public/private key pair using the x25519 curve:
 		// It was generated from the command line with:
@@ -1325,6 +1422,9 @@ var NAMED_GROUPS = map[string]string{
 	"\x01\x02": "ffdhe4096",
 	"\x01\x03": "ffdhe6144",
 	"\x01\x04": "ffdhe8192",
+	"\x02\x00": "MLKEM512",
+	"\x02\x01": "MLKEM768",
+	"\x02\x02": "MLKEM1024",
 	"\x11\xeb": "SecP256r1MLKEM768",
 	"\x11\xec": "X25519MLKEM768",
 	"\x11\xed": "SecP384r1MLKEM1024",

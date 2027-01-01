@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package connection
@@ -35,6 +35,11 @@ var Platforms = []*plugin.PlatformInfo{
 	{Name: "stackit-rabbitmq-instance", Title: "STACKIT RabbitMQ Instance", Family: []string{"stackit"}, Kind: []string{"stackit-object"}, Runtime: []string{"stackit"}},
 	{Name: "stackit-logme-instance", Title: "STACKIT LogMe Instance", Family: []string{"stackit"}, Kind: []string{"stackit-object"}, Runtime: []string{"stackit"}},
 	{Name: "stackit-secrets-manager-instance", Title: "STACKIT Secrets Manager Instance", Family: []string{"stackit"}, Kind: []string{"stackit-object"}, Runtime: []string{"stackit"}},
+	{Name: "stackit-valkey-instance", Title: "STACKIT Valkey Instance", Family: []string{"stackit"}, Kind: []string{"stackit-object"}, Runtime: []string{"stackit"}},
+	{Name: "stackit-load-balancer", Title: "STACKIT Network Load Balancer", Family: []string{"stackit"}, Kind: []string{"stackit-object"}, Runtime: []string{"stackit"}},
+	{Name: "stackit-alb-load-balancer", Title: "STACKIT Application Load Balancer", Family: []string{"stackit"}, Kind: []string{"stackit-object"}, Runtime: []string{"stackit"}},
+	{Name: "stackit-observability-instance", Title: "STACKIT Observability Instance", Family: []string{"stackit"}, Kind: []string{"stackit-object"}, Runtime: []string{"stackit"}},
+	{Name: "stackit-dns-zone", Title: "STACKIT DNS Zone", Family: []string{"stackit"}, Kind: []string{"stackit-object"}, Runtime: []string{"stackit"}},
 }
 
 var platformsByName = plugin.PlatformsByName(Platforms)

@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -43,8 +43,11 @@ func (a *mqlActivedirectory) dnsZones() ([]any, error) {
 	if forestDN != "" && forestDN != domainDN {
 		partitions = append(partitions, forestDN)
 	}
+	// Zones that replicate to every domain controller of the domain, the
+	// Windows 2000 compatible scope, are in the domain partition itself.
+	partitions = append(partitions, "CN=System,"+conn.BaseDN())
 
-	attrs := []string{"name", "distinguishedName", "dnsProperty"}
+	attrs := []string{"name", "distinguishedName", "dNSProperty"}
 
 	for _, partDN := range partitions {
 		baseDN := fmt.Sprintf("CN=MicrosoftDNS,%s", partDN)
@@ -81,7 +84,7 @@ func (a *mqlActivedirectory) dnsZones() ([]any, error) {
 	for _, entry := range allEntries {
 		name := connection.GetStringAttr(entry, "name")
 		dn := connection.GetStringAttr(entry, "distinguishedName")
-		zoneType, dynamicUpdate, secureOnly := deriveDNSZoneSettings(entry.GetRawAttributeValues("dnsProperty"))
+		zoneType, dynamicUpdate, secureOnly := deriveDNSZoneSettings(dnsPropertyValues(entry))
 		if zoneType == "Unknown" {
 			zoneType = classifyZoneType(name)
 		}
@@ -91,8 +94,8 @@ func (a *mqlActivedirectory) dnsZones() ([]any, error) {
 				"name":              llx.StringData(name),
 				"distinguishedName": llx.StringData(dn),
 				"zoneType":          llx.StringData(zoneType),
-				"dynamicUpdate":     llx.BoolData(dynamicUpdate),
-				"secureOnly":        llx.BoolData(secureOnly),
+				"dynamicUpdate":     llx.BoolDataPtr(dynamicUpdate),
+				"secureOnly":        llx.BoolDataPtr(secureOnly),
 			})
 		if err != nil {
 			return nil, err

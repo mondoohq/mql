@@ -10,6 +10,9 @@ spec:
   containers:
   - name: app
     image: nginx:1.25
+    # hostCgroupNamespace: true is refused alongside hostUsers: false, so the
+    # fixture sets the explicit false.
+    hostCgroupNamespace: false
     securityContext:
       privileged: false
       allowPrivilegeEscalation: false
@@ -29,5 +32,7 @@ spec:
       seLinuxOptions:
         type: spc_t
         level: s0:c1,c2
+      cgroupOptions:
+        mountMode: ReadWrite
   - name: bare
     image: busybox:1.36

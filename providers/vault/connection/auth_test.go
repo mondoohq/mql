@@ -1,14 +1,18 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package connection
 
 import (
 	"context"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
 )
 
 // Measured: Vault 2.2.2 in dev mode, 2026-12-01.
@@ -128,8 +132,97 @@ func TestAuthConfig(t *testing.T) {
 	assert.Empty(t, jwt.JWTSupportedAlgs)
 }
 
+// Measured: Vault 2.2.2 in dev mode, 2026-12-09. A jwt, oidc or kubernetes
+// method that was enabled but never configured answers 404 with
+// {"errors":[]} for its config.
+func TestAuthConfigNotConfigured(t *testing.T) {
+	client := newFixtureClient(t)
+	ctx := context.Background()
+
+	for _, path := range []string{"jwt_new/", "oidc/", "kubernetes_new/"} {
+		c, err := client.AuthConfig(ctx, path)
+		require.NoError(t, err, path)
+		assert.Nil(t, c, path)
+	}
+}
+
+// Measured: Vault 2.0.0, a token whose policy does not cover the path. A
+// refused config is an error, not an unconfigured method.
+func TestAuthConfigForbidden(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = w.Write(readFixture(t, "forbidden.json"))
+	}))
+	defer srv.Close()
+	client, err := NewClient(ClientOptions{Address: srv.URL, Token: "t"})
+	require.NoError(t, err)
+
+	c, err := client.AuthConfig(context.Background(), "jwt/")
+	require.Error(t, err)
+	assert.Nil(t, c)
+	assert.Equal(t, llx.ErrorKind_ERROR_KIND_FORBIDDEN, llx.KindOf(err))
+}
+
 // Synthetic: the path of an auth method with and without its slashes.
 func TestAuthMount(t *testing.T) {
 	assert.Equal(t, "auth/approle", authMount("approle/"))
 	assert.Equal(t, "auth/team/k8s", authMount("/team/k8s/"))
+}
+
+// Measured: the cert method of Vault 2.2.2 in dev mode, 2026-12-09. Role web
+// trusts the EC root of pki_pq/, accepts two common names and checks OCSP
+// with the ML-DSA root as OCSP CA; role pq trusts the ML-DSA root only.
+func TestAuthRolesCert(t *testing.T) {
+	client := newFixtureClient(t)
+	ctx := context.Background()
+
+	names, err := client.AuthRoleNames(ctx, "cert/", "cert")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"pq", "web"}, names, "cert roles are listed at auth/cert/certs")
+
+	web, err := client.AuthRole(ctx, "cert/", "cert", "web")
+	require.NoError(t, err)
+	require.NotNil(t, web.Certificate)
+	assert.Equal(t, 1, strings.Count(*web.Certificate, "-----BEGIN CERTIFICATE-----"))
+	require.NotNil(t, web.AllowedCommonNames)
+	assert.Equal(t, []string{"a.example.com", "b.example.com"}, *web.AllowedCommonNames)
+	require.NotNil(t, web.OCSPEnabled)
+	assert.True(t, *web.OCSPEnabled)
+	require.NotNil(t, web.OCSPCACertificates)
+	assert.Equal(t, 1, strings.Count(*web.OCSPCACertificates, "-----BEGIN CERTIFICATE-----"))
+	assert.Equal(t, Seconds(3600), web.TokenTTL)
+
+	pq, err := client.AuthRole(ctx, "cert/", "cert", "pq")
+	require.NoError(t, err)
+	assert.Nil(t, pq.AllowedCommonNames, "the server sends null for unset names")
+	require.NotNil(t, pq.OCSPEnabled)
+	assert.False(t, *pq.OCSPEnabled)
+	assert.Equal(t, "", *pq.OCSPCACertificates)
+}
+
+// Measured: Vault 2.2.2 in dev mode, 2026-12-09. kubernetes_ca/ has the
+// ML-DSA root of pki_pq/ as CA, jwt_ca/ the EC root as JWKS CA, and
+// jwt_pairs/ two JWKS URLs of which only the first has a CA.
+func TestAuthConfigCACertificates(t *testing.T) {
+	client := newFixtureClient(t)
+	ctx := context.Background()
+
+	k8s, err := client.AuthConfig(ctx, "kubernetes_ca/")
+	require.NoError(t, err)
+	assert.Equal(t, 1, strings.Count(k8s.KubernetesCACert, "-----BEGIN CERTIFICATE-----"))
+
+	jwt, err := client.AuthConfig(ctx, "jwt_ca/")
+	require.NoError(t, err)
+	assert.Len(t, jwt.JWKSCAPEMs(), 1)
+	assert.Empty(t, jwt.OIDCDiscoveryCAPEM)
+
+	pairs, err := client.AuthConfig(ctx, "jwt_pairs/")
+	require.NoError(t, err)
+	assert.Empty(t, pairs.JWKSCAPEM)
+	require.Len(t, pairs.JWKSPairs, 2)
+	assert.Len(t, pairs.JWKSCAPEMs(), 1, "the pair without a CA is left out")
+
+	google, err := client.AuthConfig(ctx, "jwt/")
+	require.NoError(t, err)
+	assert.Empty(t, google.JWKSCAPEMs())
 }

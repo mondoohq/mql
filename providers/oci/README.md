@@ -87,3 +87,20 @@ spec:
 ## Permissions
 
 The user or principal needs read access to what you want to query. The `inspect` and `read` verbs across the tenancy cover the provider, for example `Allow group Auditors to read all-resources in tenancy`.
+
+## Discovery
+
+`cnspec scan oci` discovers with `auto` unless `--discover` names targets.
+
+| Target | Scans |
+|---|---|
+| `auto`, `all` | The tenancy and every resource target |
+| `resources` | Every resource target, without the tenancy |
+| `tenancy` | The tenancy |
+| `identity-users`, `objectstorage-buckets`, ... | That resource type |
+
+As with the AWS provider's account, the tenancy is an asset only when a target asks for it. To scan one compartment's resources without the tenancy:
+
+```bash
+cnspec scan oci --discover resources --filters compartments=prod
+```

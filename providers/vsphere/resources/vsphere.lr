@@ -1,7 +1,8 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 import core
+import network
 
 option provider = "go.mondoo.com/mql/providers/vsphere"
 option go_package = "go.mondoo.com/mql/providers/vsphere/resources"
@@ -149,6 +150,23 @@ vsphere @root {
   advancedSettings() map[string]string
   // SSO account lockout policy enforced by vCenter Single Sign-On
   ssoLockoutPolicy() vsphere.sso.lockoutPolicy
+  // SSO password policy enforced by vCenter Single Sign-On for local SSO accounts; null on a standalone ESXi host
+  ssoPasswordPolicy() vsphere.sso.passwordPolicy
+  // Whether SSH access to the vCenter Server Appliance is enabled (appliance access settings); null on a standalone ESXi host
+  applianceSshEnabled() bool
+  // Password aging policy that the vCenter Server Appliance applies to its local operating system accounts, root included; null on a standalone ESXi host
+  applianceLocalAccountsPolicy() vsphere.appliance.localAccountsPolicy
+  // Time synchronization mode of the vCenter Server Appliance (NTP, HOST, or DISABLED); null on a standalone ESXi host
+  applianceTimeSync() string
+  // NTP servers configured on the vCenter Server Appliance; null on a standalone ESXi host
+  applianceNtpServers() []string
+  // Global TLS configuration of the vCenter Server Appliance services; null on a standalone ESXi host or on vCenter before 8.0 Update 3
+  applianceTls() vsphere.appliance.tls
+  // Scheduled file-based backups of the vCenter Server Appliance
+  //
+  // Empty when no backup is scheduled. Null on a standalone ESXi host. Where
+  // the backups are stored and the account that writes them are not read.
+  applianceBackupSchedules() []vsphere.appliance.backupSchedule
   // Remote syslog forwarding targets configured on the vCenter Server Appliance
   loggingForwarding() []vsphere.logging.forwarding
   // Tag categories defined in vCenter (the namespaces that group tags)
@@ -170,6 +188,10 @@ vsphere @root {
   // Most recent events recorded by vCenter (bounded to the latest page)
   events() []vsphere.event
   // vCenter Server certificates (machine SSL, SSO/STS signing, VMCA root, trusted roots)
+  //
+  // Null when the account may not read one of them, so the list never leaves
+  // out a certificate without a sign. Also null on a vCenter without the
+  // certificate management API.
   certificates() []vsphere.certificate
 }
 
@@ -190,6 +212,103 @@ private vsphere.sso.lockoutPolicy @defaults("maxFailedAttempts autoUnlockInterva
   failedAttemptIntervalSec int
   // Seconds a locked account stays locked before it unlocks automatically; 0 means an administrator must unlock it
   autoUnlockIntervalSec int
+}
+
+// vCenter SSO Password Policy
+//
+// Password policy that vCenter Single Sign-On enforces for local SSO accounts
+// (the vsphere.local domain). `passwordLifetimeDays` is the maximum password
+// age, `prohibitedPreviousPasswordsCount` is how many previous passwords
+// cannot be reused, and the length, character class, and adjacent-character
+// fields define the required password complexity.
+private vsphere.sso.passwordPolicy @defaults("passwordLifetimeDays prohibitedPreviousPasswordsCount minLength") {
+  // Human-readable policy description
+  description string
+  // Maximum number of days a password is valid before it must be changed; 0 means passwords do not expire
+  passwordLifetimeDays int
+  // Number of previous passwords a user cannot reuse
+  prohibitedPreviousPasswordsCount int
+  // Minimum password length
+  minLength int
+  // Maximum password length
+  maxLength int
+  // Minimum number of alphabetic characters
+  minAlphabeticCount int
+  // Minimum number of uppercase characters
+  minUppercaseCount int
+  // Minimum number of lowercase characters
+  minLowercaseCount int
+  // Minimum number of numeric characters
+  minNumericCount int
+  // Minimum number of special characters
+  minSpecialCharCount int
+  // Maximum number of identical adjacent characters
+  maxIdenticalAdjacentCharacters int
+}
+
+// vCenter Appliance Local Accounts Policy
+//
+// Global password aging policy of the vCenter Server Appliance for its local
+// operating system accounts, such as root (the appliance management API's
+// local accounts policy). `maxDays` is how long a password is valid before it
+// must be changed, `minDays` the minimum days between changes, and `warnDays`
+// how many days before expiry the user is warned.
+private vsphere.appliance.localAccountsPolicy @defaults("maxDays minDays warnDays") {
+  // Maximum number of days a password is valid; -1 or a very large value means passwords do not expire
+  maxDays int
+  // Minimum number of days between password changes
+  minDays int
+  // Number of days before password expiration that the user is warned
+  warnDays int
+}
+
+// vCenter Appliance Backup Schedule
+//
+// One schedule of the appliance's file-based backup. A schedule can exist and
+// be switched off, so check `enabled` as well. `days`, `hour` and `minute` say
+// when it runs.
+private vsphere.appliance.backupSchedule @defaults("id enabled days") {
+  // Identifier of the schedule
+  id string
+  // Whether the schedule is active
+  enabled bool
+  // Days of the week the backup runs on, for example MONDAY
+  //
+  // Null when the schedule does not name any day.
+  days []string
+  // Hour of the day the backup starts, from 0 to 23
+  hour int
+  // Minute of the hour the backup starts, from 0 to 59
+  minute int
+}
+
+// vCenter Appliance TLS Configuration
+//
+// Global TLS configuration of the vCenter Server Appliance services, available
+// from vCenter 8.0 Update 3. `profile` is the standard TLS profile selected
+// globally (for example COMPATIBLE or NIST_2024), and `manualActive` reports
+// whether manual TLS parameters replace that profile. `protocolVersions` and
+// `curves` are the parameters in effect: the manual parameters when
+// `manualActive` is true, otherwise those of the selected profile. Together
+// they list which TLS versions, cipher suites, and key exchange groups the
+// appliance accepts.
+private vsphere.appliance.tls @defaults("profile manualActive") {
+  // Name of the standard TLS profile selected globally, such as COMPATIBLE or NIST_2024
+  profile string
+  // Whether manual TLS parameters are active in place of the standard profile
+  manualActive bool
+  // TLS protocol versions in effect, each with its cipher suites
+  protocolVersions []vsphere.appliance.tls.protocolVersion
+  // Elliptic curves and key exchange groups in effect, in IANA form
+  curves []string
+}
+
+// vCenter Appliance TLS protocol version and its cipher suites
+private vsphere.appliance.tls.protocolVersion @defaults("version") {
+  // TLS protocol version, such as tls1.2 or tls1.3
+  version string
+  // Cipher suites enabled for this protocol version
+  ciphers []string
 }
 
 // vCenter Appliance Remote Syslog Forwarding
@@ -601,10 +720,16 @@ private vsphere.host @defaults("moid name") @root {
   // User and service accounts exempt from lockdown mode; these accounts retain direct host access even while lockdown mode is enabled
   lockdownExceptions() []string
   // Whether the host firewall blocks unsolicited incoming traffic by default (the host firewall service itself is always running on ESXi)
+  //
+  // Null when the host does not report its default policy.
   firewallIncomingBlocked bool
   // Whether the host firewall blocks unsolicited outgoing traffic by default
+  //
+  // Null when the host does not report its default policy.
   firewallOutgoingBlocked bool
-  // Whether the host firmware reports UEFI Secure Boot was used during system boot (requires vSphere 8.0.3 or later)
+  // Whether the host firmware reports UEFI Secure Boot was used during system boot
+  //
+  // Null when the host does not report it, which needs vSphere 8.0.3 or later.
   secureBootEnabled bool
   // Whether the host supports integrity measurement with a TPM
   //
@@ -625,24 +750,44 @@ private vsphere.host @defaults("moid name") @root {
   // Host key used to encrypt the host's core dumps; null when the host has no host key
   cryptoKey() vsphere.encryptionKey
   // Maximum failed login attempts before an account is locked (Security.AccountLockFailures); 0 disables lockout
+  //
+  // Null when the host does not have the setting.
   accountLockFailures() int
   // Seconds a locked account stays locked before automatic unlock (Security.AccountUnlockTime)
+  //
+  // Null when the host does not have the setting.
   accountUnlockTime() int
   // Idle timeout in seconds for interactive ESXi Shell and SSH sessions (UserVars.ESXiShellInteractiveTimeOut); 0 disables the timeout
+  //
+  // Null when the host does not have the setting.
   esxiShellInteractiveTimeOut() int
   // Availability timeout in seconds for the ESXi Shell and SSH services after they start (UserVars.ESXiShellTimeOut); 0 disables the timeout
+  //
+  // Null when the host does not have the setting.
   esxiShellTimeOut() int
   // Idle timeout in seconds for the Direct Console User Interface (UserVars.DcuiTimeOut); 0 disables the timeout
+  //
+  // Null when the host does not have the setting.
   dcuiTimeOut() int
   // Whether the Managed Object Browser (MOB) is enabled (Config.HostAgent.plugins.solo.enableMob)
+  //
+  // Null when the host does not have the setting.
   mobEnabled() bool
   // Remote syslog host(s) the ESXi host forwards logs to (Syslog.global.logHost); empty when remote logging is not configured
+  //
+  // Null when the host does not have the setting.
   syslogLogHost() string
   // Datastore path where the ESXi host stores persistent logs (Syslog.global.logDir); empty when not configured for persistent logging
+  //
+  // Null when the host does not have the setting.
   syslogLogDir() string
   // Transparent Page Sharing salting mode (Mem.ShareForceSalting); 2 is the secure per-VM default that disables inter-VM page sharing
+  //
+  // Null when the host does not have the setting.
   memShareForceSalting() int
   // IP address the dvFilter network API is bound to (Net.DVFilterBindIpAddress); empty when dvFilter is not configured
+  //
+  // Null when the host does not have the setting.
   dvFilterBindIpAddress() string
   // Last time the host booted; zero time if vCenter has never observed a boot
   bootTime time
@@ -668,6 +813,18 @@ private vsphere.host @defaults("moid name") @root {
   cluster() vsphere.cluster
   // Datastores mounted on the host, resolved against vsphere.datacenters[].datastores
   datastores() []vsphere.datastore
+  // Number of virtual machines registered on the host
+  //
+  // Counts every virtual machine assigned to the host whatever its power state,
+  // including templates.
+  vmCount() int
+  // Virtual machines registered on the host
+  //
+  // Every virtual machine assigned to the host whatever its power state,
+  // including templates, resolved against vsphere.datacenters[].vms. A virtual
+  // machine the connection cannot see is left out, so the list can be shorter
+  // than vmCount.
+  vms() []vsphere.vm
   // Last-boot timestamp + BIOS / firmware identity
   bootInfo() vsphere.host.bootInfo
   // Hardware identity: UUID, serial, asset/service tag, install date
@@ -724,7 +881,7 @@ private vsphere.host.security @defaults("keyPersistenceEnabled") {
 // efficiency is reported by `dedupEnabled` and `compressionEnabled`; data
 // integrity by `checksumEnabled`; data-at-rest encryption by
 // `encryptionEnabled`, its key-management cluster (`kmsProvider`), key
-// identifier (`kekId`), and disk-wipe policy (`eraseDisksBeforeUse`);
+// (`encryptionKey`), and disk-wipe policy (`eraseDisksBeforeUse`);
 // data-in-transit encryption by `inTransitEncryptionEnabled` and
 // `rekeyIntervalMinutes`. `fileServiceEnabled` and `perfServiceEnabled`
 // report the file and performance services, and `health` summarizes overall
@@ -745,7 +902,13 @@ private vsphere.cluster.vsan @defaults("esaEnabled encryptionEnabled checksumEna
   // Key-management cluster backing data-at-rest encryption; null when encryption is disabled or the provider is not registered
   kmsProvider() vsphere.kmsCluster
   // Key encryption key (KEK) identifier for data-at-rest encryption
-  kekId string
+  //
+  // Deprecated in favor of `encryptionKey`, whose `keyId` carries the same value.
+  kekId @maturity("deprecated") @replaced_by("vsphere.cluster.vsan.encryptionKey") string
+  // Key encryption key (KEK) for data-at-rest encryption
+  //
+  // Carries the key identifier and the key-management cluster that issued it. Null when the cluster has no key encryption key.
+  encryptionKey() vsphere.encryptionKey
   // Whether disks are wiped before being claimed for encrypted vSAN
   eraseDisksBeforeUse bool
   // Whether data-in-transit encryption is enabled
@@ -996,6 +1159,18 @@ private vsphere.host.certificate @defaults("subject status notAfter") {
   notAfter time
   // Status reported by vCenter (unknown, expired, expiring, expiringShortly, expirationImminent, good)
   status string
+  // Certificate in PEM format
+  //
+  // The full host certificate as the host reports it in its configuration,
+  // without its private key. Null when the host does not report it.
+  pem string
+  // Parsed X.509 certificate
+  //
+  // The certificate in the pem field, with its signature algorithm, public
+  // key algorithm, curve and size, serial number, fingerprints, issuer and
+  // validity. Null when the host reports no certificate, an error when the pem
+  // value holds none that parses.
+  x509Certificate() network.certificate
 }
 
 // Legacy ESXi firewall ruleset
@@ -1137,7 +1312,13 @@ private vsphere.vm @defaults("moid name") {
   // Whether vSphere VM encryption is enabled on this VM (encrypts VMX, swap, and disks)
   encrypted bool
   // Encryption key ID (CryptoKeyId.KeyId) used to encrypt the VM; empty if not encrypted
-  encryptionKeyId string
+  //
+  // Deprecated in favor of `encryptionKey`, whose `keyId` carries the same value.
+  encryptionKeyId @maturity("deprecated") @replaced_by("vsphere.vm.encryptionKey") string
+  // Key used to encrypt the VM
+  //
+  // Carries the key identifier and the key-management cluster that issued it. Null when the VM is not encrypted.
+  encryptionKey() vsphere.encryptionKey
   // KMS cluster providing the encryption key, resolved lazily against vsphere.kmsClusters; null when the VM is not encrypted
   kmsCluster() vsphere.kmsCluster
   // Whether a virtual TPM 2.0 device is attached to the VM
@@ -1176,7 +1357,7 @@ private vsphere.vm @defaults("moid name") {
   annotation string
   // When the VM was created
   //
-  // vCenter may not report this for VMs created before vSphere 6.7 or for templates; in those cases the field is the zero time (0001-01-01).
+  // Null when vCenter does not report it, as for VMs created before vSphere 6.7 and some templates.
   createDate time
   // Number of snapshots in the VM's snapshot tree (0 if none)
   numSnapshots int
@@ -1531,13 +1712,13 @@ private vsphere.vm.disk @defaults("label capacityBytes diskMode") {
   datastore() vsphere.datastore
 }
 
-// vSphere VM Encryption Key Reference
+// vSphere encryption key
 //
-// CryptoKeyId reference on an encrypted virtual machine. vCenter tracks
-// only the key's `keyId` (UUID assigned by the KMS provider) and
-// `providerId` (KMS provider/cluster identifier); the key material itself
-// lives in the external KMS. Navigate to `kmsCluster` to resolve the
-// provider reference against the registered KMIP clusters.
+// Key held in an external KMS and used by an encrypted virtual machine or
+// disk, a host key, or a vSAN key encryption key. vCenter tracks only the
+// key's `keyId` (UUID assigned by the KMS provider) and `providerId` (KMS
+// provider/cluster identifier); the key material itself lives in the
+// external KMS. `kmsCluster` is the registered KMIP cluster that issued it.
 private vsphere.encryptionKey @defaults("keyId providerId") {
   // KeyId of the CryptoKeyId: UUID assigned by the KMS provider
   keyId string

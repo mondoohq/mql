@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -35,6 +35,7 @@ func (w *mqlWindowsTpm) load() (*windows.TpmInfo, error) {
 
 	stdout, err := runWindowsPowerShell(w.MqlRuntime, windows.PSGetTpm, "retrieve TPM information")
 	if err != nil {
+		err = windows.ClassifyWMIError(err)
 		w.loadErr = err
 		return nil, err
 	}

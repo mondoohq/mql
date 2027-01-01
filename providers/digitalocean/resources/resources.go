@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -6,6 +6,7 @@ package resources
 import (
 	"context"
 	"errors"
+	"fmt"
 	"maps"
 
 	"github.com/digitalocean/godo"
@@ -17,7 +18,39 @@ import (
 
 // --- Database sub-resources ---
 
+// Engine support for the per-cluster list endpoints, as DigitalOcean
+// documents it. A cluster of an engine that cannot hold the thing has none,
+// so its list reads empty without a call, the way pools and topics do.
+
+// databaseEngineHasUsers reports whether an engine supports user management.
+// The API reference: "User management is not supported for Caching
+// clusters." (engine redis).
+func databaseEngineHasUsers(engine string) bool {
+	return engine != "redis"
+}
+
+// databaseEngineHasReplicas reports whether an engine supports read-only
+// replicas. The API reference: "Read-only replicas are not supported for
+// Caching or Valkey clusters."
+func databaseEngineHasReplicas(engine string) bool {
+	return engine != "redis" && engine != "valkey"
+}
+
+// databaseEngineHasBackups reports whether an engine keeps backups. The API
+// reference: "Backups are not supported for Caching or Valkey clusters." The
+// Kafka limits page: "DigitalOcean Kafka does not currently support backups."
+func databaseEngineHasBackups(engine string) bool {
+	switch engine {
+	case "redis", "valkey", "kafka":
+		return false
+	}
+	return true
+}
+
 func (r *mqlDigitaloceanDatabase) users() ([]any, error) {
+	if !databaseEngineHasUsers(r.Engine.Data) {
+		return []any{}, nil
+	}
 	conn := r.MqlRuntime.Connection.(*connection.DigitaloceanConnection)
 	client := conn.Client()
 
@@ -25,20 +58,26 @@ func (r *mqlDigitaloceanDatabase) users() ([]any, error) {
 		return client.Databases.ListUsers(c, r.Id.Data, o)
 	})
 	if err != nil {
-		return nil, err
+		return nil, classifyDoError(err)
 	}
 
 	all := make([]any, 0, len(users))
 	for _, u := range users {
+		kafkaGrants, opensearchGrants, err := databaseUserGrants(r.MqlRuntime, r.Id.Data, &u)
+		if err != nil {
+			return nil, err
+		}
 		res, err := CreateResource(r.MqlRuntime, "digitalocean.database.user", map[string]*llx.RawData{
-			"databaseId":     llx.StringData(r.Id.Data),
-			"name":           llx.StringData(u.Name),
-			"role":           llx.StringData(u.Role),
-			"authPlugin":     llx.StringData(databaseUserAuthPlugin(&u)),
-			"kafkaAcls":      llx.ArrayData(databaseUserKafkaAcls(&u), types.Dict),
-			"opensearchAcls": llx.ArrayData(databaseUserOpenSearchAcls(&u), types.Dict),
-			"mongoDatabases": llx.ArrayData(databaseUserMongoDatabases(&u), types.String),
-			"mongoRole":      llx.StringData(databaseUserMongoRole(&u)),
+			"databaseId":            llx.StringData(r.Id.Data),
+			"name":                  llx.StringData(u.Name),
+			"role":                  llx.StringData(u.Role),
+			"authPlugin":            llx.StringData(databaseUserAuthPlugin(&u)),
+			"kafkaAcls":             llx.ArrayData(databaseUserKafkaAcls(&u), types.Dict),
+			"opensearchAcls":        llx.ArrayData(databaseUserOpenSearchAcls(&u), types.Dict),
+			"kafkaTopicGrants":      kafkaGrants,
+			"opensearchIndexGrants": opensearchGrants,
+			"mongoDatabases":        llx.ArrayData(databaseUserMongoDatabases(&u), types.String),
+			"mongoRole":             llx.StringData(databaseUserMongoRole(&u)),
 		})
 		if err != nil {
 			return nil, err
@@ -53,6 +92,9 @@ func (r *mqlDigitaloceanDatabaseUser) id() (string, error) {
 }
 
 func (r *mqlDigitaloceanDatabase) replicas() ([]any, error) {
+	if !databaseEngineHasReplicas(r.Engine.Data) {
+		return []any{}, nil
+	}
 	conn := r.MqlRuntime.Connection.(*connection.DigitaloceanConnection)
 	client := conn.Client()
 
@@ -60,7 +102,7 @@ func (r *mqlDigitaloceanDatabase) replicas() ([]any, error) {
 		return client.Databases.ListReplicas(c, r.Id.Data, o)
 	})
 	if err != nil {
-		return nil, err
+		return nil, classifyDoError(err)
 	}
 
 	all := make([]any, 0, len(replicas))
@@ -275,18 +317,26 @@ func (r *mqlDigitaloceanKubernetesCluster) nodePools() ([]any, error) {
 			}
 		}
 
+		nodeTaints, err := kubernetesNodePoolTaints(r.MqlRuntime, r.Id.Data, np)
+		if err != nil {
+			return nil, err
+		}
+
 		res, err := CreateResource(r.MqlRuntime, "digitalocean.kubernetes.nodePool", map[string]*llx.RawData{
-			"id":        llx.StringData(np.ID),
-			"clusterId": llx.StringData(r.Id.Data),
-			"name":      llx.StringData(np.Name),
-			"size":      llx.StringData(np.Size),
-			"count":     llx.IntData(int64(np.Count)),
-			"autoScale": llx.BoolData(np.AutoScale),
-			"minNodes":  llx.IntData(int64(np.MinNodes)),
-			"maxNodes":  llx.IntData(int64(np.MaxNodes)),
-			"tags":      llx.ArrayData(npTags, types.String),
-			"labels":    llx.DictData(labels),
-			"taints":    llx.ArrayData(taints, types.Dict),
+			"id":               llx.StringData(np.ID),
+			"clusterId":        llx.StringData(r.Id.Data),
+			"name":             llx.StringData(np.Name),
+			"size":             llx.StringData(np.Size),
+			"count":            llx.IntData(int64(np.Count)),
+			"autoScale":        llx.BoolData(np.AutoScale),
+			"minNodes":         llx.IntData(int64(np.MinNodes)),
+			"maxNodes":         llx.IntData(int64(np.MaxNodes)),
+			"tags":             llx.ArrayData(npTags, types.String),
+			"labels":           llx.DictData(labels),
+			"taints":           llx.ArrayData(taints, types.Dict),
+			"nodeTaints":       llx.ArrayData(nodeTaints, types.Resource("digitalocean.kubernetes.nodePool.taint")),
+			"gpuPartitionMode": stringOrNull(np.GPUPartitionMode),
+			"spotReclaimedAt":  llx.TimeDataPtr(np.SpotReclaimedAt),
 		})
 		if err != nil {
 			return nil, err
@@ -656,6 +706,10 @@ func (r *mqlDigitaloceanReservedIp) id() (string, error) {
 func (r *mqlDigitalocean) apps() ([]any, error) {
 	conn := r.MqlRuntime.Connection.(*connection.DigitaloceanConnection)
 	client := conn.Client()
+	filter, err := newObjectFilter(conn)
+	if err != nil {
+		return nil, err
+	}
 
 	apps, err := paginate(context.Background(), client.Apps.List)
 	if err != nil {
@@ -664,147 +718,206 @@ func (r *mqlDigitalocean) apps() ([]any, error) {
 
 	all := make([]any, 0, len(apps))
 	for _, app := range apps {
-		status := ""
-		if !app.LastDeploymentActiveAt.IsZero() {
-			status = "active"
+		if app == nil || filter.skipApp(app) {
+			continue
 		}
-		if app.InProgressDeployment != nil {
-			status = "deploying"
-		}
-
-		spec := map[string]any{}
-		if app.Spec != nil {
-			spec["name"] = app.Spec.Name
-			svcNames := make([]any, len(app.Spec.Services))
-			for i, s := range app.Spec.Services {
-				svcNames[i] = s.Name
-			}
-			spec["services"] = svcNames
-			workerNames := make([]any, len(app.Spec.Workers))
-			for i, w := range app.Spec.Workers {
-				workerNames[i] = w.Name
-			}
-			spec["workers"] = workerNames
-			jobNames := make([]any, len(app.Spec.Jobs))
-			for i, j := range app.Spec.Jobs {
-				jobNames[i] = j.Name
-			}
-			spec["jobs"] = jobNames
-			staticNames := make([]any, len(app.Spec.StaticSites))
-			for i, s := range app.Spec.StaticSites {
-				staticNames[i] = s.Name
-			}
-			spec["staticSites"] = staticNames
-			fnNames := make([]any, len(app.Spec.Functions))
-			for i, f := range app.Spec.Functions {
-				fnNames[i] = f.Name
-			}
-			spec["functions"] = fnNames
-		}
-
-		name := ""
-		if app.Spec != nil {
-			name = app.Spec.Name
-		}
-
-		region := ""
-		if app.Region != nil {
-			region = app.Region.Slug
-		}
-
-		activeDeploymentId := ""
-		if app.ActiveDeployment != nil {
-			activeDeploymentId = app.ActiveDeployment.ID
-		}
-
-		secureHeaderKey, secureHeaderValue, secureHeaderRemoved := appSecureHeader(app.Spec)
-
-		domains := make([]any, 0, len(app.Domains))
-		for _, d := range app.Domains {
-			// godo hands back a slice of pointers; a nil entry would panic
-			// the provider and take down the whole scan.
-			if d == nil {
-				continue
-			}
-			domainName := ""
-			minimumTLSVersion := ""
-			if d.Spec != nil {
-				domainName = d.Spec.Domain
-				minimumTLSVersion = d.Spec.MinimumTLSVersion
-			}
-			domains = append(domains, map[string]any{
-				"id":                   d.ID,
-				"name":                 domainName,
-				"phase":                string(d.Phase),
-				"certificateExpiresAt": formatDoTime(d.CertificateExpiresAt),
-				// Empty when the app leaves the domain at the App Platform
-				// default rather than pinning a floor.
-				"minimumTlsVersion": minimumTLSVersion,
-			})
-		}
-
-		vpcID := ""
-		vpcEgressIps := []any{}
-		if app.VPC != nil {
-			vpcID = app.VPC.ID
-			for _, e := range app.VPC.EgressIPs {
-				if e != nil && e.IP != "" {
-					vpcEgressIps = append(vpcEgressIps, e.IP)
-				}
-			}
-		}
-
-		buildpackStackId := ""
-		var buildpacks []*godo.Buildpack
-		if app.BuildConfig != nil && app.BuildConfig.CNBVersioning != nil {
-			buildpackStackId = app.BuildConfig.CNBVersioning.StackID
-			buildpacks = app.BuildConfig.CNBVersioning.Buildpacks
-		}
-
-		res, err := CreateResource(r.MqlRuntime, "digitalocean.app", map[string]*llx.RawData{
-			"id":                     llx.StringData(app.ID),
-			"name":                   llx.StringData(name),
-			"liveUrl":                llx.StringData(app.LiveURL),
-			"createdAt":              llx.TimeData(app.CreatedAt),
-			"updatedAt":              llx.TimeData(app.UpdatedAt),
-			"activeDeploymentStatus": llx.StringData(status),
-			"spec":                   llx.DictData(spec),
-			"region":                 llx.StringData(region),
-			"tierSlug":               llx.StringData(app.TierSlug),
-			"defaultIngress":         llx.StringData(app.DefaultIngress),
-			"liveDomain":             llx.StringData(app.LiveDomain),
-			"projectId":              llx.StringData(app.ProjectID),
-			"activeDeploymentId":     llx.StringData(activeDeploymentId),
-			"domains":                llx.ArrayData(domains, types.Dict),
-
-			"enhancedThreatControlEnabled": llx.BoolData(app.Spec != nil && app.Spec.EnhancedThreatControlEnabled),
-			"secureHeaderKey":              llx.StringData(secureHeaderKey),
-			"secureHeaderValue":            llx.StringData(secureHeaderValue),
-			"secureHeaderRemoved":          llx.BoolData(secureHeaderRemoved),
-			"corsPolicies":                 llx.ArrayData(appCorsPolicies(app.Spec), types.Dict),
-			"envVars":                      llx.ArrayData(appEnvVars(app.Spec), types.Dict),
-
-			"liveUrlBase":      llx.StringData(app.LiveURLBase),
-			"vpcEgressIps":     llx.ArrayData(vpcEgressIps, types.String),
-			"buildpackStackId": llx.StringData(buildpackStackId),
-		})
+		res, err := newMqlApp(r.MqlRuntime, app)
 		if err != nil {
 			return nil, err
 		}
-		mqlApp := res.(*mqlDigitaloceanApp)
-		mqlApp.cacheSpec = app.Spec
-		mqlApp.cacheVpcID = vpcID
-		mqlApp.cacheDedicatedIps = app.DedicatedIps
-		mqlApp.cacheBuildpacks = buildpacks
-		mqlApp.cachePinnedDeployment = app.PinnedDeployment
-		mqlApp.cacheInProgressDeployment = app.InProgressDeployment
 		all = append(all, res)
 	}
 	return all, nil
 }
 
+// newMqlApp builds an app resource from a godo App. The account lister and
+// initDigitaloceanApp both go through it, so an app scanned as its own asset
+// carries the same fields as one listed from the account.
+func newMqlApp(runtime *plugin.Runtime, app *godo.App) (*mqlDigitaloceanApp, error) {
+	status := ""
+	if !app.LastDeploymentActiveAt.IsZero() {
+		status = "active"
+	}
+	if app.InProgressDeployment != nil {
+		status = "deploying"
+	}
+
+	spec := map[string]any{}
+	if app.Spec != nil {
+		spec["name"] = app.Spec.Name
+		svcNames := make([]any, len(app.Spec.Services))
+		for i, s := range app.Spec.Services {
+			svcNames[i] = s.Name
+		}
+		spec["services"] = svcNames
+		workerNames := make([]any, len(app.Spec.Workers))
+		for i, w := range app.Spec.Workers {
+			workerNames[i] = w.Name
+		}
+		spec["workers"] = workerNames
+		jobNames := make([]any, len(app.Spec.Jobs))
+		for i, j := range app.Spec.Jobs {
+			jobNames[i] = j.Name
+		}
+		spec["jobs"] = jobNames
+		staticNames := make([]any, len(app.Spec.StaticSites))
+		for i, s := range app.Spec.StaticSites {
+			staticNames[i] = s.Name
+		}
+		spec["staticSites"] = staticNames
+		fnNames := make([]any, len(app.Spec.Functions))
+		for i, f := range app.Spec.Functions {
+			fnNames[i] = f.Name
+		}
+		spec["functions"] = fnNames
+	}
+
+	name := ""
+	if app.Spec != nil {
+		name = app.Spec.Name
+	}
+
+	region := ""
+	if app.Region != nil {
+		region = app.Region.Slug
+	}
+
+	activeDeploymentId := ""
+	if app.ActiveDeployment != nil {
+		activeDeploymentId = app.ActiveDeployment.ID
+	}
+
+	secureHeaderKey, secureHeaderValue, secureHeaderRemoved := appSecureHeader(app.Spec)
+	settings := appSpecSettings(app.Spec)
+
+	domains := make([]any, 0, len(app.Domains))
+	for _, d := range app.Domains {
+		// godo hands back a slice of pointers; a nil entry would panic
+		// the provider and take down the whole scan.
+		if d == nil {
+			continue
+		}
+		domainName := ""
+		minimumTLSVersion := ""
+		if d.Spec != nil {
+			domainName = d.Spec.Domain
+			minimumTLSVersion = d.Spec.MinimumTLSVersion
+		}
+		domains = append(domains, map[string]any{
+			"id":                   d.ID,
+			"name":                 domainName,
+			"phase":                string(d.Phase),
+			"certificateExpiresAt": formatDoTime(d.CertificateExpiresAt),
+			// Empty when the app leaves the domain at the App Platform
+			// default rather than pinning a floor.
+			"minimumTlsVersion": minimumTLSVersion,
+		})
+	}
+
+	vpcID := ""
+	vpcEgressIps := []any{}
+	if app.VPC != nil {
+		vpcID = app.VPC.ID
+		for _, e := range app.VPC.EgressIPs {
+			if e != nil && e.IP != "" {
+				vpcEgressIps = append(vpcEgressIps, e.IP)
+			}
+		}
+	}
+
+	buildpackStackId := ""
+	var buildpacks []*godo.Buildpack
+	if app.BuildConfig != nil && app.BuildConfig.CNBVersioning != nil {
+		buildpackStackId = app.BuildConfig.CNBVersioning.StackID
+		buildpacks = app.BuildConfig.CNBVersioning.Buildpacks
+	}
+
+	res, err := CreateResource(runtime, "digitalocean.app", map[string]*llx.RawData{
+		"id":                     llx.StringData(app.ID),
+		"name":                   llx.StringData(name),
+		"liveUrl":                llx.StringData(app.LiveURL),
+		"createdAt":              llx.TimeData(app.CreatedAt),
+		"updatedAt":              llx.TimeData(app.UpdatedAt),
+		"activeDeploymentStatus": llx.StringData(status),
+
+		"lastDeploymentCreatedAt": llx.TimeDataPtr(timePtr(app.LastDeploymentCreatedAt)),
+		"lastDeploymentActiveAt":  llx.TimeDataPtr(timePtr(app.LastDeploymentActiveAt)),
+		"ownerUuid":               llx.StringData(app.OwnerUUID),
+
+		"spec":               llx.DictData(spec),
+		"region":             llx.StringData(region),
+		"tierSlug":           llx.StringData(app.TierSlug),
+		"defaultIngress":     llx.StringData(app.DefaultIngress),
+		"liveDomain":         llx.StringData(app.LiveDomain),
+		"projectId":          llx.StringData(app.ProjectID),
+		"activeDeploymentId": llx.StringData(activeDeploymentId),
+		"domains":            llx.ArrayData(domains, types.Dict),
+
+		"enhancedThreatControlEnabled": llx.BoolData(app.Spec != nil && app.Spec.EnhancedThreatControlEnabled),
+		"secureHeaderKey":              llx.StringData(secureHeaderKey),
+		"secureHeaderValue":            llx.StringData(secureHeaderValue),
+		"secureHeaderRemoved":          llx.BoolData(secureHeaderRemoved),
+		"corsPolicies":                 llx.ArrayData(appCorsPolicies(app.Spec), types.Dict),
+		"envVars":                      llx.ArrayData(appEnvVars(app.Spec), types.Dict),
+		"egressType":                   stringOrNull(settings.egressType),
+		"maintenanceEnabled":           llx.BoolData(settings.maintenanceEnabled),
+		"maintenanceArchived":          llx.BoolData(settings.maintenanceArchived),
+		"disableEdgeCache":             llx.BoolData(settings.disableEdgeCache),
+		"disableEmailObfuscation":      llx.BoolData(settings.disableEmailObfuscation),
+		"features":                     llx.ArrayData(settings.features, types.String),
+
+		"liveUrlBase":      llx.StringData(app.LiveURLBase),
+		"vpcEgressIps":     llx.ArrayData(vpcEgressIps, types.String),
+		"buildpackStackId": llx.StringData(buildpackStackId),
+	})
+	if err != nil {
+		return nil, err
+	}
+	mqlApp := res.(*mqlDigitaloceanApp)
+	mqlApp.cacheSpec = app.Spec
+	mqlApp.cacheVpcID = vpcID
+	mqlApp.cacheDedicatedIps = app.DedicatedIps
+	mqlApp.cacheBuildpacks = buildpacks
+	mqlApp.cachePinnedDeployment = app.PinnedDeployment
+	mqlApp.cacheInProgressDeployment = app.InProgressDeployment
+	mqlApp.cacheDomains = app.Domains
+	return mqlApp, nil
+}
+
 func (r *mqlDigitaloceanApp) id() (string, error) {
 	return "digitalocean.app/" + r.Id.Data, nil
+}
+
+// initDigitaloceanApp resolves a single App Platform app, selected by an
+// explicit id argument or, on a connection scoped to a discovered
+// digitalocean-app asset, by the id discovery stamped on the connection
+// options.
+func initDigitaloceanApp(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
+	if len(args) > 1 {
+		return args, nil, nil
+	}
+	conn := runtime.Connection.(*connection.DigitaloceanConnection)
+	id := stringArg(args, "id")
+	if id == "" {
+		id = conn.Conf.Options[connection.OptionApp]
+	}
+	if id == "" {
+		return nil, nil, errors.New("digitalocean.app requires an id or a connected digitalocean-app asset")
+	}
+	app, _, err := conn.Client().Apps.Get(context.Background(), id)
+	if err != nil {
+		return nil, nil, err
+	}
+	// A 200 with an empty body decodes to a nil app and a nil error. Handing
+	// that on as a typed nil panics the runtime when it reads the id.
+	if app == nil {
+		return nil, nil, fmt.Errorf("digitalocean.app with id %q not found", id)
+	}
+	res, err := newMqlApp(runtime, app)
+	if err != nil {
+		return nil, nil, err
+	}
+	return nil, res, nil
 }
 
 // --- Monitoring Alert Policies ---

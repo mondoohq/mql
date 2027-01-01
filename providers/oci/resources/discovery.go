@@ -1,13 +1,15 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
@@ -18,12 +20,18 @@ import (
 )
 
 // Discovery target constants. `auto` covers the tenancy plus every listed
-// fine-grained API resource; `all` is currently identical to `auto`. Users
-// may also pass any individual target directly (e.g. `--discover identity-users`).
+// fine-grained API resource; `all` is currently identical to `auto`;
+// `resources` is every API resource without the tenancy. Users may also pass
+// any individual target directly (e.g. `--discover identity-users`).
+//
+// As in the AWS provider, the tenancy is an asset only when a target asks for
+// it: a scan with `--discover resources` or a list of resource targets scans
+// those resources and not the tenancy.
 const (
-	DiscoveryAuto    = "auto"
-	DiscoveryAll     = "all"
-	DiscoveryTenancy = "tenancy"
+	DiscoveryAuto      = "auto"
+	DiscoveryAll       = "all"
+	DiscoveryResources = "resources"
+	DiscoveryTenancy   = "tenancy"
 
 	DiscoverySecurityLists         = "network-securitylists"
 	DiscoveryUsers                 = "identity-users"
@@ -376,19 +384,69 @@ func Discover(runtime *plugin.Runtime) (*inventory.Inventory, error) {
 	}}
 
 	targets := getDiscoveryTargets(conn.Conf)
+	if len(targets) > 1 {
+		// Nearly every target starts by reading the subscribed regions, a field
+		// of the shared oci resource. Read it here so that the parallel targets
+		// find it cached instead of computing it at the same time. An error is
+		// cached as well, and each target that needs the regions reports it.
+		if _, err := ociRegionsFor(runtime); err != nil {
+			log.Debug().Err(err).Msg("oci discovery: could not list the subscribed regions")
+		}
+	}
+
+	assets, err := runDiscoveryTargets(targets, func(target string) ([]*inventory.Asset, error) {
+		return discover(runtime, conn, target)
+	})
+	if err != nil {
+		return nil, err
+	}
+	in.Spec.Assets = append(in.Spec.Assets, assets...)
+
+	return in, nil
+}
+
+// runDiscoveryTargets lists the services in parallel and returns the assets in
+// the order of targets.
+//
+// Targets of one service run one after the other. They read fields of the same
+// service resource, which two goroutines must not create or compute at once.
+// It also leaves the number of parallel requests to any one service as it was,
+// and OCI throttles per service.
+func runDiscoveryTargets(targets []string, discover func(target string) ([]*inventory.Asset, error)) ([]*inventory.Asset, error) {
+	groups := map[string][]int{}
+	for i, target := range targets {
+		service := target
+		if t, ok := ociDiscoveryTargetsByName[target]; ok {
+			service = t.Service
+		}
+		groups[service] = append(groups[service], i)
+	}
+
+	assets := make([][]*inventory.Asset, len(targets))
+	errs := make([]error, len(targets))
+	var wg sync.WaitGroup
+	for _, group := range groups {
+		wg.Go(func() {
+			for _, i := range group {
+				assets[i], errs[i] = discover(targets[i])
+			}
+		})
+	}
+	wg.Wait()
+
 	var (
+		res          []*inventory.Asset
 		discoveryErr error
 		succeeded    int
 	)
-	for _, target := range targets {
-		list, err := discover(runtime, conn, target)
-		if err != nil {
+	for i, target := range targets {
+		if err := errs[i]; err != nil {
 			log.Error().Err(err).Str("target", target).Msg("error during OCI discovery")
 			discoveryErr = errors.Join(discoveryErr, fmt.Errorf("%s: %w", target, err))
 			continue
 		}
 		succeeded++
-		in.Spec.Assets = append(in.Spec.Assets, list...)
+		res = append(res, assets[i]...)
 	}
 
 	// One failing target among several is a partial result worth keeping, but
@@ -398,8 +456,7 @@ func Discover(runtime *plugin.Runtime) (*inventory.Inventory, error) {
 	if succeeded == 0 && discoveryErr != nil {
 		return nil, discoveryErr
 	}
-
-	return in, nil
+	return res, nil
 }
 
 // getDiscoveryTargets resolves aliases (`auto`, `all`) to concrete target
@@ -416,6 +473,8 @@ func getDiscoveryTargets(config *inventory.Config) []string {
 		switch target {
 		case DiscoveryAuto:
 			res = append(res, Auto...)
+		case DiscoveryResources:
+			res = append(res, AllAPIResources...)
 		default:
 			res = append(res, target)
 		}
@@ -424,10 +483,12 @@ func getDiscoveryTargets(config *inventory.Config) []string {
 }
 
 func discover(runtime *plugin.Runtime, conn *connection.OciConnection, target string) ([]*inventory.Asset, error) {
-	// The tenancy asset already exists in the request (the user connected to it
-	// directly), so there is no work to do for it here.
 	if target == DiscoveryTenancy {
-		return nil, nil
+		asset, err := TenancyAsset(conn)
+		if err != nil {
+			return nil, err
+		}
+		return []*inventory.Asset{asset}, nil
 	}
 
 	t, ok := ociDiscoveryTargetsByName[target]
@@ -450,6 +511,9 @@ func discover(runtime *plugin.Runtime, conn *connection.OciConnection, target st
 				Msgf("oci discovery: unexpected item type %T in the collection; skipping", items[i])
 			continue
 		}
+		if ociDiscoveryFilteredOutByTags(conn.Filters, items[i]) {
+			continue
+		}
 		if ociDiscoveryGone(obj.state) {
 			log.Debug().Str("target", target).Str("id", obj.id).Str("state", obj.state).
 				Msg("oci discovery: skipping a deleted resource")
@@ -465,6 +529,108 @@ func discover(runtime *plugin.Runtime, conn *connection.OciConnection, target st
 		}, t.Platform, obj.name, obj.labels, conn))
 	}
 	return assetList, nil
+}
+
+// ociTagged is a resource that carries OCI freeform and defined tags.
+type ociTagged interface {
+	GetFreeformTags() *plugin.TValue[map[string]any]
+	GetDefinedTags() *plugin.TValue[map[string]any]
+}
+
+// ociDiscoveryFilteredOutByTags applies the tag filters to one discovered
+// resource. They are applied here, and not in the listers, so that they decide
+// which resources become assets without hiding resources from a query: a
+// reference resolved by OCID (createdByUser, the security lists behind
+// exposure) and the tenancy's own collections see every resource.
+func ociDiscoveryFilteredOutByTags(filters connection.DiscoveryFilters, item any) bool {
+	if !filters.HasTags() {
+		return false
+	}
+	tagged, ok := item.(ociTagged)
+	if !ok {
+		return false
+	}
+	freeform := tagsToLabels(tagged.GetFreeformTags().Data)
+	defined := map[string]map[string]any{}
+	for ns, raw := range tagged.GetDefinedTags().Data {
+		if kv, ok := raw.(map[string]any); ok {
+			defined[ns] = kv
+		}
+	}
+	return filters.IsFilteredOutByTags(freeform, defined)
+}
+
+// TenancyAsset is the tenancy as a discovered asset, the way the AWS provider
+// emits the account for its `accounts` target. The root asset the user
+// connected to carries no platform id while discovery runs (see the provider's
+// detect), so without this target the tenancy is not scanned.
+//
+// The connection keeps the root's filters: the tenancy's checks read the same
+// compartments and regions they did when the root asset itself was scanned.
+func TenancyAsset(conn *connection.OciConnection) (*inventory.Asset, error) {
+	name, err := TenancyName(conn)
+	if err != nil {
+		return nil, err
+	}
+	return tenancyAsset(conn.Conf, conn.TenantID(), name), nil
+}
+
+func tenancyAsset(conf *inventory.Config, tenantID string, name string) *inventory.Asset {
+	platformID := TenancyPlatformID(tenantID)
+	clonedConfig := conf.Clone(
+		inventory.WithoutDiscovery(),
+		inventory.WithParentConnectionId(conf.Id),
+	)
+	clonedConfig.PlatformId = platformID
+	return &inventory.Asset{
+		PlatformIds: []string{platformID},
+		Name:        name,
+		Platform:    TenancyPlatform(),
+		Labels:      map[string]string{},
+		Connections: []*inventory.Config{clonedConfig},
+	}
+}
+
+// TenancyName is the tenancy asset's display name: "OCI Tenant <name>", or the
+// connection's host when the tenancy has no display name.
+func TenancyName(conn *connection.OciConnection) (string, error) {
+	info, err := conn.Tenant(context.Background())
+	if err != nil {
+		return "", err
+	}
+	// Tenant() returns a non-nil tenancy whenever err is nil, but Name is
+	// optional on the SDK model and is absent for a tenancy with no display
+	// name, so it needs its own guard.
+	if info != nil && info.Name != nil {
+		return fmt.Sprintf("OCI Tenant %s", *info.Name), nil
+	}
+	return conn.Conf.Host, nil
+}
+
+// TenancyPlatform is the platform of the tenancy asset.
+func TenancyPlatform() *inventory.Platform {
+	platform := &inventory.Platform{
+		TechnologyUrlSegments: []string{"oci", "tenancy"},
+	}
+	PlatformByName("oci").Apply(platform)
+	return platform
+}
+
+// TenancyPlatformID is the tenancy asset's platform id.
+func TenancyPlatformID(tenantID string) string {
+	return "//platformid.api.mondoo.app/runtime/oci/" + tenantID
+}
+
+// RootPlatformIDs are the platform ids of the root asset the user connected
+// to. Only a connection without discovery gets one, and with it the root is
+// the tenancy asset. With discovery it gets none, so the scan does not treat
+// the root as an asset, and the tenancy is scanned only when the `tenancy`
+// target asks for it (TenancyAsset), as the AWS provider handles its account.
+func RootPlatformIDs(conf *inventory.Config, tenantID string) []string {
+	if len(conf.GetDiscover().GetTargets()) > 0 {
+		return nil
+	}
+	return []string{TenancyPlatformID(tenantID)}
 }
 
 // appendIfNotNil guards the common ociObjectToAsset call pattern against

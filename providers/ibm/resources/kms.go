@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -347,7 +347,7 @@ func keyArgs(k ibmkeyprotectapiv2.KeyFullRepresentation) map[string]*llx.RawData
 		"state":                 llx.StringData(keyStateName(k.State)),
 		"imported":              llx.BoolDataPtr(k.Imported),
 		"keyRingId":             strData(k.KeyRingID),
-		"algorithmType":         strData(k.AlgorithmType),
+		"algorithmType":         llx.StringDataPtr(k.AlgorithmType),
 		"deleted":               llx.BoolDataPtr(k.Deleted),
 		"dualAuthDeleteEnabled": dualAuth,
 		"createdAt":             dateTimeData(k.CreationDate),

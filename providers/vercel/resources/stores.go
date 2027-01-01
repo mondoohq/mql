@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -185,6 +185,9 @@ func (c *mqlVercelTeam) stores() ([]any, error) {
 		// is reported null rather than as an empty list that would assert
 		// there is none.
 		if connection.IsForbidden(err) {
+			if conn := c.MqlRuntime.Connection.(*connection.VercelConnection); conn.StructuredErrors() {
+				return nil, conn.Classify(err)
+			}
 			c.Stores.State = plugin.StateIsSet | plugin.StateIsNull
 			return nil, nil
 		}
@@ -219,6 +222,9 @@ func (c *mqlVercelProject) stores() ([]any, error) {
 		// is reported null rather than as an empty list that would assert
 		// there is none.
 		if connection.IsForbidden(err) {
+			if conn := c.MqlRuntime.Connection.(*connection.VercelConnection); conn.StructuredErrors() {
+				return nil, conn.Classify(err)
+			}
 			c.Stores.State = plugin.StateIsSet | plugin.StateIsNull
 			return nil, nil
 		}

@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -322,6 +322,25 @@ func (a *mqlAwsBedrockAgentCoreGateway) workloadIdentityArn() (string, error) {
 		return "", nil
 	}
 	return convert.ToValue(detail.WorkloadIdentityDetails.WorkloadIdentityArn), nil
+}
+
+func (a *mqlAwsBedrockAgentCoreGateway) workloadIdentityTemplate() (*mqlAwsIamWorkloadIdentityTemplate, error) {
+	detail, err := a.fetchDetail()
+	if err != nil {
+		return nil, err
+	}
+	var templateArn *string
+	if detail != nil {
+		templateArn = detail.WorkloadIdentityTemplateArn
+	}
+	res, err := workloadIdentityTemplateByArn(a.MqlRuntime, templateArn)
+	if err != nil {
+		return nil, err
+	}
+	if res == nil {
+		a.WorkloadIdentityTemplate.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return res, nil
 }
 
 func (a *mqlAwsBedrockAgentCoreGateway) workloadIdentity() (*mqlAwsBedrockAgentCoreWorkloadIdentity, error) {
@@ -1028,6 +1047,13 @@ func initAwsBedrockAgentCoreRuntime(runtime *plugin.Runtime, args map[string]*ll
 		return nil, nil, err
 	}
 
+	// Checked before the API call: discovery and earlier references have
+	// usually built the resource already, and NewResource would discard this one
+	// in favour of it.
+	if cached := cachedByArn(runtime, ResourceAwsBedrockAgentCoreRuntime, arnVal); cached != nil {
+		return args, cached, nil
+	}
+
 	conn := runtime.Connection.(*connection.AwsConnection)
 	svc := conn.BedrockAgentCoreControl(region)
 	detail, err := svc.GetAgentRuntime(context.Background(), &bedrockagentcorecontrol.GetAgentRuntimeInput{AgentRuntimeId: &runtimeId})
@@ -1148,15 +1174,30 @@ func (a *mqlAwsBedrockAgentCoreRuntime) authorizerType() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if detail == nil || detail.AuthorizerConfiguration == nil {
-		return "", nil
+	authorizer := agentRuntimeAuthorizerType(detail)
+	if authorizer == "" {
+		a.AuthorizerType.State = plugin.StateIsSet | plugin.StateIsNull
 	}
-	// AuthorizerConfiguration is a union; a custom JWT authorizer is the only
-	// inbound authorizer type currently expressible on a runtime.
-	if _, ok := detail.AuthorizerConfiguration.(*bacctypes.AuthorizerConfigurationMemberCustomJWTAuthorizer); ok {
-		return "CUSTOM_JWT", nil
+	return authorizer, nil
+}
+
+// agentRuntimeAuthorizerType names the inbound authorizer of a runtime.
+// AuthorizerConfiguration is a union whose only member is a custom JWT
+// authorizer, and a runtime without one authorizes callers with IAM SigV4. It
+// is empty when the runtime was not read or uses an authorizer this version
+// does not know.
+func agentRuntimeAuthorizerType(detail *bedrockagentcorecontrol.GetAgentRuntimeOutput) string {
+	if detail == nil {
+		return ""
 	}
-	return "", nil
+	switch detail.AuthorizerConfiguration.(type) {
+	case nil:
+		return "AWS_IAM"
+	case *bacctypes.AuthorizerConfigurationMemberCustomJWTAuthorizer:
+		return "CUSTOM_JWT"
+	default:
+		return ""
+	}
 }
 
 func (a *mqlAwsBedrockAgentCoreRuntime) platformVersion() (string, error) {
@@ -1569,6 +1610,37 @@ func (a *mqlAwsBedrockAgentCoreRuntime) workloadIdentity() (*mqlAwsBedrockAgentC
 		return nil, err
 	}
 	return res.(*mqlAwsBedrockAgentCoreWorkloadIdentity), nil
+}
+
+func (a *mqlAwsBedrockAgentCoreRuntime) workloadIdentityTemplate() (*mqlAwsIamWorkloadIdentityTemplate, error) {
+	detail, err := a.fetchDetail()
+	if err != nil {
+		return nil, err
+	}
+	var templateArn *string
+	if detail != nil {
+		templateArn = detail.WorkloadIdentityTemplateArn
+	}
+	res, err := workloadIdentityTemplateByArn(a.MqlRuntime, templateArn)
+	if err != nil {
+		return nil, err
+	}
+	if res == nil {
+		a.WorkloadIdentityTemplate.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return res, nil
+}
+
+func (a *mqlAwsBedrockAgentCoreRuntime) quarantineStatus() (string, error) {
+	detail, err := a.fetchDetail()
+	if err != nil {
+		return "", err
+	}
+	if detail == nil || detail.QuarantineStatus == "" {
+		a.QuarantineStatus.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return string(detail.QuarantineStatus), nil
 }
 
 func (a *mqlAwsBedrockAgentCoreRuntime) versions() ([]any, error) {
@@ -2072,6 +2144,7 @@ func (a *mqlAwsBedrockAgentCore) oauth2CredentialProviders() ([]any, error) {
 				if err != nil {
 					return nil, err
 				}
+				mqlProvider.(*mqlAwsBedrockAgentCoreOauth2CredentialProvider).cacheRegion = region
 				res = append(res, mqlProvider)
 			}
 			if page.NextToken == nil {
@@ -2085,6 +2158,196 @@ func (a *mqlAwsBedrockAgentCore) oauth2CredentialProviders() ([]any, error) {
 
 func (a *mqlAwsBedrockAgentCoreOauth2CredentialProvider) id() (string, error) {
 	return a.Arn.Data, nil
+}
+
+// fetchDetail reads the provider's OAuth2 configuration once. The client
+// secret stays in its Secrets Manager secret and is never read.
+func (a *mqlAwsBedrockAgentCoreOauth2CredentialProvider) fetchDetail() (*bedrockagentcorecontrol.GetOauth2CredentialProviderOutput, error) {
+	if a.fetched.Load() {
+		return a.detail, nil
+	}
+	a.fetchLock.Lock()
+	defer a.fetchLock.Unlock()
+	if a.fetched.Load() {
+		return a.detail, nil
+	}
+	region := a.cacheRegion
+	if region == "" {
+		region = a.Region.Data
+	}
+	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
+	svc := conn.BedrockAgentCoreControl(region)
+	name := a.Name.Data
+	detail, err := svc.GetOauth2CredentialProvider(context.Background(), &bedrockagentcorecontrol.GetOauth2CredentialProviderInput{Name: &name})
+	if err != nil {
+		if Is400AccessDeniedError(err) {
+			return nil, llx.Forbidden(err, llx.WithPermissions("bedrock-agentcore:GetOauth2CredentialProvider"))
+		}
+		return nil, err
+	}
+	a.detail = detail
+	a.fetched.Store(true)
+	return a.detail, nil
+}
+
+// oauth2ProviderConfig is the part of an OAuth2 credential provider's
+// configuration mql exposes. Pointers are nil when the vendor's configuration
+// does not carry the value.
+type oauth2ProviderConfig struct {
+	clientId                   *string
+	discoveryUrl               string
+	clientAuthenticationMethod *string
+	refreshBeforeExpirySeconds *int32
+	privateEndpoint            gatewayTargetPrivateEndpoint
+}
+
+func oauth2ProviderConfigOf(out bacctypes.Oauth2ProviderConfigOutput) oauth2ProviderConfig {
+	res := oauth2ProviderConfig{}
+	var discovery bacctypes.Oauth2Discovery
+	switch v := out.(type) {
+	case *bacctypes.Oauth2ProviderConfigOutputMemberCustomOauth2ProviderConfig:
+		res.clientId = v.Value.ClientId
+		discovery = v.Value.OauthDiscovery
+		if v.Value.ClientAuthenticationMethod != "" {
+			m := string(v.Value.ClientAuthenticationMethod)
+			res.clientAuthenticationMethod = &m
+		}
+		if v.Value.TokenRefreshConfig != nil {
+			res.refreshBeforeExpirySeconds = v.Value.TokenRefreshConfig.RefreshBeforeExpirySeconds
+		}
+		res.privateEndpoint = gatewayTargetPrivateEndpointOf(v.Value.PrivateEndpoint)
+	case *bacctypes.Oauth2ProviderConfigOutputMemberAtlassianOauth2ProviderConfig:
+		res.clientId, discovery = v.Value.ClientId, v.Value.OauthDiscovery
+	case *bacctypes.Oauth2ProviderConfigOutputMemberGithubOauth2ProviderConfig:
+		res.clientId, discovery = v.Value.ClientId, v.Value.OauthDiscovery
+	case *bacctypes.Oauth2ProviderConfigOutputMemberGoogleOauth2ProviderConfig:
+		res.clientId, discovery = v.Value.ClientId, v.Value.OauthDiscovery
+	case *bacctypes.Oauth2ProviderConfigOutputMemberIncludedOauth2ProviderConfig:
+		res.clientId, discovery = v.Value.ClientId, v.Value.OauthDiscovery
+	case *bacctypes.Oauth2ProviderConfigOutputMemberLinkedinOauth2ProviderConfig:
+		res.clientId, discovery = v.Value.ClientId, v.Value.OauthDiscovery
+	case *bacctypes.Oauth2ProviderConfigOutputMemberMicrosoftOauth2ProviderConfig:
+		res.clientId, discovery = v.Value.ClientId, v.Value.OauthDiscovery
+	case *bacctypes.Oauth2ProviderConfigOutputMemberSalesforceOauth2ProviderConfig:
+		res.clientId, discovery = v.Value.ClientId, v.Value.OauthDiscovery
+	case *bacctypes.Oauth2ProviderConfigOutputMemberSlackOauth2ProviderConfig:
+		res.clientId, discovery = v.Value.ClientId, v.Value.OauthDiscovery
+	}
+	if d, ok := discovery.(*bacctypes.Oauth2DiscoveryMemberDiscoveryUrl); ok {
+		res.discoveryUrl = d.Value
+	}
+	if res.clientId != nil && *res.clientId == "" {
+		res.clientId = nil
+	}
+	return res
+}
+
+func (a *mqlAwsBedrockAgentCoreOauth2CredentialProvider) config() (*oauth2ProviderConfig, error) {
+	detail, err := a.fetchDetail()
+	if err != nil || detail == nil {
+		return nil, err
+	}
+	c := oauth2ProviderConfigOf(detail.Oauth2ProviderConfigOutput)
+	return &c, nil
+}
+
+func (a *mqlAwsBedrockAgentCoreOauth2CredentialProvider) clientId() (string, error) {
+	c, err := a.config()
+	if err != nil {
+		return "", err
+	}
+	if c == nil || c.clientId == nil {
+		a.ClientId.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return *c.clientId, nil
+}
+
+func (a *mqlAwsBedrockAgentCoreOauth2CredentialProvider) discoveryUrlHost() (string, error) {
+	c, err := a.config()
+	if err != nil {
+		return "", err
+	}
+	var host *string
+	if c != nil {
+		host, _ = urlHostScheme(c.discoveryUrl)
+	}
+	if host == nil {
+		a.DiscoveryUrlHost.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return *host, nil
+}
+
+func (a *mqlAwsBedrockAgentCoreOauth2CredentialProvider) discoveryUrlScheme() (string, error) {
+	c, err := a.config()
+	if err != nil {
+		return "", err
+	}
+	var scheme *string
+	if c != nil {
+		_, scheme = urlHostScheme(c.discoveryUrl)
+	}
+	if scheme == nil {
+		a.DiscoveryUrlScheme.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return *scheme, nil
+}
+
+func (a *mqlAwsBedrockAgentCoreOauth2CredentialProvider) clientAuthenticationMethod() (string, error) {
+	c, err := a.config()
+	if err != nil {
+		return "", err
+	}
+	if c == nil || c.clientAuthenticationMethod == nil {
+		a.ClientAuthenticationMethod.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return *c.clientAuthenticationMethod, nil
+}
+
+func (a *mqlAwsBedrockAgentCoreOauth2CredentialProvider) tokenRefreshBeforeExpirySeconds() (int64, error) {
+	c, err := a.config()
+	if err != nil {
+		return 0, err
+	}
+	if c == nil || c.refreshBeforeExpirySeconds == nil {
+		a.TokenRefreshBeforeExpirySeconds.State = plugin.StateIsSet | plugin.StateIsNull
+		return 0, nil
+	}
+	return int64(*c.refreshBeforeExpirySeconds), nil
+}
+
+func (a *mqlAwsBedrockAgentCoreOauth2CredentialProvider) privateEndpointType() (string, error) {
+	c, err := a.config()
+	if err != nil {
+		return "", err
+	}
+	if c == nil || c.privateEndpoint.kind == "" {
+		a.PrivateEndpointType.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return c.privateEndpoint.kind, nil
+}
+
+func (a *mqlAwsBedrockAgentCoreOauth2CredentialProvider) privateEndpointVpc() (*mqlAwsVpc, error) {
+	c, err := a.config()
+	if err != nil {
+		return nil, err
+	}
+	if c == nil || c.privateEndpoint.vpcId == "" {
+		a.PrivateEndpointVpc.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	res, err := NewResource(a.MqlRuntime, ResourceAwsVpc, map[string]*llx.RawData{
+		"id":     llx.StringData(c.privateEndpoint.vpcId),
+		"region": llx.StringData(a.Region.Data),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlAwsVpc), nil
 }
 
 // --- Identity: API-key credential providers ---
@@ -2192,6 +2455,10 @@ type mqlAwsBedrockAgentCoreRuntimeEndpointInternal struct {
 
 type mqlAwsBedrockAgentCoreOauth2CredentialProviderInternal struct {
 	lazyTags
+	cacheRegion string
+	fetched     atomic.Bool
+	fetchLock   sync.Mutex
+	detail      *bedrockagentcorecontrol.GetOauth2CredentialProviderOutput
 }
 
 type mqlAwsBedrockAgentCoreApiKeyCredentialProviderInternal struct {

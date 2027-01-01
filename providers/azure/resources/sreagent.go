@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -88,7 +88,7 @@ func (a *mqlAzureSubscriptionSreAgentService) agents() ([]any, error) {
 	if err != nil || res == nil {
 		return res, err
 	}
-	return keepTagMatches(a.MqlRuntime, res), nil
+	return res, nil
 }
 
 // createSreAgent builds the MQL resource for one SRE Agent.

@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -62,4 +62,15 @@ func initExoscaleOrganization(runtime *plugin.Runtime, args map[string]*llx.RawD
 
 func (r *mqlExoscaleOrganization) id() (string, error) {
 	return "exoscale.organization/" + r.Id.Data, nil
+}
+
+// organizationResource returns the organization every resource of the
+// connection belongs to. The connection read it when it verified the
+// credentials, so this makes no API call in the usual case.
+func organizationResource(runtime *plugin.Runtime) (*mqlExoscaleOrganization, error) {
+	res, err := NewResource(runtime, "exoscale.organization", map[string]*llx.RawData{})
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlExoscaleOrganization), nil
 }

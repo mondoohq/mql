@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package windows
@@ -89,6 +89,9 @@ func TestOptionalFeatureQuery(t *testing.T) {
 	assert.Equal(t,
 		"Get-WindowsOptionalFeature -Online -FeatureName 'O''Brien' | Select-Object -Property FeatureName,DisplayName,Description,State | ConvertTo-Json",
 		OptionalFeatureQuery("O'Brien"))
+
+	// Synthetic: PowerShell reads a typographic quote as a single quote too.
+	assert.Contains(t, OptionalFeatureQuery("a\u2019b"), "-FeatureName 'a\u2019\u2019b' |")
 }
 
 // The enumeration must not ask for a feature name: -FeatureName makes DISM look

@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package connection
@@ -158,4 +158,32 @@ func TestEphemeralCertificate(t *testing.T) {
 	otherDER, _, err := ephemeralCertificate()
 	require.NoError(t, err)
 	assert.NotEqual(t, certDER, otherDER)
+}
+
+// Synthetic: option values; no server that drops a null nonce was available.
+func TestNewClientOptions_ForceNonce(t *testing.T) {
+	newOpts := func(v string) (*clientOptions, error) {
+		o := map[string]string{OptionEndpoint: "opc.tcp://server:4840"}
+		if v != "" {
+			o[OptionForceNonce] = v
+		}
+		return newClientOptions(&inventory.Config{Type: "opcua", Options: o})
+	}
+
+	opts, err := newOpts("")
+	require.NoError(t, err)
+	assert.False(t, opts.forceNonce)
+	assert.Empty(t, opts.channelOptions())
+
+	opts, err = newOpts("true")
+	require.NoError(t, err)
+	assert.True(t, opts.forceNonce)
+	assert.Len(t, opts.channelOptions(), 1)
+
+	opts, err = newOpts("false")
+	require.NoError(t, err)
+	assert.False(t, opts.forceNonce)
+
+	_, err = newOpts("yes please")
+	assert.Error(t, err)
 }

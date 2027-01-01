@@ -1,9 +1,12 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
 
 import (
+	"fmt"
+	"maps"
+	"slices"
 	"strings"
 
 	"go.mondoo.com/mql/llx"
@@ -16,7 +19,8 @@ func (r *mqlWeaviateInstance) roles() ([]any, error) {
 	conn := weaviateConnection(r.MqlRuntime)
 	roles, err := conn.Roles()
 	if err != nil {
-		if !plugin.StructuredErrors() && isForbidden(err) {
+		// A server older than role-based access control has no roles.
+		if isMissingEndpoint(err) || (!plugin.StructuredErrors() && isForbidden(err)) {
 			return []any{}, nil
 		}
 		return nil, classifyError(err, "read_roles")
@@ -220,8 +224,18 @@ func permEntryKey(p permEntry) string {
 }
 
 func (r *mqlWeaviateRole) permissions() ([]any, error) {
-	if r.cacheRole == nil {
-		return []any{}, nil
+	// A role known only by name was left out of the role list, so it is one this
+	// credential may not read. Asking for it reports that rather than a role
+	// without permissions.
+	if !hasPermissions(r.cacheRole) {
+		role, err := weaviateConnection(r.MqlRuntime).Role(weaviateContext(), r.Name.Data)
+		if err != nil {
+			if !plugin.StructuredErrors() && isForbidden(err) {
+				return []any{}, nil
+			}
+			return nil, classifyError(err, "read_roles")
+		}
+		r.cacheRole = role
 	}
 	// A repeated key still gets a counter suffix, so two entries the server
 	// reports identically land on distinct resources instead of collapsing
@@ -262,11 +276,17 @@ func (r *mqlWeaviateRole) permissions() ([]any, error) {
 
 func (r *mqlWeaviateRole) assignedUsers() ([]any, error) {
 	conn := weaviateConnection(r.MqlRuntime)
-	client, err := conn.Client()
-	if err != nil {
-		return nil, err
+	assignments, err := conn.RoleUserAssignments(weaviateContext(), r.Name.Data)
+	if isMissingEndpoint(err) {
+		var members *connection.RoleMembers
+		if members, err = conn.RoleMembers(weaviateContext(), r.Name.Data); err == nil {
+			list := make([]any, 0, len(members.Users))
+			for _, user := range members.Users {
+				list = append(list, user)
+			}
+			return list, nil
+		}
 	}
-	assignments, err := client.Roles().UserAssignmentGetter().WithRole(r.Name.Data).Do(weaviateContext())
 	if err != nil {
 		if !plugin.StructuredErrors() && isForbidden(err) {
 			return []any{}, nil
@@ -278,11 +298,11 @@ func (r *mqlWeaviateRole) assignedUsers() ([]any, error) {
 	seen := map[string]struct{}{}
 	list := []any{}
 	for _, a := range assignments {
-		if _, dup := seen[a.UserID]; dup {
+		if _, dup := seen[a.ID]; dup {
 			continue
 		}
-		seen[a.UserID] = struct{}{}
-		list = append(list, a.UserID)
+		seen[a.ID] = struct{}{}
+		list = append(list, a.ID)
 	}
 	return list, nil
 }
@@ -293,11 +313,13 @@ func (r *mqlWeaviateRole) assignedUsers() ([]any, error) {
 // holds it.
 func (r *mqlWeaviateRole) assignedGroups() ([]any, error) {
 	conn := weaviateConnection(r.MqlRuntime)
-	client, err := conn.Client()
-	if err != nil {
-		return nil, err
+	assignments, err := conn.RoleGroupAssignments(weaviateContext(), r.Name.Data)
+	if isMissingEndpoint(err) {
+		var members *connection.RoleMembers
+		if members, err = conn.RoleMembers(weaviateContext(), r.Name.Data); err == nil {
+			return newWeaviateGroups(r.MqlRuntime, conn.ServerID(), members.Groups)
+		}
 	}
-	assignments, err := client.Roles().GroupAssignmentGetter().WithRole(r.Name.Data).Do(weaviateContext())
 	if err != nil {
 		if isNotFound(err) || (!plugin.StructuredErrors() && isForbidden(err)) {
 			return []any{}, nil
@@ -311,12 +333,12 @@ func (r *mqlWeaviateRole) assignedGroups() ([]any, error) {
 	seen := map[string]struct{}{}
 	list := []any{}
 	for _, a := range assignments {
-		key := string(a.GroupType) + "/" + a.Group
+		key := a.Type + "/" + a.ID
 		if _, dup := seen[key]; dup {
 			continue
 		}
 		seen[key] = struct{}{}
-		mqlGroup, err := newWeaviateGroup(r.MqlRuntime, serverID, a.Group, string(a.GroupType))
+		mqlGroup, err := newWeaviateGroup(r.MqlRuntime, serverID, a.ID, a.Type)
 		if err != nil {
 			return nil, err
 		}
@@ -326,12 +348,19 @@ func (r *mqlWeaviateRole) assignedGroups() ([]any, error) {
 }
 
 func (r *mqlWeaviateInstance) groups() ([]any, error) {
-	conn := weaviateConnection(r.MqlRuntime)
-	client, err := conn.Client()
-	if err != nil {
-		return nil, err
+	// Groups exist to hold roles. A server without role-based access control
+	// fails the request with a server error instead of an empty list.
+	if !r.RbacEnabled.Data {
+		return []any{}, nil
 	}
-	names, err := client.Groups().OIDC().GetKnownGroups().Do(weaviateContext())
+	conn := weaviateConnection(r.MqlRuntime)
+	names, err := conn.KnownGroups(weaviateContext(), groupTypeOIDC)
+	if isMissingEndpoint(err) {
+		var roles map[string][]*connection.Role
+		if roles, err = rolesByGroup(conn); err == nil {
+			names = slices.Sorted(maps.Keys(roles))
+		}
+	}
 	if err != nil {
 		// No OpenID Connect configuration: no group holds a role here.
 		if isNotFound(err) || (!plugin.StructuredErrors() && isForbidden(err)) {
@@ -340,10 +369,33 @@ func (r *mqlWeaviateInstance) groups() ([]any, error) {
 		return nil, classifyError(err, "read_groups")
 	}
 
-	serverID := conn.ServerID()
-	list := []any{}
+	return newWeaviateGroups(r.MqlRuntime, conn.ServerID(), names)
+}
+
+// rolesByGroup maps each group to the roles it holds on a server older than the
+// group endpoints, which reports groups only as members of a role.
+func rolesByGroup(conn *connection.WeaviateConnection) (map[string][]*connection.Role, error) {
+	roles, err := conn.Roles()
+	if err != nil {
+		return nil, err
+	}
+	out := map[string][]*connection.Role{}
+	for _, role := range roles {
+		members, err := conn.RoleMembers(weaviateContext(), role.Name)
+		if err != nil {
+			return nil, err
+		}
+		for _, group := range members.Groups {
+			out[group] = append(out[group], role)
+		}
+	}
+	return out, nil
+}
+
+func newWeaviateGroups(runtime *plugin.Runtime, serverID string, names []string) ([]any, error) {
+	list := make([]any, 0, len(names))
 	for _, name := range names {
-		mqlGroup, err := newWeaviateGroup(r.MqlRuntime, serverID, name, groupTypeOIDC)
+		mqlGroup, err := newWeaviateGroup(runtime, serverID, name, groupTypeOIDC)
 		if err != nil {
 			return nil, err
 		}
@@ -363,6 +415,12 @@ func (r *mqlWeaviateGroup) roles() ([]any, error) {
 	// held only by a group resolve without another call. They are read from the
 	// server's own response for the same reason as the instance's role list.
 	roles, err := conn.GroupRoles(weaviateContext(), r.GroupType.Data, r.GroupId.Data)
+	if isMissingEndpoint(err) {
+		var byGroup map[string][]*connection.Role
+		if byGroup, err = rolesByGroup(conn); err == nil {
+			roles = byGroup[r.GroupId.Data]
+		}
+	}
 	if err != nil {
 		if isNotFound(err) || (!plugin.StructuredErrors() && isForbidden(err)) {
 			return []any{}, nil
@@ -387,15 +445,19 @@ func (r *mqlWeaviateGroup) roles() ([]any, error) {
 
 func (r *mqlWeaviateInstance) users() ([]any, error) {
 	conn := weaviateConnection(r.MqlRuntime)
-	client, err := conn.Client()
+	// DBUsers asks for ?includeLastUsedTime=true; without it the server omits
+	// the field and every key looks as though it has never been used.
+	infos, err := conn.DBUsers(weaviateContext())
 	if err != nil {
-		return nil, err
-	}
-	// WithLastUsedTime asks for ?includeLastUsedTime=true; without it the
-	// server omits the field and every key looks as though it has never been
-	// used.
-	infos, err := client.Users().DB().Lister().WithLastUsedTime().Do(weaviateContext())
-	if err != nil {
+		// A server older than the user endpoints cannot name its users. Without
+		// role-based access control it has none to report, the answer a newer
+		// server gives too.
+		if isMissingEndpoint(err) {
+			if !r.RbacEnabled.Data {
+				return []any{}, nil
+			}
+			return nil, llx.NotApplicable(fmt.Errorf("this Weaviate version cannot list its users: %w", err))
+		}
 		if !plugin.StructuredErrors() && isForbidden(err) {
 			return []any{}, nil
 		}
@@ -407,9 +469,9 @@ func (r *mqlWeaviateInstance) users() ([]any, error) {
 	for i := range infos {
 		info := infos[i]
 		res, err := CreateResource(r.MqlRuntime, "weaviate.user", map[string]*llx.RawData{
-			"__id":       llx.StringData(userResourceID(serverID, info.UserID)),
-			"userId":     llx.StringData(info.UserID),
-			"userType":   llx.StringData(string(info.UserType)),
+			"__id":       llx.StringData(userResourceID(serverID, info.ID)),
+			"userId":     llx.StringData(info.ID),
+			"userType":   llx.StringData(info.Type),
 			"active":     llx.BoolData(info.Active),
 			"createdAt":  llx.TimeDataPtr(nonZeroTime(info.CreatedAt)),
 			"lastUsedAt": llx.TimeDataPtr(nonZeroTime(info.LastUsedAt)),
@@ -418,13 +480,7 @@ func (r *mqlWeaviateInstance) users() ([]any, error) {
 			return nil, err
 		}
 		mqlUser := res.(*mqlWeaviateUser)
-		names := make([]string, 0, len(info.Roles))
-		for _, role := range info.Roles {
-			if role != nil {
-				names = append(names, role.Name)
-			}
-		}
-		mqlUser.cacheRoleNames = names
+		mqlUser.cacheRoleNames = append(make([]string, 0, len(info.Roles)), info.Roles...)
 		list = append(list, mqlUser)
 	}
 	return list, nil

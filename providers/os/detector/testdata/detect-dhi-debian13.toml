@@ -1,0 +1,41 @@
+# Measured: dhi.io/debian-base:trixie (linux/amd64), pulled 2026-12-14. The
+# python:3.13, node:22-debian13, nginx:1-compat, static:20250419-glibc-debian13
+# and python:3-debian13-sfw-dev images carry the same three files.
+#
+# /etc/os-release is Docker's (ID=dhi, ID_LIKE=debian). Debian's own
+# os-release is left in place at /usr/lib/os-release, and /etc/debian_version
+# is Debian's point release.
+[commands."uname -s"]
+stdout = "Linux"
+
+[commands."uname -m"]
+stdout = "x86_64"
+
+[files."/etc/os-release"]
+content = """
+NAME="Docker Hardened Images (Debian)"
+ID="dhi"
+ID_LIKE="debian"
+VERSION_ID="13"
+VERSION_CODENAME="trixie"
+PRETTY_NAME="Docker Hardened Images/Debian GNU/Linux 13 (trixie)"
+HOME_URL="https://docker.com/products/hardened-images/"
+BUG_REPORT_URL="https://docker.com/support/"
+"""
+
+[files."/usr/lib/os-release"]
+content = """
+PRETTY_NAME="Debian GNU/Linux 13 (trixie)"
+NAME="Debian GNU/Linux"
+VERSION_ID="13"
+VERSION="13 (trixie)"
+VERSION_CODENAME=trixie
+DEBIAN_VERSION_FULL=13.8
+ID=debian
+HOME_URL="https://www.debian.org/"
+SUPPORT_URL="https://www.debian.org/support"
+BUG_REPORT_URL="https://bugs.debian.org/"
+"""
+
+[files."/etc/debian_version"]
+content = "13.8\n"

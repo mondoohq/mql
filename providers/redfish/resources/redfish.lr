@@ -1,7 +1,8 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 import core
+import network
 
 option provider = "go.mondoo.com/mql/providers/redfish"
 option go_package = "go.mondoo.com/mql/providers/redfish/resources"
@@ -158,6 +159,96 @@ redfish.system @defaults("model powerState") {
   memory() []redfish.memory
   // Network interfaces attached to the system
   ethernetInterfaces() []redfish.ethernetInterface
+  // Storage subsystems of the system, each with its drives
+  storage() []redfish.storage
+}
+
+// Storage subsystem
+//
+// A storage subsystem of a managed system, such as a RAID controller or an
+// NVMe subsystem, with its encryption mode and the drives attached to it, for
+// example `redfish.systems { storage { drives { serialNumber encryptionStatus } } }`.
+redfish.storage @defaults("name drivesCount") {
+  // Identifier of the subsystem within the system
+  id string
+  // Display name
+  name string
+  // Encryption mode of the subsystem
+  //
+  // Disabled, UseExternalKey, UseLocalKey, PasswordOnly,
+  // PasswordWithExternalKey, or PasswordWithLocalKey. Null when the
+  // controller does not report it.
+  encryptionMode string
+  // Number of drives the subsystem reports
+  drivesCount int
+  // Health of the subsystem, such as OK, Warning, or Critical
+  health string
+  // State of the subsystem, such as Enabled or Absent
+  state string
+  // Drives attached to the subsystem
+  drives() []redfish.drive
+  // System the subsystem belongs to
+  system() redfish.system
+}
+
+// Drive
+//
+// A physical drive attached to a storage subsystem, with its identity
+// (manufacturer, model, serial number, firmware), its capacity and media, its
+// encryption ability and status, and its health predictions, for example
+// `redfish.systems { storage { drives.where(encryptionStatus != "Locked") { serialNumber } } }`.
+redfish.drive @defaults("model serialNumber encryptionStatus") {
+  // Identifier of the drive within its storage subsystem
+  id string
+  // Display name
+  name string
+  // Manufacturer of the drive
+  manufacturer string
+  // Model name
+  model string
+  // Serial number
+  serialNumber string
+  // Manufacturer part number
+  partNumber string
+  // Firmware version
+  //
+  // The FirmwareVersion property, or Revision on controllers that report only
+  // the older property.
+  firmwareVersion string
+  // Capacity in bytes
+  capacityBytes int
+  // Media type: HDD, SSD, or SMR
+  mediaType string
+  // Protocol the drive uses to talk to its controller, such as SAS, SATA, or NVMe
+  protocol string
+  // Encryption capability: None, SelfEncryptingDrive, or Other
+  encryptionAbility string
+  // Encryption status: Unencrypted, Unlocked, Locked, or Foreign
+  //
+  // Unlocked means the encrypted drive's data is readable; Foreign means it is
+  // encrypted with a key the controller does not hold. Null when the
+  // controller does not report it.
+  encryptionStatus string
+  // Whether the drive predicts a failure
+  //
+  // False when the controller does not report a prediction.
+  failurePredicted bool
+  // Percentage of the drive's media life left, for example for SSD wear
+  //
+  // Null when the controller does not report it.
+  predictedMediaLifeLeftPercent float
+  // Hot-spare role: None, Global, Chassis, or Dedicated
+  hotspareType string
+  // Speed in Gbit/s the drive is capable of
+  capableSpeedGbs float
+  // Speed in Gbit/s the drive negotiated with its controller
+  negotiatedSpeedGbs float
+  // Health of the drive, such as OK, Warning, or Critical
+  health string
+  // State of the drive, such as Enabled or Absent
+  state string
+  // Storage subsystem the drive is attached to
+  storage() redfish.storage
 }
 
 // Processor
@@ -227,6 +318,8 @@ redfish.ethernetInterface @defaults("macAddress linkStatus") {
   // Negotiated link speed in Mbps
   speedMbps int
   // Whether the link runs in full duplex
+  //
+  // Null when the controller does not report it.
   fullDuplex bool
   // Link state
   //
@@ -235,6 +328,8 @@ redfish.ethernetInterface @defaults("macAddress linkStatus") {
   // but no link detected).
   linkStatus string
   // Whether the interface is administratively enabled
+  //
+  // Null when the controller does not report it.
   interfaceEnabled bool
 }
 
@@ -300,6 +395,118 @@ redfish.manager @defaults("model firmwareVersion") {
   networkProtocol() @maturity("deprecated") dict
   // In-band interfaces through which the host reaches the controller
   hostInterfaces() []redfish.hostInterface
+  // TLS and SPDM security policy of the controller
+  //
+  // Null when the controller does not link or does not serve a
+  // SecurityPolicy resource, which many controllers do not implement yet.
+  securityPolicy() redfish.securityPolicy
+}
+
+// Management controller security policy
+//
+// TLS and SPDM policy that a management controller enforces. Covers the TLS
+// protocol versions, cipher suites, and signature algorithms that the
+// controller allows or denies on its HTTPS server and on the TLS connections
+// it opens as a client (LDAP, event push, key management), whether it
+// verifies the certificate of the other side and which certificates it
+// trusts for that, and the SPDM versions and algorithms it accepts for device
+// attestation. An audit can require a TLS version floor, find a policy that
+// still allows a legacy cipher suite, and inventory the signature algorithms
+// to plan a migration to post-quantum cryptography.
+//
+// Each algorithm and version list holds the names the controller reports,
+// such as 1.3, TLS_AES_256_GCM_SHA384, ecdsa_secp384r1_sha384, or
+// TPM_ALG_ECDSA_ECC_NIST_P384. A list that is empty or holds the single value
+// ALL means every value; the single value NONE means no value. A list is null
+// when the controller does not report it. Where the allowed and the denied
+// list of a property disagree, the denied list takes precedence.
+redfish.securityPolicy @defaults("tlsServerAllowedVersions") {
+  // Whether this policy overrides the policy of the controllers that manage this one
+  //
+  // Null when the controller does not report the property, which Redfish
+  // defines as false.
+  overrideParentManager bool
+  // TLS versions that the HTTPS server allows, such as 1.2 or 1.3
+  tlsServerAllowedVersions []string
+  // TLS versions that the HTTPS server denies
+  tlsServerDeniedVersions []string
+  // TLS cipher suites that the HTTPS server allows
+  tlsServerAllowedCipherSuites []string
+  // TLS cipher suites that the HTTPS server denies
+  tlsServerDeniedCipherSuites []string
+  // TLS signature algorithms that the HTTPS server allows
+  //
+  // Each entry is a TLS SignatureScheme name, such as rsa_pss_rsae_sha256 or
+  // ecdsa_secp384r1_sha384, or a signature and hash algorithm pair, such as
+  // rsa_sha256.
+  tlsServerAllowedSignatureAlgorithms []string
+  // TLS signature algorithms that the HTTPS server denies
+  tlsServerDeniedSignatureAlgorithms []string
+  // Whether the HTTPS server verifies the certificates that clients present
+  //
+  // Null when the controller does not report the property. Redfish defines a
+  // missing value as no verification.
+  tlsServerVerifyCertificate bool
+  // Certificates that the HTTPS server trusts to verify client certificates
+  //
+  // Null when the policy links no trusted certificate collection.
+  tlsServerTrustedCertificates() []redfish.certificate
+  // TLS versions that the controller allows on connections it opens as a client
+  tlsClientAllowedVersions []string
+  // TLS versions that the controller denies on connections it opens as a client
+  tlsClientDeniedVersions []string
+  // TLS cipher suites that the controller allows on connections it opens as a client
+  tlsClientAllowedCipherSuites []string
+  // TLS cipher suites that the controller denies on connections it opens as a client
+  tlsClientDeniedCipherSuites []string
+  // TLS signature algorithms that the controller allows on connections it opens as a client
+  tlsClientAllowedSignatureAlgorithms []string
+  // TLS signature algorithms that the controller denies on connections it opens as a client
+  tlsClientDeniedSignatureAlgorithms []string
+  // Whether the controller verifies the certificate of the servers it connects to
+  //
+  // Null when the controller does not report the property. Redfish defines a
+  // missing value as no verification.
+  tlsClientVerifyCertificate bool
+  // Certificates that the controller trusts to verify the servers it connects to
+  //
+  // Null when the policy links no trusted certificate collection.
+  tlsClientTrustedCertificates() []redfish.certificate
+  // Whether SPDM communication with devices is enabled
+  //
+  // SPDM (DMTF DSP0274) lets the controller authenticate and attest devices
+  // such as network adapters and drives. Every SPDM boolean is null when the
+  // controller does not report it.
+  spdmEnabled bool
+  // Whether SPDM secure sessions with devices are enabled
+  spdmSecureSessionEnabled bool
+  // Whether the controller verifies the certificates of SPDM devices
+  spdmVerifyCertificate bool
+  // Whether the SPDM extended algorithms defined in DSP0274 are allowed
+  spdmAllowExtendedAlgorithms bool
+  // SPDM versions that the controller allows, such as 1.2 or 1.3
+  spdmAllowedVersions []string
+  // SPDM versions that the controller denies
+  spdmDeniedVersions []string
+  // SPDM asymmetric signature algorithms that the controller allows
+  //
+  // Each entry is a BaseAsymAlgo name from DSP0274, such as
+  // TPM_ALG_ECDSA_ECC_NIST_P384 or TPM_ALG_RSASSA_3072.
+  spdmAllowedBaseAsymAlgorithms []string
+  // SPDM asymmetric signature algorithms that the controller denies
+  spdmDeniedBaseAsymAlgorithms []string
+  // SPDM hash algorithms that the controller allows, such as TPM_ALG_SHA_384
+  spdmAllowedBaseHashAlgorithms []string
+  // SPDM hash algorithms that the controller denies
+  spdmDeniedBaseHashAlgorithms []string
+  // SPDM AEAD algorithms that the controller allows for secure sessions, such as AES-GCM-256
+  spdmAllowedAeadAlgorithms []string
+  // SPDM AEAD algorithms that the controller denies for secure sessions
+  spdmDeniedAeadAlgorithms []string
+  // Certificates that the controller trusts to verify SPDM devices
+  //
+  // Null when the policy links no trusted certificate collection.
+  spdmTrustedCertificates() []redfish.certificate
 }
 
 // Host interface of a management controller
@@ -399,8 +606,12 @@ redfish.account @defaults("userName roleId enabled") {
   // Role assigned to the account, such as Administrator, Operator, or ReadOnly
   roleId string
   // Whether the account is enabled
+  //
+  // Null when the controller does not report it.
   enabled bool
   // Whether the account is locked out
+  //
+  // Null when the controller does not report it.
   locked bool
   // Account categories, such as Redfish, SNMP, or OEM
   accountTypes []string
@@ -614,7 +825,9 @@ redfish.networkProtocol @defaults("hostName ipmiEnabled telnetEnabled") {
 // Certificate that a management controller presents on its HTTPS endpoint.
 // Covers the issuer, the subject, the validity window, and the public key
 // size, so an audit can find expired certificates, self-signed certificates,
-// and keys below the required strength.
+// and keys below the required strength. The certificate field holds the
+// decoded certificate, including the key curve and the signature algorithm
+// name, for a post-quantum inventory.
 redfish.certificate @defaults("subjectCommonName validNotAfter") {
   // Common name of the issuer
   issuerCommonName string
@@ -648,11 +861,20 @@ redfish.certificate @defaults("subjectCommonName validNotAfter") {
   certificateUsageTypes []string
   // Size of the public key in bits, such as 2048 for RSA or 256 for ECDSA
   //
-  // Null when the controller does not return the encoded certificate or the
-  // provider cannot parse the key, so an audit does not read a missing value
-  // as a weak key.
+  // For RSA, the modulus size. For ECDSA, the size of the curve: 256, 384, or
+  // 521 for P-256, P-384, or P-521. For Ed25519 and ML-DSA, the size of the
+  // encoded public key: 256 for Ed25519, and 10496, 15616, or 20736 for
+  // ML-DSA-44, ML-DSA-65, or ML-DSA-87. These sizes are not comparable across
+  // algorithms, so a minimum key size check also needs keyAlgorithm. Null when
+  // the controller does not return the encoded certificate or the provider
+  // cannot parse the key, so an audit does not read a missing value as a weak
+  // key.
   keySizeBits int
-  // Public key algorithm, such as RSA, ECDSA, or Ed25519
+  // Public key algorithm, such as RSA, ECDSA, Ed25519, or ML-DSA
+  //
+  // The ML-DSA parameter set is told apart by keySizeBits. Empty when the
+  // controller does not return the encoded certificate or the key uses
+  // another algorithm, such as SLH-DSA or a composite ML-DSA key.
   keyAlgorithm string
   // Whether the issuer and the subject are the same entity
   //
@@ -660,6 +882,18 @@ redfish.certificate @defaults("subjectCommonName validNotAfter") {
   // audit does not read missing identity data as a certificate signed by a
   // certificate authority.
   selfSigned bool
+  // Parsed certificate
+  //
+  // The first certificate of the encoded body the controller returns, with
+  // the key algorithm, curve, signature algorithm, extensions, and key usage
+  // decoded. Null when the controller does not return the encoded certificate.
+  certificate() network.certificate
+  // Parsed certificates of the encoded body
+  //
+  // In the order the controller returns them. Holds one certificate for a PEM certificate, and the leaf followed by the
+  // issuing certificates for a PEM chain or a PKCS #7 bundle. Empty when the
+  // controller does not return the encoded certificate.
+  certificateChain() []network.certificate
 }
 
 // Session service
@@ -668,8 +902,8 @@ redfish.certificate @defaults("subjectCommonName validNotAfter") {
 // controller. Covers whether the service accepts new sessions and how long an
 // idle or long-lived session stays open, so an audit can require that stale
 // management sessions close. Every field is null when the controller exposes
-// no session service, so an audit can tell an unsupported controller apart
-// from one that reports a disabled service or an unlimited timeout.
+// no session service or omits the property, so an audit can tell an unreported
+// setting apart from a disabled service or an unlimited timeout.
 redfish.sessionService @defaults("serviceEnabled sessionTimeout") {
   // Whether the session service accepts new sessions
   serviceEnabled() bool
@@ -724,6 +958,8 @@ redfish.softwareInventory @defaults("name version") {
   // Vendor assigned software identifier
   softwareId string
   // Whether the component can be updated through the service
+  //
+  // Null when the controller does not report it.
   updateable bool
   // Release date of the installed version
   releaseDate string

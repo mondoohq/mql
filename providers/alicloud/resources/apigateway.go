@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -35,6 +35,7 @@ func (r *mqlAlicloudApigateway) groups() ([]any, error) {
 	}
 
 	res := []any{}
+	sweep := newRegionSweep("API Gateway", "apigateway:DescribeApiGroups")
 	for _, region := range regions {
 		client, err := conn.ApiGatewayClient(region)
 		if err != nil {
@@ -48,15 +49,12 @@ func (r *mqlAlicloudApigateway) groups() ([]any, error) {
 				PageSize:   tea.Int32(apiGatewayGroupPageSize),
 			})
 			if err != nil {
-				// A first-page error is a region the credential cannot read, or
-				// one without API Gateway; keep the other regions. A later-page
-				// error is real, so surface it rather than truncating the list.
-				if page == 1 {
-					logSkippedRegion(err, "API Gateway", region)
-					break
+				if err := sweep.failed(region, err); err != nil {
+					return nil, err
 				}
-				return nil, classifyAlicloudError(err, "apigateway:DescribeApiGroups")
+				break
 			}
+			sweep.answered(region)
 			if resp == nil || resp.Body == nil || resp.Body.ApiGroupAttributes == nil {
 				break
 			}
@@ -77,7 +75,7 @@ func (r *mqlAlicloudApigateway) groups() ([]any, error) {
 			page++
 		}
 	}
-	return res, nil
+	return sweep.result(res, &r.Groups)
 }
 
 func newApiGatewayGroup(runtime *plugin.Runtime, region string, g *cloudapiclient.DescribeApiGroupsResponseBodyApiGroupAttributesApiGroupAttribute) (*mqlAlicloudApigatewayGroup, error) {
@@ -201,8 +199,8 @@ func (r *mqlAlicloudApigatewayGroup) customDomains() ([]any, error) {
 		if item == nil || tea.StringValue(item.DomainName) == "" {
 			continue
 		}
-		// The certificate body and private key are never part of this
-		// response; only the certificate's name and validity window are read.
+		// The certificate body is not part of this response; certificate and
+		// certificateChain read it with DescribeDomain.
 		domain, err := CreateResource(r.MqlRuntime, "alicloud.apigateway.customDomain", map[string]*llx.RawData{
 			"__id":                  llx.StringData(r.RegionId.Data + "/" + r.GroupId.Data + "/" + tea.StringValue(item.DomainName)),
 			"domainName":            llx.StringDataPtr(item.DomainName),
@@ -217,7 +215,10 @@ func (r *mqlAlicloudApigatewayGroup) customDomains() ([]any, error) {
 		if err != nil {
 			return nil, err
 		}
-		res = append(res, domain)
+		mqlDomain := domain.(*mqlAlicloudApigatewayCustomDomain)
+		mqlDomain.region = r.RegionId.Data
+		mqlDomain.groupId = r.GroupId.Data
+		res = append(res, mqlDomain)
 	}
 	return res, nil
 }
@@ -461,4 +462,74 @@ func (r *mqlAlicloudApigatewayApi) backendVpcEnabled() (bool, error) {
 		return false, nil
 	}
 	return *flag, nil
+}
+
+// mqlAlicloudApigatewayCustomDomainInternal keeps the group the domain is
+// bound to and the certificate body DescribeDomain returned.
+type mqlAlicloudApigatewayCustomDomainInternal struct {
+	region  string
+	groupId string
+
+	certLock    sync.Mutex
+	certFetched bool
+	certBody    string
+	certErr     error
+}
+
+// fetchCertificateBody reads the domain's certificate body once. DescribeDomain
+// also returns the certificate's private key, which is not kept.
+func (r *mqlAlicloudApigatewayCustomDomain) fetchCertificateBody() (string, error) {
+	r.certLock.Lock()
+	defer r.certLock.Unlock()
+	if r.certFetched {
+		return r.certBody, r.certErr
+	}
+	r.certFetched = true
+
+	conn := r.MqlRuntime.Connection.(*connection.AlicloudConnection)
+	client, err := conn.ApiGatewayClient(r.region)
+	if err != nil {
+		r.certErr = err
+		return "", err
+	}
+	resp, err := client.DescribeDomain(&cloudapiclient.DescribeDomainRequest{
+		GroupId:    new(r.groupId),
+		DomainName: new(r.DomainName.Data),
+	})
+	if err != nil {
+		r.certErr = classifyAlicloudError(err, "apigateway:DescribeDomain")
+		return "", r.certErr
+	}
+	if resp != nil && resp.Body != nil {
+		r.certBody = tea.StringValue(resp.Body.CertificateBody)
+	}
+	return r.certBody, nil
+}
+
+func (r *mqlAlicloudApigatewayCustomDomain) certificate() (plugin.Resource, error) {
+	body, err := r.fetchCertificateBody()
+	if err != nil {
+		return nil, err
+	}
+	leaf, _, err := leafAndChain(r.MqlRuntime, body)
+	if err != nil {
+		return nil, err
+	}
+	if leaf == nil {
+		r.Certificate.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return leaf, nil
+}
+
+func (r *mqlAlicloudApigatewayCustomDomain) certificateChain() ([]any, error) {
+	body, err := r.fetchCertificateBody()
+	if err != nil {
+		return nil, err
+	}
+	_, chain, err := leafAndChain(r.MqlRuntime, body)
+	if err != nil {
+		return nil, err
+	}
+	return chain, nil
 }

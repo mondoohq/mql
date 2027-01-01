@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -11,6 +11,7 @@ import (
 	rds_types "github.com/aws/aws-sdk-go-v2/service/rds/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
 
 func TestRdsKmsKey(t *testing.T) {
@@ -215,6 +216,44 @@ func TestRdsDbInstanceAssociatedRoleIamRole(t *testing.T) {
 	})
 }
 
+func TestNewRdsAssociatedRoles(t *testing.T) {
+	runtime := testRuntime()
+	clusterArn := "arn:aws:rds:us-east-1:123456789012:cluster:aurora-ml"
+	instanceArn := "arn:aws:rds:us-east-1:123456789012:db:aurora-ml-1"
+	bedrockRole := "arn:aws:iam::123456789012:role/aurora-bedrock"
+
+	// Synthetic: one role attached to a cluster for two features, plus a role
+	// attached without a feature.
+	clusterRoles, err := newRdsAssociatedRoles(runtime, clusterArn, []rdsAssociatedRole{
+		{roleArn: aws.String(bedrockRole), featureName: aws.String("Bedrock"), status: aws.String("ACTIVE")},
+		{roleArn: aws.String(bedrockRole), featureName: aws.String("SageMaker"), status: aws.String("PENDING")},
+		{roleArn: aws.String("arn:aws:iam::123456789012:role/s3"), featureName: nil, status: aws.String("ACTIVE")},
+	})
+	require.NoError(t, err)
+	require.Len(t, clusterRoles, 3)
+
+	first := clusterRoles[0].(*mqlAwsRdsDbinstanceAssociatedRole)
+	second := clusterRoles[1].(*mqlAwsRdsDbinstanceAssociatedRole)
+	third := clusterRoles[2].(*mqlAwsRdsDbinstanceAssociatedRole)
+	assert.Equal(t, "Bedrock", first.FeatureName.Data)
+	assert.Equal(t, "ACTIVE", first.Status.Data)
+	assert.Equal(t, "SageMaker", second.FeatureName.Data)
+	assert.Equal(t, "PENDING", second.Status.Data)
+	assert.Equal(t, bedrockRole, second.cacheRoleArn)
+	assert.Equal(t, "", third.FeatureName.Data)
+	assert.NotEqual(t, first.__id, second.__id)
+
+	// Synthetic: the same role and feature on a member instance is a separate
+	// association and must not be served from the cluster's cache entry.
+	instanceRoles, err := newRdsAssociatedRoles(runtime, instanceArn, []rdsAssociatedRole{
+		{roleArn: aws.String(bedrockRole), featureName: aws.String("Bedrock"), status: aws.String("INVALID")},
+	})
+	require.NoError(t, err)
+	inst := instanceRoles[0].(*mqlAwsRdsDbinstanceAssociatedRole)
+	assert.NotEqual(t, first.__id, inst.__id)
+	assert.Equal(t, "INVALID", inst.Status.Data)
+}
+
 func TestNewMqlAwsRdsRecommendation(t *testing.T) {
 	runtime := testRuntime()
 	createdAt := time.Date(2026, time.August, 5, 12, 0, 0, 0, time.UTC)
@@ -285,4 +324,89 @@ func TestInstanceProfileArn(t *testing.T) {
 	assert.Equal(t, "arn:aws:iam::123456789012:instance-profile/path/AWSRDSCustomProfile",
 		instanceProfileArn("123456789012", "arn:aws:iam::123456789012:instance-profile/path/AWSRDSCustomProfile"))
 	assert.Equal(t, "", instanceProfileArn("123456789012", ""))
+}
+
+func TestRdsInstancePort(t *testing.T) {
+	// Synthetic: DescribeDBInstances sends DbInstancePort 0 next to the
+	// endpoint, and no endpoint while an instance is being created.
+	assert.Equal(t, aws.Int32(5432), rdsInstancePort(rds_types.DBInstance{
+		DbInstancePort: aws.Int32(0), Endpoint: &rds_types.Endpoint{Port: aws.Int32(5432)},
+	}))
+	assert.Equal(t, aws.Int32(3306), rdsInstancePort(rds_types.DBInstance{DbInstancePort: aws.Int32(3306)}))
+	assert.Nil(t, rdsInstancePort(rds_types.DBInstance{DbInstancePort: aws.Int32(0)}))
+	assert.Nil(t, rdsInstancePort(rds_types.DBInstance{Endpoint: &rds_types.Endpoint{}}))
+}
+
+func TestRdsClusterLogExports(t *testing.T) {
+	read := func(exports []string) *mqlAwsRdsDbcluster {
+		c, err := newMqlAwsRdsCluster(testRuntime(), "us-east-1", "123456789012", rds_types.DBCluster{
+			DBClusterArn:                 aws.String("arn:aws:rds:us-east-1:123456789012:cluster:orders"),
+			EnabledCloudwatchLogsExports: exports,
+		})
+		require.NoError(t, err)
+		return c
+	}
+	// Synthetic: a cluster that exports two log types, then one that exports none.
+	assert.Equal(t, []any{"audit", "error"}, read([]string{"audit", "error"}).EnabledCloudwatchLogsExports.Data)
+	none := read(nil).EnabledCloudwatchLogsExports
+	assert.False(t, none.IsNull())
+	assert.Empty(t, none.Data)
+}
+
+func TestRdsInstanceIsClusterWriter(t *testing.T) {
+	cluster := func(id, region string, members ...rds_types.DBClusterMember) *mqlAwsRdsDbcluster {
+		c := &mqlAwsRdsDbcluster{Id: setString(id), Region: setString(region)}
+		c.cacheMembers = members
+		return c
+	}
+	member := func(id string, writer *bool) rds_types.DBClusterMember {
+		return rds_types.DBClusterMember{DBInstanceIdentifier: aws.String(id), IsClusterWriter: writer}
+	}
+	// Synthetic: two Regions each with a cluster that shares the identifier and
+	// has the writer and reader the other way round.
+	clusters := []any{
+		cluster("orders", "us-east-1", member("orders-a", aws.Bool(true)), member("orders-b", aws.Bool(false))),
+		cluster("orders", "eu-west-1", member("orders-a", aws.Bool(false)), member("orders-b", aws.Bool(true)), member("orders-c", nil)),
+	}
+	for _, tc := range []struct {
+		name, cluster, instance, region string
+		want, null                      bool
+	}{
+		{name: "writer", cluster: "orders", instance: "orders-a", region: "us-east-1", want: true},
+		{name: "reader", cluster: "orders", instance: "orders-b", region: "us-east-1"},
+		{name: "named like the other Region's writer", cluster: "orders", instance: "orders-a", region: "eu-west-1"},
+		{name: "role not reported", cluster: "orders", instance: "orders-c", region: "eu-west-1", null: true},
+		{name: "cluster not listed", cluster: "missing", instance: "missing-a", region: "us-east-1", null: true},
+		{name: "no cluster", instance: "standalone", region: "us-east-1", null: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rt := testRuntime()
+			parent, err := rdsGetParent(rt)
+			require.NoError(t, err)
+			parent.Clusters = plugin.TValue[[]any]{Data: clusters, State: plugin.StateIsSet}
+			db := &mqlAwsRdsDbinstance{
+				MqlRuntime: rt, Region: setString(tc.region),
+				DbInstanceIdentifier: setString(tc.instance), DbClusterIdentifier: setString(tc.cluster),
+			}
+			got := db.GetIsClusterWriter()
+			require.NoError(t, got.Error)
+			assert.Equal(t, tc.null, got.IsNull())
+			assert.Equal(t, tc.want, got.Data)
+		})
+	}
+}
+
+// Synthetic: the constructor keeps the member roles the field reads.
+func TestRdsClusterKeepsMemberRoles(t *testing.T) {
+	rt := testRuntime()
+	parent, err := rdsGetParent(rt)
+	require.NoError(t, err)
+	parent.Instances = plugin.TValue[[]any]{Data: []any{}, State: plugin.StateIsSet}
+	c, err := newMqlAwsRdsCluster(rt, "us-east-1", "123456789012", rds_types.DBCluster{
+		DBClusterArn:     aws.String("arn:aws:rds:us-east-1:123456789012:cluster:orders"),
+		DBClusterMembers: []rds_types.DBClusterMember{{DBInstanceIdentifier: aws.String("orders-a"), IsClusterWriter: aws.Bool(true)}},
+	})
+	require.NoError(t, err)
+	require.Len(t, c.cacheMembers, 1)
+	assert.Equal(t, "orders-a", *c.cacheMembers[0].DBInstanceIdentifier)
 }

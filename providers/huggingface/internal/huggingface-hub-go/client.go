@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package huggingface
@@ -102,6 +102,14 @@ func (c *Client) GetOrgNetworkSecurity(ctx context.Context, org string) (*models
 
 func (c *Client) ListOrgMemberTokens(ctx context.Context, org string) ([]models.OrgMemberToken, error) {
 	return c.api.ListOrgMemberTokens(ctx, org)
+}
+
+func (c *Client) ListServiceAccounts(ctx context.Context, org string) ([]models.ServiceAccount, error) {
+	return c.api.ListServiceAccounts(ctx, org)
+}
+
+func (c *Client) GetServiceAccount(ctx context.Context, org, serviceAccountID string) (*models.ServiceAccount, error) {
+	return c.api.GetServiceAccount(ctx, org, serviceAccountID)
 }
 
 func (c *Client) ListTrustedPublishers(ctx context.Context, repoType models.RepoType, repoID string) ([]models.TrustedPublisher, error) {

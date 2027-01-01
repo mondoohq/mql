@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package config
@@ -18,7 +18,7 @@ var Config = plugin.Provider{
 	// Every kind this provider hands out as its own asset is a root (ADR 031).
 	Root:    "stackit",
 	ID:      "go.mondoo.com/mql/providers/stackit",
-	Version: "14.7.0",
+	Version: "14.11.0",
 	// Every root carries `asset`, which core owns (ADR 042).
 	Requires: []plugin.ProviderDep{
 		{ID: "go.mondoo.com/mql/providers/core", Name: "core", MinVersion: "13.0.0"},
@@ -64,6 +64,11 @@ You can also pass credentials via STACKIT environment variables
 				resources.DiscoveryRabbitMq,
 				resources.DiscoveryLogMe,
 				resources.DiscoverySecretsManager,
+				resources.DiscoveryValkey,
+				resources.DiscoveryLoadBalancers,
+				resources.DiscoveryAlbLoadBalancers,
+				resources.DiscoveryObservability,
+				resources.DiscoveryDnsZones,
 			},
 			Flags: []plugin.Flag{
 				{
@@ -139,6 +144,11 @@ You can also pass credentials via STACKIT environment variables
 						"rabbitmq":        nil,
 						"logme":           nil,
 						"secrets-manager": nil,
+						"valkey":          nil,
+						"load-balancer":   nil,
+						"alb":             nil,
+						"observability":   nil,
+						"dns":             nil,
 					},
 				},
 			},

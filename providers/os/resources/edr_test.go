@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -127,4 +127,24 @@ func TestApplyDefenderIdentity(t *testing.T) {
 		assert.Nil(t, args["agentId"].Value)
 		assert.Nil(t, args["tenantId"].Value)
 	})
+}
+
+func TestEdrWhenNoInventorySourceCanBeRead(t *testing.T) {
+	// Synthetic: a Windows asset whose package and service lists both fail to
+	// read and where no catalog path exists, as for the standard user scan in
+	// TestDetectAgents. Defender may be running; nothing was read to say.
+	enableStructuredErrorsForTest(t)
+	conn, err := mock.New(0, &inventory.Asset{Platform: &inventory.Platform{Name: "windows", Family: []string{"windows", "os"}}}, mock.WithData(&mock.TomlData{}))
+	require.NoError(t, err)
+	runtime := &plugin.Runtime{Connection: conn, Resources: &syncx.Map[plugin.Resource]{}}
+	raw, err := CreateResource(runtime, "edr", nil)
+	require.NoError(t, err)
+	e := raw.(*mqlEdr)
+
+	_, err = e.products()
+	require.ErrorContains(t, err, "could not read service list")
+	_, err = e.installed()
+	require.Error(t, err)
+	_, err = e.healthy()
+	require.Error(t, err)
 }

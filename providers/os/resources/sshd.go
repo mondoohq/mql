@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 //
 // copyright: 2019, Dominik Richter and Christoph Hartmann
@@ -36,6 +36,9 @@ type mqlSshdConfigInternal struct {
 	effectiveFetched     bool
 	effectiveParamsCache map[string]string
 	effectiveParamsErr   error
+	// fileParamsCache is what sshd -T reports for the configuration file,
+	// before the options on the running daemon's command line apply.
+	fileParamsCache map[string]string
 }
 
 func initSshdConfig(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
@@ -435,30 +438,64 @@ func parseConfigEntrySlice(raw any) ([]any, error) {
 }
 
 func (s *mqlSshdConfig) ciphers(params map[string]any) ([]any, error) {
-	rawCiphers, ok := params["Ciphers"]
-	if !ok {
-		return nil, nil
-	}
-
-	return parseConfigEntrySlice(rawCiphers)
+	return s.algorithmList(params, "Ciphers", "ciphers")
 }
 
 func (s *mqlSshdConfig) macs(params map[string]any) ([]any, error) {
-	rawMacs, ok := params["MACs"]
-	if !ok {
-		return nil, nil
-	}
-
-	return parseConfigEntrySlice(rawMacs)
+	return s.algorithmList(params, "MACs", "macs")
 }
 
 func (s *mqlSshdConfig) kexs(params map[string]any) ([]any, error) {
-	rawkexs, ok := params["KexAlgorithms"]
+	return s.algorithmList(params, "KexAlgorithms", "kexalgorithms")
+}
+
+// modifiesSshdDefaultList reports whether an algorithm list setting such as
+// Ciphers changes sshd's built-in default list instead of replacing it: a
+// leading + appends to the default, - removes from it and ^ puts the
+// entries first (sshd_config(5)). macOS ships "MACs ^hmac-sha2-256-etm@...".
+func modifiesSshdDefaultList(value string) bool {
+	value = strings.TrimSpace(value)
+	return value != "" && strings.ContainsAny(value[:1], "+-^")
+}
+
+// algorithmList returns the algorithms an algorithm list setting of the
+// configuration file selects. A value that only modifies sshd's built-in
+// default list names part of the change, not the list, and the default
+// depends on the OpenSSH release and its build, so the list comes from
+// sshd -T for this configuration file. When sshd -T cannot answer, this is
+// an error: the tokens alone would read as the complete list, and a check
+// against weak algorithms would pass on the few entries that are named.
+func (s *mqlSshdConfig) algorithmList(params map[string]any, keyword string, effectiveKey string) ([]any, error) {
+	raw, ok := params[keyword]
 	if !ok {
 		return nil, nil
 	}
+	value, ok := raw.(string)
+	if !ok || !modifiesSshdDefaultList(value) {
+		return parseConfigEntrySlice(raw)
+	}
 
-	return parseConfigEntrySlice(rawkexs)
+	resolved, err := s.fileEffectiveParams()
+	if err != nil {
+		return nil, fmt.Errorf("%s %q modifies the default list of sshd, which only sshd -T can resolve: %w", keyword, value, err)
+	}
+	list, ok := resolved[effectiveKey]
+	if !ok || list == "" {
+		return nil, fmt.Errorf("%s %q modifies the default list of sshd, which only sshd -T can resolve, and sshd -T did not report it", keyword, value)
+	}
+	return parseConfigEntrySlice(list)
+}
+
+// fileEffectiveParams returns what sshd -T reports for the configuration
+// file alone, without the options on the running daemon's command line.
+func (s *mqlSshdConfig) fileEffectiveParams() (map[string]string, error) {
+	params, err := s.effectiveParams()
+	s.effectiveLock.Lock()
+	defer s.effectiveLock.Unlock()
+	if s.fileParamsCache != nil {
+		return s.fileParamsCache, nil
+	}
+	return params, err
 }
 
 // sshdRepeatedKeywords are the sshd -T keywords printed once per value
@@ -539,6 +576,7 @@ func (s *mqlSshdConfig) effectiveParams() (map[string]string, error) {
 		s.effectiveParamsErr = err
 		return nil, err
 	}
+	s.fileParamsCache = params
 
 	// Options on the running daemon's command line override sshd_config.
 	// RHEL 8 passes the system crypto policy that way, so ask sshd -T again
@@ -817,7 +855,9 @@ func (s *mqlSshdConfig) effectiveConfigCommand() (string, error) {
 		}
 		// Inside double quotes cmd.exe still expands %VAR% and PowerShell
 		// expands $var, $(...) and backtick escapes; & | < > stay literal.
-		if strings.ContainsAny(path, "\"%$`") {
+		// PowerShell also reads the typographic quotes U+201C to U+201E as
+		// double quotes, and a line break ends the command for cmd.exe.
+		if strings.ContainsAny(path, "\"%$`\r\n\u201c\u201d\u201e") {
 			return "", fmt.Errorf("cannot run sshd -T for %q: the path contains a character the Windows shell would expand", path)
 		}
 		return command + ` -f "` + path + `"`, nil
@@ -881,11 +921,13 @@ func (s *mqlSshdConfig) effectivePubkeyAcceptedAlgorithms() ([]any, error) {
 }
 
 // defaultSshdHostKeys are the host key files sshd loads when no HostKey is
-// set (servconf.c fill_default_server_options).
+// set (servconf.c fill_default_server_options). OpenSSH 10.6 added the
+// ML-DSA hybrid key; older releases have no such file.
 var defaultSshdHostKeys = []string{
 	"/etc/ssh/ssh_host_rsa_key",
 	"/etc/ssh/ssh_host_ecdsa_key",
 	"/etc/ssh/ssh_host_ed25519_key",
+	"/etc/ssh/ssh_host_mldsa44_ed25519_key",
 }
 
 // hostKeyPaths returns the private key files sshd loads: the hostkey lines
@@ -958,7 +1000,7 @@ func (s *mqlSshdConfig) hostPublicKeys(params map[string]any) ([]any, error) {
 			"__id":        llx.StringData(path),
 			"path":        llx.StringData(path),
 			"type":        llx.StringData(key.Algorithm),
-			"bits":        llx.IntData(key.Bits),
+			"bits":        sshKeyBitsData(key.Bits),
 			"fingerprint": llx.StringData(key.Fingerprint),
 		})
 		if err != nil {
@@ -991,12 +1033,7 @@ func (s *mqlSshdConfig) hostkeys(params map[string]any) ([]any, error) {
 }
 
 func (s *mqlSshdConfig) hostkeyalgorithms(params map[string]any) ([]any, error) {
-	rawHostKeyAlgorithms, ok := params["HostKeyAlgorithms"]
-	if !ok {
-		return nil, nil
-	}
-
-	return parseConfigEntrySlice(rawHostKeyAlgorithms)
+	return s.algorithmList(params, "HostKeyAlgorithms", "hostkeyalgorithms")
 }
 
 func (s *mqlSshdConfig) permitRootLogin(params map[string]any) ([]any, error) {

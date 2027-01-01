@@ -63,6 +63,22 @@ shodan.host.ports: [
 ]
 ```
 
+**Address without data**
+
+`indexed` is false when Shodan has no information on an address. The other fields are then null, which doesn't mean that the host has no open ports.
+
+```shell
+mql> shodan.host("203.0.113.7") { indexed ports }
+```
+
+**Credits and limits**
+
+Query the credits that searches and domain lookups use, and the limits of the plan.
+
+```shell
+mql> shodan.apiPlan { plan queryCredits queryCreditsLimit scanCredits scanCreditsLimit monitoredIps monitoredIpsLimit }
+```
+
 **DNS Lookup**
 
 Query the DNS information for a domain.

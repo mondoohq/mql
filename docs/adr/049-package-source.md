@@ -6,6 +6,21 @@ Accepted. Implemented in the os provider; the sections below were corrected
 on 2026-10-05 where the implementation, run against real systems, disproved
 what this ADR first said. Each correction says what it replaces.
 
+Amended 2026-12-15: a deb repository that serves the base system is an
+operating system repository, whoever signed it (see "dpkg cases").
+
+Amended 2026-12-16: a deb package whose version no index lists is a vendor's
+when the version proves it, rather than null (see "dpkg cases").
+
+Amended 2026-12-23: the SUSE Micro platforms have key packages, and a host
+without `awk` no longer reads as a history without repositories. Package Hub
+packages on SLES stay `vendor-repository` on purpose (see "SUSE cases").
+
+Amended 2026-12-24: a deb package whose name only the operating system's
+indexes list is `os` only when the build is the distribution's; otherwise it
+is null (see "dpkg cases"). The reason given for Package Hub packages on SLES
+is corrected too (see "SUSE cases").
+
 Deciders: @tas50, @chris-rock
 
 ## Context
@@ -103,6 +118,8 @@ keys sign that image's packages.
 | `amazonlinux` | `system-release` |
 | `opensuse`, `opensuse-leap`, `opensuse-tumbleweed` | `openSUSE-build-key` |
 | `sles` | `suse-build-key` |
+| `suse-microos` (SUSE Linux Micro 6.x, SUSE Linux Enterprise Micro 5.x) | `suse-build-key` |
+| `opensuse-leap-micro` | `openSUSE-build-key` |
 | `photon` | `photon-repos` |
 | `azurelinux` | `azurelinux-repos-shared` |
 | macOS | Apple's OS signing identity, `macOS Software Signing`, or the sealed system volume |
@@ -128,7 +145,7 @@ re-signs its EPEL mirror (`ol9_developer_EPEL`) with its release key.
 | Backend | `osProvided` | null when | Verified |
 |---|---|---|---|
 | rpm | The package's signature key ID (`RSAHEADER`, `DSAHEADER`, `SIGPGP` or `SIGGPG`) is a key, or a subkey, in a file owned by the OS key package. SUSE signs with version 3 signature packets, which the OpenPGP library skips, so those are read directly. | the platform has no entry in the key package list | almalinux:9 (container, image, EC2), amazonlinux:2023 (EC2); the matrix below |
-| dpkg | Debian signs repositories, not packages. The installed `(name, version, arch)` is matched against the apt indexes in `/var/lib/apt/lists`. The match is `true` when that index's `InRelease` (or `Release` with `Release.gpg`) is signed by a key in the OS keyring. See the next section for the rest of the cases. | see the next section | debian:12 (container, image, EC2), Ubuntu 22.04 and 24.04 Pro (EC2) |
+| dpkg | Debian signs repositories, not packages. The installed `(name, version, arch)` is matched against the apt indexes in `/var/lib/apt/lists`. The match is `true` when that index's `InRelease` (or `Release` with `Release.gpg`) is signed by a key in the OS keyring, or when that index serves the host's base system (`dpkg`, `libc6` and `base-files`), or is signed by a key that signed such an index, whoever that key is. See the next section for the rest of the cases. | see the next section | debian:12 (container, image, EC2), Ubuntu 22.04 and 24.04 Pro (EC2) |
 | macOS | The bundle's leaf signing certificate (`signed_by[0]`) is `macOS Software Signing`, or the bundle is under `/System/`. The second covers Safari, which lives on the App cryptex under `/System/Cryptexes` and which mql lists without a signer, and the applications mql finds by listing the folders. | never | macOS 27.0 |
 | AppX | See "How each platform resolves it". | the package was found on disk without PowerShell and is not under `SystemApps` | Windows 11 24H2 |
 | Win32 (registry) | `true` only for Edge, WebView2 and Edge Update when Edge Update records Windows as their install source, and for the .NET Framework 4.x runtime. | every other program: Windows records nothing that says it came with Windows | Windows 11 24H2 |
@@ -141,22 +158,104 @@ spells out every case:
 | Installed `(name, version)` | `osProvided` |
 |---|---|
 | in an index signed by the OS keyring | `true` |
+| in an index that lists the host's installed base packages, or that shares a signing key with one, whoever signed it | `true` |
 | only in indexes signed by other keys | `false` |
 | name in no index at all, and every component the sources enable has an index | `false`: installed from a local `.deb` |
 | name in no index at all, and some enabled component has no index | null |
-| version in no index, name only in OS-signed indexes | `true`: an OS package that missed an update. The Debian archive lists only current versions. |
-| version in no index, name also in a third-party index | null |
+| version in no index, name only in OS-signed indexes | `true` when the build is the distribution's (a Debian or Ubuntu release revision in the version, or a distribution team as maintainer): an OS package that missed an update. The Debian archive lists only current versions. Null otherwise. |
+| version in no index, name also in a third-party index | null, unless the version's shape and maintainer say it is the vendor's (below) |
 | no indexes on the host | null |
+
+An index serves the host's base system when it lists every one of the installed
+`dpkg`, `libc6` and `base-files`. The rule applies only when at least two of
+the three are installed. A mirror that republishes Debian or Ubuntu under its
+own key (Pulp, Katello, Artifactory, aptly) passes it, and so does a
+repository for another suite of the same mirror that lists none of the three
+but carries the same signature. An unsigned index can qualify only on its own
+list. *Added 2026-12-15.*
 
 The null rows are null on purpose. An Ubuntu cloud image ships the main and
 restricted indexes and none for universe until the first `apt-get update`, so
 a universe package from the image build is in no index; calling it a local
 install would be a confident wrong answer. *Added 2026-10-05.*
 
-The last two rows of the table are also null on purpose. A rule that matched on the name alone
+The null rows are also null on purpose. A rule that matched on the name alone
 would send an outdated Debian `nginx` to nginx.org's index and call a Debian
 build third-party: the wrong answer for exactly the case this field exists
 for.
+
+*Amended 2026-12-24.* The row "version in no index, name only in OS-signed
+indexes" used to answer `true` on the name alone. That is the same name match:
+an nginx.org build (`1.29.8-1~trixie`, maintainer NGINX Packaging) on a Debian
+13 host that holds only Debian's indexes, because the vendor repository was
+removed after the install or the `.deb` was installed by hand, was reported as
+Debian's, a confident wrong answer. The row now needs positive evidence that
+the distribution built the installed version: the same check that keeps an
+upgrade leftover from reading as a local install (a Debian or Ubuntu release
+revision in the version, or a distribution team as `Maintainer` or
+`Original-Maintainer`). Without it the answer is null. A Debian package at a
+plain version whose maintainer is not a distribution team (an individual
+maintainer on another domain) moves from `true` to null with it: null is the
+safe side. apk and pacman have the same table row and are not changed here.
+
+*Added 2026-12-16.* A vendor that keeps only its latest build (packages.sury.org
+does) leaves a host that ran `apt update` without `apt upgrade` with a package
+in no index, exactly when it is outdated. Such a package is the vendor's when
+all of the following hold; otherwise it stays null:
+
+- the platform is `debian`, `ubuntu` or unknown: the distribution-revision check
+  knows only those two, so on another derivative nothing would rule out a
+  distribution build;
+- its version carries no distribution mark: `~debNNuN`, `ubuntuN`, `~NN.NN`, a
+  backport (`~bpoNN+N`) or a binary rebuild (`+bN`);
+- the installed version and every version the indexes list for the name parse;
+- exactly one third-party release lists the name for its architecture, and none
+  of unknown trust does;
+- the version is not newer than that release's newest build;
+- its *shape* equals that of at least one build the vendor lists. The shape of a
+  version is the string with its epoch dropped and every dotted run of digits
+  replaced by one placeholder: `2.4.71-1+debsuryorg13.1+2` and
+  `2.4.72-1+debsuryorg13.1+1` share one (`#-#+debsuryorg#+#`), and `2.2.4-1` and
+  `2025.01-1` are both `#-#`. This holds when no OS index lists the name as well;
+- when an OS-signed index lists the name, its shape equals none of the builds
+  listed there, nor any of them with the distribution suffix stripped;
+- the installed package's `Maintainer` equals the `Maintainer` of one of the
+  vendor's stanzas for the name. Without one on either side it stays null.
+
+Why each piece. A name match alone sends an outdated Debian `nginx` to
+nginx.org's index, and a package a distribution upgrade left behind (a Debian 12
+`php8.2-imagick` on a host that moved to Debian 13 and added a PHP repository)
+to the vendor that now lists the name; no OS index lists it at all. Order does
+not help either: the normal situation for an outdated vendor build is that
+Debian's security update overtook it (`2.4.71-1+debsuryorg13.1+2` is older than
+Debian's `2.4.72-1~deb13u1`), so it is older than the distribution's index just
+like a distribution package that missed an update. What tells them apart is how
+the version is written. The vendor's builds follow one revision scheme, so the
+installed build must share a shape with one of them. Debian's release-day build
+is plain (`3.0.10-8`) and its update carries the suffix (`3.0.10-8+deb12u1`), so
+the plain build would share a shape with a plain vendor build (NVIDIA's `3.4.5-1`);
+stripping the suffix from the distribution's builds before taking their shapes
+is what excludes it. A vendor with maintainers of its own (NVIDIA, CrowdSec) is
+told apart from Debian's package of the same name by the maintainer too. A vendor
+that rebuilds Debian's packaging keeps Debian's maintainers (packages.sury.org,
+apt.postgresql.org), so for it the maintainer decides nothing and the shape does.
+The index reader keeps the `Maintainer` only for installed names of releases the
+operating system did not sign, so the other stanzas of an index allocate nothing
+for it, and the filtered read over SSH prints it with the
+other fields. Versions are ordered with the deb comparer.
+
+There is no rule that a version newer than every OS build is the vendor's: it
+would be a bare name match for every package the OS does not list at all.
+
+Still not told apart: a vendor that keeps the distribution's maintainers and
+writes its versions in a plain shape, whenever no OS index lists the name (a package a distribution upgrade left
+behind reads as the vendor's; when the OS lists it, its plain release-day build
+blocks it); a locally installed build of the vendor's own lineage (a `.deb` from its download page installed with `dpkg -i`) that is
+not newer than the vendor's newest, which reads as the vendor's. The rule is
+deliberately inert for vendors whose versions carry a distribution mark
+(`1:11.4.9+maria~deb12`) and for most Ubuntu PPAs
+(`8.4.28-2+ubuntu24.04.1+deb.sury.org+1`). A pocket the host removed from its
+sources drops its builds from the OS side.
 
 ### What the checks showed
 
@@ -179,6 +278,16 @@ Both vendor repositories keep old versions in their index. nginx.org still
 listed `1.30.4-1~bookworm` next to the installed `1.30.5`. Docker listed
 `29.8.1`, `29.8.0` and `29.7.2` next to `29.8.2`. So a host that skipped vendor
 updates still matches its vendor repository exactly.
+
+**dpkg, re-signed mirrors.** *Added 2026-12-15.* A mirror that republishes
+the distribution under its own key (Pulp or Katello, Artifactory) is not signed
+by a key in the OS keyring, so every package of the host matched only that
+index and read `vendor-repository`, although the mirror serves the
+distribution's own packages. The key cannot tell this mirror from a vendor.
+What the index lists can: it carries `dpkg`, `libc6` and `base-files`, which a
+vendor repository normally does not ship. The rule is in "dpkg cases". Not measured against a
+live mirror: the cases are covered by `TestDpkgSourcesBaseRelease` with
+synthetic indexes.
 
 **rpm.** On `almalinux:9` with Docker's repository added:
 
@@ -211,6 +320,120 @@ OS". On the host checked, it also covered the Python bundled with the Command
 Line Tools, which the user installs separately. This ADR corrects that
 comment.
 
+#### SUSE cases
+
+*Added 2026-12-23.* Checked with cnspec 14.24.0 and the containers named
+below, all aarch64.
+
+**Package Hub on SLES.** Package Hub is the openSUSE:Backports project: its
+packages carry release tags such as `bp156`, `bp157` and `bp160`. `icinga2-bin` from
+`openSUSE:Backports:SLE-15-SP6`, `SLE-15-SP7` and `SLE-16.0`, installed in
+`registry.suse.com/bci/bci-base` 15.6, 15.7 and 16.0, is signed by
+`8a49eb0325db7ae0` (15.x) and `488c583d287a0027` (16.0). On Leap
+`openSUSE-build-key` installs those keys, so the packages are `os`. On SLES
+`suse-build-key` does not, so the same binary is `vendor-repository`, with
+the repository alias from the zypper history as its name (`bp` here).
+
+Decided: this stays so on SLES. These are community builds from the openSUSE
+Backports project, not SUSE packages. SUSE's security data does list fixed
+Package Hub versions, but their advisories are openSUSE advisories filed under
+the Package Hub product, not under SLES or its modules. So the advisory data
+that covers SLES and its modules does not cover them. Marking them as
+operating-system packages would tell consumers that the distribution's
+advisories cover them, and they do not. The signature is the rule here as
+everywhere: a package not signed by a key of `suse-build-key` is not the
+operating system's. Leap is the contrast: it ships and patches the Backports
+packages, and its `openSUSE-build-key` installs their keys, so there they are
+`os`. No key list beyond the key package's is kept for SLES. A test pins both
+outcomes with the real headers above.
+
+Also `vendor-repository`: OBS project repositories. `fish` from
+`shells:fish:release:4`, installed on the same 15.6 container, is signed by that
+project's own key (`2ce2ac08d880c8e4`). (Not measured for other OBS projects:
+only this one was installed.)
+
+**Micro platforms.** SUSE Linux Micro, SUSE Linux Enterprise Micro and
+openSUSE Leap Micro had no entry, so every package was `unknown`. Read off
+`registry.suse.com/suse/sl-micro/6.0/toolbox` and `6.1/toolbox`
+(`suse-build-key`; the minimal `base-os-container` has no key package, so its
+packages stay `unknown`) and `registry.opensuse.org/opensuse/leap-micro/6.0/toolbox`
+and `6.1/toolbox` (`openSUSE-build-key`). Not verified on an image: SUSE Linux
+Enterprise Micro 5.x, whose `suse-build-key` is seen only in the 5.5 toolbox
+container (`ID=sles`), and openSUSE MicroOS, for which no image exists. MicroOS
+has no entry and stays `unknown`. The image builder's repository alias
+`obs_repository` (the name of every install in the `base-os-container` log) is
+still reported as the repository name; the `base-os-container` has no key
+package, and the name is the only thing it changes.
+
+**A host without `awk`.** Over SSH the history command piped the zypper log
+through `awk`. The SUSE base containers (`bci-base` 15.6, 15.7 and 16.0) ship
+without it. The command then printed nothing and still exited 0, which read as
+a history with no repository for any package, so every package that is not the
+operating system's became `direct` instead of reading the history files. The
+command now prints zypper's install lines with `grep`, the same parser reads
+them, and a `grep` that fails for any reason except "no match" exits 3, which
+makes the caller read the files like for every other history the command cannot
+answer. A log with no install lines is still a history without installs.
+
+**Amendment 2026-12-24: history that does not reach back to the install.**
+`direct` says the package came from a file. Two gaps made it say so when the
+history only did not reach the install:
+
+- *Rotated zypper logs.* libzypp's logrotate configuration (`zypp-history.lr`
+  in the libzypp sources) sets `size 10M`, `rotate 99`, `maxage 1827`,
+  `dateext`, `compress`, `notifempty`, `missingok` and `nocreate`. A host that
+  installed packages before the last rotation has their lines only in
+  `history-YYYYMMDD` copies, and right after a rotation there is no live log
+  at all. The copies are now read too, oldest first, so the newest entry of a
+  package wins and the live log wins over all of them. The names read are
+  `history-YYYYMMDD` with an `.xz`, `.gz` (logrotate's default `compress`
+  without a `compresscmd`) or no suffix, locally and over SSH alike. Locally
+  the module's existing `xz` dependency and the standard `gzip` read them,
+  line by line: a line over 64 KiB is skipped and a file is read up to 64 MiB
+  decompressed (a real copy is about 10 MB), because an image is untrusted
+  and a few kilobytes of gzip can expand to gigabytes. Over SSH the command
+  decompresses with the host's `xz -dc` or `gzip -dc`, and prints at most
+  16 MiB. Not verified on a SLES host: whether the rotated copies there are
+  `.xz` or `.gz`; both are read.
+- *Removals.* zypper logs a removal as `remove ` (the action padded to seven
+  characters) with name, edition and architecture, and no repository
+  (`HistoryLog::remove` in libzypp's `zypp/HistoryLog.cc`). A removal deletes
+  the package's entry. Without it, a package installed from a vendor
+  repository, removed, and installed again with `rpm -i` (which writes no
+  zypper line) read as `vendor-repository`, the wrong and the harmful answer.
+  The remote command prints the install and the remove lines.
+- *History that is incomplete.* Anything that would make the history shorter
+  than what the host holds is "no answer", never an empty history. Over SSH
+  the command exits 3 (the caller then reads the files) when a copy exists and
+  cannot be read, when a `history-*` file has another name or suffix (`.zst`,
+  `.bz2`), when xz, gzip or grep is missing or grep fails, and when xz or gzip
+  fails on a copy: that failure sits inside a pipeline, whose status is
+  grep's, and `set -o pipefail` is not in every `sh`, so the failing
+  decompressor prints a marker line that the caller checks. Locally, a copy
+  that cannot be decoded, is cut off, is over the size cap, has a line that
+  was skipped, or has an unknown suffix makes the history *partial*. A partial
+  history keeps the repositories it read: a package it names stays
+  `vendor-repository`. A package it does not name is `unknown`, not `direct`,
+  as with no history at all. Residual risk: the copy that was not read may
+  hold a later removal or install of a package the history does name, so a
+  repository read from an older copy can be stale; a partial history cannot
+  exclude that. A copy or log the scan may not open is the same error as an
+  unreadable live log (`/var/log/zypp` is 0750 on SLE 15 SP5 and later): every
+  source depending on the history is that error.
+- *No history at all.* A package manager with no history source (the history
+  deleted from an image, the dnf database unreadable, tdnf, which records
+  none) is no evidence of an install from a file. A package that is not the
+  operating system's is `unknown` then, with `os_provided` false from its
+  signature, in the same spirit as the null rows above. A history that exists
+  and does not name the package stays `direct`, including a history with no
+  install lines.
+
+Still open: a host with both dnf4 and dnf5 history databases reads only the
+first; and a history that exists but starts after the package's install (a
+history database created later, rotation beyond `rotate 99` or `maxage`) is
+still `direct`. Comparing the install time of the package with the first entry
+of the history would catch it.
+
 ### `source.channel`
 
 One value per way software reaches a system. `os` is the channel of every
@@ -226,6 +449,7 @@ One value per way software reaches a system. `os` is the channel of every
 | `direct` | copied in by hand: an app dragged from a `.dmg` or `.zip`, a `.deb` or `.rpm` installed from a file | empty |
 | `snap`, `flatpak`, `chocolatey` | that package manager | the snap, the flatpak remote, the package |
 | `winget` | a program winget installed or took over | the winget package identifier, e.g. `7zip.7zip` |
+| `scoop` | an app Scoop installed | the bucket, e.g. `main`, `extras` |
 | `unknown` | no record answers | empty |
 
 `url` is set for the repository channels. It keeps only scheme, host and path,
@@ -234,8 +458,10 @@ repositories embed tokens there.
 
 #### How each platform resolves it
 
-**Linux.** dpkg: an exact index match signed by the OS keyring is `os`, by
-another key `vendor-repository`. A name in no index is `direct`. dnf: the repo
+**Linux.** dpkg: an exact index match signed by the OS keyring is `os`, as is
+one in an index that serves the host's base system or shares a signing key
+with one (*amended 2026-12-15*); a match signed by another key is
+`vendor-repository`. A name in no index is `direct`. dnf: the repo
 id in the transaction history (`/var/lib/dnf/history.sqlite`,
 `/usr/lib/sysimage/libdnf5/transaction_history.sqlite`), with the signing key
 deciding `os` against `vendor-repository`. `@commandline`, or no history entry
@@ -403,6 +629,30 @@ connection's file system, over at most 4096 record folders and at most 1 MiB per
 above (9 record folders) a query for `source` took 17.9 s instead of 17.0 s
 without the Chocolatey reader (median of three), and the plain inventory of all
 185 packages stayed byte-identical; every Uninstall entry read as listed here.
+
+**Amendment 2026-12-08: Scoop.** Scoop extracts each app into a directory
+of its own and writes no Uninstall entry and no AppX registration, so its apps
+are a package format of their own, `scoop`, read from Scoop's records on disk:
+`channel: "scoop"`, `name: <bucket>`, `osProvided: false`. The global Scoop is
+`C:\ProgramData\scoop` (machine scope) and each profile under `C:\Users` has
+its own in `<profile>\scoop` (user scope, the user being the profile's SID from
+`ProfileList`). An app's version is the one in the manifest behind
+`apps\<app>\current`, a junction; when the junction is missing or does not
+resolve, as on a mounted volume, or the manifest says `nightly`, it is the
+version directory whose install record was written last. That is Scoop's own
+rule (`Select-CurrentVersion` and `Get-InstalledVersion` in `lib/versions.ps1`).
+The version directory holds `scoop-install.json` (bucket, architecture, hold)
+and `scoop-manifest.json` (version, description, license), or `install.json`
+and `manifest.json` from Scoop before 0.6.0; only the first of each pair is
+read, as Scoop does, because an app may ship a `manifest.json` of its own. An
+app without an install record is a failed install and is left out, like one
+whose records do not parse or are over 1 MiB. The address an app was installed
+from (`url` in the install record) is not reported: it is not a repository and
+can carry credentials. The PURL is `pkg:scoop/<bucket>/<app>@<version>`, with
+the bucket as namespace because an app name only identifies software within
+its bucket. Custom roots (`SCOOP`, `SCOOP_GLOBAL`, `root_path` in Scoop's
+config) are not read. Verified against fixtures built from Scoop's source; no
+Windows host with Scoop has been measured yet.
 
 **Amendment 2026-11-27: apk and pacman.** Both package managers record
 nothing about the repository an installed package came from, so both follow
@@ -723,6 +973,22 @@ and named `apt-cache policy` as the SSH mitigation.
 
 ## Alternatives Considered
 
+### Trust the key only, for dpkg
+
+This was the rule until 2026-12-15. It is exact for a key nobody else uses, and
+wrong for a mirror that re-signs the distribution. The base-package rule
+replaces it for those mirrors and keeps the key rule next to it. The trade-off
+is real, in both directions:
+
+- A third-party repository that itself ships `dpkg`, `libc6` and `base-files`,
+  such as a derivative distribution's repository added to a Debian host, now
+  reads `os`, for every package it lists. So does a repository that merges a
+  distribution mirror with vendor packages under one key.
+- A mirror that serves only a subset without the base packages, and is signed
+  by a key no base release uses, stays `vendor-repository`.
+- A repository that lists only some of the anchors, as Armbian's lists only
+  `base-files`, does not qualify.
+
 ### Report evidence only, and classify on the platform
 
 The first draft of this ADR did this: repository name, signer and packager
@@ -802,4 +1068,4 @@ Answered 2026-10-05.
   `macos_packages.go`, `windows_packages.go`
 - `sbom/mql_sbom.proto`: `Package`
 - [Debian repository format](https://wiki.debian.org/DebianRepository/Format)
-- [PackageSignatureKind enumeration](https://learn.microsoft.com/en-us/uwp/api/windows.applicationmodel.packagesignaturekind)
+- [PackageSignatureKind enumeration](https://learn.microsoft.com/en-us/uwp/api/windows.applicationmodel.packagesignaturekind?view=winrt-28000)

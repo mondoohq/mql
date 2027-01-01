@@ -1,0 +1,3 @@
+{"Name": "anonymous", "Description": "Allow read-only access for anonymous requests",
+ "Rules": "namespace \"default\" {\n  policy = \"write\"\n}\nagent {\n  policy = \"read\"\n}\nnode {\n  policy = \"read\"\n}\n",
+ "CreateIndex": 10, "ModifyIndex": 12}

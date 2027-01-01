@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package connection
@@ -22,7 +22,7 @@ func bicepAssetFor(path string) *inventory.Asset {
 
 func TestBicepRejectsAFolderWithNoBicep(t *testing.T) {
 	dir := t.TempDir()
-	// A .json file that is not an ARM template, so findARMTemplates' $schema
+	// A .json file that is not an ARM template, so the ARM template $schema
 	// check is exercised too.
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "package.json"),
 		[]byte(`{"name":"app","version":"1.0.0"}`), 0o600))

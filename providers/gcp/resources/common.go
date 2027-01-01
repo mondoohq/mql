@@ -1,13 +1,19 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
 
 import (
+	"encoding/base64"
 	"encoding/json"
+	"encoding/pem"
+	"encoding/xml"
 	"errors"
 	"fmt"
+	"io"
+	"net/url"
 	"reflect"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -23,6 +29,39 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 	"google.golang.org/protobuf/types/known/wrapperspb"
 )
+
+// urlHostScheme splits a URL into its lower-cased host name and scheme. The
+// rest of the URL (user info, port, path, query) is dropped, because that is
+// where users embed credentials. Both are "" when the URL does not parse.
+func urlHostScheme(raw string) (host, scheme string) {
+	if raw == "" {
+		return "", ""
+	}
+	u, err := url.Parse(raw)
+	if err != nil {
+		return "", ""
+	}
+	return strings.ToLower(u.Hostname()), strings.ToLower(u.Scheme)
+}
+
+// gcpRegionPattern is the shape of a GCP region name, e.g. us-central1.
+var gcpRegionPattern = regexp.MustCompile(`^[a-z]+(-[a-z]+)*[0-9]+$`)
+
+// gcpLocationPattern is the shape of a GCP location ID: a region
+// (us-central1), a multi-region (us, eu, asia) or a dual-region (asia1).
+var gcpLocationPattern = regexp.MustCompile(`^[a-z]+(-[a-z]+)*[0-9]*$`)
+
+// checkEndpointLocation returns an error when location is not a location ID.
+// Call it before placing a location in an endpoint host: locations often come
+// from resource names or other API data, and the host is where the scanner's
+// credentials are sent, so anything that could change it ("evil.com/x",
+// "us.attacker", "us:8443") is refused.
+func checkEndpointLocation(service, location string) error {
+	if !gcpLocationPattern.MatchString(location) {
+		return fmt.Errorf("invalid %s location %q", service, location)
+	}
+	return nil
+}
 
 // certExpired reports whether an expiry timestamp is in the past. A nil
 // timestamp (for example a not-yet-provisioned managed certificate) reports
@@ -90,6 +129,9 @@ func resolveServiceAccountRef(runtime *plugin.Runtime, raw, fallbackProjectId st
 	}
 	if projectId == "" || email == "" {
 		return nil, nil
+	}
+	if email == defaultServiceAccountAlias {
+		return projectDefaultServiceAccount(runtime, projectId)
 	}
 	res, err := NewResource(runtime, "gcp.project.iamService.serviceAccount", map[string]*llx.RawData{
 		"projectId": llx.StringData(projectId),
@@ -174,8 +216,10 @@ func resolveArtifactRegistryRepoRef(runtime *plugin.Runtime, project, location, 
 
 // parentFolderFromId resolves the typed folder for a Cloud Resource Manager
 // parent reference. It returns nil when the parent is not a folder (for example
-// an organization or an empty reference), leaving the caller to mark the field
-// null.
+// an organization or an empty reference), leaving the caller to mark the
+// field null. A folder the identity may not read (it can read a project but
+// not its folder) is a classified error under structured errors and, as
+// other unreadable references here, a null without them.
 func parentFolderFromId(parentId string, runtime *plugin.Runtime) (*mqlGcpFolder, error) {
 	const prefix = "folders/"
 	if !strings.HasPrefix(parentId, prefix) {
@@ -185,7 +229,15 @@ func parentFolderFromId(parentId string, runtime *plugin.Runtime) (*mqlGcpFolder
 		"id": llx.StringData(strings.TrimPrefix(parentId, prefix)),
 	})
 	if err != nil {
-		return nil, err
+		rerr := classifyRefusal(err, "resourcemanager.folders.get")
+		if rerr == nil {
+			return nil, err
+		}
+		if !plugin.StructuredErrors() {
+			log.Warn().Err(err).Str("folder", parentId).Msg("cannot read parent folder; reporting it as null")
+			return nil, nil
+		}
+		return nil, rerr
 	}
 	return res.(*mqlGcpFolder), nil
 }
@@ -351,6 +403,20 @@ func parseLocationFromPath(fullPath string) string {
 	return "global"
 }
 
+// locationFromResourceName returns the segment after "locations" in a resource
+// name of the form projects/{project}/locations/{location}/.... Unlike
+// parseLocationFromPath it returns "" when the name has no location segment,
+// so a malformed name reads as an empty location instead of "global".
+func locationFromResourceName(name string) string {
+	parts := strings.Split(name, "/")
+	for i := 0; i+1 < len(parts); i++ {
+		if parts[i] == "locations" {
+			return parts[i+1]
+		}
+	}
+	return ""
+}
+
 type assetIdentifier struct {
 	name    string
 	region  string
@@ -385,6 +451,28 @@ func getAssetIdentifier(runtime *plugin.Runtime) *assetIdentifier {
 	}
 
 	return nil
+}
+
+// resourceNameForInit returns the full resource name an init fetches:
+// the "name" argument, or, for a discovered asset queried without arguments,
+// the name rebuilt from the asset's platform id as
+// projects/{project}/locations/{region}/{collection}/{id}.
+func resourceNameForInit(runtime *plugin.Runtime, args map[string]*llx.RawData, resource, collection string) (string, error) {
+	if raw := args["name"]; raw != nil {
+		name, ok := raw.Value.(string)
+		if !ok || name == "" {
+			return "", fmt.Errorf(`%s requires a non-empty "name" argument`, resource)
+		}
+		return name, nil
+	}
+	if len(args) > 0 {
+		return "", fmt.Errorf(`%s requires a "name" argument`, resource)
+	}
+	ids := getAssetIdentifier(runtime)
+	if ids == nil {
+		return "", errors.New("no asset identifier found")
+	}
+	return fmt.Sprintf("projects/%s/locations/%s/%s/%s", ids.project, ids.region, collection, ids.name), nil
 }
 
 type resourceId struct {
@@ -688,6 +776,28 @@ func cachedResource(runtime *plugin.Runtime, resourceName, id string) plugin.Res
 	return nil
 }
 
+// cachedByResourceName returns a resource already built in this runtime whose id
+// is its full resource name (projects/{project}/locations/...), or nil.
+//
+// Several APIs, Vertex AI among them, answer with the project number in the
+// name, while a caller usually has the project id. Both spellings are tried;
+// the number is known once the project itself is cached.
+func cachedByResourceName(runtime *plugin.Runtime, resourceName, name string) plugin.Resource {
+	if cached := cachedResource(runtime, resourceName, name); cached != nil {
+		return cached
+	}
+	projectId := parseProjectFromPath(name)
+	project, ok := cachedResource(runtime, ResourceGcpProject, projectId).(*mqlGcpProject)
+	if !ok || !project.Number.IsSet() || project.Number.Data == "" {
+		return nil
+	}
+	_, rest, ok := strings.Cut(name, "projects/"+projectId+"/")
+	if !ok {
+		return nil
+	}
+	return cachedResource(runtime, resourceName, "projects/"+project.Number.Data+"/"+rest)
+}
+
 // secretProtoFields names, per protobuf message type, the fields that hold
 // secret material and never reach a dict: environment variable values (the
 // names stay), inline source archives, and container build argument values
@@ -904,6 +1014,157 @@ func certificatesFromPem(runtime *plugin.Runtime, pems ...string) ([]any, error)
 	return items, nil
 }
 
+// certificateFromPem parses a single PEM-encoded certificate into a
+// certificate resource of the network provider. An empty value sets field to
+// null. A value that holds no parseable certificate is malformed data; what
+// names the value in that error. When pemData holds several certificates, the
+// first is returned.
+func certificateFromPem(runtime *plugin.Runtime, field *plugin.TValue[plugin.Resource], what, pemData string) (plugin.Resource, error) {
+	if strings.TrimSpace(pemData) == "" {
+		field.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	certs, err := certificatesFromPem(runtime, pemData)
+	if err != nil {
+		return nil, err
+	}
+	if len(certs) == 0 {
+		return nil, llx.MalformedData(fmt.Errorf("%s holds no parseable certificate", what))
+	}
+	res, ok := certs[0].(plugin.Resource)
+	if !ok {
+		return nil, errors.New("unexpected certificate data type")
+	}
+	return res, nil
+}
+
+// pemFromDer wraps a DER-encoded certificate in a PEM CERTIFICATE block.
+// Returns "" for empty input.
+func pemFromDer(der []byte) string {
+	if len(der) == 0 {
+		return ""
+	}
+	return string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}))
+}
+
+// pemFromBase64Der wraps a base64-encoded DER certificate, as XML signature
+// KeyInfo carries it, in a PEM CERTIFICATE block. Whitespace inside the value
+// is ignored. Returns "" for an empty value.
+func pemFromBase64Der(value string) (string, error) {
+	value = strings.Join(strings.Fields(value), "")
+	if value == "" {
+		return "", nil
+	}
+	der, err := base64.StdEncoding.DecodeString(value)
+	if err != nil {
+		return "", err
+	}
+	return pemFromDer(der), nil
+}
+
+// samlSigningCertificatePems returns the certificates an identity provider
+// signs with, read from its SAML 2.0 metadata: the X509Certificate values of
+// every KeyDescriptor in an IDPSSODescriptor whose use is "signing" or unset
+// (an unset use means the key serves both signing and encryption). Each is
+// returned as PEM, in document order and without duplicates. A value that is
+// not valid base64 is skipped and counted in skipped. Malformed XML is an
+// error. Element names are matched without their namespace prefix.
+func samlSigningCertificatePems(metadata string) (pems []string, skipped int, err error) {
+	pems = []string{}
+	if strings.TrimSpace(metadata) == "" {
+		return pems, 0, nil
+	}
+	dec := xml.NewDecoder(strings.NewReader(metadata))
+	seen := map[string]struct{}{}
+	idpDepth, keyDepth := 0, 0
+	inCert := false
+	var text strings.Builder
+	for {
+		tok, terr := dec.Token()
+		if terr == io.EOF {
+			break
+		}
+		if terr != nil {
+			return nil, 0, terr
+		}
+		switch t := tok.(type) {
+		case xml.StartElement:
+			switch t.Name.Local {
+			case "IDPSSODescriptor":
+				idpDepth++
+			case "KeyDescriptor":
+				if idpDepth > 0 && keyDepth == 0 {
+					use := ""
+					for _, a := range t.Attr {
+						if a.Name.Local == "use" {
+							use = strings.TrimSpace(a.Value)
+						}
+					}
+					if use == "" || use == "signing" {
+						keyDepth = 1
+					}
+				} else if keyDepth > 0 {
+					keyDepth++
+				}
+			case "X509Certificate":
+				if keyDepth > 0 {
+					inCert = true
+					text.Reset()
+				}
+			}
+		case xml.CharData:
+			if inCert {
+				text.Write(t)
+			}
+		case xml.EndElement:
+			switch t.Name.Local {
+			case "IDPSSODescriptor":
+				if idpDepth > 0 {
+					idpDepth--
+				}
+			case "KeyDescriptor":
+				if keyDepth > 0 {
+					keyDepth--
+				}
+			case "X509Certificate":
+				if !inCert {
+					continue
+				}
+				inCert = false
+				p, perr := pemFromBase64Der(text.String())
+				if perr != nil {
+					skipped++
+					continue
+				}
+				if p == "" {
+					continue
+				}
+				if _, ok := seen[p]; ok {
+					continue
+				}
+				seen[p] = struct{}{}
+				pems = append(pems, p)
+			}
+		}
+	}
+	return pems, skipped, nil
+}
+
+// samlSigningCertificates parses the signing certificates of SAML 2.0 IdP
+// metadata into certificate resources of the network provider. what names
+// the metadata's owner in the error returned for malformed XML.
+func samlSigningCertificates(runtime *plugin.Runtime, what, metadata string) ([]any, error) {
+	pems, skipped, err := samlSigningCertificatePems(metadata)
+	if err != nil {
+		return nil, llx.MalformedData(fmt.Errorf("SAML metadata of %s does not parse: %w", what, err))
+	}
+	if skipped > 0 {
+		log.Warn().Str("provider", what).Int("skipped", skipped).
+			Msg("skipped SAML signing certificates that are not valid base64")
+	}
+	return certificatesFromPem(runtime, pems...)
+}
+
 // locationScopedRefName trims a reference to a location-scoped resource down
 // to its resource name, projects/{project}/locations/{location}/{kind}/{name}.
 // Compute reports these references as URLs with a service prefix, such as
@@ -943,4 +1204,22 @@ func resolveLocationScopedRef(ref, kind, defaultProject string, defaultProjectNu
 		}
 	}
 	return nil, nil
+}
+
+// projectDefaultServiceAccount resolves the project's Compute Engine default
+// service account, which is what GKE means by the "default" it reports for a
+// node pool or node auto-provisioning config that names no service account.
+// Nil when the project reports none.
+func projectDefaultServiceAccount(runtime *plugin.Runtime, projectId string) (*mqlGcpProjectIamServiceServiceAccount, error) {
+	obj, err := CreateResource(runtime, "gcp.project.computeService", map[string]*llx.RawData{
+		"projectId": llx.StringData(projectId),
+	})
+	if err != nil {
+		return nil, err
+	}
+	sa := obj.(*mqlGcpProjectComputeService).GetDefaultServiceAccount()
+	if sa.Error != nil {
+		return nil, sa.Error
+	}
+	return sa.Data, nil
 }

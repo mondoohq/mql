@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package config
@@ -14,7 +14,7 @@ var Config = plugin.Provider{
 	// Every kind this provider hands out as its own asset is a root (ADR 031).
 	Root:    "netlify",
 	ID:      "go.mondoo.com/mql/providers/netlify",
-	Version: "14.0.15",
+	Version: "14.2.1",
 	// Every root carries `asset`, which core owns (ADR 042).
 	Requires: []plugin.ProviderDep{
 		{ID: "go.mondoo.com/mql/providers/core", Name: "core", MinVersion: "13.0.0"},
@@ -39,7 +39,10 @@ Examples:
   cnspec scan netlify --token <access_token> --account <account_slug>
 
 Notes:
-  If you set the NETLIFY_AUTH_TOKEN environment variable, you can omit the token flag.
+  If you set the NETLIFY_AUTH_TOKEN environment variable (read by the Netlify CLI) or
+  NETLIFY_API_TOKEN (read by the Netlify Terraform provider), you can omit the token flag.
+  Without either, the token that "netlify login" saved for the current Netlify CLI
+  user is used.
 `,
 			Discovery: []string{
 				connection.DiscoveryAll,

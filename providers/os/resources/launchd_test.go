@@ -1,10 +1,11 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
 
 import (
 	"bytes"
+	"errors"
 	"io"
 	"strings"
 	"testing"
@@ -773,7 +774,7 @@ func TestLaunchdJobContentSerializes(t *testing.T) {
 	l := &mqlLaunchd{MqlRuntime: &plugin.Runtime{Connection: conn, Resources: &syncx.Map[plugin.Resource]{}}}
 	afs := &afero.Afero{Fs: conn.FileSystem()}
 
-	job, err := l.parseJobFile(afs, "/System/Library/LaunchAgents/com.openssh.ssh-agent.plist", "system", "agent")
+	job, err := l.parseJobFile(afs, "/System/Library/LaunchAgents/com.openssh.ssh-agent.plist", "system", "agent", nil)
 	require.NoError(t, err)
 	assert.Equal(t, "com.openssh.ssh-agent", job.Label.Data)
 
@@ -791,4 +792,98 @@ func TestLaunchdJobContentSerializes(t *testing.T) {
 	assert.Equal(t, map[string]any{
 		"Listeners": map[string]any{"SecureSocketWithKey": "SSH_AUTH_SOCK"},
 	}, content["Sockets"])
+}
+
+// Measured: macOS 27.2 (26B123) VM, 2026-12-05, with Remote Login on and
+// Screen Sharing off. `launchctl print-disabled system` printed (excerpt):
+//
+//	"com.apple.screensharing" => disabled
+//	"com.openssh.sshd" => enabled
+//	"com.mqlaudit.disabledjob" => disabled
+//
+// /System/Library/LaunchDaemons/ssh.plist and com.apple.screensharing.plist
+// set Disabled to true; com.mqlaudit.disabledjob.plist has no Disabled key.
+func TestLaunchdJobDisabled(t *testing.T) {
+	overrides := &launchdOverrideSet{enabled: parseLaunchdOverrides(`disabled services = {
+		"com.apple.screensharing" => disabled
+		"com.openssh.sshd" => enabled
+		"com.mqlaudit.disabledjob" => disabled
+	}
+`)}
+
+	tests := []struct {
+		name          string
+		plistDisabled bool
+		label         string
+		overrides     *launchdOverrideSet
+		want          bool
+	}{
+		// Measured
+		{"sshd turned on by Remote Login", true, "com.openssh.sshd", overrides, false},
+		{"screen sharing off", true, "com.apple.screensharing", overrides, true},
+		{"launchctl disable on a job without a Disabled key", false, "com.mqlaudit.disabledjob", overrides, true},
+		// Synthetic: no override for the label; the plist default applies.
+		{"no override, plist disabled", true, "com.example.off", overrides, true},
+		{"no override, plist enabled", false, "com.example.on", overrides, false},
+		// Synthetic: an agent has no system override set; the plist value stays.
+		{"agent keeps plist value", true, "com.openssh.sshd", nil, true},
+		// Synthetic: a plist without a Label cannot be matched to an override.
+		{"no label", true, "", overrides, true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got := launchdJobDisabled(tc.plistDisabled, tc.label, tc.overrides)
+			require.NoError(t, got.Error)
+			assert.Equal(t, tc.want, got.Value)
+		})
+	}
+}
+
+// Synthetic: the overrides could not be read, so a daemon's state is unknown.
+func TestLaunchdJobDisabledOverrideError(t *testing.T) {
+	got := launchdJobDisabled(true, "com.openssh.sshd", &launchdOverrideSet{err: errors.New("launchctl print-disabled system failed")})
+	assert.Error(t, got.Error)
+	assert.Nil(t, got.Value)
+}
+
+// A daemon's disabled field comes from the system overrides, read once for
+// the whole job list.
+func TestLaunchdDaemonDisabledFromOverrides(t *testing.T) {
+	conn, err := mock.New(0, &inventory.Asset{}, mock.WithPath("./testdata/launchd_macos.toml"))
+	require.NoError(t, err)
+
+	l := &mqlLaunchd{MqlRuntime: &plugin.Runtime{Connection: conn, Resources: &syncx.Map[plugin.Resource]{}}}
+	afs := &afero.Afero{Fs: conn.FileSystem()}
+
+	// Synthetic: com.example.daemon.plist sets Disabled to false.
+	overrides := readLaunchdOverrides(conn, launchdOverridesCmd)
+	require.NoError(t, overrides.err)
+	job, err := l.parseJobFile(afs, "/Library/LaunchDaemons/com.example.daemon.plist", "library", "daemon", overrides)
+	require.NoError(t, err)
+	assert.True(t, job.Disabled.Data)
+}
+
+// Synthetic: an agent in one user's home belongs to that user, a job outside
+// the homes to nobody.
+func TestLaunchdJobUser(t *testing.T) {
+	plistData := []byte(`<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict><key>Label</key><string>com.example.agent</string></dict></plist>`)
+	mem := afero.NewMemMapFs()
+	writeMemFSFile(t, mem, "/Users/alice/Library/LaunchAgents/com.example.agent.plist", plistData)
+	writeMemFSFile(t, mem, "/Library/LaunchAgents/com.example.agent.plist", plistData)
+	rt := memFSRuntime(t, mem)
+	alice := testHomeUser("alice", 501)
+	alice.Home.Data = "/Users/alice"
+	seedUsersCache(t, rt, alice)
+
+	l := &mqlLaunchd{MqlRuntime: rt}
+	afs := &afero.Afero{Fs: mem}
+	jobs, err := l.parseUserAgents(afs)
+	require.NoError(t, err)
+	require.Len(t, jobs, 1)
+	assert.Same(t, alice, jobs[0].(*mqlLaunchdJob).GetUser().Data)
+
+	shared, err := l.parseJobFile(afs, "/Library/LaunchAgents/com.example.agent.plist", "library", "agent", nil)
+	require.NoError(t, err)
+	assert.True(t, shared.GetUser().IsNull())
 }

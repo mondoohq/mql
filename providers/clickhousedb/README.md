@@ -11,7 +11,7 @@ The provider authenticates with a user and password over the ClickHouse native p
 Arguments:
 
 - `--host` - the server hostname or IP address (also accepted as the positional argument).
-- `--port` - the native protocol port (default `9000`, or `9440` for TLS).
+- `--port` - the native protocol port (default `9000`; pass `--port 9440` for the TLS port).
 - `--database` - the database to connect to (default `default`).
 - `--user` - the user to authenticate as (default `default`).
 - `--password` (`-p`) - the password, or `--ask-pass` to be prompted.
@@ -32,7 +32,7 @@ mql shell clickhousedb db.contoso.com --user auditor --ask-pass
 >
 > Reading users, roles, and grants requires SQL-driven access management to be enabled on the server.
 >
-> In mql 14, a collection the account cannot read (`ACCESS_DENIED`, code 497) comes back empty and a refused listener port reads 0, so a check over it can pass on a server the scanner could not read. With the `StructuredErrors` feature enabled (the default from mql 15), it errors and names the missing grant instead: `users` (`SELECT ON system.users`), `roles`, `settingsProfiles`, `quotas`, `clusters`, `serverSettings`, and the `grants` of a user or role (`SELECT ON system.<table>`).
+> In mql 14, a collection the account cannot read (`ACCESS_DENIED`, code 497) comes back empty and a refused listener port is null, so a check over it can pass on a server the scanner could not read. With the `StructuredErrors` feature enabled (the default from mql 15), it errors and names the missing grant instead: `users` (`SELECT ON system.users`), `roles`, `settingsProfiles`, `quotas`, `clusters`, `serverSettings`, and the `grants` of a user or role (`SELECT ON system.<table>`).
 
 ## Examples
 

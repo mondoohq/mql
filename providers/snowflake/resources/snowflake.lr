@@ -1,7 +1,8 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 import core
+import network
 
 option provider = "go.mondoo.com/mql/providers/snowflake"
 option go_package = "go.mondoo.com/mql/providers/snowflake/resources"
@@ -202,6 +203,8 @@ snowflake.account {
   alerts() []snowflake.alert
   // Streamlit apps in the account
   streamlits() []snowflake.streamlit
+  // Notebooks in the account
+  notebooks() []snowflake.notebook
   // External volumes in the account (external storage backing Iceberg tables)
   externalVolumes() []snowflake.externalVolume
   // Accounts in the organization this account belongs to
@@ -264,22 +267,23 @@ snowflake.user @defaults("name") {
   hasRsaPublicKey bool
   // When the primary key-pair public key was last set
   //
-  // The time the most recent statement assigning RSA_PUBLIC_KEY to this user
-  // succeeded, for assessing how long a key-pair credential has gone without
-  // rotation, for example
+  // The time RSA_PUBLIC_KEY was last set on this user, for assessing how long a
+  // key-pair credential has gone without rotation, for example
   // `snowflake.account.users.where(hasRsaPublicKey).all(rsaPublicKeySetAt > time.now - 90*time.day)`.
-  // Snowflake records no set time on the user itself, so this is correlated
-  // from the account query history, which is retained for one year: a key last
-  // set before that window, or on an account where the history cannot be read,
-  // reports null rather than a date.
+  // Read from the user's RSA_PUBLIC_KEY_LAST_SET_TIME property. When Snowflake
+  // has no set time recorded for a key, or the user cannot be described, it
+  // comes from the most recent statement in the account query history that set
+  // the key; that history is retained for one year, so a key set before that
+  // window, or on an account where the history cannot be read, reports null.
+  // Null when the slot holds no key.
   rsaPublicKeySetAt() time
   // When the secondary key-pair public key was last set
   //
-  // The time the most recent statement assigning RSA_PUBLIC_KEY_2 to this user
-  // succeeded. The second slot exists so a new key can be staged before the old
-  // one is retired, so during a rotation both this and rsaPublicKeySetAt carry a
-  // value. Null when the second slot has never been used, and subject to the
-  // same one-year history window as rsaPublicKeySetAt.
+  // The time RSA_PUBLIC_KEY_2 was last set on this user, read from its
+  // RSA_PUBLIC_KEY_2_LAST_SET_TIME property with the same query history
+  // fallback as rsaPublicKeySetAt. The second slot exists so a new key can be
+  // staged before the old one is retired, so during a rotation both this and
+  // rsaPublicKeySetAt carry a value. Null when the second slot holds no key.
   rsaPublicKey2SetAt() time
   // Whether the user is forced to change their password
   mustChangePassword bool
@@ -491,6 +495,37 @@ snowflake.securityIntegration @defaults("name") {
   saml2SignRequest() bool
   // SAML2_FORCE_AUTHN property (only set for SAML2 integrations)
   saml2ForceAuthn() bool
+  // XML signature algorithms used in the SAML exchange
+  //
+  // The SAML2_SIGNATURE_METHODS_USED property: the XML-DSig signature
+  // algorithm URIs that protect SAML messages, for example
+  // `http://www.w3.org/2001/04/xmldsig-more#rsa-sha256`. An `rsa-sha1` entry
+  // means messages are signed with SHA-1. Null when the integration does not
+  // report the property, which is the case for integrations that are not SAML2.
+  saml2SignatureMethodsUsed() []string
+  // XML digest algorithms used in the SAML exchange
+  //
+  // The SAML2_DIGEST_METHODS_USED property: the digest algorithm URIs used in
+  // SAML message signatures, for example
+  // `http://www.w3.org/2001/04/xmlenc#sha256`. A `sha1` entry means signed
+  // content is hashed with SHA-1. Null when the integration does not report
+  // the property, which is the case for integrations that are not SAML2.
+  saml2DigestMethodsUsed() []string
+  // Identity provider certificate that verifies SAML assertion signatures
+  //
+  // The SAML2_X509_CERT certificate parsed, with its key algorithm, key size,
+  // signature algorithm, issuer, and validity. The raw value is in
+  // saml2X509Cert. Null when the integration is not SAML2, no certificate is
+  // configured, or the value does not parse as a certificate.
+  saml2Certificate() network.certificate
+  // Snowflake service provider certificate for SAML
+  //
+  // The SAML2_SNOWFLAKE_X509_CERT certificate parsed, with its key algorithm,
+  // key size, signature algorithm, issuer, and validity. Snowflake signs
+  // authentication requests with its key when saml2SignRequest is true, and the
+  // identity provider can encrypt assertions to it. Null when the integration
+  // is not SAML2 or the value does not parse as a certificate.
+  saml2SnowflakeCertificate() network.certificate
   // EXTERNAL_OAUTH_ANY_ROLE_MODE property
   //
   // Governs whether a token issued by the external authorization server may
@@ -835,6 +870,8 @@ snowflake.database @defaults("name") @root {
   alerts() []snowflake.alert
   // Streamlit apps in the database
   streamlits() []snowflake.streamlit
+  // Notebooks in the database
+  notebooks() []snowflake.notebook
 }
 
 // Snowflake Warehouse
@@ -1848,12 +1885,14 @@ snowflake.connection @defaults("name isPrimary") {
 // Snowflake task
 //
 // A scheduled or triggered unit of SQL in a schema, keyed by name. Tasks run
-// with the owner's rights on a warehouse and a schedule, which makes them a
-// common automation surface and a persistence or privilege-escalation vector.
+// unattended with the privileges of the role in `owner`, and additionally as
+// the user in `executeAsUser` when one is set, which makes them a common
+// automation surface and a persistence or privilege-escalation vector.
 // Covers the warehouse the task runs on, the schedule and predecessor
 // relationships that form a task graph, the run state, the SQL definition and
-// its gating condition, and whether overlapping runs are allowed. Select a task
-// by name, for example `snowflake.tasks.where(name == "REFRESH_SALES")`.
+// its gating condition, whether overlapping runs are allowed, and when and why
+// the task was last suspended. Select a task by name, for example
+// `snowflake.account.tasks.where(name == "REFRESH_SALES")`.
 snowflake.task @defaults("name schemaName state") {
   // Task name
   name string
@@ -1864,6 +1903,9 @@ snowflake.task @defaults("name schemaName state") {
   // Warehouse the task runs on, null for a serverless task
   warehouse() snowflake.warehouse
   // Role that owns the task
+  //
+  // The task runs with this role's privileges. The role is not a user; see
+  // `executeAsUser` for the user the task runs as.
   owner() snowflake.role
   // Type of the owning role (ROLE or DATABASE_ROLE)
   ownerRoleType string
@@ -1881,6 +1923,27 @@ snowflake.task @defaults("name schemaName state") {
   predecessors() []snowflake.task
   // Comment on the task
   comment string
+  // User the task runs as
+  //
+  // The task runs under this user's identity, with the privileges of the
+  // owning role plus the user's default secondary roles. Null when no user is
+  // set, in which case the task runs as the Snowflake system service with the
+  // privileges of the owning role only. Also null when a user is set that the
+  // scanning role cannot list; `executeAsUserName` still names the user then.
+  executeAsUser() snowflake.user
+  // Name of the user the task runs as, null when the task runs as the system service
+  executeAsUserName string
+  // Notification integration that receives task error notifications, null when none is configured
+  errorIntegration() snowflake.notificationIntegration
+  // Time the task was created
+  createdAt time
+  // Time the task was last suspended, null when Snowflake reports none
+  lastSuspendedAt time
+  // Reason the task was last suspended, null when Snowflake reports none
+  //
+  // Tells a task that someone suspended apart from one that Snowflake
+  // suspended after failed runs.
+  lastSuspendedReason string
 }
 
 // Snowflake user-defined function
@@ -2715,6 +2778,42 @@ snowflake.streamlit @defaults("name schemaName title") {
   // Comment on the app
   comment string
   // Time the app was created
+  createdAt time
+}
+
+// Snowflake notebook
+//
+// Notebook in a schema, keyed by name, an interactive document of SQL and
+// Python cells stored in the account. A notebook runs with the privileges of
+// the role in `ownerRole`, not those of the person who opens it, and a task can
+// run it unattended, so its owner describes its reach. Select a notebook by
+// name, for example `snowflake.account.notebooks.where(name == "FORECAST")`.
+snowflake.notebook @defaults("name schemaName") {
+  // Notebook name
+  name string
+  // Name of the database that contains the notebook
+  databaseName string
+  // Name of the schema that contains the notebook
+  schemaName string
+  // Database that contains the notebook
+  database() snowflake.database
+  // Schema that contains the notebook
+  schema() snowflake.schema
+  // Role that owns the notebook, whose privileges the notebook runs with
+  ownerRole() snowflake.role
+  // Type of the owning role (ROLE or DATABASE_ROLE)
+  ownerRoleType string
+  // Warehouse the notebook's queries run on, null when none is set
+  queryWarehouse() snowflake.warehouse
+  // Warehouse the notebook's own code runs on, null when the scanning role cannot list it
+  codeWarehouse() snowflake.warehouse
+  // Name of the notebook file that runs, relative to the notebook's location
+  mainFile() string
+  // Identifier that forms the notebook's URL
+  urlId string
+  // Comment on the notebook
+  comment string
+  // Time the notebook was created
   createdAt time
 }
 

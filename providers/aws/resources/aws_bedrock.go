@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -212,7 +212,7 @@ func (a *mqlAwsBedrock) getCustomModels(conn *connection.AwsConnection) []*jobpo
 
 				for _, cm := range page.ModelSummaries {
 					mqlCM, err := CreateResource(a.MqlRuntime, "aws.bedrock.customModel",
-						bedrockCustomModelArgs(cm.ModelArn, cm.ModelName, region, cm.CustomizationType))
+						bedrockCustomModelArgs(cm.ModelArn, cm.ModelName, region, cm.CustomizationType, cm.CreationTime, cm.ModelStatus))
 					if err != nil {
 						return nil, err
 					}
@@ -222,6 +222,9 @@ func (a *mqlAwsBedrock) getCustomModels(conn *connection.AwsConnection) []*jobpo
 					res = append(res, mqlCM)
 				}
 			}
+			res = filterByTags(ctx, conn.Filters.General, res, func(item any) (map[string]any, error) {
+				return item.(*mqlAwsBedrockCustomModel).tags()
+			})
 			return jobpool.JobResult(res), nil
 		}
 		tasks = append(tasks, jobpool.NewJob(f))
@@ -230,6 +233,7 @@ func (a *mqlAwsBedrock) getCustomModels(conn *connection.AwsConnection) []*jobpo
 }
 
 type mqlAwsBedrockCustomModelInternal struct {
+	lazyTags
 	cacheBaseModelArn string
 	cacheRegion       string
 	cacheKmsKeyId     *string
@@ -240,10 +244,16 @@ type mqlAwsBedrockCustomModelInternal struct {
 
 // initAwsBedrockCustomModel resolves a custom model from its ARN so the typed
 // references to it (from a customization job, and from anything else naming a
-// custom model) resolve to a populated resource.
+// custom model) resolve to a populated resource. A discovered
+// aws-bedrock-custommodel asset supplies the ARN itself.
 func initAwsBedrockCustomModel(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
 	if len(args) > 2 {
 		return args, nil, nil
+	}
+	if len(args) == 0 {
+		if assetArn := getAssetIdentifier(runtime, connection.PlatformBedrockCustommodel); assetArn != "" {
+			args["modelArn"] = llx.StringData(assetArn)
+		}
 	}
 
 	if args["modelArn"] == nil {
@@ -255,6 +265,13 @@ func initAwsBedrockCustomModel(runtime *plugin.Runtime, args map[string]*llx.Raw
 		return nil, nil, fmt.Errorf("invalid bedrock custom model arn %q: %w", modelArn, err)
 	}
 	region := parsed.Region
+
+	// Checked before the API call: discovery and earlier references have
+	// usually built the resource already, and NewResource would discard this one
+	// in favour of it.
+	if cached := cachedByArn(runtime, ResourceAwsBedrockCustomModel, modelArn); cached != nil {
+		return args, cached, nil
+	}
 
 	conn := runtime.Connection.(*connection.AwsConnection)
 	svc := conn.Bedrock(region)
@@ -269,7 +286,7 @@ func initAwsBedrockCustomModel(runtime *plugin.Runtime, args map[string]*llx.Raw
 	}
 
 	res, err := CreateResource(runtime, "aws.bedrock.customModel",
-		bedrockCustomModelArgs(resp.ModelArn, resp.ModelName, region, resp.CustomizationType))
+		bedrockCustomModelArgs(resp.ModelArn, resp.ModelName, region, resp.CustomizationType, resp.CreationTime, resp.ModelStatus))
 	if err != nil {
 		return nil, nil, err
 	}
@@ -299,18 +316,38 @@ func initAwsBedrockCustomModel(runtime *plugin.Runtime, args map[string]*llx.Raw
 // SetAllData fails the whole resource on an unknown one, so the base model,
 // which the schema exposes through the typed baseModel accessor, is seeded on
 // the internal cache instead of passed here.
-func bedrockCustomModelArgs(modelArn, modelName *string, region string, customizationType bedrocktypes.CustomizationType) map[string]*llx.RawData {
+func bedrockCustomModelArgs(modelArn, modelName *string, region string, customizationType bedrocktypes.CustomizationType, createdAt *time.Time, status bedrocktypes.ModelStatus) map[string]*llx.RawData {
 	return map[string]*llx.RawData{
 		"__id":              llx.StringDataPtr(modelArn),
 		"modelArn":          llx.StringDataPtr(modelArn),
 		"modelName":         llx.StringDataPtr(modelName),
 		"region":            llx.StringData(region),
 		"customizationType": llx.StringData(string(customizationType)),
+		"createdAt":         llx.TimeDataPtr(createdAt),
+		"status":            llx.StringData(string(status)),
 	}
+}
+
+func (a *mqlAwsBedrockCustomModel) failureMessage() (string, error) {
+	resp, err := a.fetchDetail()
+	if err != nil {
+		return "", err
+	}
+	if resp.FailureMessage == nil {
+		a.FailureMessage.State = plugin.StateIsNull | plugin.StateIsSet
+		return "", nil
+	}
+	return *resp.FailureMessage, nil
 }
 
 func (a *mqlAwsBedrockCustomModel) id() (string, error) {
 	return a.ModelArn.Data, nil
+}
+
+func (a *mqlAwsBedrockCustomModel) tags() (map[string]any, error) {
+	return a.resolveTags(&a.Tags, func() (map[string]any, error) {
+		return bedrockTags(a.MqlRuntime, a.Region.Data, a.ModelArn.Data)
+	})
 }
 
 func (a *mqlAwsBedrockCustomModel) fetchDetail() (*bedrock.GetCustomModelOutput, error) {
@@ -468,6 +505,9 @@ func (a *mqlAwsBedrock) getGuardrails(conn *connection.AwsConnection) []*jobpool
 					res = append(res, mqlG)
 				}
 			}
+			res = filterByTags(ctx, conn.Filters.General, res, func(item any) (map[string]any, error) {
+				return item.(*mqlAwsBedrockGuardrail).tags()
+			})
 			return jobpool.JobResult(res), nil
 		}
 		tasks = append(tasks, jobpool.NewJob(f))
@@ -477,21 +517,30 @@ func (a *mqlAwsBedrock) getGuardrails(conn *connection.AwsConnection) []*jobpool
 
 func newMqlBedrockGuardrail(runtime *plugin.Runtime, g bedrocktypes.GuardrailSummary, region string) (*mqlAwsBedrockGuardrail, error) {
 	res, err := CreateResource(runtime, "aws.bedrock.guardrail",
-		map[string]*llx.RawData{
-			"__id":    llx.StringDataPtr(g.Arn),
-			"arn":     llx.StringDataPtr(g.Arn),
-			"id":      llx.StringDataPtr(g.Id),
-			"name":    llx.StringDataPtr(g.Name),
-			"region":  llx.StringData(region),
-			"status":  llx.StringData(string(g.Status)),
-			"version": llx.StringDataPtr(g.Version),
-		})
+		bedrockGuardrailArgs(g.Arn, g.Id, g.Name, region, g.Status, g.Version, g.Description, g.CreatedAt, g.UpdatedAt))
 	if err != nil {
 		return nil, err
 	}
 	mqlG := res.(*mqlAwsBedrockGuardrail)
 	mqlG.cacheRegion = region
 	return mqlG, nil
+}
+
+// bedrockGuardrailArgs maps a guardrail, from the ListGuardrails summary or
+// the GetGuardrail response, onto the fields aws.bedrock.guardrail declares.
+func bedrockGuardrailArgs(guardrailArn, id, name *string, region string, status bedrocktypes.GuardrailStatus, version, description *string, createdAt, updatedAt *time.Time) map[string]*llx.RawData {
+	return map[string]*llx.RawData{
+		"__id":        llx.StringDataPtr(guardrailArn),
+		"arn":         llx.StringDataPtr(guardrailArn),
+		"id":          llx.StringDataPtr(id),
+		"name":        llx.StringDataPtr(name),
+		"region":      llx.StringData(region),
+		"status":      llx.StringData(string(status)),
+		"version":     llx.StringDataPtr(version),
+		"description": llx.StringDataPtr(description),
+		"createdAt":   llx.TimeDataPtr(createdAt),
+		"updatedAt":   llx.TimeDataPtr(updatedAt),
+	}
 }
 
 type mqlAwsBedrockGuardrailInternal struct {
@@ -505,10 +554,16 @@ type mqlAwsBedrockGuardrailInternal struct {
 // initAwsBedrockGuardrail resolves a guardrail from its ARN, or from an id plus
 // region, so the typed guardrail references on agents and on the account's
 // enforced-guardrail configuration resolve to a populated resource rather than
-// a husk carrying only the identifier.
+// a husk carrying only the identifier. A discovered aws-bedrock-guardrail asset
+// supplies the ARN itself.
 func initAwsBedrockGuardrail(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
 	if len(args) > 2 {
 		return args, nil, nil
+	}
+	if len(args) == 0 {
+		if assetArn := getAssetIdentifier(runtime, connection.PlatformBedrockGuardrail); assetArn != "" {
+			args["arn"] = llx.StringData(assetArn)
+		}
 	}
 
 	var identifier, region string
@@ -533,6 +588,13 @@ func initAwsBedrockGuardrail(runtime *plugin.Runtime, args map[string]*llx.RawDa
 		return nil, nil, errors.New("arn or id and region required to fetch bedrock guardrail")
 	}
 
+	// Checked before the API call: discovery and earlier references have
+	// usually built the resource already, and NewResource would discard this one
+	// in favour of it.
+	if cached := cachedByArn(runtime, ResourceAwsBedrockGuardrail, identifier); cached != nil {
+		return args, cached, nil
+	}
+
 	conn := runtime.Connection.(*connection.AwsConnection)
 	svc := conn.Bedrock(region)
 	resp, err := svc.GetGuardrail(context.Background(), &bedrock.GetGuardrailInput{
@@ -546,15 +608,7 @@ func initAwsBedrockGuardrail(runtime *plugin.Runtime, args map[string]*llx.RawDa
 	}
 
 	res, err := CreateResource(runtime, "aws.bedrock.guardrail",
-		map[string]*llx.RawData{
-			"__id":    llx.StringDataPtr(resp.GuardrailArn),
-			"arn":     llx.StringDataPtr(resp.GuardrailArn),
-			"id":      llx.StringDataPtr(resp.GuardrailId),
-			"name":    llx.StringDataPtr(resp.Name),
-			"region":  llx.StringData(region),
-			"status":  llx.StringData(string(resp.Status)),
-			"version": llx.StringDataPtr(resp.Version),
-		})
+		bedrockGuardrailArgs(resp.GuardrailArn, resp.GuardrailId, resp.Name, region, resp.Status, resp.Version, resp.Description, resp.CreatedAt, resp.UpdatedAt))
 	if err != nil {
 		return nil, nil, err
 	}
@@ -575,6 +629,40 @@ func initAwsBedrockGuardrail(runtime *plugin.Runtime, args map[string]*llx.RawDa
 
 func (a *mqlAwsBedrockGuardrail) id() (string, error) {
 	return a.Arn.Data, nil
+}
+
+// versions lists every version of the guardrail. ListGuardrails returns them
+// only when asked for the guardrail by its ARN.
+func (a *mqlAwsBedrockGuardrail) versions() ([]any, error) {
+	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
+	res := []any{}
+	paginator := bedrock.NewListGuardrailsPaginator(conn.Bedrock(a.Region.Data), &bedrock.ListGuardrailsInput{
+		GuardrailIdentifier: &a.Arn.Data,
+	})
+	for paginator.HasMorePages() {
+		page, err := paginator.NextPage(context.Background())
+		if err != nil {
+			if Is400AccessDeniedError(err) {
+				return refusedRead(err, "bedrock:ListGuardrails", &a.Versions)
+			}
+			return nil, err
+		}
+		for _, v := range page.Guardrails {
+			mqlVersion, err := CreateResource(a.MqlRuntime, "aws.bedrock.guardrailVersion", map[string]*llx.RawData{
+				"__id":        llx.StringData(a.Arn.Data + "/version/" + convert.ToValue(v.Version)),
+				"version":     llx.StringDataPtr(v.Version),
+				"status":      llx.StringData(string(v.Status)),
+				"description": llx.StringDataPtr(v.Description),
+				"createdAt":   llx.TimeDataPtr(v.CreatedAt),
+				"updatedAt":   llx.TimeDataPtr(v.UpdatedAt),
+			})
+			if err != nil {
+				return nil, err
+			}
+			res = append(res, mqlVersion)
+		}
+	}
+	return res, nil
 }
 
 func (a *mqlAwsBedrockGuardrail) fetchDetail() (*bedrock.GetGuardrailOutput, error) {
@@ -618,6 +706,22 @@ func (a *mqlAwsBedrockGuardrail) kmsKey() (*mqlAwsKmsKey, error) {
 		return nil, err
 	}
 	return mqlKey.(*mqlAwsKmsKey), nil
+}
+
+func (a *mqlAwsBedrockGuardrail) statusReasons() ([]any, error) {
+	resp, err := a.fetchDetail()
+	if err != nil {
+		return nil, err
+	}
+	return convert.SliceAnyToInterface(resp.StatusReasons), nil
+}
+
+func (a *mqlAwsBedrockGuardrail) failureRecommendations() ([]any, error) {
+	resp, err := a.fetchDetail()
+	if err != nil {
+		return nil, err
+	}
+	return convert.SliceAnyToInterface(resp.FailureRecommendations), nil
 }
 
 func (a *mqlAwsBedrockGuardrail) contentPolicy() (any, error) {
@@ -1536,6 +1640,9 @@ func (a *mqlAwsBedrock) getKnowledgeBases(conn *connection.AwsConnection) []*job
 					res = append(res, mqlKB)
 				}
 			}
+			res = filterByTags(ctx, conn.Filters.General, res, func(item any) (map[string]any, error) {
+				return item.(*mqlAwsBedrockKnowledgeBase).tags()
+			})
 			return jobpool.JobResult(res), nil
 		}
 		tasks = append(tasks, jobpool.NewJob(f))
@@ -1554,10 +1661,16 @@ type mqlAwsBedrockKnowledgeBaseInternal struct {
 // initAwsBedrockKnowledgeBase resolves a knowledge base from an id plus region,
 // or from its ARN, so an agent's attached knowledge bases resolve to populated
 // resources. Agent associations carry only the knowledge-base id, which is why
-// the id and region pair is the primary lookup.
+// the id and region pair is the primary lookup. A discovered
+// aws-bedrock-knowledgebase asset supplies the ARN instead.
 func initAwsBedrockKnowledgeBase(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
 	if len(args) > 2 {
 		return args, nil, nil
+	}
+	if len(args) == 0 {
+		if assetArn := getAssetIdentifier(runtime, connection.PlatformBedrockKnowledgebase); assetArn != "" {
+			args["arn"] = llx.StringData(assetArn)
+		}
 	}
 
 	var kbId, region string
@@ -1566,13 +1679,11 @@ func initAwsBedrockKnowledgeBase(runtime *plugin.Runtime, args map[string]*llx.R
 		region, _ = args["region"].Value.(string)
 	} else if args["arn"] != nil {
 		arnVal, _ := args["arn"].Value.(string)
-		parsed, err := arn.Parse(arnVal)
+		var err error
+		region, kbId, err = regionAndIdFromArn(arnVal, "bedrock", "knowledge-base")
 		if err != nil {
-			return nil, nil, fmt.Errorf("invalid bedrock knowledge base arn %q: %w", arnVal, err)
+			return nil, nil, err
 		}
-		region = parsed.Region
-		// resource is "knowledge-base/<id>"
-		_, kbId, _ = strings.Cut(parsed.Resource, "/")
 	} else {
 		return nil, nil, errors.New("arn, or id and region, required to fetch bedrock knowledge base")
 	}
@@ -1746,6 +1857,63 @@ func bedrockKnowledgeBaseMetadataConfigurations(cfgs []bedrockagenttypes.Metadat
 		})
 	}
 	return res
+}
+
+func (a *mqlAwsBedrockKnowledgeBase) userContextModeForRetrieval() (string, error) {
+	detail, err := a.fetchDetail()
+	if err != nil {
+		return "", err
+	}
+	if detail == nil || detail.KnowledgeBase == nil || detail.KnowledgeBase.UserContextModeForRetrieval == "" {
+		a.UserContextModeForRetrieval.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return string(detail.KnowledgeBase.UserContextModeForRetrieval), nil
+}
+
+func (a *mqlAwsBedrockKnowledgeBase) trustedIdentityProviderArns() ([]any, error) {
+	detail, err := a.fetchDetail()
+	if err != nil {
+		return nil, err
+	}
+	if detail == nil || detail.KnowledgeBase == nil {
+		return []any{}, nil
+	}
+	providers, _ := bedrockTrustedIdentitySourceArns(detail.KnowledgeBase.TrustedIdentitySources)
+	return providers, nil
+}
+
+func (a *mqlAwsBedrockKnowledgeBase) trustedIdentityStoreArns() ([]any, error) {
+	detail, err := a.fetchDetail()
+	if err != nil {
+		return nil, err
+	}
+	if detail == nil || detail.KnowledgeBase == nil {
+		return []any{}, nil
+	}
+	_, stores := bedrockTrustedIdentitySourceArns(detail.KnowledgeBase.TrustedIdentitySources)
+	return stores, nil
+}
+
+// bedrockTrustedIdentitySourceArns splits a knowledge base's trusted identity
+// sources into identity provider ARNs and identity store ARNs. Each source is
+// a union holding exactly one of the two; unknown members are skipped.
+func bedrockTrustedIdentitySourceArns(srcs []bedrockagenttypes.TrustedIdentitySource) (providers []any, stores []any) {
+	providers = []any{}
+	stores = []any{}
+	for _, src := range srcs {
+		switch v := src.(type) {
+		case *bedrockagenttypes.TrustedIdentitySourceMemberIdentityProviderArn:
+			if v.Value != "" {
+				providers = append(providers, v.Value)
+			}
+		case *bedrockagenttypes.TrustedIdentitySourceMemberIdentityStoreArn:
+			if v.Value != "" {
+				stores = append(stores, v.Value)
+			}
+		}
+	}
+	return providers, stores
 }
 
 func (a *mqlAwsBedrockKnowledgeBase) dataSources() ([]any, error) {
@@ -2429,11 +2597,10 @@ func (a *mqlAwsBedrockBatchInferenceJob) iamRole() (*mqlAwsIamRole, error) {
 }
 
 // bedrockResourcePolicyJSON fetches the resource-based policy document for a
-// Bedrock resource identified by its ARN. Bedrock returns an empty policy for
-// resources with no policy attached; access-denied is treated as "no policy"
-// so a scan without bedrock:GetResourcePolicy degrades gracefully. Shared by
-// the resourcePolicy() accessors on the cross-account-shareable resources.
-func bedrockResourcePolicyJSON(runtime *plugin.Runtime, region, arn string) (string, error) {
+// Bedrock resource identified by its ARN, as the answer of field. A resource
+// with no policy attached has an empty policy. A refused read is null or an
+// error, never an empty policy: the policy may well grant access.
+func bedrockResourcePolicyJSON(runtime *plugin.Runtime, region, arn string, field *plugin.TValue[string]) (string, error) {
 	conn := runtime.Connection.(*connection.AwsConnection)
 	svc := conn.Bedrock(region)
 	resp, err := svc.GetResourcePolicy(context.Background(), &bedrock.GetResourcePolicyInput{ResourceArn: &arn})
@@ -2443,8 +2610,11 @@ func bedrockResourcePolicyJSON(runtime *plugin.Runtime, region, arn string) (str
 		// profiles return ValidationException "operation is not recognized"),
 		// simply has no policy to report - degrade to empty rather than failing
 		// the whole collection.
-		if Is400AccessDeniedError(err) || isResourceNotFoundError(err) || isOperationNotSupportedError(err) {
+		if isResourceNotFoundError(err) || isOperationNotSupportedError(err) {
 			return "", nil
+		}
+		if Is400AccessDeniedError(err) {
+			return refusedRead(err, "bedrock:GetResourcePolicy", field)
 		}
 		return "", err
 	}
@@ -2452,7 +2622,7 @@ func bedrockResourcePolicyJSON(runtime *plugin.Runtime, region, arn string) (str
 }
 
 func (a *mqlAwsBedrockCustomModel) resourcePolicy() (string, error) {
-	return bedrockResourcePolicyJSON(a.MqlRuntime, a.Region.Data, a.ModelArn.Data)
+	return bedrockResourcePolicyJSON(a.MqlRuntime, a.Region.Data, a.ModelArn.Data, &a.ResourcePolicy)
 }
 
 func (a *mqlAwsBedrockCustomModel) policyStatements() ([]any, error) {
@@ -2460,83 +2630,88 @@ func (a *mqlAwsBedrockCustomModel) policyStatements() ([]any, error) {
 	if policy.Error != nil {
 		return nil, policy.Error
 	}
+	if policyUnread(policy) {
+		a.PolicyStatements.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
 	return newPolicyStatementResources(a.MqlRuntime, a.ModelArn.Data, policy.Data)
 }
 
 func (a *mqlAwsBedrockCustomModel) isPublic() (bool, error) {
-	return resourceIsPublic(a.GetPolicyStatements())
+	return resourceIsPublicOrUnknown(a.GetPolicyStatements(), &a.IsPublic)
 }
 
 // hasWildcardPolicy reports whether the policy grants a wildcard principal
 // access without a source-scoping condition. isPublic is its deprecated name.
 func (a *mqlAwsBedrockCustomModel) hasWildcardPolicy() (bool, error) {
-	return resourceIsPublic(a.GetPolicyStatements())
+	return resourceIsPublicOrUnknown(a.GetPolicyStatements(), &a.HasWildcardPolicy)
 }
 
+// externalAccountPrincipals lists the accounts other than the custom model's own
+// that the policy names as principals. It is null when policyStatements is,
+// which is the policy nobody was allowed to read.
+func (a *mqlAwsBedrockCustomModel) externalAccountPrincipals() ([]any, error) {
+	return resourceExternalAccountPrincipals(a.GetPolicyStatements(), &a.ExternalAccountPrincipals, a.ModelArn.Data)
+}
+
+// resourcePolicy is always empty: GetResourcePolicy accepts only custom
+// model, guardrail and knowledge base ARNs, so it is not called.
 func (a *mqlAwsBedrockImportedModel) resourcePolicy() (string, error) {
-	return bedrockResourcePolicyJSON(a.MqlRuntime, a.Region.Data, a.Arn.Data)
+	return "", nil
 }
 
+// policyStatements, isPublic and hasWildcardPolicy are always empty or
+// false for the same reason as resourcePolicy.
 func (a *mqlAwsBedrockImportedModel) policyStatements() ([]any, error) {
-	policy := a.GetResourcePolicy()
-	if policy.Error != nil {
-		return nil, policy.Error
-	}
-	return newPolicyStatementResources(a.MqlRuntime, a.Arn.Data, policy.Data)
+	return []any{}, nil
 }
 
 func (a *mqlAwsBedrockImportedModel) isPublic() (bool, error) {
-	return resourceIsPublic(a.GetPolicyStatements())
+	return false, nil
 }
 
-// hasWildcardPolicy reports whether the policy grants a wildcard principal
-// access without a source-scoping condition. isPublic is its deprecated name.
 func (a *mqlAwsBedrockImportedModel) hasWildcardPolicy() (bool, error) {
-	return resourceIsPublic(a.GetPolicyStatements())
+	return false, nil
 }
 
+// resourcePolicy is always empty: GetResourcePolicy accepts only custom
+// model, guardrail and knowledge base ARNs, so it is not called.
 func (a *mqlAwsBedrockEvaluationJob) resourcePolicy() (string, error) {
-	return bedrockResourcePolicyJSON(a.MqlRuntime, a.Region.Data, a.JobArn.Data)
+	return "", nil
 }
 
+// policyStatements, isPublic and hasWildcardPolicy are always empty or
+// false for the same reason as resourcePolicy.
 func (a *mqlAwsBedrockEvaluationJob) policyStatements() ([]any, error) {
-	policy := a.GetResourcePolicy()
-	if policy.Error != nil {
-		return nil, policy.Error
-	}
-	return newPolicyStatementResources(a.MqlRuntime, a.JobArn.Data, policy.Data)
+	return []any{}, nil
 }
 
 func (a *mqlAwsBedrockEvaluationJob) isPublic() (bool, error) {
-	return resourceIsPublic(a.GetPolicyStatements())
+	return false, nil
 }
 
-// hasWildcardPolicy reports whether the policy grants a wildcard principal
-// access without a source-scoping condition. isPublic is its deprecated name.
 func (a *mqlAwsBedrockEvaluationJob) hasWildcardPolicy() (bool, error) {
-	return resourceIsPublic(a.GetPolicyStatements())
+	return false, nil
 }
 
+// resourcePolicy is always empty: GetResourcePolicy accepts only custom
+// model, guardrail and knowledge base ARNs, so it is not called.
 func (a *mqlAwsBedrockInferenceProfile) resourcePolicy() (string, error) {
-	return bedrockResourcePolicyJSON(a.MqlRuntime, a.Region.Data, a.Arn.Data)
+	return "", nil
 }
 
+// policyStatements, isPublic and hasWildcardPolicy are always empty or
+// false for the same reason as resourcePolicy.
 func (a *mqlAwsBedrockInferenceProfile) policyStatements() ([]any, error) {
-	policy := a.GetResourcePolicy()
-	if policy.Error != nil {
-		return nil, policy.Error
-	}
-	return newPolicyStatementResources(a.MqlRuntime, a.Arn.Data, policy.Data)
+	return []any{}, nil
 }
 
 func (a *mqlAwsBedrockInferenceProfile) isPublic() (bool, error) {
-	return resourceIsPublic(a.GetPolicyStatements())
+	return false, nil
 }
 
-// hasWildcardPolicy reports whether the policy grants a wildcard principal
-// access without a source-scoping condition. isPublic is its deprecated name.
 func (a *mqlAwsBedrockInferenceProfile) hasWildcardPolicy() (bool, error) {
-	return resourceIsPublic(a.GetPolicyStatements())
+	return false, nil
 }
 
 type mqlAwsBedrockProvisionedModelThroughputInternal struct {

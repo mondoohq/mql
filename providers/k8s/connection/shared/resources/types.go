@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -20,7 +20,7 @@ func UnstructuredListToObjectList(list []unstructured.Unstructured) []runtime.Ob
 // recognizes it. If the object is not registered in the schema it will remain unstructured.
 func ConvertToK8sObject(r unstructured.Unstructured) runtime.Object {
 	// Get a struct with the correct type of object
-	obj, err := ClientSchema().New(r.GroupVersionKind())
+	obj, err := clientScheme().New(r.GroupVersionKind())
 	if err != nil {
 		return &r
 	}

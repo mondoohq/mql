@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package users
@@ -12,7 +12,9 @@ import (
 	"time"
 
 	"github.com/rs/zerolog/log"
+	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers/os/connection/shared"
+	"go.mondoo.com/mql/providers/os/resources/masterpasswd"
 	"go.mondoo.com/mql/providers/os/resources/shadow"
 )
 
@@ -100,11 +102,64 @@ func (s *UnixUserManager) List() ([]*User, error) {
 			return nil, err
 		}
 	}
-	s.setEnabledFromShadow(users, time.Now())
+	if s.isBSD() {
+		s.setEnabledFromMasterPasswd(users, time.Now())
+	} else {
+		s.setEnabledFromShadow(users, time.Now())
+	}
 	return users, nil
 }
 
-const etcShadowPath = "/etc/shadow"
+const (
+	etcShadowPath       = "/etc/shadow"
+	etcMasterPasswdPath = "/etc/master.passwd"
+)
+
+// isBSD reports whether accounts are in /etc/master.passwd. macOS is in the bsd
+// family too, but ResolveManager gives it OSXUserManager.
+func (s *UnixUserManager) isBSD() bool {
+	asset := s.conn.Asset()
+	return asset != nil && asset.Platform != nil && asset.Platform.IsFamily(inventory.FAMILY_BSD)
+}
+
+// setEnabledFromMasterPasswd derives each user's Enabled state from
+// /etc/master.passwd, where the BSDs keep what Linux has in /etc/shadow. As
+// there, a file that cannot be read, or that has no entry for a user, leaves
+// the state unknown.
+func (s *UnixUserManager) setEnabledFromMasterPasswd(users []*User, now time.Time) {
+	entries, err := s.readMasterPasswd()
+	if err != nil {
+		log.Debug().Err(err).Msg("cannot read /etc/master.passwd, user enabled state is unknown")
+	}
+	enabled := make(map[string]bool, len(entries))
+	for _, e := range entries {
+		if _, ok := enabled[e.User]; !ok {
+			enabled[e.User] = masterPasswdAccountEnabled(e, now)
+		}
+	}
+	applyEnabled(users, enabled, err)
+}
+
+func (s *UnixUserManager) readMasterPasswd() ([]masterpasswd.Entry, error) {
+	f, err := s.conn.FileSystem().Open(etcMasterPasswdPath)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	entries, _, err := masterpasswd.Parse(f)
+	return entries, err
+}
+
+// masterPasswdAccountEnabled is ShadowAccountEnabled for an entry of
+// master.passwd: a password field starting with '*', which `pw lock` puts
+// there as "*LOCKED*", or with '!' is locked, and the account expires at a
+// time and not on a day.
+func masterPasswdAccountEnabled(e masterpasswd.Entry, now time.Time) bool {
+	if e.Password != "" && !e.HasPassword() {
+		return false
+	}
+	return e.Expire == nil || now.Before(*e.Expire)
+}
 
 // setEnabledFromShadow derives each user's Enabled state from /etc/shadow.
 // When the file cannot be read (non-root scan, no /etc/shadow on this
@@ -115,7 +170,16 @@ func (s *UnixUserManager) setEnabledFromShadow(users []*User, now time.Time) {
 	if err != nil {
 		log.Debug().Err(err).Msg("cannot read /etc/shadow, user enabled state is unknown")
 	}
-	ApplyShadowEnabled(users, entries, now)
+	ApplyShadowEnabled(users, entries, err, now, s.zeroExpiryIsExpired())
+}
+
+// zeroExpiryIsExpired reports whether an expire field of 0 in /etc/shadow
+// means the account expired on 1970-01-01. Linux-PAM's pam_unix and OpenSSH
+// treat it so (`chage -E 0` is how an account is expired at once); illumos
+// and Solaris pam_unix_account treat 0 as no expiry.
+func (s *UnixUserManager) zeroExpiryIsExpired() bool {
+	asset := s.conn.Asset()
+	return asset != nil && asset.Platform != nil && asset.Platform.IsFamily("linux")
 }
 
 func (s *UnixUserManager) readShadow() ([]shadow.ShadowEntry, error) {
@@ -129,38 +193,46 @@ func (s *UnixUserManager) readShadow() ([]shadow.ShadowEntry, error) {
 
 // ApplyShadowEnabled sets Enabled on every user that has a shadow entry and
 // marks every other user's state as unknown. A nil entries slice (shadow not
-// readable) marks all users unknown.
-func ApplyShadowEnabled(users []*User, entries []shadow.ShadowEntry, now time.Time) {
-	byName := make(map[string]shadow.ShadowEntry, len(entries))
+// readable) marks all users unknown, and readErr, why the read failed, is kept
+// on each of them. zeroExpiryIsExpired is passed on to ShadowAccountEnabled.
+func ApplyShadowEnabled(users []*User, entries []shadow.ShadowEntry, readErr error, now time.Time, zeroExpiryIsExpired bool) {
+	enabled := make(map[string]bool, len(entries))
 	for _, e := range entries {
-		if _, ok := byName[e.User]; !ok {
-			byName[e.User] = e
+		if _, ok := enabled[e.User]; !ok {
+			enabled[e.User] = ShadowAccountEnabled(e, now, zeroExpiryIsExpired)
 		}
 	}
+	applyEnabled(users, enabled, readErr)
+}
+
+// applyEnabled sets the state of every user in enabled, and marks the others
+// as unknown because of readErr.
+func applyEnabled(users []*User, enabled map[string]bool, readErr error) {
 	for _, u := range users {
-		e, ok := byName[u.Name]
+		state, ok := enabled[u.Name]
+		u.Enabled = state
+		u.EnabledUnknown = !ok
+		u.EnabledErr = nil
 		if !ok {
-			u.Enabled = false
-			u.EnabledUnknown = true
-			continue
+			u.EnabledErr = readErr
 		}
-		u.Enabled = ShadowAccountEnabled(e, now)
-		u.EnabledUnknown = false
 	}
 }
 
 // ShadowAccountEnabled reports whether a shadow entry describes an account
-// that is neither locked nor expired, matching `passwd -S` and shadow-utils:
-// a password field starting with '!' or '*' is locked (status L), and an
-// account whose expiry date (days since 1970-01-01) is set, positive, and on
-// or before today has expired.
-func ShadowAccountEnabled(e shadow.ShadowEntry, now time.Time) bool {
+// that is neither locked nor expired. A password field starting with '!' or
+// '*' is locked (`passwd -S` status L). An account whose expiry date (days
+// since 1970-01-01) is on or before today has expired. An empty field means
+// no expiry. A field of 0 is expired on 1970-01-01 when zeroExpiryIsExpired
+// is set (Linux-PAM pam_unix and OpenSSH: `sp_expire >= 0 && today >=
+// sp_expire`, so `chage -E 0` blocks every login), and no expiry otherwise.
+func ShadowAccountEnabled(e shadow.ShadowEntry, now time.Time, zeroExpiryIsExpired bool) bool {
 	if strings.HasPrefix(e.Password, "!") || strings.HasPrefix(e.Password, "*") {
 		return false
 	}
 	if e.ExpiryDates != "" {
 		expire, err := strconv.ParseInt(e.ExpiryDates, 10, 64)
-		if err == nil && expire > 0 {
+		if err == nil && (expire > 0 || (expire == 0 && zeroExpiryIsExpired)) {
 			today := now.UTC().Unix() / 86400
 			if today >= expire {
 				return false

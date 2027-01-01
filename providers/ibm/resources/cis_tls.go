@@ -1,10 +1,9 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
 
 import (
-	"errors"
 	"strconv"
 	"time"
 
@@ -59,13 +58,102 @@ func (r *mqlIbmCisZone) authenticatedOriginPulls() (string, error) {
 	return setting(&r.AuthenticatedOriginPulls, v, err)
 }
 
-func (r *mqlIbmCisZone) dnssecStatus() (string, error) {
-	svc, err := r.settings()
+type cisDnssecSetting = zonessettingsv1.ZonesDnssecRespResult
+
+// dnssec reads the zone's DNSSEC setting once for all its fields; nil when
+// the API answers without one.
+func (r *mqlIbmCisZone) dnssec() (*cisDnssecSetting, error) {
+	v, err := conn(r.MqlRuntime).Memo("cis/dnssec/"+r.cacheInstanceCRN+"/"+r.Id.Data, func() (any, error) {
+		svc, err := r.settings()
+		if err != nil {
+			return nil, err
+		}
+		return cisDnssec(svc)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return v.(*cisDnssecSetting), nil
+}
+
+// dnssecValue reads one value of a DNSSEC setting; false when there is no
+// setting or the API does not return the value.
+func dnssecValue[T any](d *cisDnssecSetting, get func(*cisDnssecSetting) *T) (T, bool) {
+	var zero T
+	if d == nil {
+		return zero, false
+	}
+	v := get(d)
+	if v == nil {
+		return zero, false
+	}
+	return *v, true
+}
+
+// dnssecString reads one string of the DNSSEC setting; null when the API
+// does not return it or returns it empty.
+func (r *mqlIbmCisZone) dnssecString(field *plugin.TValue[string], get func(*cisDnssecSetting) *string) (string, error) {
+	d, err := r.dnssec()
 	if err != nil {
 		return "", err
 	}
-	v, err := cisDnssecStatus(svc)
-	return setting(&r.DnssecStatus, v, err)
+	v, ok := dnssecValue(d, get)
+	if !ok || v == "" {
+		nullResource(field)
+		return "", nil
+	}
+	return v, nil
+}
+
+// dnssecInt reads one number of the DNSSEC setting; null when the API does
+// not return it.
+func (r *mqlIbmCisZone) dnssecInt(field *plugin.TValue[int64], get func(*cisDnssecSetting) *int64) (int64, error) {
+	d, err := r.dnssec()
+	if err != nil {
+		return 0, err
+	}
+	v, ok := dnssecValue(d, get)
+	if !ok {
+		nullResource(field)
+		return 0, nil
+	}
+	return v, nil
+}
+
+func (r *mqlIbmCisZone) dnssecStatus() (string, error) {
+	return r.dnssecString(&r.DnssecStatus, func(d *cisDnssecSetting) *string { return d.Status })
+}
+
+func (r *mqlIbmCisZone) dnssecAlgorithm() (string, error) {
+	return r.dnssecString(&r.DnssecAlgorithm, func(d *cisDnssecSetting) *string { return d.Algorithm })
+}
+
+func (r *mqlIbmCisZone) dnssecKeyType() (string, error) {
+	return r.dnssecString(&r.DnssecKeyType, func(d *cisDnssecSetting) *string { return d.KeyType })
+}
+
+func (r *mqlIbmCisZone) dnssecDigestType() (string, error) {
+	return r.dnssecString(&r.DnssecDigestType, func(d *cisDnssecSetting) *string { return d.DigestType })
+}
+
+func (r *mqlIbmCisZone) dnssecDigestAlgorithm() (string, error) {
+	return r.dnssecString(&r.DnssecDigestAlgorithm, func(d *cisDnssecSetting) *string { return d.DigestAlgorithm })
+}
+
+func (r *mqlIbmCisZone) dnssecDs() (string, error) {
+	return r.dnssecString(&r.DnssecDs, func(d *cisDnssecSetting) *string { return d.Ds })
+}
+
+func (r *mqlIbmCisZone) dnssecPublicKey() (string, error) {
+	return r.dnssecString(&r.DnssecPublicKey, func(d *cisDnssecSetting) *string { return d.PublicKey })
+}
+
+func (r *mqlIbmCisZone) dnssecFlags() (int64, error) {
+	return r.dnssecInt(&r.DnssecFlags, func(d *cisDnssecSetting) *int64 { return d.Flags })
+}
+
+func (r *mqlIbmCisZone) dnssecKeyTag() (int64, error) {
+	return r.dnssecInt(&r.DnssecKeyTag, func(d *cisDnssecSetting) *int64 { return d.KeyTag })
 }
 
 type cisHstsSetting = zonessettingsv1.SecurityHeaderRespResultValueStrictTransportSecurity
@@ -172,15 +260,12 @@ func cisTlsClientAuth(svc *zonessettingsv1.ZonesSettingsV1) (string, error) {
 	return derefStr(res.Result.Value), nil
 }
 
-func cisDnssecStatus(svc *zonessettingsv1.ZonesSettingsV1) (string, error) {
+func cisDnssec(svc *zonessettingsv1.ZonesSettingsV1) (*cisDnssecSetting, error) {
 	res, resp, err := svc.GetZoneDnssec(&zonessettingsv1.GetZoneDnssecOptions{})
 	if err != nil {
-		return "", classifyError(withStatus(err, resp), "internet-svcs.security.read")
+		return nil, classifyError(withStatus(err, resp), "internet-svcs.security.read")
 	}
-	if res.Result == nil {
-		return "", nil
-	}
-	return derefStr(res.Result.Status), nil
+	return res.Result, nil
 }
 
 func cisHsts(svc *zonessettingsv1.ZonesSettingsV1) (*cisHstsSetting, error) {
@@ -233,6 +318,17 @@ type cisOriginCertificate struct {
 	Hostnames   []string `json:"hostnames"`
 	ExpiresOn   string   `json:"expires_on"`
 	RequestType string   `json:"request_type"`
+}
+
+// cisOriginPullCertificate is a client certificate the edge presents to
+// origin servers for zone-wide authenticated origin pulls.
+type cisOriginPullCertificate struct {
+	ID          string `json:"id"`
+	Certificate string `json:"certificate"`
+	Issuer      string `json:"issuer"`
+	Signature   string `json:"signature"`
+	Status      string `json:"status"`
+	ExpiresOn   string `json:"expires_on"`
 }
 
 // cisCertificate is one ibm.cis.certificate.
@@ -318,6 +414,28 @@ func originCertificates(certs []cisOriginCertificate) []cisCertificate {
 	return out
 }
 
+func originPullCertificates(certs []cisOriginPullCertificate) []cisCertificate {
+	out := make([]cisCertificate, 0, len(certs))
+	for _, c := range certs {
+		out = append(out, cisCertificate{
+			ID: c.ID, Kind: "originPull", Status: c.Status, Issuer: c.Issuer,
+			Signature: c.Signature, ExpiresOn: c.ExpiresOn, PEM: c.Certificate,
+		})
+	}
+	return out
+}
+
+// listCisOriginPullCertificates reads the zone-wide authenticated origin pull
+// certificates. The API returns them in one response, without paging.
+func listCisOriginPullCertificates(svc *sslcertificateapiv1.SslCertificateApiV1) ([]cisCertificate, error) {
+	params := map[string]string{"crn": derefStr(svc.Crn), "zone_identifier": derefStr(svc.ZoneIdentifier)}
+	var res cisCertPage[cisOriginPullCertificate]
+	if err := getJSONQuery(svc.Service, "/v1/{crn}/zones/{zone_identifier}/origin_tls_client_auth", params, nil, &res); err != nil {
+		return nil, classifyError(err, "internet-svcs.security.read")
+	}
+	return originPullCertificates(res.Result), nil
+}
+
 // listCisCertificates reads the edge, custom, and origin certificates of a
 // zone.
 func listCisCertificates(svc *sslcertificateapiv1.SslCertificateApiV1) ([]cisCertificate, error) {
@@ -369,11 +487,19 @@ type mqlIbmCisCertificateInternal struct {
 }
 
 func (r *mqlIbmCisZone) certificates() ([]any, error) {
+	return r.certificateResources(listCisCertificates)
+}
+
+func (r *mqlIbmCisZone) originPullCertificates() ([]any, error) {
+	return r.certificateResources(listCisOriginPullCertificates)
+}
+
+func (r *mqlIbmCisZone) certificateResources(list func(*sslcertificateapiv1.SslCertificateApiV1) ([]cisCertificate, error)) ([]any, error) {
 	svc, err := conn(r.MqlRuntime).CisSsl(r.cacheInstanceCRN, r.Id.Data)
 	if err != nil {
 		return nil, err
 	}
-	certs, err := listCisCertificates(svc)
+	certs, err := list(svc)
 	if err != nil {
 		return nil, err
 	}
@@ -389,31 +515,8 @@ func (r *mqlIbmCisZone) certificates() ([]any, error) {
 	return out, nil
 }
 
-// certificate parses an origin certificate's PEM; null for a certificate the
-// API returns without one.
+// certificate parses an origin or origin pull certificate's PEM; null for a
+// certificate the API returns without one.
 func (r *mqlIbmCisCertificate) certificate() (plugin.Resource, error) {
-	if r.cachePEM == "" {
-		nullResource(&r.Certificate)
-		return nil, nil
-	}
-	certs, err := r.MqlRuntime.CreateSharedResource("certificates", map[string]*llx.RawData{
-		"pem": llx.StringData(r.cachePEM),
-	})
-	if err != nil {
-		return nil, err
-	}
-	list, err := r.MqlRuntime.GetSharedData("certificates", certs.MqlID(), "list")
-	if err != nil {
-		return nil, err
-	}
-	items, ok := list.Value.([]any)
-	if !ok || len(items) == 0 {
-		nullResource(&r.Certificate)
-		return nil, nil
-	}
-	res, ok := items[0].(plugin.Resource)
-	if !ok {
-		return nil, errors.New("unexpected certificate data type")
-	}
-	return res, nil
+	return parsedCertificate(r.MqlRuntime, r.cachePEM, &r.Certificate)
 }

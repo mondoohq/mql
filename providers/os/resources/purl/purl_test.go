@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package purl_test
@@ -345,6 +345,18 @@ func TestPackageURLString(t *testing.T) {
 		}
 		p := purl.NewPackageURL(platform, purl.TypeRPM, "testpkg", "1.0.0")
 		expected := "pkg:rpm/opensuse/testpkg@1.0.0?arch=x86_64&distro=opensuse-microos-20260822"
+		assert.Equal(t, expected, p.String())
+	})
+
+	t.Run("openSUSE Leap Micro package", func(t *testing.T) {
+		platform := &inventory.Platform{
+			Name:    "opensuse-leap-micro",
+			Arch:    "aarch64",
+			Version: "6.1",
+			Labels:  map[string]string{detector.LabelDistroID: "opensuse-leap-micro"},
+		}
+		p := purl.NewPackageURL(platform, purl.TypeRPM, "testpkg", "1.0.0")
+		expected := "pkg:rpm/opensuse/testpkg@1.0.0?arch=aarch64&distro=opensuse-leap-micro-6.1"
 		assert.Equal(t, expected, p.String())
 	})
 

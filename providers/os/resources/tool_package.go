@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -20,6 +20,7 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/core/resources/versions/semver"
 	"go.mondoo.com/mql/providers/os/connection/shared"
+	"go.mondoo.com/mql/providers/os/fsutil"
 	"go.mondoo.com/mql/providers/os/resources/packages"
 	"go.mondoo.com/mql/providers/os/resources/purl"
 )
@@ -113,7 +114,7 @@ type toolPackageSpec struct {
 	homeBinaries []string
 	// npmPackage is the tool's npm package name ("@google/gemini-cli"). When the
 	// tool is installed with `npm install -g`, its package.json under a global
-	// npm prefix carries the version. It is read before inferVersion runs the
+	// or per-user npm prefix carries the version. It is read before inferVersion runs the
 	// binary, so the version is known even when `--version` fails or the scan's
 	// PATH misses the binary.
 	npmPackage string
@@ -325,7 +326,7 @@ func resolveToolPackage(runtime *plugin.Runtime, configPath string, spec toolPac
 		installed = findHomeBinary(connectionAfs(runtime), dirs, spec.homeBinaries) != ""
 	}
 	if (installed || configFound) && version == "" && spec.npmPackage != "" {
-		if v := npmGlobalVersion(connectionAfs(runtime), spec.npmPackage); v != "" {
+		if v := npmGlobalVersion(connectionAfs(runtime), isWindowsAsset(runtime.Connection.(shared.Connection)), spec.npmPackage); v != "" {
 			version = v
 			installed = true
 		}
@@ -346,9 +347,16 @@ func resolveToolPackage(runtime *plugin.Runtime, configPath string, spec toolPac
 		}
 	}
 
-	// synthetic id; distinct from the real "format://name/version/arch" scheme
-	// and hidden (no `id` field on package).
-	return newSyntheticPackage(runtime, "tool://"+spec.packageName, spec.packageName, version, spec.vendor, "", installed)
+	return newSyntheticPackage(runtime, syntheticToolPackageID(spec, configPath), spec.packageName, version, spec.vendor, "", installed)
+}
+
+// syntheticToolPackageID is the id of a tool's abstract package: distinct from
+// the real "format://name/version/arch" scheme and hidden (no `id` field on
+// package). installed and version come from configPath, so the id carries it:
+// one query can hold one instance per user, and a shared id would report the
+// first user's answer for all of them.
+func syntheticToolPackageID(spec toolPackageSpec, configPath string) string {
+	return "tool://" + spec.packageName + "/" + configPath
 }
 
 // newSyntheticPackage creates an abstract package resource (origin "unknown", no
@@ -535,21 +543,64 @@ func versionedPackageMatch(byName map[string]*mqlPackage, name string) *mqlPacka
 	return nil
 }
 
+// userNpmPrefixes are the places under a home directory where npm, pnpm, bun
+// and the Node version managers put global packages, beyond those in
+// unixNpmPaths. "{pkg}" is the package name: Volta keeps one tree per package.
+// They are searched for the AI tools only, so npm.packages does not change.
+var userNpmPrefixes = []string{
+	".npm-global/lib",
+	".npm-packages/lib",
+	".local/lib",
+	".volta/tools/image/packages/{pkg}/lib",
+	".local/share/fnm/node-versions/*/installation/lib",
+	".fnm/node-versions/*/installation/lib",
+	".local/share/mise/installs/node/*/lib",
+	".asdf/installs/nodejs/*/lib",
+	".local/share/pnpm/global/*/node_modules",
+	".bun/install/global/node_modules",
+}
+
+// userNpmSearchPaths expands userNpmPrefixes for root and every home under
+// /home, and adds Homebrew's prefix on Linux. /home is listed once, not once
+// per prefix.
+func userNpmSearchPaths(fs afero.Fs, pkgName string) []string {
+	homes, err := fsutil.Glob(fs, "/home/*")
+	if err != nil {
+		homes = nil
+	}
+	paths := []string{"/home/linuxbrew/.linuxbrew/lib"}
+	for _, home := range append(homes, "/root") {
+		if home == "/home/linuxbrew" {
+			continue // Homebrew's prefix, added above, not a user's home
+		}
+		for _, prefix := range userNpmPrefixes {
+			paths = append(paths, home+"/"+strings.ReplaceAll(prefix, "{pkg}", pkgName))
+		}
+	}
+	return paths
+}
+
 // npmGlobalVersion returns the highest version of the npm package pkgName
-// installed under any of the global npm locations in defaultNpmPaths, read
-// from its package.json without running anything. Empty when none is found.
+// installed under any of the asset's global npm locations (npmSearchPaths) or,
+// on Unix, per-user ones (userNpmSearchPaths), read from its package.json
+// without running anything. Empty when none is found.
 //
 // ponytail: the highest across every user's npm prefix, not only the one in
 // the home that owns the tool's configPath; scope it per home if users on one
 // machine running different versions turns out to matter.
-func npmGlobalVersion(afs *afero.Afero, pkgName string) string {
+func npmGlobalVersion(afs *afero.Afero, windows bool, pkgName string) string {
 	version := ""
-	for _, prefix := range defaultNpmPaths {
-		modules := filepath.Join(prefix, "node_modules")
+	prefixes := npmSearchPaths(windows)
+	if !windows {
+		prefixes = slices.Concat(prefixes, userNpmSearchPaths(afs.Fs, pkgName))
+	}
+	for _, prefix := range prefixes {
+		modules := prefix + "/node_modules"
 		if isNodeModuleRootPath(prefix) {
 			modules = prefix
 		}
-		matches, err := afero.Glob(afs.Fs, filepath.Join(modules, filepath.FromSlash(pkgName), "package.json"))
+		// fsutil.Glob splits a Windows pattern on / as well as \
+		matches, err := fsutil.Glob(afs.Fs, modules+"/"+pkgName+"/package.json")
 		if err != nil {
 			continue
 		}
@@ -654,8 +705,10 @@ func configStatError(err error) error {
 // of each home (vsCodeEditors), and returns the highest installed version.
 // Matching reads each candidate's package.json, since the directory name is
 // only "<id>-<version>" by convention and its case differs between editors.
-// Ids compare case-insensitively, as the marketplace does. ok is true when an
-// extension is found, even if its package.json carries no version.
+// Ids compare case-insensitively, as the marketplace does. Directories VS Code
+// lists as obsolete are versions it has uninstalled or replaced, so they are
+// skipped: a downgrade leaves the newer version behind until VS Code restarts.
+// ok is true when an extension is found, even if its package.json carries no version.
 func findVSCodeExtension(afs *afero.Afero, homes []string, ids []string) (version string, ok bool, err error) {
 	want := make(map[string]struct{}, len(ids))
 	for _, id := range ids {
@@ -671,8 +724,9 @@ func findVSCodeExtension(afs *afero.Afero, homes []string, ids []string) (versio
 				}
 				return "", false, fmt.Errorf("cannot inspect VS Code extension directory %s: %w", extensionsDir, err)
 			}
+			obsolete := readVSCodeObsolete(afs, filepath.Join(extensionsDir, vscodeObsoleteFile))
 			for _, entry := range entries {
-				if !entry.IsDir() || !hasExtensionIDPrefix(entry.Name(), want) {
+				if !entry.IsDir() || !hasExtensionIDPrefix(entry.Name(), want) || skipVSCodeExtensionDir(entry.Name(), obsolete) {
 					continue
 				}
 				pkg, err := readVSCodePackageJSON(afs, filepath.Join(extensionsDir, entry.Name(), "package.json"))
@@ -753,23 +807,34 @@ func versionCommand(binary string) string {
 // keep the first token MQL's semver parser recognizes. Best-effort: unknown when
 // the binary is absent or the output carries no recognizable version.
 //
-// The ChatGPT macOS app ships its own Codex, which is not on the PATH. When the
-// probe finds nothing, the version is read from that copy's codex-package.json.
+// A binary in a user's own directory is never run. When the probe finds
+// nothing, the version is read from the codex-package.json of the standalone
+// installer under configPath, or of the Codex bundled in the ChatGPT macOS app,
+// and last from the newest session, which names the version that was used and
+// so can lag behind the installed one.
 func inferCodexVersion(runtime *plugin.Runtime, configPath string) (string, error) {
 	if v := commandSemver(runtime, toolVersionCommand(runtime, "codex")); v != "" {
 		return v, nil
 	}
-	return chatGPTCodexVersion(connectionAfs(runtime)), nil
+	afs := connectionAfs(runtime)
+	standalone := filepath.Join(configPath, "packages", "standalone", "current", "codex-package.json")
+	if v := codexPackageVersion(afs, standalone); v != "" {
+		return v, nil
+	}
+	if v := codexPackageVersion(afs, chatGPTCodexPackageFile); v != "" {
+		return v, nil
+	}
+	return codexSessionVersion(afs, configPath), nil
 }
 
 // chatGPTCodexPackageFile describes the Codex bundled in the ChatGPT macOS app.
 const chatGPTCodexPackageFile = "/Applications/ChatGPT.app/Contents/Resources/codex-cli/codex-package.json"
 
-// chatGPTCodexVersion returns the "version" of the Codex bundled in the ChatGPT
-// macOS app, or "" when the app or the file is absent or the value is not a
-// version. The file is read, never executed.
-func chatGPTCodexVersion(afs *afero.Afero) string {
-	data, err := afs.ReadFile(chatGPTCodexPackageFile)
+// codexPackageVersion returns the "version" of a codex-package.json, or "" when
+// the file is absent or the value is not a version. The file is read, never
+// executed.
+func codexPackageVersion(afs *afero.Afero, path string) string {
+	data, err := afs.ReadFile(path)
 	if err != nil {
 		return ""
 	}

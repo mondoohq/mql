@@ -1,0 +1,26 @@
+{
+  "ID": "web", "Name": "web", "Namespace": "prod", "Type": "service", "Version": 3, "NodePool": "prod",
+  "TaskGroups": [
+    {
+      "Name": "frontend", "Count": 3,
+      "Networks": [{"Mode": "bridge", "DynamicPorts": [{"Label": "http", "To": 8080}]}],
+      "Volumes": {
+        "certs": {"Name": "certs", "Type": "host", "Source": "tls-certs", "ReadOnly": true},
+        "data": {"Name": "data", "Type": "csi", "Source": "web-data", "ReadOnly": false,
+                 "AccessMode": "single-node-writer", "AttachmentMode": "file-system", "PerAlloc": true}
+      },
+      "Meta": {"tier": "edge"},
+      "Tasks": [
+        {"Name": "nginx", "Driver": "docker", "User": "",
+         "Config": {"image": "nginx:1.27", "ports": ["http"], "privileged": true, "network_mode": "host",
+                    "cap_add": ["NET_ADMIN"], "volumes": ["/var/run/docker.sock:/var/run/docker.sock"],
+                    "auth": {"username": "deploy", "password": "PLACEHOLDER-REGISTRY-PASSWORD"}},
+         "Env": {"API_KEY": "PLACEHOLDER-ENV-SECRET"},
+         "VolumeMounts": [{"Volume": "certs", "Destination": "/etc/nginx/certs", "ReadOnly": true, "PropagationMode": "private"}],
+         "Meta": {"role": "proxy"}},
+        {"Name": "app", "Driver": "docker", "User": "1000",
+         "Config": {"image": "example/app:2.1"}}
+      ]
+    }
+  ]
+}

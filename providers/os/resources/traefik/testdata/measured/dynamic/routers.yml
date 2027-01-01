@@ -1,0 +1,71 @@
+http:
+  routers:
+    shopRouter:
+      rule: "Host(`shop.example.com`)"
+      service: shop
+      middlewares: [auth, allowlist]
+      tls:
+        options: legacy
+    dashboard:
+      rule: "Host(`traefik.example.com`)"
+      entryPoints: [webSecure]
+      service: api@internal
+      middlewares: [auth]
+      tls:
+        certResolver: le
+    plain:
+      rule: "PathPrefix(`/plain`)"
+      entryPoints: [web]
+      service: weighted
+      priority: 10
+  services:
+    shop:
+      loadBalancer:
+        passHostHeader: false
+        servers:
+          - url: "https://10.0.0.5:8443"
+          - url: "http://10.0.0.6:8080"
+        serversTransport: insecureTransport
+        healthCheck:
+          path: /health
+        sticky:
+          cookie:
+            name: srv
+            secure: true
+            httpOnly: true
+            sameSite: strict
+    weighted:
+      weighted:
+        services:
+          - name: shop
+            weight: 3
+          - name: legacy@docker
+            weight: 1
+  serversTransports:
+    insecureTransport:
+      insecureSkipVerify: true
+      serverName: shop.internal
+      rootCAs:
+        - /etc/traefik/certs/ca.pem
+tcp:
+  routers:
+    pg:
+      rule: "HostSNI(`*`)"
+      entryPoints: [postgres]
+      service: pg
+      tls:
+        passthrough: true
+  services:
+    pg:
+      loadBalancer:
+        servers:
+          - address: "10.0.0.7:5432"
+udp:
+  routers:
+    dnsRouter:
+      service: dnsService
+  services:
+    dnsService:
+      loadBalancer:
+        servers:
+          - address: "10.0.0.8:53"

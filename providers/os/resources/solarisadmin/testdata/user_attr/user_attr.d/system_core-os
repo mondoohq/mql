@@ -1,0 +1,23 @@
+#
+# Copyright (c) 1999, 2021, Oracle and/or its affiliates.
+#
+# Core system account user attributes. See user_attr(5)
+#
+# DO NOT MODIFY THIS FILE any changes will be lost on pkg update.
+# 
+
+root::::auths=solaris.*;profiles=All;audit_flags=lo\:no;lock_after_retries=no;\
+min_label=admin_low;clearance=admin_high
+
+adm::RO::profiles=Legacy Accounting Management,Log Management
+
+dladm::RO::auths=solaris.smf.manage.wpa,solaris.smf.modify,solaris.network.lldp,solaris.network.evb
+
+daemon::RO::auths=solaris.smf.manage.ilb,solaris.smf.modify.application
+
+netadm::RO::project=default;\
+profiles=Network Autoconf Admin,Network Management,Service Management,\
+InfiniBand Management,dhcp-eventhook
+
+netcfg::RO::project=default;profiles=Network Autoconf User;\
+auths=solaris.network.autoconf.write

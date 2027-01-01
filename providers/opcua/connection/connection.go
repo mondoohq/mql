@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package connection
@@ -7,6 +7,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
+	"time"
 
 	"github.com/gopcua/opcua"
 	"github.com/gopcua/opcua/ua"
@@ -25,14 +27,17 @@ const (
 	OptionSecurityMode   = "security-mode"
 	OptionCertFile       = "cert-file"
 	OptionKeyFile        = "key-file"
+	// OptionForceNonce sends a non-empty ClientNonce under SecurityPolicy None.
+	OptionForceNonce = "force-nonce"
 )
 
 type OpcuaConnection struct {
 	plugin.Connection
-	Conf     *inventory.Config
-	asset    *inventory.Asset
-	client   *opcua.Client
-	endpoint string
+	Conf      *inventory.Config
+	asset     *inventory.Asset
+	client    *opcua.Client
+	endpoint  string
+	endpoints []*ua.EndpointDescription
 }
 
 // clientOptions holds everything needed to open a session, gathered from the
@@ -45,6 +50,19 @@ type clientOptions struct {
 	keyFile        string
 	username       string
 	password       string
+	// forceNonce sends a random ClientNonce when opening a secure channel
+	// under SecurityPolicy None, where the nonce is null by default. Some
+	// servers close the connection on a null nonce.
+	forceNonce bool
+}
+
+// channelOptions returns the secure channel options every connection to the
+// server uses, the endpoint discovery included.
+func (o *clientOptions) channelOptions() []opcua.Option {
+	if o.forceNonce {
+		return []opcua.Option{opcua.ForceNonEmptyNonce()}
+	}
+	return nil
 }
 
 // tokenType returns the user identity token the configured credentials imply.
@@ -66,6 +84,14 @@ func newClientOptions(conf *inventory.Config) (*clientOptions, error) {
 		securityMode:   conf.Options[OptionSecurityMode],
 		certFile:       conf.Options[OptionCertFile],
 		keyFile:        conf.Options[OptionKeyFile],
+	}
+
+	if v := conf.Options[OptionForceNonce]; v != "" {
+		force, err := strconv.ParseBool(v)
+		if err != nil {
+			return nil, fmt.Errorf("invalid `force-nonce` value %q: use true or false", v)
+		}
+		opts.forceNonce = force
 	}
 
 	if (opts.certFile == "") != (opts.keyFile == "") {
@@ -111,34 +137,38 @@ func NewOpcuaConnection(id uint32, asset *inventory.Asset, conf *inventory.Confi
 	}
 
 	ctx := context.Background()
-	client, err := connectClient(ctx, opts)
+	client, endpoints, err := connectClient(ctx, opts)
 	if err != nil {
 		return nil, err
 	}
 
 	conn.client = client
 	conn.endpoint = opts.endpoint
+	conn.endpoints = endpoints
 
 	return conn, nil
 }
 
 // connectClient walks the endpoints the server advertises, strongest security
-// first, and returns the first session it can establish.
+// first, and returns the first session it can establish together with every
+// endpoint the server advertised.
 //
 // Preferring the strongest endpoint is what makes a properly secured server
 // scannable: it typically offers no None/None endpoint at all, and asking for
 // one leaves the asset unreachable. Walking down the list keeps a server that
 // only speaks None/None working exactly as before.
-func connectClient(ctx context.Context, opts *clientOptions) (*opcua.Client, error) {
-	endpoints, err := opcua.GetEndpoints(ctx, opts.endpoint)
+func connectClient(ctx context.Context, opts *clientOptions) (*opcua.Client, []*ua.EndpointDescription, error) {
+	// discovery opens a None channel too, so a server that drops a null
+	// nonce needs the option here as well
+	endpoints, err := opcua.GetEndpoints(ctx, opts.endpoint, opts.channelOptions()...)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
 	tokenType := opts.tokenType()
 	candidates, err := selectEndpoints(endpoints, opts.securityPolicy, opts.securityMode, tokenType)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
 	attemptErrors := []error{}
@@ -149,7 +179,7 @@ func connectClient(ctx context.Context, opts *clientOptions) (*opcua.Client, err
 				Str("endpoint", opts.endpoint).
 				Str("security", describeEndpoint(ep)).
 				Msg("opcua> connected")
-			return client, nil
+			return client, endpoints, nil
 		}
 
 		log.Debug().
@@ -160,7 +190,7 @@ func connectClient(ctx context.Context, opts *clientOptions) (*opcua.Client, err
 		attemptErrors = append(attemptErrors, fmt.Errorf("%s: %w", describeEndpoint(ep), err))
 	}
 
-	return nil, fmt.Errorf("could not connect to OPC UA server %s: %w", opts.endpoint, errors.Join(attemptErrors...))
+	return nil, nil, fmt.Errorf("could not connect to OPC UA server %s: %w", opts.endpoint, errors.Join(attemptErrors...))
 }
 
 // dialEndpoint opens a session against a single advertised endpoint.
@@ -169,6 +199,7 @@ func dialEndpoint(ctx context.Context, opts *clientOptions, ep *ua.EndpointDescr
 		opcua.ApplicationName(applicationName),
 		opcua.ApplicationURI(applicationURI),
 	}
+	clientOpts = append(clientOpts, opts.channelOptions()...)
 
 	if tokenType == ua.UserTokenTypeUserName {
 		clientOpts = append(clientOpts, opcua.AuthUsername(opts.username, opts.password))
@@ -209,6 +240,23 @@ func dialEndpoint(ctx context.Context, opts *clientOptions, ep *ua.EndpointDescr
 	return client, nil
 }
 
+// closeTimeout bounds the request that ends the session, so a server that went
+// away does not hold up the shutdown.
+const closeTimeout = 5 * time.Second
+
+// Close ends the session on the server. Dropping the TCP connection alone keeps
+// the session open until it times out, and devices allow only a few sessions.
+func (c *OpcuaConnection) Close() {
+	if c.client == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), closeTimeout)
+	defer cancel()
+	if err := c.client.Close(ctx); err != nil {
+		log.Debug().Err(err).Str("endpoint", c.endpoint).Msg("opcua> could not close the session")
+	}
+}
+
 func (c *OpcuaConnection) Name() string {
 	return "opcua"
 }
@@ -223,4 +271,10 @@ func (c *OpcuaConnection) Client() *opcua.Client {
 
 func (c *OpcuaConnection) Endpoint() string {
 	return c.endpoint
+}
+
+// Endpoints returns every endpoint the server advertised when the connection
+// was established.
+func (c *OpcuaConnection) Endpoints() []*ua.EndpointDescription {
+	return c.endpoints
 }

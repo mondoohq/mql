@@ -122,8 +122,8 @@ Patterns and samples: `.agents/skills/new-resource/references/implementation-pat
 - Resolve discovered assets by ARN, never asset name (that's a display name). Inject `getAssetIdentifier(runtime)` only when non-empty, since an empty `args["arn"]` defeats the init's nil guard. Exception: name-driven APIs like IAM `GetUser`, where discovery sets the asset name to the resource name; use `getAssetName(runtime)`.
 - Always paginate when the API supports it: the SDK's `New*Paginator`/`NewList*Pager` when one exists, otherwise loop on the marker/token until nil.
 - `convert.SliceStrPtrToStr` and `convert.SliceStrPtrToInterface` panic on nil elements. Write a nil-safe loop if the SDK slice can hold nil pointers.
-- A refusal is an error, never a null (ADR 046 §3). The provider's classifiers (`Is400AccessDeniedError`, `isServiceDisabled`, `isAzureAccessDenied`, ...) decide the kind; a true answer wraps the SDK error instead of returning `nil, nil`: `return nil, llx.Forbidden(err, llx.WithPermissions("ec2:DescribeInstances"))`. The kinds: `Unauthenticated` (401), `Forbidden` (403, includes a missing `sudo`), `NotFound` (could not answer because what it had to read is missing), `NotApplicable` (API not enabled, not in this plan or region), `Gone` (retired API), `TooManyRequests` (with `llx.WithRetryAfter`), `Unavailable` (5xx, timeout, connection refused), `MalformedData` (the target's answer doesn't parse). Classify by what the target said, not the status alone (GCP's 403 "API not enabled" is `NotApplicable`). Pick the narrowest kind that is true; unsure means unclassified, return the error as is. A wrong kind is worse than none.
-- Through v14 that change is opt-in (ADR 046 §9). A call site that returned a null or an empty value for a refusal in v13 keeps it behind the flag, before the classified return: `if !plugin.StructuredErrors() && Is400AccessDeniedError(err) { return []any{}, nil }`. Never read the features yourself, the SDK sets the flag on Connect. v15 deletes these branches.
+- A refusal is an error, never a null (ADR 046 §3). The provider's classifiers (`Is400AccessDeniedError`, `isServiceDisabled`, `isAzureAccessDenied`, ...) decide the kind; a true answer wraps the SDK error instead of returning `nil, nil`: `return nil, llx.Forbidden(err, llx.WithPermissions("ec2:DescribeInstances"))`. The kinds: `Unauthenticated` (401), `Forbidden` (403, includes a missing `sudo`), `NotFound` (could not answer because what it had to read is missing), `NotApplicable` (API not enabled, not in this plan or region), `Gone` (retired API), `TooManyRequests` (with `llx.WithRetryAfter`), `Unavailable` (503, connection refused, DNS failure; a 500, 502, 504 or timeout stays unclassified, it gives the user nothing to do), `MalformedData` (the target's answer doesn't parse). Classify by what the target said, not the status alone (GCP's 403 "API not enabled" is `NotApplicable`), and leave the rest to the SDK mapping: `plugin.ClassifyHTTPStatus` or `plugin.ClassifyGRPC`, not an own table of status codes. Pick the narrowest kind that is true; unsure means unclassified, return the error as is. A wrong kind is worse than none.
+- Through v14 that change is opt-in for providers that shipped in v13 (ADR 046 §9); a newer provider returns the error always. A call site that returned a null or an empty value for a refusal in v13 keeps it behind the flag, before the classified return: `if !plugin.StructuredErrors() && Is400AccessDeniedError(err) { return []any{}, nil }`. Never read the features yourself, the SDK sets the flag on Connect. v15 deletes these branches.
 - Name the permission at the call site when you know it. When you don't, the cloud's classifier falls back to the provider's `*.permissions.json` through `plugin.PermissionIndex`: `LookupCaller(1, operation)` gives the calling file's permissions, narrowed to the operation the error names.
 - `llx.WithScope(llx.ErrorScope_ERROR_SCOPE_ASSET, "")` only when every later call on the asset fails the same way (a 401, an expired credential). The runtime then stops calling the provider for that connection and answers every remaining field with this error, so a wrong `ASSET` scope wipes out the whole asset's data.
 - A genuine absence stays a null. `NotFound` is for "could not answer", never for "the answer is nothing".
@@ -183,6 +183,36 @@ Delete bad tests you find in files you edit and name them in the PR. Never delet
 
 Capture the raw values before you tear the target down. A fixture is still synthesized, for example a PE image built from the measured version resource, and that's fine as long as a comment says so. Measured data catches what invented data hides: on every real Windows host the PE fixed file version equals the `ProductVersion` string, so only a synthetic case can tell the two apart, and only real hosts showed that `clr.dll`'s fixed product version is a constant `4.0.30319.0`.
 
+### Step 3.8: Platform catalog gate
+
+A platform is the whole description of an asset, not only its name. It has four parts: the name, the family, the kind and the runtime. In MQL, `asset.platform`, `asset.family`, `asset.kind` and `asset.runtime` read these parts.
+
+Each provider has a catalog of the platforms that it can set on an asset: `Platforms` in `config/config.go`, usually `connection.Platforms` in `connection/platforms.go`. The build writes the catalog into the provider's JSON file (`<provider>.json`), and each provider release ships that file. **The catalog is written by hand.** Nothing derives it from the code that sets `asset.Platform`. You keep it current.
+
+Why this matters: `cnspec policy lint` reads the catalog of the installed providers. It takes the names and the families of the catalog as the only values of `asset.platform` and `asset.family`, and fails a policy filter that uses another value. A platform or a family that the code sets and the catalog does not have makes the lint reject a correct filter.
+
+Work on a new provider or a new asset includes the catalog. Add or change an entry in the same commit when you do one of these:
+
+- You add a provider. Its catalog has one entry for each platform that the provider can set.
+- You add a discovery target, a connection type or a detection path that gives an asset a platform or a family that the catalog does not have.
+- You change the family, kind or runtime of a platform.
+- You add a family to an asset in code, after the catalog entry is applied. The catalog must declare that family too.
+
+Rules:
+
+- Set the platform of an asset from its catalog entry: `PlatformByName("<name>").Apply(p)`. Do not write the name, family, kind and runtime inline. An inline platform is the usual cause of a missing entry.
+- **To rename a platform, add the new entry and keep the old entry.** An old entry does no harm. Policies that name the old platform still pass the lint, and an asset from an older provider version still has the old name. Example: if `k8s-cluster` becomes `kubernetes`, the catalog has both entries.
+- Do not remove an entry because the code no longer sets it. Remove it only when no supported provider version sets that platform and no policy names it.
+- After the edit, run `SKIP_COMPILE=yes make providers/build/<p>` and check that the provider still builds its config.
+
+The bug is an absence, so look for it. Each platform that the first two commands print must come from a catalog entry. Each line that the third command prints sets a part outside the catalog:
+
+```bash
+grep -rn "inventory.Platform{" providers/<provider> --include='*.go' | grep -v _test
+grep -rn "PlatformByName(" providers/<provider> --include='*.go' | grep -v _test
+grep -rnE "\.(Kind|Runtime|Family) = " providers/<provider> --include='*.go' | grep -v _test
+```
+
 ### Step 4: Verification
 
 Unit tests complement interactive verification, they don't replace it. After each provider change:
@@ -220,7 +250,7 @@ The rest is in [DEVELOPMENT.md](DEVELOPMENT.md): full build matrix, `test/genera
   make test/generate    # once, for the mocks
   golangci-lint run --config=.github/.golangci.yaml --new-from-rev=origin/main ./providers/<p>/resources/...
   ```
-  Findings in files your PR never touched usually mean `main` is broken or the diff passed 300 files (then the action lints everything). Check `main` before changing your PR.
+  Findings in files your PR never touched usually mean `main` is broken. Check `main` before changing your PR.
 
 ## 4. Architecture (what provider work touches)
 
@@ -252,6 +282,16 @@ Hide synthetic `__id` values, don't expose them as `id` fields. When a sub-resou
   hostname() @maturity("deprecated") @replaced_by("os.base.hostname") string
   ```
 - Sub-resource only with a clear natural id (ARN, name-with-region; synthetic `<parentArn>/leaf` doesn't count), or to hold typed references to other modeled resources. Otherwise flatten scalars onto the parent with a prefix (`linuxMaxSwap int`, `fargatePlatformVersion string`), `map[string]string` for name/value lists (`environmentVariables`, `resourceRequirements["GPU"]`), `[]dict` for small heterogeneous structs where no field warrants its own audit query. A sub-resource costs a struct, `__id` stability, serialization, tests, and a versions entry per field.
+- **Field naming.** The convention decides a field's shape; the product (and its Terraform provider) decides the nouns. A user who knows one provider finds the same concept under the same shape in every other one.
+  - Times are `time` and end in `At` (`createdAt`, `updatedAt`, `expiresAt`, `lastUsedAt`, `lastLoginAt`), even when the API says `created`, `expiry`, `expired_at` or `last_login`. Certificate validity is `notBefore` and `notAfter`.
+  - Durations and sizes name their unit, in the API's own unit: `timeoutSeconds`, `sessionTimeoutMinutes`, `retentionDays`, `sizeBytes`, `sizeGb`.
+  - Booleans read as predicates: `…Enabled` for a setting (never a command verb like `enableSmtp`), `active` for a principal, credential or webhook, bare adjectives such as `archived` and `locked`. `isDefault` is the one `is…` name, since a bare `default` reads as a noun. Members have `twoFactorEnabled`, organizations `twoFactorRequired`; SSO is `ssoEnabled` (configured) and `ssoRequired` (enforced).
+  - No abbreviations, and acronyms are camel-cased: `organization`, not `org`; `allowedIps`, not `allowedIPs`.
+  - A resource's own fields are `id`, `name`, `state`, `type`, not `<resource>Name`.
+  - Groups and teams list people as `members()`. A creator is a typed `createdBy()`, with a raw `createdByName` beside it only for creators that can't be resolved. A log entry's actor is a typed `actor()`.
+  - Counts are `<noun>Count` (`memberCount`).
+  - A list and its element share the noun: `auditLog()` returns `<provider>.auditLogEntry`, `phoneNumbers()` returns `<provider>.phoneNumber`.
+  - Outbound URLs (webhooks, callbacks, log drains) are exposed as `urlHost` and `urlScheme`, never as the full URL: users embed credentials in them.
 - `isPublic()` means "reachable from the internet" on ~20 resources. Don't reuse it for another kind of open (an unrestricted policy); use `hasWildcardPolicy()` or similar.
 - Match SDK types faithfully: `*bool` → `bool` via `llx.BoolDataPtr()`, two-state enums → `bool`, `*type` intermediates with `llx.*DataPtr` to preserve nil. Follow how the resource's existing fields handle pointers.
 - Skip deprecated SDK fields and methods (`// Deprecated:`); they return empty on modern instances because the data moved. Comment if you must keep one.
@@ -288,6 +328,7 @@ A shorthand means one thing across all providers, because the CLI's pre-scan put
 - [ ] `make test/lint` and `make test/go/plain` pass; `go test -v ./providers/<provider>/...` if the provider has tests
 - [ ] Verified interactively (`mql shell <provider>`, queries from the ticket)
 - [ ] Every new field naming another resource is a typed accessor (Step 1.5)
+- [ ] Every platform and family that the change can set on an asset is in the provider's `Platforms` catalog, written by hand. A renamed platform keeps its old entry (Step 3.8)
 - [ ] Pure Go logic has unit tests (Step 3.6), in the `_test.go` named after the source file; every test added can fail, any found that couldn't was removed, and each case is labelled measured or synthetic (Step 3.7)
 - [ ] No spelling errors: CI runs `crate-ci/typos` (config `_typos.toml`). Fix real typos, add identifiers and product names to `_typos.toml`
 - [ ] `make race/go` if touching concurrency; `make test/integration` if changing core execution

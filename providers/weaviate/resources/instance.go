@@ -1,11 +1,14 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
 
 import (
+	"context"
+
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers/weaviate/connection"
 	"go.mondoo.com/mql/types"
 )
 
@@ -17,34 +20,26 @@ func initWeaviateInstance(runtime *plugin.Runtime, args map[string]*llx.RawData)
 	}
 
 	conn := weaviateConnection(runtime)
-	client, err := conn.Client()
-	if err != nil {
-		return nil, nil, err
-	}
 	ctx := weaviateContext()
 
-	meta, err := client.Misc().MetaGetter().Do(ctx)
+	meta, err := conn.Metadata(ctx)
 	if err != nil {
 		return nil, nil, err
 	}
 
-	// OIDC is configured when the well-known endpoint returns a document; a
-	// non-configured server answers 404, surfaced here as an error.
-	oidcEnabled := false
-	oidcIssuer := ""
-	oidcClientID := ""
-	if oidc, err := client.Misc().OpenIDConfigurationGetter().Do(ctx); err == nil && oidc != nil {
-		oidcEnabled = true
-		oidcIssuer = oidc.Href
-		oidcClientID = oidc.ClientID
+	oidc, err := openIDConfiguration(ctx, conn)
+	if err != nil {
+		return nil, nil, err
+	}
+	var oidcIssuer, oidcClientID *string
+	if oidc != nil {
+		oidcIssuer = nonEmpty(oidc.Href)
+		oidcClientID = nonEmpty(oidc.ClientID)
 	}
 
-	// RBAC is enabled when the roles endpoint exists. A 401/403 means it exists
-	// but the credential cannot read it (still enabled); any other error (e.g.
-	// 404 when RBAC is off) means it is not enabled.
-	rbacEnabled := false
-	if _, err := conn.Roles(); err == nil || isForbidden(err) {
-		rbacEnabled = true
+	rbacEnabled, err := probeRBAC(ctx, conn)
+	if err != nil {
+		return nil, nil, err
 	}
 
 	args["__id"] = llx.StringData(conn.ServerID())
@@ -56,20 +51,59 @@ func initWeaviateInstance(runtime *plugin.Runtime, args map[string]*llx.RawData)
 		return nil, nil, err
 	}
 	args["anonymousAccessEnabled"] = llx.BoolData(anonymous)
-	args["oidcEnabled"] = llx.BoolData(oidcEnabled)
-	args["oidcIssuer"] = llx.StringData(oidcIssuer)
-	args["oidcClientId"] = llx.StringData(oidcClientID)
+	args["oidcEnabled"] = llx.BoolData(oidc != nil)
+	args["oidcIssuer"] = llx.StringDataPtr(oidcIssuer)
+	args["oidcClientId"] = llx.StringDataPtr(oidcClientID)
 	args["rbacEnabled"] = llx.BoolData(rbacEnabled)
 	return args, nil, nil
 }
 
+// openIDConfiguration reads the server's OpenID Connect configuration. The
+// connection answers a 404, the reply of a server without OIDC, with no
+// configuration and no error, so a nil configuration means OIDC is off. Any
+// other failure is returned: a server error or timeout says nothing about
+// whether OIDC is configured. Without structured errors a refusal reads as
+// OIDC being off, as it did in v13.
+func openIDConfiguration(ctx context.Context, conn *connection.WeaviateConnection) (*connection.OpenIDConfiguration, error) {
+	oidc, err := conn.OpenIDConfiguration(ctx)
+	if err != nil {
+		if !plugin.StructuredErrors() && isForbidden(err) {
+			return nil, nil
+		}
+		return nil, classifyError(err)
+	}
+	return oidc, nil
+}
+
+// rbacProbeRole is a role every server with role-based access control
+// defines; a server without it defines none.
+const rbacProbeRole = "viewer"
+
+// probeRBAC reports whether the server enforces role-based access control.
+// The role list cannot answer this alone: a server without RBAC answers it with
+// an empty list, and so does a server with RBAC to a caller who may read no
+// role. A non-empty list proves RBAC is on. Otherwise the predefined viewer role
+// decides: the server returns it when RBAC is on, answers 404 when it is off,
+// and refuses (401/403) a caller who may not read roles, which only a server
+// that checks permissions does. Any other failure is returned, since a server
+// error or timeout says nothing about whether RBAC is on.
+func probeRBAC(ctx context.Context, conn *connection.WeaviateConnection) (bool, error) {
+	if roles, err := conn.Roles(); err == nil && len(roles) > 0 {
+		return true, nil
+	}
+	_, err := conn.Role(ctx, rbacProbeRole)
+	switch {
+	case err == nil, isForbidden(err):
+		return true, nil
+	case isNotFound(err):
+		return false, nil
+	}
+	return false, err
+}
+
 func (r *mqlWeaviateInstance) collections() ([]any, error) {
 	conn := weaviateConnection(r.MqlRuntime)
-	client, err := conn.Client()
-	if err != nil {
-		return nil, err
-	}
-	schema, err := client.Schema().Getter().Do(weaviateContext())
+	schema, err := conn.Schema(weaviateContext())
 	if err != nil {
 		if !plugin.StructuredErrors() && isForbidden(err) {
 			return []any{}, nil
@@ -94,11 +128,7 @@ func (r *mqlWeaviateInstance) collections() ([]any, error) {
 
 func (r *mqlWeaviateInstance) nodes() ([]any, error) {
 	conn := weaviateConnection(r.MqlRuntime)
-	client, err := conn.Client()
-	if err != nil {
-		return nil, err
-	}
-	resp, err := client.Cluster().NodesStatusGetter().WithOutput("verbose").Do(weaviateContext())
+	nodes, err := conn.Nodes(weaviateContext())
 	if err != nil {
 		if !plugin.StructuredErrors() && isForbidden(err) {
 			return []any{}, nil
@@ -108,30 +138,17 @@ func (r *mqlWeaviateInstance) nodes() ([]any, error) {
 
 	serverID := r.__id
 	list := []any{}
-	for _, n := range resp.Nodes {
-		if n == nil {
-			continue
-		}
-		status := ""
-		if n.Status != nil {
-			status = *n.Status
-		}
-		shardCount := int64(0)
-		objectCount := int64(0)
-		if n.Stats != nil {
-			shardCount = n.Stats.ShardCount
-			objectCount = n.Stats.ObjectCount
-		}
+	for _, n := range nodes {
 		res, err := CreateResource(r.MqlRuntime, "weaviate.node", map[string]*llx.RawData{
 			"__id":        llx.StringData(nodeResourceID(serverID, n.Name)),
 			"name":        llx.StringData(n.Name),
-			"status":      llx.StringData(status),
+			"status":      llx.StringData(string(n.Status)),
 			"version":     llx.StringData(n.Version),
 			"gitHash":     llx.StringData(n.GitHash),
-			"shardCount":  llx.IntData(shardCount),
-			"objectCount": llx.IntData(objectCount),
+			"shardCount":  llx.IntData(int64(n.Stats.ShardCount)),
+			"objectCount": llx.IntData(n.Stats.ObjectCount),
 			// The server omits the mode when it reports none.
-			"operationalMode": llx.StringDataPtr(nonEmpty(n.OperationalMode)),
+			"operationalMode": llx.StringDataPtr(nonEmpty(string(n.Mode))),
 		})
 		if err != nil {
 			return nil, err

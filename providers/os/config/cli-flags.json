@@ -20,6 +20,10 @@
           ]
         },
         {
+          "long": "platform",
+          "type": "String"
+        },
+        {
           "long": "sudo",
           "type": "Bool",
           "default": "false"
@@ -113,6 +117,10 @@
           "options": [
             "Hidden"
           ]
+        },
+        {
+          "long": "platform",
+          "type": "String"
         },
         {
           "long": "sudo",

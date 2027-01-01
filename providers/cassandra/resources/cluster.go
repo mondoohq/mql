@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -67,11 +67,76 @@ func setting(m map[string]string, keys ...string) string {
 	return ""
 }
 
+// settingValue returns the first candidate key whose value is set. The
+// settings table reports an unset option as "null" (or an empty value), which
+// counts as absent so an older name later in the list can still answer.
+func settingValue(m map[string]string, keys ...string) (string, bool) {
+	for _, k := range keys {
+		v := strings.TrimSpace(m[k])
+		if v != "" && v != "null" {
+			return v, true
+		}
+	}
+	return "", false
+}
+
+// settingList parses a list option, which the settings table renders in Java
+// collection form ("[TLSv1.3, TLSv1.2]"). An unset option is null, not an
+// empty list, because Cassandra then falls back to the JVM defaults.
+func settingList(m map[string]string, keys ...string) *llx.RawData {
+	v, ok := settingValue(m, keys...)
+	if !ok {
+		return llx.NilData
+	}
+	v = strings.TrimSuffix(strings.TrimPrefix(v, "["), "]")
+	list := []any{}
+	for item := range strings.SplitSeq(v, ",") {
+		if item = strings.TrimSpace(item); item != "" {
+			list = append(list, item)
+		}
+	}
+	return llx.ArrayData(list, types.String)
+}
+
+// settingBool parses a boolean option, null when it is not set.
+func settingBool(m map[string]string, keys ...string) *llx.RawData {
+	v, ok := settingValue(m, keys...)
+	if !ok {
+		return llx.NilData
+	}
+	b, err := strconv.ParseBool(v)
+	if err != nil {
+		return llx.NilData
+	}
+	return llx.BoolData(b)
+}
+
+// settingInt parses an integer option, null when it is not set.
+func settingInt(m map[string]string, keys ...string) *llx.RawData {
+	v, ok := settingValue(m, keys...)
+	if !ok {
+		return llx.NilData
+	}
+	i, err := strconv.ParseInt(v, 10, 64)
+	if err != nil {
+		return llx.NilData
+	}
+	return llx.IntData(i)
+}
+
 func (r *mqlCassandraCluster) security() (*mqlCassandraSecurity, error) {
 	conn := cassandraConnection(r.MqlRuntime)
 	session, err := conn.Session()
 	if err != nil {
 		return nil, err
+	}
+
+	isScylla, err := conn.IsScyllaDB()
+	if err != nil {
+		return nil, err
+	}
+	if isScylla {
+		return r.scyllaSecurity(session)
 	}
 
 	// system_views.settings is a virtual table of the running config. Read it
@@ -102,7 +167,7 @@ func (r *mqlCassandraCluster) security() (*mqlCassandraSecurity, error) {
 	internode := setting(settings, "server_encryption_options.internode_encryption", "server_encryption_options_internode_encryption")
 	audit := setting(settings, "audit_logging_options.enabled", "audit_logging_options_enabled")
 
-	res, err := CreateResource(r.MqlRuntime, "cassandra.security", map[string]*llx.RawData{
+	args := map[string]*llx.RawData{
 		"__id":                    llx.StringData(r.__id + "/security"),
 		"authenticator":           llx.StringData(authenticator),
 		"authorizer":              llx.StringData(authorizer),
@@ -113,11 +178,73 @@ func (r *mqlCassandraCluster) security() (*mqlCassandraSecurity, error) {
 		"clientEncryptionEnabled": llx.BoolData(strings.EqualFold(clientEnc, "true")),
 		"internodeEncryption":     llx.StringData(internode),
 		"auditLoggingEnabled":     llx.BoolData(strings.EqualFold(audit, "true")),
-	})
+	}
+	maps.Copy(args, listenSettings(settings))
+	maps.Copy(args, encryptionSettings(settings))
+	maps.Copy(args, dataEncryptionSettings(settings))
+
+	res, err := CreateResource(r.MqlRuntime, "cassandra.security", args)
 	if err != nil {
 		return nil, err
 	}
 	return res.(*mqlCassandraSecurity), nil
+}
+
+// listenSettings reads where the node accepts CQL clients.
+func listenSettings(settings map[string]string) map[string]*llx.RawData {
+	address := llx.NilData
+	if v, ok := settingValue(settings, "rpc_address"); ok {
+		address = llx.StringData(v)
+	}
+	return map[string]*llx.RawData{
+		"nativeTransportAddress": address,
+		"nativeTransportPort":    settingInt(settings, "native_transport_port"),
+	}
+}
+
+// encryptionSettings reads the TLS details of the client and internode
+// encryption options. Cassandra 4.1 and later name them with dots
+// (client_encryption_options.accepted_protocols). 4.0 used underscores and
+// does not report the protocol setting: its <prefix>_protocol holds the
+// protocol versions in effect, so it is the fallback for acceptedProtocols.
+func encryptionSettings(settings map[string]string) map[string]*llx.RawData {
+	args := map[string]*llx.RawData{}
+	for _, o := range []struct{ field, prefix string }{
+		{"clientEncryption", "client_encryption_options"},
+		{"internodeEncryption", "server_encryption_options"},
+	} {
+		dotted := o.prefix + "."
+		legacy := o.prefix + "_"
+		protocol, _ := settingValue(settings, dotted+"protocol")
+		args[o.field+"Protocol"] = llx.StringData(protocol)
+		args[o.field+"AcceptedProtocols"] = settingList(settings, dotted+"accepted_protocols", legacy+"protocol")
+		args[o.field+"CipherSuites"] = settingList(settings, dotted+"cipher_suites", legacy+"cipher_suites")
+		args[o.field+"Optional"] = settingBool(settings, dotted+"optional", legacy+"optional")
+		clientAuth, _ := settingValue(settings, dotted+"require_client_auth", legacy+"client_auth")
+		args[o.field+"RequireClientAuth"] = llx.StringData(clientAuth)
+		args[o.field+"RequireEndpointVerification"] = settingBool(settings, dotted+"require_endpoint_verification", legacy+"endpoint_verification")
+	}
+	return args
+}
+
+// dataEncryptionSettings reads transparent_data_encryption_options, the
+// at-rest encryption of commit logs and hints. Cassandra 4.1 and later report
+// dotted names and add key_alias and key_provider; 4.0 reports only the
+// underscore names of enabled, cipher, and iv_length. The key provider's
+// parameters carry keystore passwords and are never read.
+func dataEncryptionSettings(settings map[string]string) map[string]*llx.RawData {
+	const dotted = "transparent_data_encryption_options."
+	const legacy = "transparent_data_encryption_options_"
+	cipher, _ := settingValue(settings, dotted+"cipher", legacy+"cipher")
+	keyAlias, _ := settingValue(settings, dotted+"key_alias", legacy+"key_alias")
+	keyProvider, _ := settingValue(settings, dotted+"key_provider.class_name")
+	return map[string]*llx.RawData{
+		"transparentDataEncryptionEnabled":     settingBool(settings, dotted+"enabled", legacy+"enabled"),
+		"transparentDataEncryptionCipher":      llx.StringData(cipher),
+		"transparentDataEncryptionIvLength":    settingInt(settings, dotted+"iv_length", legacy+"iv_length"),
+		"transparentDataEncryptionKeyAlias":    llx.StringData(keyAlias),
+		"transparentDataEncryptionKeyProvider": llx.StringData(keyProvider),
+	}
 }
 
 func (r *mqlCassandraCluster) nodes() ([]any, error) {
@@ -183,7 +310,7 @@ func (r *mqlCassandraCluster) scanPeers(session *gocql.Session, query string) ([
 
 func (r *mqlCassandraCluster) newNode(serverID, address, hostID, version, dc, rack string, isLocal bool) (*mqlCassandraNode, error) {
 	res, err := CreateResource(r.MqlRuntime, "cassandra.node", map[string]*llx.RawData{
-		"__id":           llx.StringData(serverID + "/node/" + hostID),
+		"__id":           llx.StringData(nodeID(serverID, hostID, address)),
 		"address":        llx.StringData(address),
 		"hostId":         llx.StringData(hostID),
 		"releaseVersion": llx.StringData(version),
@@ -195,6 +322,16 @@ func (r *mqlCassandraCluster) newNode(serverID, address, hostID, version, dc, ra
 		return nil, err
 	}
 	return res.(*mqlCassandraNode), nil
+}
+
+// nodeID builds the cache id of a node. A node that left the cluster without
+// being removed cleanly can stay in the peers table with a null host id, so
+// such a row is told apart by its address.
+func nodeID(serverID, hostID, address string) string {
+	if hostID == "" {
+		return serverID + "/node/address/" + address
+	}
+	return serverID + "/node/" + hostID
 }
 
 func (r *mqlCassandraCluster) keyspaces() ([]any, error) {
@@ -261,7 +398,26 @@ func (r *mqlCassandraCluster) keyspaces() ([]any, error) {
 	return list, nil
 }
 
-// isSystemKeyspace reports whether a keyspace is one of Cassandra's built-ins.
+// systemKeyspaces are the keyspaces the servers create themselves. The system_
+// prefix is not reserved: a role can create its own keyspace named system_app.
+var systemKeyspaces = map[string]struct{}{
+	"system":                {},
+	"system_auth":           {},
+	"system_distributed":    {},
+	"system_schema":         {},
+	"system_traces":         {},
+	"system_views":          {},
+	"system_virtual_schema": {},
+	// Cassandra 6.0 and later
+	"system_cluster_metadata": {},
+	// ScyllaDB
+	"system_distributed_everywhere": {},
+	"system_replicated_keys":        {},
+}
+
+// isSystemKeyspace reports whether a keyspace is one of the built-ins of
+// Cassandra or ScyllaDB.
 func isSystemKeyspace(name string) bool {
-	return name == "system" || strings.HasPrefix(name, "system_")
+	_, ok := systemKeyspaces[name]
+	return ok
 }

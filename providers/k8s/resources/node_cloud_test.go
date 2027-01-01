@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -236,4 +236,41 @@ func TestNodeCloudFieldsNullWhenUnknown(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "default-pool", v)
 	assert.Zero(t, node.NodePool.State&plugin.StateIsNull)
+}
+
+// Synthetic: providerIDs in the cloud controller managers' formats; no live
+// cluster was available.
+func TestNodeCloudInstancePlatformID(t *testing.T) {
+	tests := []struct {
+		name       string
+		providerID string
+		want       string
+	}{
+		{"aws", "aws:///us-east-1a/i-0123456789abcdef0", nodeInstancePlatformIDPrefix + "aws/i-0123456789abcdef0"},
+		{"aws without zone", "aws:////i-0123456789abcdef0", nodeInstancePlatformIDPrefix + "aws/i-0123456789abcdef0"},
+		{"aws fargate has no instance", "aws:///us-east-1a/a1b2c3d4e5-0123456789abcdef/fargate-ip-10-0-1-2.ec2.internal", ""},
+		{"gce", "gce://my-project/us-central1-a/gke-pool-1-abcd", nodeInstancePlatformIDPrefix + "gcp/my-project/us-central1-a/gke-pool-1-abcd"},
+		{
+			"azure compares without case",
+			"azure:///subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/MC_rg_cluster_eastus/providers/Microsoft.Compute/virtualMachineScaleSets/aks-pool1-12345678-vmss/virtualMachines/3",
+			nodeInstancePlatformIDPrefix + "azure/subscriptions/00000000-0000-0000-0000-000000000000/resourcegroups/mc_rg_cluster_eastus/providers/microsoft.compute/virtualmachinescalesets/aks-pool1-12345678-vmss/virtualmachines/3",
+		},
+		{"a cloud whose instances are not assets", "digitalocean://12345", ""},
+		{"kind", "kind://docker/kind/kind-worker", ""},
+		{"none", "", ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, nodeInstancePlatformID(tt.providerID))
+		})
+	}
+
+	// Synthetic: a zone label that disagrees with the providerID changes the
+	// node's reported zone, but must not change the id.
+	gce := "gce://my-project/us-central1-a/gke-pool-1-abcd"
+	relabelled := parseNodeCloud(gce, map[string]string{"topology.kubernetes.io/zone": "europe-west1-b"})
+	assert.Equal(t, "europe-west1-b", relabelled.zone)
+	assert.NotEqual(t, nodeInstancePlatformID(gce), relabelled.instancePlatformID(),
+		"an id built with labels follows the label, which is why discovery does not use it")
+	assert.Equal(t, nodeInstancePlatformIDPrefix+"gcp/my-project/us-central1-a/gke-pool-1-abcd", nodeInstancePlatformID(gce))
 }

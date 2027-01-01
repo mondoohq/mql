@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -51,6 +51,8 @@ var apacheBinaries = []string{
 	"/usr/local/opt/httpd/bin/httpd",
 	// AIX Toolbox, with HTTPD_ROOT /opt/freeware/etc/httpd.
 	"/opt/freeware/sbin/httpd",
+	// Solaris 11 (web/server/apache-24), with HTTPD_ROOT /usr/apache2/2.4.
+	"/usr/apache2/2.4/bin/httpd",
 }
 
 // apacheVersionCommands are tried as a fallback when the binary cannot be read.
@@ -60,7 +62,8 @@ var apacheVersionTag = []byte("Apache/")
 
 func (s *mqlApache2) version() (string, error) {
 	conn := s.MqlRuntime.Connection.(shared.Connection)
-	if v := apacheInstalledVersion(conn); v != "" {
+	running := apacheRunningBinary(apacheTrustedLaunches(s.MqlRuntime))
+	if v := apacheInstalledVersion(conn, running); v != "" {
 		return v, nil
 	}
 
@@ -70,13 +73,19 @@ func (s *mqlApache2) version() (string, error) {
 }
 
 // apacheInstalledVersion returns the installed httpd's version ("2.4.62"), or
-// "" when none is found.
-func apacheInstalledVersion(conn shared.Connection) string {
+// "" when none is found. running is the binary of the running httpd master,
+// "" when none runs: it is the one asked first, since a host may have several
+// (every Mac ships /usr/sbin/httpd, which Homebrew's httpd does not replace).
+func apacheInstalledVersion(conn shared.Connection, running string) string {
 	afs := &afero.Afero{Fs: conn.FileSystem()}
 
 	// Prefer file-based detection: scan the httpd binary for the embedded
 	// "Apache/x.y.z" version string without loading the full binary into memory.
-	for _, bin := range apacheBinaries {
+	bins := apacheBinaries
+	if running != "" {
+		bins = append([]string{running}, apacheBinaries...)
+	}
+	for _, bin := range bins {
 		if v := scanBinaryForTag(afs, bin, apacheVersionTag, isFullApacheVersion); v != "" {
 			return v
 		}
@@ -379,6 +388,10 @@ type mqlApache2ConfInternal struct {
 	// httpd a scanned image starts (see effectiveLaunch), read once.
 	processLaunchOnce sync.Once
 	processLaunch     *apache2.Launch
+	// processBinary is the absolute path of the binary the running httpd
+	// master was started from, "" when none was found; set with
+	// processLaunch.
+	processBinary string
 }
 
 // apacheConfByFamily maps platform families (and a few standalone platform
@@ -395,6 +408,7 @@ var apacheConfByFamily = map[string]string{
 	"amazonlinux": "/etc/httpd/conf/httpd.conf",
 	"gentoo":      "/etc/apache2/httpd.conf",
 	"freebsd":     "/usr/local/etc/apache24/httpd.conf",
+	"solaris":     "/etc/apache2/2.4/httpd.conf",
 }
 
 const defaultApacheConf = "/etc/httpd/conf/httpd.conf"
@@ -422,6 +436,7 @@ var apacheServerRootByFamily = map[string]string{
 	"bsd":     "/etc/apache2",
 	"freebsd": "/usr/local/etc/apache24",
 	"gentoo":  "/etc/apache2",
+	"solaris": "/usr/apache2/2.4",
 }
 
 const defaultApacheServerRoot = "/etc/httpd"
@@ -557,6 +572,32 @@ func (s *mqlApache2Conf) file() (*mqlFile, error) {
 		}
 	}
 
+	afs := &afero.Afero{Fs: conn.FileSystem()}
+
+	// Without -f, the running httpd loads the configuration file its binary
+	// was built with. On a Mac that runs Homebrew's httpd this is not the
+	// platform path: Apple's stock /etc/apache2/httpd.conf is on every Mac,
+	// unused.
+	if s.processBinary != "" {
+		if layout := apacheLayoutFromBinary(afs, s.processBinary); layout.confPath() != "" {
+			path := layout.confPath()
+			ok, err := apacheConfigExists(afs, path)
+			if err != nil {
+				return nil, err
+			}
+			if ok {
+				s.binaryServerRoot = layout.root
+				f, err := CreateResource(s.MqlRuntime, "file", map[string]*llx.RawData{
+					"path": llx.StringData(path),
+				})
+				if err != nil {
+					return nil, err
+				}
+				return f.(*mqlFile), nil
+			}
+		}
+	}
+
 	// Try the platform-preferred path first, then fall back to all known paths.
 	preferred := apacheConfPath(conn)
 	candidates := []string{preferred}
@@ -566,7 +607,6 @@ func (s *mqlApache2Conf) file() (*mqlFile, error) {
 		}
 	}
 
-	afs := &afero.Afero{Fs: conn.FileSystem()}
 	for _, path := range candidates {
 		ok, err := apacheConfigExists(afs, path)
 		if err != nil {
@@ -845,7 +885,7 @@ func (s *mqlApache2Conf) parse(file *mqlFile) error {
 		Defines:        defines,
 		PreDirectives:  preDirectives,
 		PostDirectives: postDirectives,
-		Version:        apacheInstalledVersion(conn),
+		Version:        apacheInstalledVersion(conn, s.processBinary),
 		FileExists: func(p string) bool {
 			ok, _ := afs.Exists(s.resolvePath(p))
 			return ok
@@ -1495,13 +1535,14 @@ func (v *mqlApache2ConfVirtualHost) certificate() ([]any, error) {
 }
 
 // readCertificatesFromPath reads a PEM file via the runtime's file resource
-// and returns the parsed []network.certificate. A file that does not exist or
-// holds no certificate yields an empty slice. A file that exists but cannot be
-// read is an error once structured errors are on, see certificateReadError.
+// and returns the parsed []network.certificate. A file that does not exist
+// yields an empty slice. A file that exists but cannot be read is an error
+// once structured errors are on, see certificateReadError. A file whose
+// certificates cannot be parsed is an error, see certificatesFromPEM.
 func readCertificatesFromPath(runtime *plugin.Runtime, path string) ([]any, error) {
 	content, err := readCertificateFile(runtime, path)
 	if err != nil {
 		return nil, err
 	}
-	return certificatesFromPEM(runtime, content), nil
+	return certificatesFromPEM(runtime, content)
 }

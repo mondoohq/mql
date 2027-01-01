@@ -1,9 +1,12 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
 
 import (
+	"errors"
+	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"testing"
@@ -11,10 +14,12 @@ import (
 	"github.com/spf13/afero"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/os/connection/local"
 	"go.mondoo.com/mql/providers/os/connection/mock"
+	"go.mondoo.com/mql/providers/os/resources/users"
 	"go.mondoo.com/mql/utils/syncx"
 )
 
@@ -139,76 +144,10 @@ func TestSSHKeyCandidatesCatFsSymlinks(t *testing.T) {
 	assert.Equal(t, []string{dir + "/link_to_key"}, got)
 }
 
-// Measured: Ubuntu 26.04 (arm64), 2026-12-04, alice logged in over SSH.
-// systemd-logind writes one session for the login and one for alice's
-// systemd --user manager.
-const (
-	logindSessionUbuntu2604SSH = `# This is private data. Do not parse.
-UID=2501
-ACTIVE=1
-IS_DISPLAY=1
-STATE=active
-REMOTE=1
-LEADER_FD_SAVED=1
-USER=alice
-TYPE=tty
-ORIGINAL_TYPE=tty
-CLASS=user
-SCOPE=session-c5.scope
-REMOTE_HOST=::1
-SERVICE=sshd
-LEADER=511945
-LEADER_PIDFDID=3501326
-REALTIME=1796418458152505
-MONOTONIC=2341181744
-`
-	logindSessionUbuntu2604Manager = `# This is private data. Do not parse.
-UID=2501
-ACTIVE=1
-IS_DISPLAY=0
-STATE=active
-REMOTE=0
-LEADER_FD_SAVED=1
-USER=alice
-TYPE=unspecified
-ORIGINAL_TYPE=unspecified
-CLASS=manager
-SERVICE=systemd-user
-LEADER=512161
-LEADER_PIDFDID=3543422
-REALTIME=1796418459202113
-MONOTONIC=2342231352
-`
-)
-
-func TestParseLogindSession(t *testing.T) {
-	cases := []struct {
-		name     string
-		content  string
-		wantUser string
-		wantOk   bool
-	}{
-		{name: "ubuntu 26.04 ssh login", content: logindSessionUbuntu2604SSH, wantUser: "alice", wantOk: true},
-		{name: "ubuntu 26.04 user manager", content: logindSessionUbuntu2604Manager, wantOk: false},
-		// Measured: Debian 13.8 (arm64), 2026-12-04, SSH login (trimmed).
-		{name: "debian 13 ssh login while opening", content: "# This is private data. Do not parse.\nUID=2501\nUSER=alice\nACTIVE=1\nSTATE=opening\nREMOTE=1\nTYPE=tty\nCLASS=user\nSERVICE=sshd\n", wantUser: "alice", wantOk: true},
-		// Synthetic: a session left behind after logout; no target showed this.
-		{name: "closing session", content: "USER=bob\nSTATE=closing\nCLASS=user\n", wantOk: false},
-		// Synthetic: early root login and a file without CLASS; no target showed this.
-		{name: "user-early", content: "USER=root\nSTATE=active\nCLASS=user-early\n", wantUser: "root", wantOk: true},
-		{name: "no class", content: "USER=carol\nSTATE=active\n", wantUser: "carol", wantOk: true},
-		// Synthetic: greeter and background sessions; no target showed this.
-		{name: "greeter", content: "USER=gdm\nSTATE=active\nCLASS=greeter\n", wantOk: false},
-		{name: "background", content: "USER=dave\nSTATE=active\nCLASS=background\n", wantOk: false},
-		{name: "no user", content: "STATE=active\nCLASS=user\n", wantOk: false},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			user, ok := parseLogindSession(tc.content)
-			assert.Equal(t, tc.wantOk, ok)
-			assert.Equal(t, tc.wantUser, user)
-		})
-	}
+func readLoginsessionTestdata(t *testing.T, name string) string {
+	data, err := os.ReadFile(filepath.Join("loginsession", "testdata", name))
+	require.NoError(t, err)
+	return string(data)
 }
 
 func loggedInTestRuntime(t *testing.T, family []string, data *mock.TomlData) (*plugin.Runtime, *mock.Connection) {
@@ -230,63 +169,69 @@ func TestLoggedInUsers(t *testing.T) {
 	t.Run("ubuntu 26.04: logind only, who prints nothing", func(t *testing.T) {
 		// Measured: Ubuntu 26.04 (arm64), 2026-12-04. uutils `who` 0.10.0
 		// prints nothing and exits 0 because there is no /var/run/utmp.
-		rt, conn := loggedInTestRuntime(t, linux, &mock.TomlData{
-			Commands: map[string]*mock.Command{"who": {Stdout: ""}},
+		rt, _ := loggedInTestRuntime(t, linux, &mock.TomlData{
+			Commands: map[string]*mock.Command{whoCommand: {Stdout: ""}},
 			Files: map[string]*mock.MockFileData{
 				"/run/systemd/sessions":        logindSessionsDirEntry,
-				"/run/systemd/sessions/c5":     {Path: "/run/systemd/sessions/c5", Content: logindSessionUbuntu2604SSH},
-				"/run/systemd/sessions/c6":     {Path: "/run/systemd/sessions/c6", Content: logindSessionUbuntu2604Manager},
+				"/run/systemd/sessions/c5":     {Path: "/run/systemd/sessions/c5", Content: readLoginsessionTestdata(t, "ubuntu2604-ssh-c5")},
+				"/run/systemd/sessions/c6":     {Path: "/run/systemd/sessions/c6", Content: readLoginsessionTestdata(t, "ubuntu2604-manager-c6")},
 				"/run/systemd/sessions/c5.ref": {Path: "/run/systemd/sessions/c5.ref", Content: ""},
 			},
 		})
-		users, err := loggedInUsers(rt, conn)
+		users, err := loggedInUsers(rt)
 		require.NoError(t, err)
 		assert.Equal(t, map[string]bool{"alice": true}, users)
 	})
 
 	t.Run("ubuntu 24.04: who and logind agree", func(t *testing.T) {
-		// Measured: Ubuntu 24.04 (arm64), 2026-12-04, GNU `who`.
-		rt, conn := loggedInTestRuntime(t, linux, &mock.TomlData{
-			Commands: map[string]*mock.Command{"who": {Stdout: "alice    pts/0        Dec  4 21:07 (::1)\n"}},
+		// Measured: Ubuntu 24.04.5 (arm64), 2026-12-10, GNU `who -u`.
+		rt, _ := loggedInTestRuntime(t, linux, &mock.TomlData{
+			Commands: map[string]*mock.Command{whoCommand: {Stdout: "alice    pts/0        Dec 10 17:40   .          3030 (192.168.5.2)\n"}},
 			Files: map[string]*mock.MockFileData{
-				"/run/systemd/sessions":    logindSessionsDirEntry,
-				"/run/systemd/sessions/56": {Path: "/run/systemd/sessions/56", Content: "UID=2501\nUSER=alice\nACTIVE=1\nSTATE=active\nCLASS=user\nSERVICE=sshd\n"},
+				"/run/systemd/sessions":   logindSessionsDirEntry,
+				"/run/systemd/sessions/9": {Path: "/run/systemd/sessions/9", Content: readLoginsessionTestdata(t, "ubuntu2404-ssh-pty-9")},
 			},
 		})
-		users, err := loggedInUsers(rt, conn)
+		users, err := loggedInUsers(rt)
 		require.NoError(t, err)
 		assert.Equal(t, map[string]bool{"alice": true}, users)
 	})
 
 	t.Run("no logind: who only", func(t *testing.T) {
 		// Synthetic: a host without systemd-logind, login recorded in utmp only.
-		rt, conn := loggedInTestRuntime(t, linux, &mock.TomlData{
-			Commands: map[string]*mock.Command{"who": {Stdout: "bob      tty1         Dec  4 21:07\n"}},
+		rt, _ := loggedInTestRuntime(t, linux, &mock.TomlData{
+			Commands: map[string]*mock.Command{whoCommand: {Stdout: "bob      tty1         Dec  4 21:07   .          812\n"}},
 		})
-		users, err := loggedInUsers(rt, conn)
+		users, err := loggedInUsers(rt)
 		require.NoError(t, err)
 		assert.Equal(t, map[string]bool{"bob": true}, users)
 	})
 
 	t.Run("who fails without logind", func(t *testing.T) {
 		// Synthetic: `who` missing; no target showed this.
-		rt, conn := loggedInTestRuntime(t, linux, &mock.TomlData{
-			Commands: map[string]*mock.Command{"who": {Stderr: "sh: who: not found", ExitStatus: 127}},
+		rt, _ := loggedInTestRuntime(t, linux, &mock.TomlData{
+			Commands: map[string]*mock.Command{
+				whoCommand:       {Stderr: "env: 'who': No such file or directory", ExitStatus: 127},
+				whoCommandNoPids: {Stderr: "env: 'who': No such file or directory", ExitStatus: 127},
+			},
 		})
-		_, err := loggedInUsers(rt, conn)
+		_, err := loggedInUsers(rt)
 		assert.ErrorContains(t, err, "exited with 127")
 	})
 
 	t.Run("who fails with logind", func(t *testing.T) {
 		// Synthetic: `who` missing on a logind host; no target showed this.
-		rt, conn := loggedInTestRuntime(t, linux, &mock.TomlData{
-			Commands: map[string]*mock.Command{"who": {Stderr: "sh: who: not found", ExitStatus: 127}},
+		rt, _ := loggedInTestRuntime(t, linux, &mock.TomlData{
+			Commands: map[string]*mock.Command{
+				whoCommand:       {Stderr: "env: 'who': No such file or directory", ExitStatus: 127},
+				whoCommandNoPids: {Stderr: "env: 'who': No such file or directory", ExitStatus: 127},
+			},
 			Files: map[string]*mock.MockFileData{
 				"/run/systemd/sessions":    logindSessionsDirEntry,
-				"/run/systemd/sessions/c5": {Path: "/run/systemd/sessions/c5", Content: logindSessionUbuntu2604SSH},
+				"/run/systemd/sessions/c5": {Path: "/run/systemd/sessions/c5", Content: readLoginsessionTestdata(t, "ubuntu2604-ssh-c5")},
 			},
 		})
-		users, err := loggedInUsers(rt, conn)
+		users, err := loggedInUsers(rt)
 		require.NoError(t, err)
 		assert.Equal(t, map[string]bool{"alice": true}, users)
 	})
@@ -296,15 +241,15 @@ func TestLoggedInUsers(t *testing.T) {
 		// showed this. Platform.IsFamily is nil-safe, so this takes the
 		// `who` path and skips logind, as before logind support.
 		conn, err := mock.New(0, &inventory.Asset{}, mock.WithData(&mock.TomlData{
-			Commands: map[string]*mock.Command{"who": {Stdout: "bob      tty1         Dec  4 21:07\n"}},
+			Commands: map[string]*mock.Command{whoCommand: {Stdout: "bob      tty1         Dec  4 21:07   .          812\n"}},
 			Files: map[string]*mock.MockFileData{
 				"/run/systemd/sessions":    logindSessionsDirEntry,
-				"/run/systemd/sessions/c5": {Path: "/run/systemd/sessions/c5", Content: logindSessionUbuntu2604SSH},
+				"/run/systemd/sessions/c5": {Path: "/run/systemd/sessions/c5", Content: readLoginsessionTestdata(t, "ubuntu2604-ssh-c5")},
 			},
 		}))
 		require.NoError(t, err)
 		rt := &plugin.Runtime{Connection: conn, Resources: &syncx.Map[plugin.Resource]{}}
-		users, err := loggedInUsers(rt, conn)
+		users, err := loggedInUsers(rt)
 		require.NoError(t, err)
 		assert.Equal(t, map[string]bool{"bob": true}, users)
 	})
@@ -312,11 +257,59 @@ func TestLoggedInUsers(t *testing.T) {
 	t.Run("windows: query user exits 1 with no session", func(t *testing.T) {
 		// Synthetic: unchanged Windows behaviour, `query user` exits 1 when
 		// nobody is logged in; no Windows target was scanned for this change.
-		rt, conn := loggedInTestRuntime(t, []string{"windows"}, &mock.TomlData{
+		rt, _ := loggedInTestRuntime(t, []string{"windows"}, &mock.TomlData{
 			Commands: map[string]*mock.Command{"query user": {Stderr: "No User exists for *", ExitStatus: 1}},
 		})
-		users, err := loggedInUsers(rt, conn)
+		users, err := loggedInUsers(rt)
 		require.NoError(t, err)
 		assert.Empty(t, users)
+	})
+}
+
+// A shadow file the scan may not read is a refusal with structured errors on,
+// and null in v13. A user the readable file has no entry for, and a platform
+// without /etc/shadow, stay null in both.
+func TestUserEnabledData(t *testing.T) {
+	// Measured: Ubuntu 27.04 (daily, 2026-12-10), /etc/shadow 0640
+	// root:shadow, opened by a user outside the shadow group.
+	denied := &fs.PathError{Op: "open", Path: "/etc/shadow", Err: fs.ErrPermission}
+	// Synthetic: a platform with no /etc/shadow.
+	missing := &fs.PathError{Op: "open", Path: "/etc/shadow", Err: fs.ErrNotExist}
+	// Synthetic: a read that failed for another reason.
+	other := fmt.Errorf("cannot read /etc/shadow: %w", errors.New("connection reset"))
+
+	known := &users.User{Name: "mqlt_bash", Enabled: true}
+	noEntry := &users.User{Name: "ldapuser", EnabledUnknown: true}
+	unreadable := &users.User{Name: "mqlt_bash", EnabledUnknown: true, EnabledErr: denied}
+	absent := &users.User{Name: "mqlt_bash", EnabledUnknown: true, EnabledErr: missing}
+	failed := &users.User{Name: "mqlt_bash", EnabledUnknown: true, EnabledErr: other}
+
+	t.Run("v13 behavior keeps null", func(t *testing.T) {
+		require.False(t, plugin.StructuredErrors())
+		assert.Equal(t, true, userEnabledData(known).Value)
+		for _, u := range []*users.User{noEntry, unreadable, absent, failed} {
+			d := userEnabledData(u)
+			assert.NoError(t, d.Error)
+			assert.Nil(t, d.Value)
+		}
+	})
+
+	t.Run("structured errors", func(t *testing.T) {
+		enableStructuredErrorsForTest(t)
+		assert.Equal(t, true, userEnabledData(known).Value)
+
+		d := userEnabledData(unreadable)
+		require.Error(t, d.Error)
+		assert.True(t, errors.Is(d.Error, llx.ErrForbidden), "permission denied is Forbidden")
+		assert.ErrorIs(t, d.Error, fs.ErrPermission)
+
+		for _, u := range []*users.User{noEntry, absent} {
+			d := userEnabledData(u)
+			assert.NoError(t, d.Error)
+			assert.Nil(t, d.Value)
+		}
+
+		d = userEnabledData(failed)
+		assert.Equal(t, other, d.Error, "other failures pass through unclassified")
 	})
 }

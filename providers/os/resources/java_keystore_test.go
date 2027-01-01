@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -21,7 +21,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/os/connection/mock"
+	"go.mondoo.com/mql/providers/os/resources/java"
 )
 
 func selfSignedDER(t *testing.T, serial *big.Int) []byte {
@@ -197,24 +199,63 @@ func TestDedupeTruststoresByRealPath(t *testing.T) {
 		"/etc/pki/java/cacerts":                             store,
 		"/usr/lib/jvm/java-25-openjdk/lib/security/cacerts": store,
 		// /opt/java/openjdk is unresolved: kept under its own name.
-	})
+	}, nil)
 	assert.Equal(t, []string{
 		"/etc/pki/java/cacerts",
 		"/opt/java/openjdk/lib/security/cacerts",
 	}, got)
 }
 
-// The SSH path resolves every candidate in one shell loop. Fails if a line
-// whose readlink printed nothing (a dangling link) is taken as a resolution,
-// or if lines are matched up by position rather than by the path they name.
-func TestParseReadlinkOutput(t *testing.T) {
-	got := parseReadlinkOutput("/etc/pki/java/cacerts\t/etc/pki/ca-trust/extracted/java/cacerts\n" +
-		"/usr/lib/jvm/broken/lib/security/cacerts\t\n" +
-		"/usr/lib/jvm/java/lib/security/cacerts\t/etc/pki/ca-trust/extracted/java/cacerts\n")
+// The SSH path resolves every candidate in one shell loop that prints one
+// line per path. Fails if an empty line (a dangling link) is taken as a
+// resolution, or if lines are not matched to paths by position.
+func TestParsePathLoopOutput(t *testing.T) {
+	got, err := parsePathLoopOutput([]string{
+		"/etc/pki/java/cacerts",
+		"/usr/lib/jvm/broken/lib/security/cacerts",
+		"/usr/lib/jvm/java/lib/security/cacerts",
+	}, "/etc/pki/ca-trust/extracted/java/cacerts\n\n/etc/pki/ca-trust/extracted/java/cacerts\n")
+	require.NoError(t, err)
 	assert.Equal(t, map[string]string{
 		"/etc/pki/java/cacerts":                  "/etc/pki/ca-trust/extracted/java/cacerts",
 		"/usr/lib/jvm/java/lib/security/cacerts": "/etc/pki/ca-trust/extracted/java/cacerts",
 	}, got)
+
+	// Measured: SLES 16.1, 2026-12-05, the plain readlink loop over SSH on the
+	// links pam-config writes. Fails if a relative target is dropped: the
+	// PAM views then cannot tell common-session is common-session-pc and
+	// report its lines twice.
+	got, err = parsePathLoopOutput([]string{
+		"/etc/pam.d/common-session",
+		"/etc/pam.d/common-auth",
+		"/etc/pam.d/sshd",
+	}, "common-session-pc\ncommon-auth-pc\n\n")
+	require.NoError(t, err)
+	assert.Equal(t, map[string]string{
+		"/etc/pam.d/common-session": "common-session-pc",
+		"/etc/pam.d/common-auth":    "common-auth-pc",
+	}, got)
+
+	// Synthetic: no path resolves.
+	got, err = parsePathLoopOutput([]string{"/a", "/b"}, "\n\n")
+	require.NoError(t, err)
+	assert.Empty(t, got)
+
+	// Synthetic: a user names a directory "x\n/usr/lib/python3/dist-packages"
+	// under a path a glob reaches; resolving it prints a second line that,
+	// read by name, would claim the system directory resolves to the user's.
+	// The line count no longer matches, so nothing is taken from the output.
+	_, err = parsePathLoopOutput([]string{
+		"/usr/lib/python3/dist-packages",
+		"/home/eve/x\n/usr/lib/python3/dist-packages",
+	}, "/usr/lib/python3/dist-packages\n/home/eve/x\n/usr/lib/python3/dist-packages\n")
+	assert.Error(t, err)
+
+	// Synthetic: the loop printed nothing (output lost).
+	_, err = parsePathLoopOutput([]string{"/a"}, "")
+	require.NoError(t, err, "one empty line is the one path unresolved")
+	_, err = parsePathLoopOutput([]string{"/a", "/b"}, "")
+	assert.Error(t, err)
 }
 
 // suse15Links is the link layout of a SLES 15 SP7 host with OpenJDK 21 and 25,
@@ -254,7 +295,7 @@ func TestDedupeTruststoresSUSE(t *testing.T) {
 		require.NoError(t, err, p)
 		real[p] = r
 	}
-	assert.Equal(t, []string{"/var/lib/ca-certificates/java-cacerts"}, dedupeByRealPath(candidates, real))
+	assert.Equal(t, []string{"/var/lib/ca-certificates/java-cacerts"}, dedupeByRealPath(candidates, real, nil))
 }
 
 // A JDK or JRE tarball extracts to a directory named for its version, which
@@ -274,13 +315,59 @@ func TestJavaTruststoreCandidatesFindTarballJVMs(t *testing.T) {
 	} {
 		require.NoError(t, afero.WriteFile(fs, p, []byte("x"), 0o644))
 	}
-	got := javaTruststoreCandidates(&afero.Afero{Fs: fs})
+	got := javaTruststoreCandidates(&afero.Afero{Fs: fs}, nil)
 	assert.ElementsMatch(t, []string{
 		"/etc/ssl/certs/java/cacerts",
 		"/opt/jdk-21.0.12.1+1/lib/security/cacerts",
 		"/opt/openjdk-17/lib/security/cacerts",
 		"/opt/zulu8-jre/jre/lib/security/cacerts",
 		"/usr/local/jdk-25/lib/security/cacerts",
+	}, got)
+}
+
+// java.truststores was empty on AIX with IBM Java installed: AIX JVM homes
+// are /usr/java<version>[_64], not directories under /usr/java.
+func TestJavaTruststoreCandidatesFindAIXJVMs(t *testing.T) {
+	fs := afero.NewMemMapFs()
+	for _, p := range []string{
+		// Measured: AIX 7.1 TL5 SP9, 7.2 TL5 SP13 and 7.3 TL4 SP2, 2026-12-05,
+		// fileset Java8_64.jre.
+		"/usr/java8_64/jre/lib/security/cacerts",
+		// Synthetic: IBM Semeru 17 keeps it in lib/security (JDK 9 and later);
+		// no target had Semeru installed.
+		"/usr/java17_64/lib/security/cacerts",
+	} {
+		require.NoError(t, afero.WriteFile(fs, p, []byte("x"), 0o644))
+	}
+	got := javaTruststoreCandidates(&afero.Afero{Fs: fs}, nil)
+	assert.ElementsMatch(t, []string{
+		"/usr/java8_64/jre/lib/security/cacerts",
+		"/usr/java17_64/lib/security/cacerts",
+	}, got)
+}
+
+// java.truststores.paths was empty on a Mac whose only JDK came from Homebrew,
+// or was downloaded per user by an IDE: neither is under
+// /Library/Java/JavaVirtualMachines.
+func TestJavaTruststoreCandidatesFindMacOSJVMs(t *testing.T) {
+	fs := afero.NewMemMapFs()
+	for _, p := range []string{
+		// Measured: macOS 26.6.2 VM, `brew install openjdk`, 2026-12-05.
+		"/opt/homebrew/opt/openjdk/libexec/openjdk.jdk/Contents/Home/lib/security/cacerts",
+		// Synthetic: a versioned formula on an Intel Mac; no target showed this.
+		"/usr/local/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home/lib/security/cacerts",
+		// Synthetic: a JDK an IDE downloaded into the user's home.
+		"/Users/alice/Library/Java/JavaVirtualMachines/temurin-21.0.5/Contents/Home/lib/security/cacerts",
+		// Synthetic: another user's home that is not passed in is not read.
+		"/Users/bob/Library/Java/JavaVirtualMachines/temurin-21.0.5/Contents/Home/lib/security/cacerts",
+	} {
+		require.NoError(t, afero.WriteFile(fs, p, []byte("x"), 0o644))
+	}
+	got := javaTruststoreCandidates(&afero.Afero{Fs: fs}, []string{"/Users/alice"})
+	assert.ElementsMatch(t, []string{
+		"/opt/homebrew/opt/openjdk/libexec/openjdk.jdk/Contents/Home/lib/security/cacerts",
+		"/usr/local/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home/lib/security/cacerts",
+		"/Users/alice/Library/Java/JavaVirtualMachines/temurin-21.0.5/Contents/Home/lib/security/cacerts",
 	}, got)
 }
 
@@ -326,7 +413,7 @@ func TestJavaTruststoresWindowsTemurin(t *testing.T) {
 	)
 	assert.Equal(t, []string{
 		`C:\Program Files\Eclipse Adoptium\jre-21.0.13.10002-hotspot\lib\security\cacerts`,
-	}, findJavaTruststores(windowsConn(t), afs))
+	}, findJavaTruststores(windowsConn(t), afs, nil))
 }
 
 // Synthetic: several vendors side by side, a JDK 8 with its store under jre,
@@ -363,11 +450,59 @@ func TestJavaTruststoresWindowsLayouts(t *testing.T) {
 		`C:\Program Files\SapMachine\JDK\21\lib\security\cacerts`,
 		`C:\Program Files\Semeru\jdk-21.0.4.7-openj9\lib\security\cacerts`,
 		`C:\Program Files\Zulu\zulu-21\lib\security\cacerts`,
-	}, findJavaTruststores(windowsConn(t), afs))
+	}, findJavaTruststores(windowsConn(t), afs, nil))
 }
 
 // Synthetic: no JVM installed; no target showed this. An empty list, not an
 // error.
 func TestJavaTruststoresWindowsNone(t *testing.T) {
-	assert.Empty(t, findJavaTruststores(windowsConn(t), newWindowsFs(t)))
+	assert.Empty(t, findJavaTruststores(windowsConn(t), newWindowsFs(t), nil))
+}
+
+// Measured: OpenJDK keytool and OpenSSL 4.1.1, 2026-12-24, on
+// java/testdata/keystore.jks and java/testdata/keytool-key-chain.p12:
+// `keytool -exportcert -rfc -alias server -keystore <store> -storepass changeit |
+// openssl x509 -pubkey -noout | openssl pkey -pubin -outform DER | sha256sum`.
+// The JKS store is read here without its password. Fails if a private key
+// entry is identified by another certificate of its chain, or a trusted
+// certificate entry is given a key.
+func TestJavaKeystoreEntrySpkiSha256(t *testing.T) {
+	for _, tc := range []struct {
+		file, password, want string
+	}{
+		{"java/testdata/keystore.jks", "", "c9c1ad1db8183b3028c88f3cd9fd8268f19f246224e2848a355b1e3102434b16"},
+		{"java/testdata/keytool-key-chain.p12", "changeit", "ac534e0388fb28b3f2cf64a85b03d9a0fcbb7f99f8bb21cc4786186010032e43"},
+	} {
+		t.Run(tc.file, func(t *testing.T) {
+			data, err := os.ReadFile(tc.file)
+			require.NoError(t, err)
+			ks, err := java.Parse(data, tc.password)
+			require.NoError(t, err)
+
+			keys := 0
+			for _, entry := range ks.Entries {
+				mqlEntry := &mqlJavaKeystoreEntry{}
+				mqlEntry.keyCert = entry.KeyCert
+				got, err := mqlEntry.spkiSha256()
+				require.NoError(t, err)
+				if entry.Trusted {
+					assert.NotZero(t, mqlEntry.SpkiSha256.State&plugin.StateIsNull, "alias %q", entry.Alias)
+					assert.Empty(t, got)
+					continue
+				}
+				keys++
+				assert.Equal(t, "server", entry.Alias)
+				assert.Equal(t, tc.want, got)
+			}
+			assert.Equal(t, 1, keys)
+		})
+	}
+}
+
+// Synthetic: a certificate that does not parse identifies no key.
+func TestKeyCertSPKISha256Unparsable(t *testing.T) {
+	_, ok := keyCertSPKISha256([]byte{0x30, 0x03, 0x02, 0x01, 0x01})
+	assert.False(t, ok)
+	_, ok = keyCertSPKISha256(nil)
+	assert.False(t, ok)
 }

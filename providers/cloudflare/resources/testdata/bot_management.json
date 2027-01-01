@@ -16,6 +16,7 @@
     "ai_training": "disallow",
     "ai_user": "only_on_ad_pages",
     "ai_search": "disabled",
-    "crawler_protection": "enabled"
+    "crawler_protection": "enabled",
+    "site_insights_sharing_enabled": false
   }
 }

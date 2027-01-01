@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/Snowflake-Labs/terraform-provider-snowflake/pkg/sdk"
@@ -20,6 +21,10 @@ type mqlSnowflakeUserInternal struct {
 	cacheOwner            string
 	cacheDefaultRole      string
 	cacheDefaultWarehouse string
+
+	describeOnce sync.Once
+	describe     *sdk.UserDetails
+	describeErr  error
 }
 
 // parseSecondaryRoles converts Snowflake's default_secondary_roles column into
@@ -261,4 +266,28 @@ func (r *mqlSnowflakeUser) networkPolicy() (*mqlSnowflakeNetworkPolicy, error) {
 		return nil, nil
 	}
 	return policy, nil
+}
+
+// resolveUserRef resolves a user name to its user through the account's user
+// index, reporting the reference as null when the name is empty or the user is
+// not one the caller can list.
+func resolveUserRef(runtime *plugin.Runtime, name string, field *plugin.TValue[*mqlSnowflakeUser]) (*mqlSnowflakeUser, error) {
+	if name == "" {
+		field.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	account, err := snowflakeAccount(runtime)
+	if err != nil {
+		return nil, err
+	}
+	index, err := account.userIndex()
+	if err != nil {
+		return nil, classifySnowflakeError(err)
+	}
+	user, ok := index[sdk.NewAccountObjectIdentifier(name).Name()]
+	if !ok {
+		field.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return newMqlSnowflakeUser(runtime, user)
 }

@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package detector
@@ -54,6 +54,32 @@ func TestYoctoCustomDistroOSDetector(t *testing.T) {
 	assert.Equal(t, "acme-embedded", di.Labels[LabelDistroID], "original distro id preserved")
 }
 
+// Fails if DISTRO_CODENAME is not read: a dunfell or kirkstone custom distro
+// then reports under its own os-release ID with the generic linux family.
+func TestYoctoDunfellCustomDistroOSDetector(t *testing.T) {
+	di, err := detectPlatformFromMock("./testdata/detect-yocto-dunfell-custom-distro.toml")
+	require.NoError(t, err)
+
+	assert.Equal(t, "yocto", di.Name, "custom DISTRO detected via DISTRO_CODENAME")
+	assert.Equal(t, "dunfell", di.Build)
+	assert.Equal(t, "1.0.3-20250717", di.Version)
+	assert.Equal(t, "acme.OS 1.0.3-20250717 (dunfell)", di.Title)
+	assert.Equal(t, "acme-medical", di.Labels[LabelDistroID], "original distro id preserved")
+}
+
+func TestYoctoCodename(t *testing.T) {
+	// Synthetic, following poky's os-release.bb templates per release
+	assert.Equal(t, "scarthgap", yoctoCodename(map[string]string{"VERSION_CODENAME": "scarthgap", "VERSION": "5.0 (scarthgap)"}))
+	assert.Equal(t, "kirkstone", yoctoCodename(map[string]string{"DISTRO_CODENAME": "kirkstone", "VERSION": "4.0.20 (kirkstone)"}))
+	// a distro that trimmed DISTRO_CODENAME from its fields keeps it in VERSION
+	assert.Equal(t, "dunfell", yoctoCodename(map[string]string{"VERSION": "1.0.3-20250717 (dunfell)"}))
+	// parentheses that are not a Yocto codename name nothing
+	assert.Equal(t, "", yoctoCodename(map[string]string{"VERSION": "22.04.5 LTS (Jammy Jellyfish)"}))
+	assert.Equal(t, "", yoctoCodename(map[string]string{"VERSION": "9 (Plow)"}))
+	assert.Equal(t, "", yoctoCodename(map[string]string{"VERSION": "1.0"}))
+	assert.Equal(t, "", yoctoCodename(map[string]string{}))
+}
+
 func TestRhel6OSDetector(t *testing.T) {
 	di, err := detectPlatformFromMock("./testdata/detect-rhel-6.toml")
 	assert.Nil(t, err, "was able to create the provider")
@@ -85,6 +111,50 @@ func TestRhel7SLESOSDetector(t *testing.T) {
 	assert.Equal(t, "7.4", di.Version, "os version should be identified")
 	assert.Equal(t, "x86_64", di.Arch, "os arch should be identified")
 	assert.Equal(t, []string{"redhat", "linux", "unix", "os"}, di.Family)
+	assert.Equal(t, "true", di.Metadata[LabelSuseLibertyLinux])
+}
+
+func TestRhel9SLESOSDetector(t *testing.T) {
+	di, err := detectPlatformFromMock("./testdata/detect-rhel-9-sles.toml")
+	require.NoError(t, err)
+
+	assert.Equal(t, "redhat", di.Name, "os name should be identified")
+	assert.Equal(t, "9.0", di.Version, "os version should be identified")
+	assert.Equal(t, []string{"redhat", "linux", "unix", "os"}, di.Family)
+	assert.Equal(t, "true", di.Metadata[LabelSuseLibertyLinux])
+}
+
+func TestNotSuseLibertyLinux(t *testing.T) {
+	for _, name := range []string{"rhel-7", "rhel-8", "rhel-9", "almalinux-9", "rocky-linux-9", "centos-7"} {
+		t.Run(name, func(t *testing.T) {
+			di, err := detectPlatformFromMock("./testdata/detect-" + name + ".toml")
+			require.NoError(t, err)
+			assert.NotContains(t, di.Metadata, LabelSuseLibertyLinux)
+		})
+	}
+}
+
+func TestIsSuseLibertyLinux(t *testing.T) {
+	const rhel = "Red Hat Enterprise Linux Server release 7.2 (Maipo)"
+	tests := []struct {
+		name, redhatRelease, osRelease string
+		want                           bool
+	}{
+		{"7.2 Server variant", rhel + "\n# This is a \"SLES Expanded Support platform Server release 7.2\"", "", true},
+		{"marker only in os-release", rhel, "ID=\"rhel\"\n# This is a \"SUSE Liberty Linux 9.0\"", true},
+		{"named in an os-release field", rhel, "PRETTY_NAME=\"SUSE Liberty Linux\"", true},
+		{"no marker", rhel, "ID=\"rhel\"", false},
+		{"os-release not read without Red Hat", "AlmaLinux release 9.0", "# SUSE Liberty Linux", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			conn, err := mock.New(0, &inventory.Asset{}, mock.WithData(&mock.TomlData{
+				Files: map[string]*mock.MockFileData{"/etc/os-release": {Content: tt.osRelease}},
+			}))
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, isSuseLibertyLinux(conn, tt.redhatRelease))
+		})
+	}
 }
 
 func TestRhel8OSDetector(t *testing.T) {
@@ -658,6 +728,33 @@ func TestSuse5MicroDetector(t *testing.T) {
 	assert.Equal(t, []string{"suse", "linux", "unix", "os"}, di.Family)
 }
 
+// SUSE Linux Enterprise Micro 5.3 to 5.5 and its Rancher edition set IDs of
+// their own. Both report as suse-microos, keeping the os-release ID as the
+// distro id.
+func TestSleMicro5Detector(t *testing.T) {
+	for _, tc := range []struct {
+		fixture  string
+		distroID string
+		title    string
+	}{
+		// Measured: installed SLE Micro 5.5 host, os-release published at github.com/jirib/notes
+		{"./testdata/detect-sle-micro-5.5.toml", "sle-micro", "SUSE Linux Enterprise Micro 5.5"},
+		// Measured: registry.suse.com/suse/sle-micro/base-5.5, 2026-12-30
+		{"./testdata/detect-sle-micro-rancher-5.5.toml", "sle-micro-rancher", "SUSE Linux Enterprise Micro for Rancher 5.5"},
+	} {
+		t.Run(tc.distroID, func(t *testing.T) {
+			di, err := detectPlatformFromMock(tc.fixture)
+			require.NoError(t, err)
+
+			assert.Equal(t, "suse-microos", di.Name)
+			assert.Equal(t, tc.distroID, di.Metadata[LabelDistroID])
+			assert.Equal(t, "5.5", di.Version)
+			assert.Equal(t, tc.title, di.Title)
+			assert.Equal(t, []string{"suse", "linux", "unix", "os"}, di.Family)
+		})
+	}
+}
+
 // SUSE Linux Micro 6.0 and 6.1 set ID=sl-micro. They are the same product as
 // SUSE Linux Enterprise Micro 5 and report as suse-microos, keeping the
 // os-release ID as the distro id.
@@ -747,6 +844,26 @@ func TestOpenSuseMicroOsDetector(t *testing.T) {
 	// kernel filter and the suse update manager
 	assert.Equal(t, []string{"suse", "linux", "unix", "os"}, di.Family)
 	assert.Equal(t, map[string]string{"distro-id": "opensuse-microos"}, di.Labels)
+}
+
+// openSUSE Leap Micro sets ID=opensuse-leap-micro, which no resolver claimed,
+// so it carried no suse family. It is the community build of SUSE Linux Micro
+// and keeps its own name, as openSUSE MicroOS does.
+func TestOpenSuseLeapMicroDetector(t *testing.T) {
+	// Measured: registry.opensuse.org/opensuse/leap-micro/6.1/toolbox, 2026-12-05
+	mockConn, err := mock.New(0, &inventory.Asset{}, mock.WithPath("./testdata/detect-opensuse-leap-micro.toml"))
+	require.NoError(t, err)
+	_, leaf, resolved := OperatingSystems.resolvePlatform(&inventory.Platform{}, mockConn)
+	require.True(t, resolved, "platform should resolve")
+	assert.Equal(t, suseMicroOs, leaf, "openSUSE Leap Micro must be claimed by the micro resolver")
+
+	di, err := detectPlatformFromMock("./testdata/detect-opensuse-leap-micro.toml")
+	require.NoError(t, err)
+	assert.Equal(t, "opensuse-leap-micro", di.Name)
+	assert.Equal(t, "openSUSE Leap Micro 6.1", di.Title)
+	assert.Equal(t, "6.1", di.Version)
+	assert.Equal(t, []string{"suse", "linux", "unix", "os"}, di.Family)
+	assert.Equal(t, map[string]string{"distro-id": "opensuse-leap-micro"}, di.Labels)
 }
 
 func TestAmazon1LinuxDetector(t *testing.T) {
@@ -928,6 +1045,21 @@ func TestNixOSContainerDetector(t *testing.T) {
 	assert.Equal(t, "nixos", di.Name, "os name should be identified")
 	assert.Equal(t, "NixOS", di.Title, "os title should be identified")
 	assert.Equal(t, []string{"linux", "unix", "os"}, di.Family)
+	// Synthetic: only /nix/store, as an image built with dockerTools has.
+	// Without a channel there is no release to report.
+	assert.Empty(t, di.Version)
+	assert.Empty(t, di.Build)
+}
+
+// Fails if a Nix image's version is not read from its nixpkgs channel: it was
+// empty before.
+func TestNixImageChannelRelease(t *testing.T) {
+	di, err := detectPlatformFromMock("./testdata/detect-nix-image-channel.toml")
+	require.NoError(t, err)
+
+	assert.Equal(t, "nixos", di.Name)
+	assert.Equal(t, "26.11", di.Version, "the nixpkgs release, as NixOS's VERSION_ID gives it")
+	assert.Equal(t, "26.11.2320.ff8c1669a92f", di.Build, "release and channel build, as NixOS's BUILD_ID gives them")
 }
 
 func TestGentooLinuxDetector(t *testing.T) {
@@ -1135,6 +1267,76 @@ func TestCleanstartDetector(t *testing.T) {
 	assert.Equal(t, []string{"linux", "unix", "os"}, di.Family)
 }
 
+// Fails if the redhat family does not take a system whose release file has no
+// number: Hummingbird then resolved as a generic linux system without the
+// redhat family.
+func TestHummingbirdDetector(t *testing.T) {
+	di, err := detectPlatformFromMock("./testdata/detect-hummingbird.toml")
+	require.NoError(t, err)
+
+	assert.Equal(t, "hummingbird", di.Name)
+	assert.Equal(t, "Hummingbird OS 20251124", di.Title)
+	assert.Equal(t, "20251124", di.Version, "VERSION_ID is a date stamp")
+	assert.Equal(t, "x86_64", di.Arch)
+	assert.Equal(t, []string{"redhat", "linux", "unix", "os"}, di.Family)
+
+	mockConn, err := mock.New(0, &inventory.Asset{}, mock.WithPath("./testdata/detect-hummingbird.toml"))
+	require.NoError(t, err)
+	_, leaf, resolved := OperatingSystems.resolvePlatform(&inventory.Platform{}, mockConn)
+	require.True(t, resolved)
+	assert.Equal(t, hummingbird, leaf)
+}
+
+func TestHasRedhatLineage(t *testing.T) {
+	// Measured: quay.io/hummingbird/curl:8
+	assert.True(t, hasRedhatLineage(map[string]string{"ID_LIKE": "fedora rhel"}))
+	// Synthetic: other lineages; no target showed these here
+	assert.True(t, hasRedhatLineage(map[string]string{"ID_LIKE": "rhel centos fedora"}))
+	assert.False(t, hasRedhatLineage(map[string]string{"ID_LIKE": "debian"}))
+	assert.False(t, hasRedhatLineage(map[string]string{"ID_LIKE": "rhelish"}))
+	assert.False(t, hasRedhatLineage(map[string]string{}))
+}
+
+// Synthetic: an unparsable release file with no Red Hat lineage in os-release
+// stays out of the redhat family, as before.
+func TestUnparsableRedhatReleaseWithoutLineage(t *testing.T) {
+	conn, err := mock.New(0, &inventory.Asset{}, mock.WithData(&mock.TomlData{
+		Commands: map[string]*mock.Command{
+			"uname -s": {Stdout: "Linux"},
+			"uname -m": {Stdout: "x86_64"},
+		},
+		Files: map[string]*mock.MockFileData{
+			"/etc/redhat-release": {Content: "Acme OS release\n"},
+			"/etc/os-release":     {Content: "ID=acme\nNAME=\"Acme OS\"\nVERSION_ID=1\n"},
+		},
+	}))
+	require.NoError(t, err)
+	pf, _, resolved := OperatingSystems.resolvePlatform(&inventory.Platform{}, conn)
+	require.True(t, resolved)
+	assert.Equal(t, "acme", pf.Name)
+	assert.NotContains(t, pf.Family, "redhat")
+}
+
+// Fails if no resolver in the redhat family claims ID=sangoma: the family reads
+// the release file, then the system resolved as generic linux without the
+// redhat family.
+func TestSangomaDetector(t *testing.T) {
+	di, err := detectPlatformFromMock("./testdata/detect-sangoma-7.toml")
+	require.NoError(t, err)
+
+	assert.Equal(t, "sangoma", di.Name)
+	assert.Equal(t, "Sangoma Linux 7 (Core)", di.Title)
+	assert.Equal(t, "7.8.2003", di.Version, "the release file is more precise than VERSION_ID")
+	assert.Equal(t, "x86_64", di.Arch)
+	assert.Equal(t, []string{"redhat", "linux", "unix", "os"}, di.Family)
+
+	mockConn, err := mock.New(0, &inventory.Asset{}, mock.WithPath("./testdata/detect-sangoma-7.toml"))
+	require.NoError(t, err)
+	_, leaf, resolved := OperatingSystems.resolvePlatform(&inventory.Platform{}, mockConn)
+	require.True(t, resolved)
+	assert.Equal(t, sangoma, leaf)
+}
+
 func TestCleanstartIsClaimedByItsOwnResolver(t *testing.T) {
 	mockConn, err := mock.New(0, &inventory.Asset{}, mock.WithPath("./testdata/detect-cleanstart.toml"))
 	require.NoError(t, err)
@@ -1146,6 +1348,77 @@ func TestCleanstartIsClaimedByItsOwnResolver(t *testing.T) {
 	assert.Equal(t, cleanstart, leaf, "CleanStart OS must be claimed by its own resolver")
 	assert.False(t, isUnidentifiedPlatform(pf, leaf),
 		"a container image claimed only by the generic resolver is reported as scratch")
+}
+
+// Docker Hardened Images report as dhi on both bases. The family is what tells
+// them apart: the Debian images stay in the debian family for dpkg.
+func TestDockerHardenedImagesDetector(t *testing.T) {
+	tests := []struct {
+		fixture string
+		leaf    *PlatformResolver
+		title   string
+		version string
+		family  []string
+	}{
+		{
+			fixture: "./testdata/detect-dhi-debian13.toml",
+			leaf:    dhiDebian,
+			title:   "Docker Hardened Images/Debian GNU/Linux 13 (trixie)",
+			version: "13",
+			family:  []string{"debian", "linux", "unix", "os"},
+		},
+		{
+			fixture: "./testdata/detect-dhi-alpine324.toml",
+			leaf:    dhiAlpine,
+			title:   "Docker Hardened Images/Alpine Linux v3.24",
+			version: "3.24",
+			family:  []string{"linux", "unix", "os"},
+		},
+		{
+			// ID=alpine: before this resolver, the image reported as alpine
+			fixture: "./testdata/detect-dhi-alpine323.toml",
+			leaf:    dhiAlpine,
+			title:   "Docker Hardened Images/Alpine Linux v3.23",
+			version: "3.23",
+			family:  []string{"linux", "unix", "os"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.fixture, func(t *testing.T) {
+			di, err := detectPlatformFromMock(tt.fixture)
+			require.NoError(t, err)
+			assert.Equal(t, "dhi", di.Name)
+			assert.Equal(t, tt.title, di.Title)
+			assert.Equal(t, tt.version, di.Version)
+			assert.Equal(t, "x86_64", di.Arch)
+			assert.Equal(t, tt.family, di.Family)
+
+			mockConn, err := mock.New(0, &inventory.Asset{}, mock.WithPath(tt.fixture))
+			require.NoError(t, err)
+			_, leaf, resolved := OperatingSystems.resolvePlatform(&inventory.Platform{}, mockConn)
+			require.True(t, resolved)
+			assert.Equal(t, tt.leaf, leaf)
+		})
+	}
+}
+
+func TestIsDockerHardenedImage(t *testing.T) {
+	// Measured: the dhi.io fixtures above
+	assert.True(t, isDockerHardenedImage(map[string]string{"ID": "dhi", "NAME": "Docker Hardened Images (Debian)"}))
+	assert.True(t, isDockerHardenedImage(map[string]string{"ID": "alpine", "NAME": "Docker Hardened Images (Alpine)"}))
+	// Synthetic: stock images; no DHI target showed these
+	assert.False(t, isDockerHardenedImage(map[string]string{"ID": "alpine", "NAME": "Alpine Linux"}))
+	assert.False(t, isDockerHardenedImage(map[string]string{"ID": "debian", "NAME": "Debian GNU/Linux"}))
+	assert.False(t, isDockerHardenedImage(map[string]string{}))
+}
+
+func TestDhiBase(t *testing.T) {
+	assert.True(t, dhiBase(map[string]string{"ID": "dhi", "ID_LIKE": "debian"}, "debian"))
+	assert.True(t, dhiBase(map[string]string{"ID": "alpine"}, "alpine"))
+	// Synthetic: ID_LIKE lists several bases, space-separated
+	assert.True(t, dhiBase(map[string]string{"ID": "dhi", "ID_LIKE": "ubuntu debian"}, "debian"))
+	assert.False(t, dhiBase(map[string]string{"ID": "dhi", "ID_LIKE": "alpine"}, "debian"))
+	assert.False(t, dhiBase(map[string]string{"ID": "dhi", "ID_LIKE": "debianish"}, "debian"))
 }
 
 // Arch Linux ARM sets ID=archarm and reports as arch.
@@ -2062,6 +2335,17 @@ func TestWindriver7Detector(t *testing.T) {
 	assert.Equal(t, []string{"linux", "unix", "os"}, di.Family)
 }
 
+func TestNetscoutHardenedOSDetector(t *testing.T) {
+	di, err := detectPlatformFromMock("./testdata/detect-netscout-hardened-os.toml")
+	assert.Nil(t, err, "was able to create the provider")
+
+	assert.Equal(t, "netscout-hardened-os", di.Name, "os name should be identified")
+	assert.Equal(t, "NetScout Hardened OS", di.Title, "os title should be identified")
+	assert.Equal(t, "20", di.Version, "os version should be identified")
+	assert.Equal(t, "x86_64", di.Arch, "os arch should be identified")
+	assert.Equal(t, []string{"redhat", "linux", "unix", "os"}, di.Family)
+}
+
 func TestQubesOSDetector(t *testing.T) {
 	di, err := detectPlatformFromMock("./testdata/detect-qubes.toml")
 	assert.Nil(t, err, "was able to create the provider")
@@ -2285,4 +2569,30 @@ func TestFedoraELNDetector(t *testing.T) {
 	assert.Equal(t, "11", di.Version, "os version should be identified")
 	assert.Equal(t, "aarch64", di.Arch, "os arch should be identified")
 	assert.Equal(t, []string{"redhat", "linux", "unix", "os"}, di.Family)
+}
+
+// A host container is built from an ordinary distribution but sees the host's
+// os-release at /etc/bottlerocket-release. The platform stays the host's; the
+// container's own distribution is available for naming its packages.
+func TestBottlerocketHostContainerPlatform(t *testing.T) {
+	mockConn, err := mock.New(0, &inventory.Asset{}, mock.WithPath("./testdata/detect-bottlerocket-host-container.toml"))
+	require.NoError(t, err)
+
+	di, found := OperatingSystems.Resolve(mockConn)
+	require.True(t, found)
+	assert.Equal(t, "bottlerocket", di.Name)
+	assert.Equal(t, "1.33.0", di.Version)
+
+	cpf := BottlerocketHostContainerPlatform(mockConn)
+	require.NotNil(t, cpf)
+	assert.Equal(t, "amazonlinux", cpf.Name)
+	assert.Equal(t, "2023", cpf.Version)
+	assert.Equal(t, "amzn", cpf.Labels[LabelDistroID])
+}
+
+// On the host there is no /etc/bottlerocket-release (or it matches os-release).
+func TestBottlerocketHostContainerPlatformNilOnHost(t *testing.T) {
+	mockConn, err := mock.New(0, &inventory.Asset{}, mock.WithPath("./testdata/detect-bottlerocket-ebs.toml"))
+	require.NoError(t, err)
+	assert.Nil(t, BottlerocketHostContainerPlatform(mockConn))
 }

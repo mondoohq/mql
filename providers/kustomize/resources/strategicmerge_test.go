@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -59,6 +59,20 @@ func TestStrategicMergePatchEntry(t *testing.T) {
 		p := strategicMergePatchEntry(dir, "subdir")
 		assert.Equal(t, "subdir", p.Path, "a directory is not readable as a patch body")
 		assert.Empty(t, p.Patch)
+	})
+
+	// Synthetic: a URL entry; no target showed this.
+	t.Run("a URL is a path", func(t *testing.T) {
+		p := strategicMergePatchEntry(dir, "https://example.com/patch.yaml")
+		assert.Equal(t, "https://example.com/patch.yaml", p.Path)
+		assert.Empty(t, p.Patch)
+	})
+
+	t.Run("a single-line inline patch with a URL is still inline", func(t *testing.T) {
+		body := "{apiVersion: apps/v1, kind: Deployment, metadata: {name: nginx, annotations: {docs: https://example.com}}}"
+		p := strategicMergePatchEntry(dir, body)
+		assert.Empty(t, p.Path)
+		assert.Equal(t, body, p.Patch)
 	})
 
 	t.Run("a single-line inline patch is still inline", func(t *testing.T) {

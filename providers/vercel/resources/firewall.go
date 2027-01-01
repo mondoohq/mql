@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -197,15 +197,46 @@ func firewallRuleAction(a any) string {
 	return ""
 }
 
+// fetchFirewall reads the active firewall configuration once per project.
+func (p *mqlVercelProject) fetchFirewall() (*firewallConfig, error) {
+	p.firewallRead.Do(func() {
+		conn := p.MqlRuntime.Connection.(*connection.VercelConnection)
+		query := connection.TeamQuery(p.teamID)
+		query.Set("projectId", p.Id.Data)
+		p.firewallErr = conn.Get(context.Background(), "/v1/security/firewall/config/active", query, &p.cacheFirewall)
+	})
+	return &p.cacheFirewall, p.firewallErr
+}
+
+// firewallConfigured tells the two reasons firewall is null apart: Vercel has no
+// active configuration for the project, or the token may not read it.
+func (p *mqlVercelProject) firewallConfigured() (bool, error) {
+	_, err := p.fetchFirewall()
+	switch {
+	case err == nil:
+		return true, nil
+	case connection.IsNotFound(err):
+		return false, nil
+	case connection.IsForbidden(err):
+		conn := p.MqlRuntime.Connection.(*connection.VercelConnection)
+		if conn.StructuredErrors() {
+			return false, conn.Classify(err)
+		}
+		p.FirewallConfigured.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	return false, err
+}
+
 func (p *mqlVercelProject) firewall() (*mqlVercelFirewall, error) {
 	conn := p.MqlRuntime.Connection.(*connection.VercelConnection)
-	query := connection.TeamQuery(p.teamID)
-	query.Set("projectId", p.Id.Data)
-
-	var cfg firewallConfig
-	if err := conn.Get(context.Background(), "/v1/security/firewall/config/active", query, &cfg); err != nil {
+	cfg, err := p.fetchFirewall()
+	if err != nil {
 		// The configurable WAF is an Enterprise feature; treat an absent or
 		// forbidden configuration as null rather than failing the scan.
+		if connection.IsForbidden(err) && conn.StructuredErrors() {
+			return nil, conn.Classify(err)
+		}
 		if connection.IsForbidden(err) || connection.IsNotFound(err) {
 			p.Firewall.State = plugin.StateIsSet | plugin.StateIsNull
 			return nil, nil
@@ -347,12 +378,17 @@ func (f *mqlVercelFirewall) bypassRules() ([]any, error) {
 		// is reported null rather than as an empty list that would assert
 		// there is none.
 		if connection.IsForbidden(err) {
+			if conn.StructuredErrors() {
+				return nil, conn.Classify(err)
+			}
 			f.BypassRules.State = plugin.StateIsSet | plugin.StateIsNull
 			return nil, nil
 		}
-		// A 404 means the collection is not provisioned for this scope,
-		// which genuinely is none.
-		if connection.IsNotFound(err) {
+		// A 404 means the collection is not provisioned for this scope, and a
+		// 402 that the team's plan does not include system bypass (Hobby:
+		// "IP Bypass is unavailable ... Pro and Enterprise plans include
+		// it"); in both cases there genuinely is none.
+		if connection.IsNotFound(err) || connection.IsPaymentRequired(err) {
 			return []any{}, nil
 		}
 		return nil, err
@@ -430,6 +466,9 @@ func (f *mqlVercelFirewall) attackAnomalies() ([]any, error) {
 		// is reported null rather than as an empty list that would assert
 		// there is none.
 		if connection.IsForbidden(err) {
+			if conn.StructuredErrors() {
+				return nil, conn.Classify(err)
+			}
 			f.AttackAnomalies.State = plugin.StateIsSet | plugin.StateIsNull
 			return nil, nil
 		}

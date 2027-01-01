@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -14,6 +14,9 @@ import (
 
 	smithyhttp "github.com/aws/smithy-go/transport/http"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/aws/connection"
 )
 
@@ -304,6 +307,12 @@ func TestRegionAndIdFromArn(t *testing.T) {
 		{"agentcore runtime", "arn:aws:bedrock-agentcore:eu-central-1:123456789012:runtime/my_agent-AbC123dEf4", "bedrock-agentcore", "runtime", "eu-central-1", "my_agent-AbC123dEf4", false},
 		{"bedrock agent", "arn:aws:bedrock:us-west-2:123456789012:agent/ABCDEFGHIJ", "bedrock", "agent", "us-west-2", "ABCDEFGHIJ", false},
 		{"other partition", "arn:aws-us-gov:bedrock:us-gov-west-1:123456789012:agent/ABCDEFGHIJ", "bedrock", "agent", "us-gov-west-1", "ABCDEFGHIJ", false},
+		{"bedrock knowledge base", "arn:aws:bedrock:us-east-1:123456789012:knowledge-base/KBID123456", "bedrock", "knowledge-base", "us-east-1", "KBID123456", false},
+		{"bedrock imported model", "arn:aws:bedrock:us-west-2:123456789012:imported-model/abcd1234efgh", "bedrock", "imported-model", "us-west-2", "abcd1234efgh", false},
+		{"sagemaker endpoint", "arn:aws:sagemaker:eu-west-1:123456789012:endpoint/my-endpoint", "sagemaker", "endpoint", "eu-west-1", "my-endpoint", false},
+		// Synthetic: a guardrail ARN handed to the knowledge base init must not resolve.
+		{"knowledge base init given a guardrail arn", "arn:aws:bedrock:us-east-1:123456789012:guardrail/abc123", "bedrock", "knowledge-base", "", "", true},
+		{"endpoint init given an endpoint config arn", "arn:aws:sagemaker:eu-west-1:123456789012:endpoint-config/my-endpoint", "sagemaker", "endpoint", "", "", true},
 		// Synthetic: inputs an init must reject before calling the API.
 		{"wrong service", "arn:aws:bedrock:us-east-1:123456789012:agent/ABCDEFGHIJ", "bedrock-agentcore", "gateway", "", "", true},
 		{"wrong resource type", "arn:aws:bedrock-agentcore:us-east-1:123456789012:runtime/rt-1", "bedrock-agentcore", "gateway", "", "", true},
@@ -395,4 +404,54 @@ func TestArnService(t *testing.T) {
 			assert.Equal(t, tc.want, arnService(tc.arn))
 		})
 	}
+}
+
+func TestRegionRefusals(t *testing.T) {
+	var r regionRefusals
+	refused := errors.New("AccessDenied")
+	r.record("pipelines", "us-east-1", refused)
+
+	// Synthetic: a refusal is remembered for its own list and region only.
+	err := r.check("pipelines", "us-east-1", "sagemaker:ListPipelines")
+	assert.ErrorIs(t, err, llx.ErrForbidden)
+	assert.ErrorIs(t, err, refused)
+	assert.NoError(t, r.check("pipelines", "us-west-2", "sagemaker:ListPipelines"))
+	assert.NoError(t, r.check("domains", "us-east-1", "sagemaker:ListDomains"))
+}
+
+// testRefusedRead checks a field whose AWS call is refused: null while
+// structured errors are off, a Forbidden error naming the permission with them
+// on. read gets a runtime whose clients answer from answer.
+func testRefusedRead[T any](t *testing.T, permission string, answer func(params any) (any, error), read func(rt *plugin.Runtime) *plugin.TValue[T]) {
+	t.Helper()
+	newRuntime := func(t *testing.T) *plugin.Runtime {
+		rt := testRuntime()
+		rt.Connection = stubAwsConn(t, answer)
+		return rt
+	}
+	t.Run("structured errors off", func(t *testing.T) {
+		requireStructuredErrorsOff(t)
+		got := read(newRuntime(t))
+		require.NoError(t, got.Error)
+		assert.True(t, got.IsSet())
+		assert.True(t, got.IsNull(), "a refused read must not look like a setting")
+	})
+	t.Run("structured errors on", func(t *testing.T) {
+		enableStructuredErrors(t)
+		requireForbidden(t, read(newRuntime(t)).Error, permission)
+	})
+}
+
+// refuseAll refuses every operation the way AWS words a missing permission.
+func refuseAll(any) (any, error) {
+	return nil, awsAPIErr(403, "AccessDeniedException", "User is not authorized to perform this action")
+}
+
+// Synthetic: only a refusal becomes a null; any other failure stays an error.
+func TestReadErrorKeepsOtherFailures(t *testing.T) {
+	throttled := awsAPIErr(400, "ThrottlingException", "Rate exceeded")
+	var field plugin.TValue[string]
+	_, err := readError(throttled, "athena:GetWorkGroup", &field)
+	assert.ErrorIs(t, err, throttled)
+	assert.False(t, field.IsNull())
 }

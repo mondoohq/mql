@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -301,4 +301,282 @@ func TestProjectCIFieldsFollowTheSharedPayload(t *testing.T) {
 	enforced := denied.GetEnforceAuthChecksOnUploads()
 	require.NoError(t, enforced.Error)
 	assert.NotZero(t, enforced.State&plugin.StateIsNull)
+}
+
+// newStatusProject returns a project whose every API call answers status. The
+// seeded name and path keep init from reading the project itself.
+func newStatusProject(t *testing.T, status int) *mqlGitlabProject {
+	t.Helper()
+	runtime := newTestGroupRuntime(t, statusHandler(status))
+	res, err := CreateResource(runtime, "gitlab.project", map[string]*llx.RawData{"id": llx.IntData(7), "name": llx.StringData("api"), "path": llx.StringData("api")})
+	require.NoError(t, err)
+	return res.(*mqlGitlabProject)
+}
+
+func TestProjectGatedReadsClassifyRefusals(t *testing.T) {
+	// Synthetic: GitLab answers 404 on a tier without the feature and 403 for
+	// a caller below the required role; no target showed these.
+	for name, read := range map[string]func(*mqlGitlabProject) (bool, error){
+		"mergeMethod":           func(p *mqlGitlabProject) (bool, error) { return gatedResult(p.GetMergeMethod()) },
+		"forkedFromProject":     func(p *mqlGitlabProject) (bool, error) { return gatedResult(p.GetForkedFromProject()) },
+		"buildTimeout":          func(p *mqlGitlabProject) (bool, error) { return gatedResult(p.GetBuildTimeout()) },
+		"integrations":          func(p *mqlGitlabProject) (bool, error) { return gatedResult(p.GetIntegrations()) },
+		"protectedEnvironments": func(p *mqlGitlabProject) (bool, error) { return gatedResult(p.GetProtectedEnvironments()) },
+		"jobTokenScope":         func(p *mqlGitlabProject) (bool, error) { return gatedResult(p.GetJobTokenScope()) },
+		"securitySettings":      func(p *mqlGitlabProject) (bool, error) { return gatedResult(p.GetSecuritySettings()) },
+		"auditEvents":           func(p *mqlGitlabProject) (bool, error) { return gatedResult(p.GetAuditEvents()) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			assertGatedRead(t, func(t *testing.T, status int) (bool, error) { return read(newStatusProject(t, status)) })
+		})
+	}
+}
+
+func TestGetIssueLockVersion(t *testing.T) {
+	// Synthetic: GET /projects/:id/issues/:iid on GitLab 19.7+, which carries
+	// lock_version; no target showed this value.
+	client, _ := newTestClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, "/api/v4/projects/12/issues/3", r.URL.Path)
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, `{"id": 901, "iid": 3, "project_id": 12, "lock_version": 7}`)
+	}))
+	v, err := getIssueLockVersion(client, 12, 3)
+	require.NoError(t, err)
+	require.NotNil(t, v)
+	assert.Equal(t, int64(7), *v)
+
+	// Synthetic: GitLab before 19.7 omits lock_version, which reads as null.
+	older, _ := newTestClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, `{"id": 901, "iid": 3, "project_id": 12}`)
+	}))
+	v, err = getIssueLockVersion(older, 12, 3)
+	require.NoError(t, err)
+	assert.Nil(t, v)
+
+	// Synthetic: a token without access to the issue is a refusal.
+	denied, _ := newTestClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusForbidden)
+		fmt.Fprint(w, `{"message": "403 Forbidden"}`)
+	}))
+	_, err = getIssueLockVersion(denied, 12, 3)
+	assert.True(t, errors.Is(err, llx.ErrForbidden))
+}
+
+func TestProjectApprovalsAndPushRulesWithoutTheFeature(t *testing.T) {
+	// Synthetic: GitLab answers 404 on an edition without the feature.
+	for name, read := range map[string]func(*mqlGitlabProject) (bool, error){
+		"approvalSettings": func(p *mqlGitlabProject) (bool, error) {
+			v := p.GetApprovalSettings()
+			return v.State&plugin.StateIsNull != 0, v.Error
+		},
+		"approvalRules": func(p *mqlGitlabProject) (bool, error) {
+			v := p.GetApprovalRules()
+			return v.State&plugin.StateIsNull != 0, v.Error
+		},
+		"pushRules": func(p *mqlGitlabProject) (bool, error) {
+			v := p.GetPushRules()
+			return v.State&plugin.StateIsNull != 0, v.Error
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			assertTierMissing(t, func(t *testing.T, status int) (bool, error) { return read(newStatusProject(t, status)) })
+		})
+	}
+}
+
+// newAnswerProject returns a project whose every API call answers 200 and body.
+func newAnswerProject(t *testing.T, body string) *mqlGitlabProject {
+	t.Helper()
+	runtime := newTestGroupRuntime(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, body)
+	}))
+	res, err := CreateResource(runtime, "gitlab.project", map[string]*llx.RawData{"id": llx.IntData(7), "name": llx.StringData("api"), "path": llx.StringData("api")})
+	require.NoError(t, err)
+	return res.(*mqlGitlabProject)
+}
+
+func TestProjectPushRulesNeverConfigured(t *testing.T) {
+	// Synthetic: GitLab documents a 200 with a null body for a project that has
+	// the feature and never configured it.
+	rules := newAnswerProject(t, `null`).GetPushRules()
+	require.NoError(t, rules.Error)
+	require.NotNil(t, rules.Data, "no rules configured is off, not unavailable")
+	assert.False(t, rules.Data.PreventSecrets.Data)
+	assert.Zero(t, rules.Data.PreventSecrets.State&plugin.StateIsNull)
+	assert.NotZero(t, rules.Data.Id.State&plugin.StateIsNull)
+	assert.NotZero(t, rules.Data.CreatedAt.State&plugin.StateIsNull)
+
+	rules = newAnswerProject(t, `{"id": 3, "prevent_secrets": true}`).GetPushRules()
+	require.NoError(t, rules.Error)
+	assert.EqualValues(t, 3, rules.Data.Id.Data)
+	assert.True(t, rules.Data.PreventSecrets.Data)
+}
+
+func TestProtectedBranchCodeOwnerApproval(t *testing.T) {
+	// Synthetic: Community Edition leaves the attribute out of the listing.
+	branches := newAnswerProject(t, `[
+		{"id": 1, "name": "main", "allow_force_push": true},
+		{"id": 2, "name": "release", "code_owner_approval_required": false},
+		{"id": 3, "name": "stable", "code_owner_approval_required": true}
+	]`).GetProtectedBranches()
+	require.NoError(t, branches.Error)
+	require.Len(t, branches.Data, 3)
+
+	unreported := branches.Data[0].(*mqlGitlabProjectProtectedBranch)
+	assert.NotZero(t, unreported.CodeOwnerApproval.State&plugin.StateIsNull)
+	assert.True(t, unreported.AllowForcePush.Data)
+	off := branches.Data[1].(*mqlGitlabProjectProtectedBranch)
+	assert.Zero(t, off.CodeOwnerApproval.State&plugin.StateIsNull)
+	assert.False(t, off.CodeOwnerApproval.Data)
+	assert.True(t, branches.Data[2].(*mqlGitlabProjectProtectedBranch).CodeOwnerApproval.Data)
+}
+
+func TestProtectedBranchDefaultBranch(t *testing.T) {
+	// Synthetic: rule names chosen to cover the matching GitLab's RefMatcher does.
+	const body = `[{"id": 1, "name": %q, "allow_force_push": true}]`
+	for _, tc := range []struct {
+		name          string
+		rule          string
+		defaultBranch string
+		want          bool
+	}{
+		{"exact name", "main", "main", true},
+		{"other name", "release", "main", false},
+		{"catch-all", "*", "main", true},
+		{"prefix", "ma*", "main", true},
+		{"suffix", "*in", "main", true},
+		{"middle", "m*n", "main", true},
+		{"star matches nothing", "main*", "main", true},
+		{"star crosses slashes", "release/*", "release/1/x", true},
+		{"several stars", "*lea*/*", "release/1", true},
+		{"backtracks to the last suffix", "*-x", "a-x-x", true},
+		{"anchored at the start", "ai*", "main", false},
+		{"anchored at the end", "*ai", "main", false},
+		{"prefix and suffix may not overlap", "mai*ain", "main", false},
+		{"case-sensitive", "MA*", "main", false},
+		{"question mark is literal", "?ain", "main", false},
+		{"question mark is literal beside a star", "?ai*", "main", false},
+		{"dot is literal", "v.*", "v1x", false},
+		{"no default branch", "*", "", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			project := newAnswerProject(t, fmt.Sprintf(body, tc.rule))
+			project.DefaultBranch = plugin.TValue[string]{Data: tc.defaultBranch, State: plugin.StateIsSet}
+
+			branches := project.GetProtectedBranches()
+			require.NoError(t, branches.Error)
+			require.Len(t, branches.Data, 1)
+			assert.Equal(t, tc.want, branches.Data[0].(*mqlGitlabProjectProtectedBranch).DefaultBranch.Data)
+		})
+	}
+}
+
+func TestDecodeProjectSecuritySettings(t *testing.T) {
+	// Synthetic: the attribute under its current name, its name before GitLab
+	// 17.9, and neither.
+	for _, tc := range []struct {
+		name string
+		body string
+		want *bool
+	}{
+		{"on", `{"project_id": 7, "secret_push_protection_enabled": true}`, new(true)},
+		{"off", `{"project_id": 7, "secret_push_protection_enabled": false}`, new(false)},
+		{"old name", `{"project_id": 7, "pre_receive_secret_detection_enabled": true}`, new(true)},
+		{"not reported", `{"project_id": 7}`, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			settings, got, err := decodeProjectSecuritySettings(json.RawMessage(tc.body))
+			require.NoError(t, err)
+			require.NotNil(t, settings)
+			assert.Equal(t, tc.want, got)
+		})
+	}
+
+	settings, _, err := decodeProjectSecuritySettings(json.RawMessage(`null`))
+	require.NoError(t, err)
+	assert.Nil(t, settings)
+}
+
+func TestDeployKeySharedByProjects(t *testing.T) {
+	// Measured: GitLab CE 19.7.0, 2026-12-23. Deploy key 1 may push to project
+	// 34 and only read project 35.
+	runtime := newTestGroupRuntime(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprintf(w, `[{"id": 1, "title": "shared key", "can_push": %t}]`, r.URL.Path == "/api/v4/projects/34/deploy_keys")
+	}))
+	canPush := map[int64]bool{}
+	for _, id := range []int64{35, 34} {
+		p := &mqlGitlabProject{MqlRuntime: runtime, Id: plugin.TValue[int64]{Data: id, State: plugin.StateIsSet}}
+		keys, err := p.deployKeys()
+		require.NoError(t, err)
+		require.Len(t, keys, 1)
+		key := keys[0].(*mqlGitlabProjectDeployKey)
+		assert.Equal(t, id, key.projectID)
+		canPush[id] = key.CanPush.Data
+	}
+	assert.Equal(t, map[int64]bool{34: true, 35: false}, canPush)
+}
+
+func TestLabelsAskForCounts(t *testing.T) {
+	// Measured: GitLab CE 19.7.0, 2026-12-23. The counts are only in the
+	// response to with_counts=true.
+	runtime := newTestGroupRuntime(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.URL.Query().Get("with_counts") != "true" {
+			fmt.Fprint(w, `[{"id": 1, "name": "l000"}]`)
+			return
+		}
+		fmt.Fprint(w, `[{"id": 1, "name": "l000", "open_issues_count": 3, "open_merge_requests_count": 1}]`)
+	}))
+	id := plugin.TValue[int64]{Data: 34, State: plugin.StateIsSet}
+
+	labels, err := (&mqlGitlabProject{MqlRuntime: runtime, Id: id}).labels()
+	require.NoError(t, err)
+	require.Len(t, labels, 1)
+	assert.EqualValues(t, 3, labels[0].(*mqlGitlabProjectLabel).OpenIssuesCount.Data)
+	assert.EqualValues(t, 1, labels[0].(*mqlGitlabProjectLabel).OpenMergeRequestsCount.Data)
+
+	labels, err = (&mqlGitlabGroup{MqlRuntime: runtime, Id: id}).labels()
+	require.NoError(t, err)
+	require.Len(t, labels, 1)
+	assert.EqualValues(t, 3, labels[0].(*mqlGitlabGroupLabel).OpenIssuesCount.Data)
+}
+
+func TestGitlabProjectArgsHardeningSettings(t *testing.T) {
+	keys := map[string]string{
+		"webBasedCommitSigningEnabled":        "web_based_commit_signing_enabled",
+		"unwantedCharactersWarningEnabled":    "warn_about_potentially_unwanted_characters",
+		"duoRemoteFlowsEnabled":               "duo_remote_flows_enabled",
+		"securityPolicyPipelineAccessEnabled": "spp_repository_pipeline_access",
+	}
+	decode := func(t *testing.T, payload string) map[string]*llx.RawData {
+		t.Helper()
+		prj := &gitlab.Project{}
+		require.NoError(t, json.Unmarshal([]byte(payload), prj))
+		return getGitlabProjectArgs(prj)
+	}
+
+	// Synthetic: each toggle set alone, so a swapped mapping fails; no target showed this.
+	for field, attribute := range keys {
+		t.Run(field, func(t *testing.T) {
+			args := decode(t, `{"id":1,"`+attribute+`":true}`)
+			for other := range keys {
+				assert.Equal(t, other == field, args[other].Value, other)
+			}
+		})
+	}
+
+	// Synthetic: repository format and merge train limit; no target showed this.
+	t.Run("reported values", func(t *testing.T) {
+		args := decode(t, `{"id":1,"repository_object_format":"sha256","max_pipelines_per_merge_train":20}`)
+		assert.Equal(t, "sha256", args["repositoryObjectFormat"].Value)
+		assert.Equal(t, int64(20), args["maxPipelinesPerMergeTrain"].Value)
+	})
+
+	// Synthetic: an older instance omits the limit; no target showed this.
+	t.Run("omitted limit is null, not zero", func(t *testing.T) {
+		assert.Nil(t, decode(t, `{"id":1}`)["maxPipelinesPerMergeTrain"].Value)
+	})
 }

@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -113,6 +113,24 @@ func poolHealthCheckTls(tp *loadbalancer.TargetPool) (enabled, skipValidation *b
 		return nil, nil
 	}
 	return optBool(tls.GetEnabledOk()), optBool(tls.GetSkipCertificateValidationOk())
+}
+
+// poolHealthCheckConnectionReuseDisabled reports whether the pool's HTTP
+// health check opens a new connection per probe, nil when the pool has no
+// HTTP health check or the API omits the setting.
+func poolHealthCheckConnectionReuseDisabled(tp *loadbalancer.TargetPool) *bool {
+	if tp == nil {
+		return nil
+	}
+	hc, ok := tp.GetActiveHealthCheckOk()
+	if !ok || hc == nil {
+		return nil
+	}
+	http, ok := hc.GetHttpHealthChecksOk()
+	if !ok || http == nil {
+		return nil
+	}
+	return optBool(http.GetDisableConnectionReuseOk())
 }
 
 // poolSessionPersistenceSourceIp reports whether the pool pins clients to a

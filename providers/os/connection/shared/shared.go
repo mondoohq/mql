@@ -1,9 +1,10 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package shared
 
 import (
+	"context"
 	"io"
 	"io/fs"
 	"os"
@@ -48,6 +49,13 @@ const (
 	Type_Device            ConnectionType = "device"
 
 	ContainerProxyOption string = "container-proxy"
+	// ImagePlatformOption selects the platform of a multi-platform image:
+	// os/arch[/variant], or "all" for one asset per platform.
+	ImagePlatformOption string = "platform"
+	// ImageTargetOption marks a registry connection whose host is one image
+	// reference rather than a registry or repository. It is set when
+	// --platform all turns an image scan into a discovery of its platforms.
+	ImageTargetOption string = "image-target"
 )
 
 type OSFamily string
@@ -80,6 +88,23 @@ type ConnectionWithOSFamily interface {
 // named by when it carries no identity of its own.
 type ConnectionWithMountPath interface {
 	MountPath() string
+}
+
+// CommandStream is a command running on the target whose standard input and
+// output the caller reads and writes while it runs. Close ends the command.
+type CommandStream interface {
+	io.ReadWriteCloser
+	// Stderr is what the command has written to standard error so far.
+	Stderr() string
+}
+
+// ConnectionWithCommandStream is implemented by connections that can start a
+// command on the target and talk to it over its standard input and output
+// while it runs, such as SSH. The connection's privilege elevation applies to
+// the command, as it does for RunCommand. The context bounds starting the
+// command, not the stream's lifetime.
+type ConnectionWithCommandStream interface {
+	StreamCommand(ctx context.Context, command string) (CommandStream, error)
 }
 
 type SimpleConnection interface {
@@ -142,6 +167,25 @@ type FileInfo struct {
 	FMode    os.FileMode
 	Uid      int64
 	Gid      int64
+	// Dev is the ID of the device holding the file, as stat reports it.
+	// HasDev is false when the target did not report one.
+	Dev    uint64
+	HasDev bool
+	// FAccessTime is the time of the last access, as stat reports it. It is
+	// the zero time when the target did not report one.
+	FAccessTime time.Time
+}
+
+// AccessTime returns the time of the last access to the file, and false when
+// the target did not report one.
+func (f *FileInfo) AccessTime() (time.Time, bool) {
+	return f.FAccessTime, !f.FAccessTime.IsZero()
+}
+
+// DeviceID returns the ID of the device holding the file, which a file
+// search compares to stay on one filesystem.
+func (f *FileInfo) DeviceID() (uint64, bool) {
+	return f.Dev, f.HasDev
 }
 
 func (f *FileInfo) Name() string {

@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 import core
@@ -43,8 +43,10 @@ redisdb.instance @defaults("version isValkey protectedMode requirepassSet") {
   port int
   // Whether protected mode is enabled
   //
-  // Protected mode (on by default) refuses external connections when no
-  // password and no explicit bind are set. Turning it off on an exposed
+  // Protected mode (on by default) refuses connections from other hosts while
+  // the default user has no password. Before Redis 7.0 it does so only when no
+  // bind address is configured either, so on those releases a server with an
+  // explicit bind and no password accepts them. Turning it off on an exposed
   // server is a risk.
   protectedMode bool
   // Interfaces the server binds to
@@ -76,6 +78,40 @@ redisdb.instance @defaults("version isValkey protectedMode requirepassSet") {
   // "yes" requires and verifies a client certificate (mutual TLS); "no" does
   // not enforce one.
   tlsAuthClients string
+  // TLS protocol versions the server accepts
+  //
+  // The tls-protocols setting, for example ["TLSv1.2", "TLSv1.3"]. An empty
+  // list means the setting is unset and the server accepts the versions its
+  // TLS library enables by default. Null on servers without TLS settings
+  // (before 6.0).
+  tlsProtocols []string
+  // TLS 1.2 and earlier cipher list
+  //
+  // The tls-ciphers setting split into its entries, for example
+  // ["ECDHE-RSA-AES256-GCM-SHA384", "!aNULL"]. Entries are OpenSSL cipher
+  // names, aliases, or exclusions as written. An empty list means the TLS
+  // library's default cipher list.
+  tlsCiphers []string
+  // TLS 1.3 cipher suites
+  //
+  // The tls-ciphersuites setting split into its entries, for example
+  // ["TLS_AES_256_GCM_SHA384", "TLS_CHACHA20_POLY1305_SHA256"]. An empty list
+  // means the TLS library's default TLS 1.3 suites.
+  tlsCiphersuites []string
+  // Whether the server's cipher order takes precedence over the client's
+  tlsPreferServerCiphers bool
+  // Whether replication links to and from replicas use TLS
+  //
+  // The tls-replication setting. When false, a replica connects to its
+  // primary over plaintext and the full dataset travels unencrypted.
+  tlsReplication bool
+  // Whether the cluster bus between cluster nodes uses TLS
+  tlsCluster bool
+  // Path to the Diffie-Hellman parameters file on the server host
+  //
+  // The tls-dh-params-file setting. Non-empty when finite-field DHE key
+  // exchange is configured with explicit parameters; empty otherwise.
+  tlsDhParamsFile string
   // Path to the external ACL file, or empty when access-control rules are inline
   aclFile string
   // Default pub/sub permission granted to newly created access-control users
@@ -90,6 +126,27 @@ redisdb.instance @defaults("version isValkey protectedMode requirepassSet") {
   users() []redisdb.acl.user
   // Durability and resource-limit configuration
   config() redisdb.config
+  // State of the server's backup
+  //
+  // One of idle, pending, snapshotting, incrementing, sealed, or failed, as
+  // BACKUP STATUS reports it. A failed backup reads failed until the next
+  // backup starts or the backup is cleaned up. Null on servers without the
+  // BACKUP command (Redis before 8.10, Valkey).
+  backupState() string
+  // Why the server's last backup failed
+  //
+  // Empty unless backupState is failed, for example "aborted by user". Null on
+  // servers without the BACKUP command.
+  backupError() string
+  // When the current or last backup started
+  //
+  // Null when no backup has started, or on servers without the BACKUP command.
+  backupStartedAt() time
+  // When the last backup was sealed
+  //
+  // Null when no backup has been sealed, or on servers without the BACKUP
+  // command.
+  backupEndedAt() time
 }
 
 // Redis or Valkey access-control user

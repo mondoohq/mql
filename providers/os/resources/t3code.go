@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -96,6 +96,9 @@ type mqlT3codeInternal struct {
 	settingsOnce sync.Once
 	settings     t3CodeSettings
 	settingsErr  error
+	// homeAbsent is set when configPath does not exist: T3 Code never ran
+	// for this user, so no setting applies, not even a default.
+	homeAbsent bool
 
 	stateOnce sync.Once
 	state     t3CodeState
@@ -109,6 +112,14 @@ func (r *mqlT3code) loadSettings() (t3CodeSettings, error) {
 		if err != nil {
 			if !os.IsNotExist(err) {
 				r.settingsErr = err
+				return
+			}
+			if _, err := afs.Stat(r.ConfigPath.Data); err != nil {
+				if isAbsentPath(err) {
+					r.homeAbsent = true
+				} else {
+					r.settingsErr = classifyFsError(err)
+				}
 			}
 			return
 		}
@@ -130,6 +141,10 @@ func (r *mqlT3code) defaultRuntimeMode() (string, error) {
 	if err != nil {
 		return "", err
 	}
+	if r.homeAbsent {
+		r.DefaultRuntimeMode.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
 	if s.DefaultRuntimeMode == "" {
 		return t3CodeDefaultRuntimeMode, nil
 	}
@@ -145,16 +160,28 @@ func boolOr(b *bool, def bool) bool {
 
 func (r *mqlT3code) agentBrowserAccess() (bool, error) {
 	s, err := r.loadSettings()
+	if err == nil && r.homeAbsent {
+		r.AgentBrowserAccess.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
 	return boolOr(s.EnableAgentBrowserAccess, true), err
 }
 
 func (r *mqlT3code) previewTunnel() (bool, error) {
 	s, err := r.loadSettings()
+	if err == nil && r.homeAbsent {
+		r.PreviewTunnel.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
 	return boolOr(s.EnablePreviewTunnel, true), err
 }
 
 func (r *mqlT3code) guestSharing() (bool, error) {
 	s, err := r.loadSettings()
+	if err == nil && r.homeAbsent {
+		r.GuestSharing.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
 	return boolOr(s.GuestSharingEnabled, false), err
 }
 
@@ -225,6 +252,7 @@ func (r *mqlT3code) agents() ([]any, error) {
 	out := make([]any, 0, len(rows))
 	for _, a := range rows {
 		res, err := CreateResource(r.MqlRuntime, "t3code.agent", map[string]*llx.RawData{
+			"__id":        llx.StringData("t3code.agent/" + r.ConfigPath.Data + "/" + a.id),
 			"id":          llx.StringData(a.id),
 			"driver":      llx.StringData(a.driver),
 			"displayName": llx.StringData(a.displayName),
@@ -259,7 +287,7 @@ func (r *mqlT3code) claudeCode() (*mqlClaudeCode, error) {
 		r.ClaudeCode.State = plugin.StateIsSet | plugin.StateIsNull
 		return nil, err
 	}
-	res, err := CreateResource(r.MqlRuntime, "claude.code", map[string]*llx.RawData{})
+	res, err := NewResource(r.MqlRuntime, "claude.code", map[string]*llx.RawData{})
 	if err != nil {
 		return nil, err
 	}
@@ -272,7 +300,7 @@ func (r *mqlT3code) codex() (*mqlOpenaiCodex, error) {
 		r.Codex.State = plugin.StateIsSet | plugin.StateIsNull
 		return nil, err
 	}
-	res, err := CreateResource(r.MqlRuntime, "openai.codex", map[string]*llx.RawData{})
+	res, err := NewResource(r.MqlRuntime, "openai.codex", map[string]*llx.RawData{})
 	if err != nil {
 		return nil, err
 	}

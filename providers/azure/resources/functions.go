@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -101,7 +101,7 @@ func (a *mqlAzureSubscriptionFunctionsService) functionApps() ([]any, error) {
 		}
 	}
 
-	return keepTagMatches(a.MqlRuntime, res), nil
+	return res, nil
 }
 
 // functionAppSiteToMql converts a Web App ARM site (already known to be a
@@ -257,11 +257,11 @@ func (a *mqlAzureSubscriptionFunctionsServiceFunctionApp) privateEndpointConnect
 }
 
 func (a *mqlAzureSubscriptionFunctionsServiceFunctionApp) ftp() (*mqlAzureSubscriptionWebServiceAppsiteBasicPublishingCredentialsPolicies, error) {
-	return siteFtpPublishingPolicy(a.MqlRuntime, a.Id.Data)
+	return sitePublishingPolicy(a.MqlRuntime, a.Id.Data, "ftp")
 }
 
 func (a *mqlAzureSubscriptionFunctionsServiceFunctionApp) scm() (*mqlAzureSubscriptionWebServiceAppsiteBasicPublishingCredentialsPolicies, error) {
-	return siteScmPublishingPolicy(a.MqlRuntime, a.Id.Data)
+	return sitePublishingPolicy(a.MqlRuntime, a.Id.Data, "scm")
 }
 
 func (a *mqlAzureSubscriptionFunctionsServiceFunctionApp) authSettingsV2() (*mqlAzureSubscriptionWebServiceAppsiteauthsettingsv2, error) {

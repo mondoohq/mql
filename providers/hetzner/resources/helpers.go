@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -38,6 +38,25 @@ func translateHcloudError(err error) error {
 			// Storage Boxes answer this way on a plain cloud project.
 			return nil
 		}
+	}
+	return err
+}
+
+// classifyHcloudError gives a refused call its error kind, so a caller can
+// tell a denial from a failure without reading the message. Anything else is
+// returned as is.
+func classifyHcloudError(err error) error {
+	hErr, ok := errors.AsType[hcloud.Error](err)
+	if !ok {
+		return err
+	}
+	switch hErr.Code {
+	case hcloud.ErrorCodeUnauthorized:
+		return llx.Unauthenticated(err)
+	case hcloud.ErrorCodeForbidden:
+		return llx.Forbidden(err)
+	case hcloud.ErrorCodeRateLimitExceeded:
+		return llx.TooManyRequests(err)
 	}
 	return err
 }
@@ -84,6 +103,19 @@ func requireIDArg(args map[string]*llx.RawData, resource string) (int64, error) 
 	return 0, missingIDErr(resource)
 }
 
+// assetIDArg resolves the id of a resource that can also be a discovered
+// child asset: the id argument when one is given, otherwise the id discovery
+// stamped on the connection under option.
+func assetIDArg(runtime *plugin.Runtime, args map[string]*llx.RawData, option, resource string) (int64, error) {
+	if id, ok := idArg(args, "id"); ok {
+		return id, nil
+	}
+	if id, ok := connection.AssetID(conn(runtime).Conf, option); ok {
+		return id, nil
+	}
+	return 0, missingIDErr(resource)
+}
+
 func missingIDErr(resource string) error {
 	return fmt.Errorf("hetzner.%s requires a numeric id, for example hetzner.%s(id: 12345)", resource, resource)
 }
@@ -95,8 +127,17 @@ func missingIDErr(resource string) error {
 func paginate[T any](
 	list func(opts hcloud.ListOpts) ([]T, *hcloud.Response, error),
 ) ([]T, error) {
+	return paginateSelected("", list)
+}
+
+// paginateSelected is paginate with a label selector sent on every page, so the
+// API returns only the resources it matches.
+func paginateSelected[T any](
+	labelSelector string,
+	list func(opts hcloud.ListOpts) ([]T, *hcloud.Response, error),
+) ([]T, error) {
 	var out []T
-	opts := hcloud.ListOpts{Page: 1, PerPage: 50}
+	opts := hcloud.ListOpts{Page: 1, PerPage: 50, LabelSelector: labelSelector}
 	read := false
 	for {
 		page, resp, err := list(opts)

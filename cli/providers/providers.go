@@ -1,9 +1,10 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package providers
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -21,6 +22,7 @@ import (
 	"go.mondoo.com/mql/providers"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers-sdk/v1/recording"
+	"go.mondoo.com/mql/providers-sdk/v1/vault"
 	"go.mondoo.com/mql/types"
 	"go.mondoo.com/mql/utils/piped"
 	"go.mondoo.com/ranger-rpc/status"
@@ -251,7 +253,11 @@ func setDefaultConnector(provider *plugin.Provider, connector *plugin.Connector,
 			os.Exit(1)
 		}
 
-		log.Info().Msg("Connecting to your local system. To learn how to scan other platforms, use the --help flag.")
+		msg := "connecting to the local system"
+		if host, err := os.Hostname(); err == nil && host != "" {
+			msg += " (" + host + ")"
+		}
+		log.Info().Msg(msg)
 	}
 
 	setConnector(provider, connector, cmd.Run, cmd.Command, existing)
@@ -322,6 +328,11 @@ func genBuiltinFlags(discoveries ...string) []plugin.Flag {
 			Type: plugin.FlagType_String,
 			Desc: "Use a recording to inject resource data (read-only)",
 		},
+		{
+			Long: VaultConfigKey,
+			Type: plugin.FlagType_String,
+			Desc: "Set the inventory file whose spec.vault resolves vault://<secret-id> flag values (default $" + vaultConfigEnv + ")",
+		},
 	}
 }
 
@@ -330,6 +341,7 @@ var skipFlags = map[string]struct{}{
 	"ask-pass":      {},
 	"record":        {},
 	"use-recording": {},
+	VaultConfigKey:  {},
 }
 
 func attachPFlags(base *pflag.FlagSet, nu *pflag.FlagSet) {
@@ -416,7 +428,12 @@ func markFlagsRequired(cmd *cobra.Command, flags []plugin.Flag) {
 			cmd.MarkFlagRequired(f.Long) // nolint:errcheck
 		}
 		if f.Option&plugin.FlagOption_AskInput != 0 {
-			askFlags = append(askFlags, f.Long)
+			target, ok := askFlagTarget(flags, f.Long)
+			if !ok {
+				log.Warn().Str("flag", f.Long).Msg("prompt flag names no flag to set, ignoring it")
+				continue
+			}
+			askFlags = append(askFlags, f.Long+"="+target)
 		}
 	}
 	if len(askFlags) > 0 {
@@ -425,6 +442,31 @@ func markFlagsRequired(cmd *cobra.Command, flags []plugin.Flag) {
 		}
 		cmd.Annotations["ask-flags"] = strings.Join(askFlags, ",")
 	}
+}
+
+// askFlagTarget returns the flag an AskInput flag fills in: the flag named
+// like it without the "ask-" prefix (--ask-api-key sets --api-key), or else
+// the connector's only password flag (--ask-secret sets --api-secret).
+func askFlagTarget(flags []plugin.Flag, askFlag string) (string, bool) {
+	name := strings.TrimPrefix(askFlag, "ask-")
+	password := ""
+	passwords := 0
+	for _, f := range flags {
+		if f.Long == askFlag {
+			continue
+		}
+		if f.Long == name {
+			return name, true
+		}
+		if f.Option&plugin.FlagOption_Password != 0 {
+			password = f.Long
+			passwords++
+		}
+	}
+	if passwords == 1 {
+		return password, true
+	}
+	return "", false
 }
 
 func getFlagValueFromConfig(flag plugin.Flag) *llx.Primitive {
@@ -538,16 +580,21 @@ func setConnector(provider *plugin.Provider, connector *plugin.Connector, run fu
 		}
 
 		askFlags := cc.Annotations["ask-flags"]
-		askFLagsList := strings.SplitSeq(askFlags, ",")
-		for f := range askFLagsList {
+		askFlagsList := strings.SplitSeq(askFlags, ",")
+		for pair := range askFlagsList {
+			f, target, found := strings.Cut(pair, "=")
+			if !found {
+				continue
+			}
 			ask, err := cc.Flags().GetBool(f)
 			if err == nil && ask {
-				ask := strings.TrimPrefix(f, "ask-")
-				input, err := components.AskPassword(fmt.Sprintf("Enter value for %s: ", ask))
+				input, err := components.AskPassword(fmt.Sprintf("Enter value for %s: ", target))
 				if err != nil {
 					log.Fatal().Err(err).Msg("failed to get input for " + f)
 				}
-				cc.Flags().Set(ask, input) //nolint:errcheck
+				if err := cc.Flags().Set(target, input); err != nil {
+					log.Fatal().Err(err).Msg("failed to set --" + target + " from --" + f)
+				}
 			}
 		}
 		useRecording, err := cc.Flags().GetString("use-recording")
@@ -601,6 +648,22 @@ func setConnector(provider *plugin.Provider, connector *plugin.Connector, run fu
 					flagVals[flag.Long] = v
 				}
 			}
+		}
+
+		// Flag values may name vault secrets instead of holding them (ADR-202612190816).
+		vaultCtx := cmd.Context()
+		if vaultCtx == nil {
+			vaultCtx = context.Background()
+		}
+		if err := resolveVaultRefs(vaultCtx, flagVals, func() (vault.Vault, error) {
+			vaultConfig, _ := cmd.Flags().GetString(VaultConfigKey)
+			if vaultConfig == "" {
+				vaultConfig = os.Getenv(vaultConfigEnv)
+			}
+			return openVaultConfig(vaultConfig)
+		}); err != nil {
+			providers.Coordinator.Shutdown()
+			log.Fatal().Msg(err.Error())
 		}
 
 		// TODO: add flag to set timeout and then use RuntimeWithShutdownTimeout

@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 // Package dockerclient constructs moby docker clients that honor both DOCKER_HOST
@@ -152,6 +152,12 @@ func NewNegotiatedDockerClient(ctx context.Context) (*client.Client, error) {
 	if err != nil {
 		return nil, err
 	}
+	return newNegotiatedClient(ctx, opts)
+}
+
+// newNegotiatedClient builds a client from opts and negotiates its API version
+// as NewNegotiatedDockerClient describes.
+func newNegotiatedClient(ctx context.Context, opts []client.Opt) (*client.Client, error) {
 	cl, err := client.New(opts...)
 	if err != nil {
 		return nil, err

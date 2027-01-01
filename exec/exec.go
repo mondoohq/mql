@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package exec
@@ -142,6 +142,7 @@ func ExecuteCode(runtime llx.Runtime, codeBundle *llx.CodeBundle, props map[stri
 	}
 
 	builder := internal.NewBuilder()
+	builder.WithFeatures(features)
 
 	builder.AddQuery(codeBundle, nil, props)
 	for _, checksum := range internal.CodepointChecksums(codeBundle) {

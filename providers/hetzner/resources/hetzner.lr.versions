@@ -1,4 +1,4 @@
-# Copyright Mondoo, Inc. 2024, 2026
+# Copyright Mondoo, Inc. 2024, 2027
 # SPDX-License-Identifier: BUSL-1.1
 
 hetzner 13.0.1
@@ -12,6 +12,7 @@ hetzner.action.progress 13.7.8
 hetzner.action.resources 13.7.8
 hetzner.action.started 13.7.8
 hetzner.action.status 13.7.8
+hetzner.actions 14.5.2
 hetzner.certificate 13.0.1
 hetzner.certificate.actions 13.7.8
 hetzner.certificate.certificate 13.1.2
@@ -25,6 +26,10 @@ hetzner.certificate.keyAlgorithm 13.5.2
 hetzner.certificate.keyBits 13.5.2
 hetzner.certificate.labels 13.0.1
 hetzner.certificate.loadBalancers 13.0.1
+hetzner.certificate.managedStatus 14.4.2
+hetzner.certificate.managedStatus.error 14.4.2
+hetzner.certificate.managedStatus.issuance 14.4.2
+hetzner.certificate.managedStatus.renewal 14.4.2
 hetzner.certificate.name 13.0.1
 hetzner.certificate.notValidAfter 13.0.1
 hetzner.certificate.notValidBefore 13.0.1
@@ -47,6 +52,7 @@ hetzner.datacenter.supportedServerTypes 13.0.1
 hetzner.datacenters 13.0.1
 hetzner.firewall 13.0.1
 hetzner.firewall.actions 13.7.8
+hetzner.firewall.appliedServerIds 14.6.1
 hetzner.firewall.created 13.0.1
 hetzner.firewall.egressRestricted 13.7.6
 hetzner.firewall.id 13.0.1
@@ -142,12 +148,34 @@ hetzner.loadBalancer.publicIpv4DnsPtr 13.7.8
 hetzner.loadBalancer.publicIpv6Blocked 14.2.14
 hetzner.loadBalancer.publicIpv6DnsPtr 13.7.8
 hetzner.loadBalancer.publicNet 13.0.1
+hetzner.loadBalancer.publicNetwork 14.4.2
+hetzner.loadBalancer.publicNetwork.enabled 14.4.2
+hetzner.loadBalancer.publicNetwork.ipv4 14.4.2
+hetzner.loadBalancer.publicNetwork.ipv6 14.4.2
 hetzner.loadBalancer.servers 13.5.2
 hetzner.loadBalancer.service 13.0.1
 hetzner.loadBalancer.service.certificates 13.0.1
 hetzner.loadBalancer.service.destinationPort 13.0.1
 hetzner.loadBalancer.service.healthCheck 13.0.1
+hetzner.loadBalancer.service.healthProbe 14.4.2
+hetzner.loadBalancer.service.healthProbe.http 14.4.2
+hetzner.loadBalancer.service.healthProbe.http.domain 14.4.2
+hetzner.loadBalancer.service.healthProbe.http.path 14.4.2
+hetzner.loadBalancer.service.healthProbe.http.response 14.4.2
+hetzner.loadBalancer.service.healthProbe.http.statusCodes 14.4.2
+hetzner.loadBalancer.service.healthProbe.http.tls 14.4.2
+hetzner.loadBalancer.service.healthProbe.interval 14.4.2
+hetzner.loadBalancer.service.healthProbe.port 14.4.2
+hetzner.loadBalancer.service.healthProbe.protocol 14.4.2
+hetzner.loadBalancer.service.healthProbe.retries 14.4.2
+hetzner.loadBalancer.service.healthProbe.timeout 14.4.2
 hetzner.loadBalancer.service.http 13.0.1
+hetzner.loadBalancer.service.httpSettings 14.4.2
+hetzner.loadBalancer.service.httpSettings.cookieLifetime 14.4.2
+hetzner.loadBalancer.service.httpSettings.cookieName 14.4.2
+hetzner.loadBalancer.service.httpSettings.redirectHttp 14.4.2
+hetzner.loadBalancer.service.httpSettings.stickySessions 14.4.2
+hetzner.loadBalancer.service.httpSettings.timeoutIdle 14.4.2
 hetzner.loadBalancer.service.listenPort 13.0.1
 hetzner.loadBalancer.service.loadBalancer 13.7.6
 hetzner.loadBalancer.service.protocol 13.0.1
@@ -223,7 +251,15 @@ hetzner.network.route.network 13.7.8
 hetzner.network.routes 13.0.1
 hetzner.network.servers 13.0.1
 hetzner.network.staticRoutes 13.7.8
+hetzner.network.subnet 14.4.2
+hetzner.network.subnet.gateway 14.4.2
+hetzner.network.subnet.ipRange 14.4.2
+hetzner.network.subnet.network 14.4.2
+hetzner.network.subnet.networkZone 14.4.2
+hetzner.network.subnet.type 14.4.2
+hetzner.network.subnet.vswitchId 14.4.2
 hetzner.network.subnets 13.0.1
+hetzner.network.subnetworks 14.4.2
 hetzner.networks 13.0.1
 hetzner.placementGroup 13.0.1
 hetzner.placementGroup.created 13.0.1
@@ -254,6 +290,7 @@ hetzner.primaryIps 13.0.1
 hetzner.server 13.0.1
 hetzner.server.actions 13.7.8
 hetzner.server.backupWindow 13.0.1
+hetzner.server.backups 14.6.3
 hetzner.server.backupsEnabled 13.5.2
 hetzner.server.created 13.0.1
 hetzner.server.dnsRecords 13.7.7
@@ -271,6 +308,7 @@ hetzner.server.includedTraffic 13.0.1
 hetzner.server.ingoingTraffic 13.0.1
 hetzner.server.iso 13.0.1
 hetzner.server.labels 13.0.1
+hetzner.server.lastBackupAt 14.6.3
 hetzner.server.loadBalancers 13.0.1
 hetzner.server.location 13.0.1
 hetzner.server.locked 13.0.1
@@ -295,6 +333,7 @@ hetzner.server.publicIpv6Blocked 13.0.6
 hetzner.server.publicIpv6DnsPtr 13.0.6
 hetzner.server.rescueEnabled 13.0.1
 hetzner.server.serverType 13.0.1
+hetzner.server.snapshots 14.6.3
 hetzner.server.status 13.0.1
 hetzner.server.volumes 13.0.1
 hetzner.serverType 13.0.1
@@ -333,7 +372,14 @@ hetzner.sshKey.publicKey 13.0.1
 hetzner.sshKeys 13.0.1
 hetzner.storageBox 13.4.2
 hetzner.storageBox.actions 13.7.8
+hetzner.storageBox.automaticSnapshotPlan 14.4.2
+hetzner.storageBox.automaticSnapshotPlan.dayOfMonth 14.4.2
+hetzner.storageBox.automaticSnapshotPlan.dayOfWeek 14.4.2
+hetzner.storageBox.automaticSnapshotPlan.hour 14.4.2
+hetzner.storageBox.automaticSnapshotPlan.maxSnapshots 14.4.2
+hetzner.storageBox.automaticSnapshotPlan.minute 14.4.2
 hetzner.storageBox.created 13.4.2
+hetzner.storageBox.folders 14.4.2
 hetzner.storageBox.id 13.4.2
 hetzner.storageBox.labels 13.4.2
 hetzner.storageBox.location 13.4.2
@@ -383,6 +429,7 @@ hetzner.storageBox.zfsEnabled 13.4.2
 hetzner.storageBoxType 13.4.2
 hetzner.storageBoxType.automaticSnapshotLimit 13.4.2
 hetzner.storageBoxType.deprecated 13.4.2
+hetzner.storageBoxType.deprecationAnnounced 14.4.2
 hetzner.storageBoxType.description 13.4.2
 hetzner.storageBoxType.id 13.4.2
 hetzner.storageBoxType.name 13.4.2

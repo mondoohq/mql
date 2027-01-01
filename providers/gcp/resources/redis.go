@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -113,6 +113,9 @@ func initGcpProjectRedisServiceInstance(runtime *plugin.Runtime, args map[string
 		return args, nil, nil
 	}
 
+	// Names are unique within a region only, so a discovered asset is matched on
+	// its location as well.
+	wantLocation := ""
 	if len(args) == 0 {
 		if args == nil {
 			args = make(map[string]*llx.RawData)
@@ -120,6 +123,7 @@ func initGcpProjectRedisServiceInstance(runtime *plugin.Runtime, args map[string
 		if ids := getAssetIdentifier(runtime); ids != nil {
 			args["name"] = llx.StringData(ids.name)
 			args["projectId"] = llx.StringData(ids.project)
+			wantLocation = ids.region
 		} else {
 			return nil, nil, errors.New("no asset identifier found")
 		}
@@ -152,15 +156,23 @@ func initGcpProjectRedisServiceInstance(runtime *plugin.Runtime, args map[string
 		instance := inst.(*mqlGcpProjectRedisServiceInstance)
 		// Redis instance name is a full resource path:
 		// projects/{project}/locations/{location}/instances/{instance_id}
-		nameParts := strings.Split(instance.Name.Data, "/")
-		instanceName := nameParts[len(nameParts)-1]
-
-		if instanceName == wantName {
+		if redisNameMatches(instance.Name.Data, instance.LocationId.Data, wantName, wantLocation) {
 			return args, instance, nil
 		}
 	}
 
 	return nil, nil, errors.New("Redis instance not found")
+}
+
+// redisNameMatches reports whether the resource with the given full name
+// (projects/{project}/locations/{location}/{collection}/{id}) has the wanted id
+// and location. An instance asset is identified by its zone rather than by the
+// region in its name, so either one matches. An empty location matches any.
+func redisNameMatches(fullName, zone, wantId, wantLocation string) bool {
+	if lastPathSegment(fullName) != wantId {
+		return false
+	}
+	return wantLocation == "" || wantLocation == locationFromResourceName(fullName) || wantLocation == zone
 }
 
 func (g *mqlGcpProjectRedisService) id() (string, error) {
@@ -537,6 +549,9 @@ func initGcpProjectRedisServiceCluster(runtime *plugin.Runtime, args map[string]
 		return args, nil, nil
 	}
 
+	// Names are unique within a region only, so a discovered asset is matched on
+	// its location as well.
+	wantLocation := ""
 	if len(args) == 0 {
 		if args == nil {
 			args = make(map[string]*llx.RawData)
@@ -544,6 +559,7 @@ func initGcpProjectRedisServiceCluster(runtime *plugin.Runtime, args map[string]
 		if ids := getAssetIdentifier(runtime); ids != nil {
 			args["name"] = llx.StringData(ids.name)
 			args["projectId"] = llx.StringData(ids.project)
+			wantLocation = ids.region
 		} else {
 			return nil, nil, errors.New("no asset identifier found")
 		}
@@ -574,10 +590,7 @@ func initGcpProjectRedisServiceCluster(runtime *plugin.Runtime, args map[string]
 	wantName, _ := nameRaw.Value.(string)
 	for _, c := range clusters.Data {
 		cluster := c.(*mqlGcpProjectRedisServiceCluster)
-		nameParts := strings.Split(cluster.Name.Data, "/")
-		clusterName := nameParts[len(nameParts)-1]
-
-		if clusterName == wantName {
+		if redisNameMatches(cluster.Name.Data, "", wantName, wantLocation) {
 			return args, cluster, nil
 		}
 	}
@@ -710,6 +723,7 @@ func (g *mqlGcpProjectRedisService) clusters() ([]any, error) {
 		mqlCluster, err := CreateResource(g.MqlRuntime, "gcp.project.redisService.cluster", map[string]*llx.RawData{
 			"projectId":                     llx.StringData(projectId),
 			"name":                          llx.StringData(cluster.Name),
+			"location":                      llx.StringData(locationFromResourceName(cluster.Name)),
 			"uid":                           llx.StringData(cluster.Uid),
 			"state":                         llx.StringData(cluster.State.String()),
 			"stateInfo":                     llx.DictData(stateInfo),
@@ -1346,4 +1360,107 @@ func (c *mqlGcpProjectRedisServiceCluster) caPool() (*mqlGcpProjectCertificateAu
 		return nil, nil
 	}
 	return pool, nil
+}
+
+func (c *mqlGcpProjectRedisServiceInstanceServerCaCert) certificate() (plugin.Resource, error) {
+	if c.Cert.Error != nil {
+		return nil, c.Cert.Error
+	}
+	return certificateFromPem(c.MqlRuntime, &c.Certificate, fmt.Sprintf("Redis server CA certificate %q", c.SerialNumber.Data), c.Cert.Data)
+}
+
+// memorystoreCaSource says which certificate authority signs the server
+// certificates of a Memorystore instance or Redis cluster, read from its
+// server CA mode. The API reports the mode as GOOGLE_MANAGED_PER_INSTANCE_CA
+// or with a SERVER_CA_MODE_ prefix, depending on the enum alias.
+type memorystoreCaSource int
+
+const (
+	// memorystoreCaPerInstance is a Google-managed CA of the instance itself,
+	// which is also the default when the mode is unset.
+	memorystoreCaPerInstance memorystoreCaSource = iota
+	// memorystoreCaSharedRegional is the Google-managed CA shared by the region.
+	memorystoreCaSharedRegional
+	// memorystoreCaCustomerPool is a customer-managed Certificate Authority
+	// Service pool.
+	memorystoreCaCustomerPool
+)
+
+func memorystoreCaSourceOf(mode string) memorystoreCaSource {
+	switch {
+	case strings.HasSuffix(mode, "GOOGLE_MANAGED_SHARED_CA"):
+		return memorystoreCaSharedRegional
+	case strings.HasSuffix(mode, "CUSTOMER_MANAGED_CAS_CA"):
+		return memorystoreCaCustomerPool
+	}
+	return memorystoreCaPerInstance
+}
+
+// sharedRegionalCaName returns the name of the regional shared certificate
+// authority for the location of a regional resource name
+// (projects/{project}/locations/{location}/...). Returns "" when the name
+// carries no project or location.
+func sharedRegionalCaName(resourceName string) string {
+	parts := strings.Split(resourceName, "/")
+	if len(parts) < 4 || parts[0] != "projects" || parts[2] != "locations" || parts[1] == "" || parts[3] == "" {
+		return ""
+	}
+	return "projects/" + parts[1] + "/locations/" + parts[3] + "/sharedRegionalCertificateAuthority"
+}
+
+func (c *mqlGcpProjectRedisServiceCluster) serverCaCertificates() ([]any, error) {
+	if c.Name.Error != nil {
+		return nil, c.Name.Error
+	}
+	if c.ServerCaMode.Error != nil {
+		return nil, c.ServerCaMode.Error
+	}
+	source := memorystoreCaSourceOf(c.ServerCaMode.Data)
+	if source == memorystoreCaCustomerPool {
+		return []any{}, nil
+	}
+
+	conn := c.MqlRuntime.Connection.(*connection.GcpConnection)
+	creds, err := conn.Credentials(rediscluster.DefaultAuthScopes()...)
+	if err != nil {
+		return nil, err
+	}
+	ctx := context.Background()
+	clusterSvc, err := rediscluster.NewCloudRedisClusterClient(ctx, option.WithCredentials(creds), connection.GRPCClientTraceOption())
+	if err != nil {
+		return nil, err
+	}
+	defer clusterSvc.Close()
+
+	var pems []string
+	if source == memorystoreCaSharedRegional {
+		name := sharedRegionalCaName(c.Name.Data)
+		if name == "" {
+			return nil, fmt.Errorf("cannot derive the region of Redis cluster %q", c.Name.Data)
+		}
+		ca, err := clusterSvc.GetSharedRegionalCertificateAuthority(ctx, &clusterpb.GetSharedRegionalCertificateAuthorityRequest{Name: name})
+		if err != nil {
+			if rerr := classifyRefusal(err, "redis.locations.get"); rerr != nil {
+				return nil, rerr
+			}
+			return nil, err
+		}
+		for _, chain := range ca.GetManagedServerCa().GetCaCerts() {
+			pems = append(pems, chain.GetCertificates()...)
+		}
+	} else {
+		ca, err := clusterSvc.GetClusterCertificateAuthority(ctx, &clusterpb.GetClusterCertificateAuthorityRequest{
+			Name: c.Name.Data + "/certificateAuthority",
+		})
+		if err != nil {
+			if rerr := classifyRefusal(err, "redis.clusters.get"); rerr != nil {
+				return nil, rerr
+			}
+			return nil, err
+		}
+		for _, chain := range ca.GetManagedServerCa().GetCaCerts() {
+			pems = append(pems, chain.GetCertificates()...)
+		}
+	}
+	return certificatesFromPem(c.MqlRuntime, pems...)
 }

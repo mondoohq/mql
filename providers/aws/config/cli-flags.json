@@ -30,6 +30,11 @@
         {
           "long": "scope",
           "type": "String"
+        },
+        {
+          "long": "ssh-agent",
+          "type": "Bool",
+          "default": "false"
         }
       ]
     }

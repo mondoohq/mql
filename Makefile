@@ -43,29 +43,39 @@ clean/proto:
 
 .PHONY: version
 version:
-	@echo $(VERSION)
+	$(info $(VERSION))
+	@:
 
 #   🔨 TOOLS       #
 
 prep: prep/tools
 
-prep/tools/windows:
-	go get -u google.golang.org/protobuf
-	go get -u gotest.tools/gotestsum
+GOTESTSUM_VERSION := v1.13.0
+MOCKGEN_VERSION := v0.6.0
+PROTOLINT_VERSION := v0.59.1
+GOLANGCI_LINT_VERSION := v2.14.0
+COPYWRITE_VERSION := v0.25.2
 
+.PHONY: prep/tools prep/tools/windows prep/tools/protolint prep/tools/mockgen prep/tools/gotestsum prep/tools/golangci-lint prep/tools/copywrite
+prep/tools/windows: prep/tools/gotestsum
 
 prep/tools/protolint:
 	# protobuf linting
-	go install github.com/yoheimuta/protolint/cmd/protolint@latest
+	go install github.com/yoheimuta/protolint/cmd/protolint@$(PROTOLINT_VERSION)
 
-prep/tools: prep/tools/protolint prep/tools/mockgen
-	# additional helper
-	go install gotest.tools/gotestsum@latest
-	go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@latest
-	go install github.com/hashicorp/copywrite@latest
+prep/tools: prep/tools/protolint prep/tools/mockgen prep/tools/gotestsum prep/tools/golangci-lint prep/tools/copywrite
 
 prep/tools/mockgen:
-	go install go.uber.org/mock/mockgen@latest
+	go install go.uber.org/mock/mockgen@$(MOCKGEN_VERSION)
+
+prep/tools/gotestsum:
+	go install gotest.tools/gotestsum@$(GOTESTSUM_VERSION)
+
+prep/tools/golangci-lint:
+	go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION)
+
+prep/tools/copywrite:
+	go install github.com/hashicorp/copywrite@$(COPYWRITE_VERSION)
 
 #   🌙 MQL/MOTOR   #
 
@@ -215,6 +225,8 @@ providers/mqlr/install: providers/mqlr
 # core is excluded: it has no install target and is always built as a dependency of providers/build.
 PROVIDERS := \
 	activedirectory \
+	aiven \
+	akeyless \
 	alicloud \
 	ansible \
 	arista \
@@ -226,39 +238,56 @@ PROVIDERS := \
 	azuredevops \
 	bicep \
 	bitwarden \
+	buildkite \
 	cassandra \
 	claude \
 	clickhousecloud \
 	clickhousedb \
 	cloudflare \
 	cloudformation \
+	cloudfoundry \
 	cockroachdb \
 	codesphere \
+	consul \
 	databricks \
 	datadog \
 	depsdev \
 	digitalocean \
+	dockercloud \
+	doppler \
 	dropbox \
+	duo \
+	ejbca \
 	elasticsearch \
+	env0 \
 	exoscale \
+	fastly \
+	flyio \
 	gcp \
 	github \
 	gitlab \
+	godaddy \
 	grafana \
 	google-workspace \
 	hcp \
 	helm \
+	heroku \
 	hetzner \
 	huggingface \
 	ibm \
+	inwx \
 	ipinfo \
 	ipmi \
 	iru \
 	jamf \
+	jenkins \
 	jumpcloud \
 	k8s \
 	keycloak \
 	kustomize \
+	ldap \
+	launchdarkly \
+	linode \
 	mikrotik \
 	mistral \
 	mondoo \
@@ -268,40 +297,57 @@ PROVIDERS := \
 	mssql \
 	mysqldb \
 	n8n \
+	namecheap \
 	neon \
 	netlify \
 	network \
+	newrelic \
 	nextdns \
 	nmap \
+	nomad \
 	notion \
 	nutanix \
 	oci \
 	okta \
 	ollama \
+	onepassword \
 	opcua \
 	openai \
 	opensearch \
 	openstack \
 	os \
+	ovhcloud \
+	pagerduty \
+	planetscale \
 	portainer \
 	postgresdb \
 	proxmox \
 	redfish \
 	redisdb \
+	scaleway \
+	sentry \
 	shodan \
 	slack \
 	snowflake \
 	stackit \
+	supabase \
 	tailscale \
 	talos \
+	tencentcloud \
 	terraform \
+	tfe \
 	together \
+	twilio \
 	vault \
 	vcd \
 	vercel \
 	vllm \
 	vsphere \
 	weaviate \
+	wordpress \
+	workos \
+	yugabyte \
+	zendesk \
 	zoom
 
 .PHONY: providers/build
@@ -409,9 +455,37 @@ TEST_PROVIDERS := \
 	together \
 	vcd \
 	vllm \
-	vsphere
+	vsphere \
+	wordpress
 
 providers/test: $(addprefix providers/test-run/,$(TEST_PROVIDERS))
+
+# Keep CI's provider inventory tied to the build/test targets, including the
+# builtin providers. The planner uses these two lists instead of duplicating
+# them in a workflow.
+.PHONY: providers/ci-list
+providers/ci-list:
+	@printf 'build %s\n' core iac $(PROVIDERS)
+	@printf 'test %s\n' $(TEST_PROVIDERS)
+
+# Unit tests compile every package (including main) themselves. They need the
+# generated schemas, but do not launch the standalone provider executable.
+# Inherit SKIP_COMPILE through providers/test/% to its generation prerequisite.
+# Integration tests retain providers/build/% and build the executable they use.
+providers/test-unit/%: SKIP_COMPILE = yes
+providers/test-unit/%: providers/test/%
+	@:
+
+# Providers outside TEST_PROVIDERS still receive the full compile/link check.
+# Generate their schemas first, then discard the binary rather than packaging
+# it in dist. The builtin iac provider has no main package.
+providers/compile-check/%: SKIP_COMPILE = yes
+providers/compile-check/%: providers/build/%
+	@if [ -f "providers/$*/main.go" ]; then \
+		cd providers/$* && go build -o /dev/null .; \
+	else \
+		cd providers/$* && go build -o /dev/null ./...; \
+	fi
 
 # Test one provider without building it first; `providers/test/%` builds it.
 providers/test-run/%:
@@ -515,8 +589,10 @@ test: test/go test/lint
 race/go:
 	go test -race go.mondoo.com/mql/internal/workerpool
 
+# Generates the mocks the tests need. The other generators under providers/ write
+# committed files, and one of them downloads its input, so they run by hand.
 test/generate: prep/tools/mockgen
-	go generate ./providers/...
+	go generate -run mockgen ./providers/...
 
 test/go: mql/generate test/generate test/go/plain
 
@@ -527,7 +603,7 @@ test/go/plain:
 # testutils only needs mock/core/os/network built, so we no longer build every
 # provider here. Provider packages are tested separately via `providers/test`
 # (all) or `providers/test/<name>` (one), in the go-test-providers CI job.
-test/go/plain-ci: prep/tools test/generate providers/build/mock providers/build/core providers/build/os providers/build/network
+test/go/plain-ci: prep/tools/gotestsum test/generate providers/build/mock providers/build/core providers/build/os providers/build/network
 	gotestsum --junitfile report.xml --format pkgname -- -cover $(shell go list ./... | grep -v '/vendor/' | grep -v '/providers/' | grep -v '/test/')
 
 test/integration:
@@ -541,7 +617,21 @@ test/integration:
 test/packages/matrix:
 	go test -tags debugtest -count=1 -timeout 60m -v ./test/providers/ -run "TestPackagesMatrix|TestPackageSourceMatrix"
 
-test/go-cli/plain-ci: prep/tools test/generate providers/build
+# The classic executor and the vm (exec/vm), compared on the checks, filters
+# and queries of the policies in MQL_COMPARE, against MQL_COMPARE_ASSET (local
+# if not set), the assets of MQL_COMPARE_INVENTORY, or a recording replayed
+# from MQL_COMPARE_RECORDING. Every difference fails. See exec/vm/README.md.
+.PHONY: test/vm/compare
+test/vm/compare:
+	go test -tags debugtest -count=1 -timeout 60m -v ./exec/vm/ -run TestCompareOnAssets
+
+# Queries made up at random, run by both executors on the recorded systems.
+# MQL_FUZZ sets how many (100,000 if not set); see exec/vm/FUZZ.md.
+.PHONY: test/vm/fuzz
+test/vm/fuzz:
+	go test -tags debugtest -count=1 -timeout 60m -v ./exec/vm/ -run TestFuzzDifferential
+
+test/go-cli/plain-ci: prep/tools/gotestsum test/generate providers/build
 	gotestsum --junitfile report.xml --format pkgname -- -cover -p 1 $(shell go list ./... | grep '/test/')
 
 .PHONY: test/lint/staticcheck
@@ -553,11 +643,11 @@ test/lint/govet:
 	go vet $(shell go list ./... | grep -v /providers/slack)
 
 .PHONY: test/lint/golangci-lint/run
-test/lint/golangci-lint/run: prep/tools
+test/lint/golangci-lint/run: prep/tools/golangci-lint
 	golangci-lint --version
 	golangci-lint run
 
-test/lint/extended: prep/tools test/generate
+test/lint/extended: prep/tools/golangci-lint test/generate
 	golangci-lint run --config=.github/.golangci.yaml --timeout=30m
 
 test/lint/proto: prep/tools/protolint

@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package processes
@@ -17,7 +17,9 @@ type OSProcess struct {
 	Command    string
 	Executable string
 	State      string
-	Uid        int64
+	// Uid is the effective user ID, nil where the manager does not read it
+	// (Windows, and containers listed through the Docker API)
+	Uid *int64
 }
 
 type OSProcessManager interface {

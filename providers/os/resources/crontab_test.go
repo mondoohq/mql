@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -44,7 +44,7 @@ func TestCollectUserCrontabFilesSUSE(t *testing.T) {
 	require.NoError(t, afs.WriteFile("/var/spool/cron/tabs/root",
 		[]byte("0 5 * * * /usr/sbin/aide --check\n"), 0o600))
 
-	got, err := collectUserCrontabFiles(afs, userCrontabDirs)
+	got, err := collectUserCrontabFiles(afs, userCrontabDirs, cronFlavorDefault)
 	require.NoError(t, err)
 
 	assert.Equal(t, []userCrontabFile{
@@ -67,7 +67,7 @@ func TestCollectUserCrontabFiles(t *testing.T) {
 		require.NoError(t, afs.WriteFile(path, []byte("@daily /bin/true\n"), 0o600))
 	}
 
-	got, err := collectUserCrontabFiles(afs, userCrontabDirs)
+	got, err := collectUserCrontabFiles(afs, userCrontabDirs, cronFlavorDefault)
 	require.NoError(t, err)
 
 	// Directory order, then file name order within a directory.
@@ -132,7 +132,7 @@ func TestCrontabFreeBSD(t *testing.T) {
 // nothing rather than erroring the whole crontab.entries walk.
 func TestCollectUserCrontabFilesMissingDirs(t *testing.T) {
 	afs := &afero.Afero{Fs: afero.NewMemMapFs()}
-	got, err := collectUserCrontabFiles(afs, userCrontabDirs)
+	got, err := collectUserCrontabFiles(afs, userCrontabDirs, cronFlavorDefault)
 	require.NoError(t, err)
 	assert.Empty(t, got)
 }
@@ -244,6 +244,31 @@ func TestCronFlavorOf(t *testing.T) {
 	other := platform("linux", "unix", "os")
 	other.Platform.Name = "alpine"
 	assert.Equal(t, cronFlavorDefault, cronFlavorOf(other))
+
+	solaris := platform("unix", "os")
+	solaris.Platform.Name = "solaris"
+	assert.Equal(t, cronFlavorSolaris, cronFlavorOf(solaris))
+}
+
+// Synthetic: a Linux asset probes only the directories a Linux cron reads;
+// other platforms, and an unknown one, keep every directory.
+func TestCronSearchDirs(t *testing.T) {
+	asset := func(family ...string) *inventory.Asset {
+		return &inventory.Asset{Platform: &inventory.Platform{Family: family}}
+	}
+
+	system, user := cronSearchDirs(asset("debian", "linux", "unix", "os"))
+	assert.Equal(t, []string{"/etc/cron.d"}, system)
+	assert.Equal(t, []string{"/var/spool/cron/crontabs", "/var/spool/cron/tabs", "/var/spool/cron"}, user)
+
+	for _, a := range []*inventory.Asset{asset("bsd", "unix", "os"), asset("darwin", "bsd", "unix", "os"), asset(), nil} {
+		system, user := cronSearchDirs(a)
+		assert.Equal(t, []string{"/etc/cron.d", "/usr/local/etc/cron.d"}, system)
+		assert.Equal(t, []string{
+			"/var/spool/cron/crontabs", "/var/spool/cron/tabs", "/var/spool/cron",
+			"/usr/lib/cron/tabs", "/var/cron/tabs",
+		}, user)
+	}
 }
 
 // A non-root scan on RHEL cannot list /var/spool/cron (0700). With structured
@@ -254,12 +279,12 @@ func TestCollectUserCrontabFilesUnlistableSpool(t *testing.T) {
 	afs := &afero.Afero{Fs: fs}
 
 	withStructuredErrors(t, true)
-	_, err := collectUserCrontabFiles(afs, userCrontabDirs)
+	_, err := collectUserCrontabFiles(afs, userCrontabDirs, cronFlavorDefault)
 	require.Error(t, err)
 	assert.True(t, errors.Is(err, llx.ErrForbidden))
 
 	withStructuredErrors(t, false)
-	got, err := collectUserCrontabFiles(afs, userCrontabDirs)
+	got, err := collectUserCrontabFiles(afs, userCrontabDirs, cronFlavorDefault)
 	require.NoError(t, err)
 	assert.Empty(t, got)
 }
@@ -401,4 +426,266 @@ func TestCrontabUnreadableSystemCrontab(t *testing.T) {
 		require.NoError(t, entries.Error, denied)
 		assert.NotEmpty(t, entries.Data, denied)
 	}
+}
+
+// linkFs answers ReadlinkIfPossible from a fixed table, the way a local or
+// container filesystem reads a symlink.
+type linkFs struct {
+	afero.Fs
+	links map[string]string
+}
+
+func (fs *linkFs) ReadlinkIfPossible(name string) (string, error) {
+	if target, ok := fs.links[name]; ok {
+		return target, nil
+	}
+	return "", &os.PathError{Op: "readlink", Path: name, Err: errors.New("invalid argument")}
+}
+
+func withLinks(links map[string]string) func(afero.Fs) afero.Fs {
+	return func(fs afero.Fs) afero.Fs { return &linkFs{Fs: fs, links: links} }
+}
+
+func crontabFilePaths(t *testing.T, c *mqlCrontab) []string {
+	t.Helper()
+	files := c.GetFiles()
+	require.NoError(t, files.Error)
+	var paths []string
+	for _, f := range files.Data {
+		paths = append(paths, f.(*mqlFile).Path.Data)
+	}
+	return paths
+}
+
+func TestIsBusyboxLinkTarget(t *testing.T) {
+	// Measured: /usr/sbin/crond on Alpine 3.20 to 3.25, 2026-12-05
+	assert.True(t, isBusyboxLinkTarget("/bin/busybox"))
+	// Synthetic: a relative applet link; no target showed this.
+	assert.True(t, isBusyboxLinkTarget("../../bin/busybox"))
+	// Synthetic: links to another daemon; no target showed this.
+	assert.False(t, isBusyboxLinkTarget("/usr/sbin/cronie"))
+	assert.False(t, isBusyboxLinkTarget("/bin/busybox-extras"))
+}
+
+func TestUserCrontabNameIsSkipped(t *testing.T) {
+	// Measured: Alpine 3.21 and 3.25 /etc/crontabs, 2026-12-05. BusyBox crond
+	// skips names with a dot; other crons read cron.update as a user's crontab.
+	assert.True(t, userCrontabNameIsSkipped("cron.update", cronFlavorBusybox))
+	assert.False(t, userCrontabNameIsSkipped("alpine", cronFlavorBusybox))
+	assert.False(t, userCrontabNameIsSkipped("cron.update", cronFlavorDefault))
+	// Synthetic: dotfiles and backups are skipped by every flavor.
+	assert.True(t, userCrontabNameIsSkipped(".hidden", cronFlavorDefault))
+	assert.True(t, userCrontabNameIsSkipped("alice~", cronFlavorCronie))
+	// Measured: Oracle Solaris 11.4.86, 2026-12-05. crontab(1) writes opc.au
+	// beside opc's crontab; cron does not read it.
+	assert.True(t, userCrontabNameIsSkipped("opc.au", cronFlavorSolaris))
+	assert.False(t, userCrontabNameIsSkipped("opc", cronFlavorSolaris))
+	assert.False(t, userCrontabNameIsSkipped("opc.au", cronFlavorDefault))
+}
+
+// Solaris cron reads only /var/spool/cron/crontabs/<user>: the access control
+// and queue files in /etc/cron.d and the crontab(1) audit records are not
+// crontabs.
+func TestCrontabSolaris(t *testing.T) {
+	// Measured: Oracle Solaris 11.4.86, 2026-12-05
+	c := newCrontabOnFixture(t, "testdata/crontab_solaris.toml", []string{"solaris", "unix", "os"}, nil)
+	assert.ElementsMatch(t, []string{
+		"/var/spool/cron/crontabs/adm",
+		"/var/spool/cron/crontabs/opc",
+		"/var/spool/cron/crontabs/root",
+	}, crontabFilePaths(t, c))
+
+	entries := c.GetEntries()
+	require.NoError(t, entries.Error)
+	users := map[string]int{}
+	for _, e := range entries.Data {
+		users[e.(*mqlCrontabEntry).User.Data]++
+	}
+	assert.Equal(t, map[string]int{"opc": 2, "root": 2}, users)
+}
+
+// On Alpine, BusyBox crond reads only the per-user crontabs: /etc/crontab,
+// /etc/cron.d and the cron.update signal file are not jobs it runs.
+func TestCrontabAlpineBusybox(t *testing.T) {
+	alpine := []string{"alpine", "linux", "unix", "os"}
+
+	// Measured: Alpine 3.21, /usr/sbin/crond -> /bin/busybox, 2026-12-05
+	c := newCrontabOnFixture(t, "testdata/crontab_alpine_busybox.toml", alpine,
+		withLinks(map[string]string{crondPath: "/bin/busybox"}))
+	// Synthetic: bob's crontab is owned by bob, which BusyBox crond refuses
+	assert.ElementsMatch(t, []string{
+		"/var/spool/cron/crontabs/alpine",
+		"/var/spool/cron/crontabs/root",
+	}, crontabFilePaths(t, c))
+	entries := c.GetEntries()
+	require.NoError(t, entries.Error)
+	assert.Len(t, entries.Data, 7)
+
+	// Synthetic: cronie or dcron installed in place of the applet, which reads
+	// /etc/crontab and /etc/cron.d; no target showed this.
+	c = newCrontabOnFixture(t, "testdata/crontab_alpine_busybox.toml", alpine, withLinks(nil))
+	assert.ElementsMatch(t, []string{
+		"/etc/crontab",
+		"/etc/cron.d/g04",
+		"/var/spool/cron/crontabs/alpine",
+		"/var/spool/cron/crontabs/bob",
+		"/var/spool/cron/crontabs/cron.update",
+		"/var/spool/cron/crontabs/root",
+	}, crontabFilePaths(t, c))
+}
+
+// Measured: /etc/cron.d/g04 and /etc/cron.d/g04-ok_name on Ubuntu 26.10 (cron
+// 3.0pl1-209ubuntu1) and CentOS Stream 10 (cronie 1.7.0), 2026-12-05. Debian's
+// cron logged "Error: bad minute; while reading /etc/cron.d/g04" and ran
+// nothing from the file; cronie reads the "-" as its no-syslog prefix and ran
+// the file's marker job every minute.
+const g04CronD = `# g04 cron.d
+SHELL=/bin/bash
+MAILTO=root
+*/5 * * * * root /usr/bin/true g04-a
+0 3 1-15 1,6 mon-fri nobody /usr/bin/echo "g04 b" > /dev/null 2>&1
+@reboot root /usr/bin/true g04-reboot
+@daily root /usr/bin/true g04-daily
+-*/10 * * * * root /usr/bin/true g04-nolog
+* * * * * root /usr/bin/touch /var/tmp/g04cron/g04
+`
+
+func TestCrontabDebianSyntaxErrorIgnoresFile(t *testing.T) {
+	files := map[string]string{
+		"/etc/crontab":            "",
+		"/etc/cron.d/g04":         g04CronD,
+		"/etc/cron.d/g04-ok_name": "* * * * * root /usr/bin/touch /var/tmp/g04cron/okname\n",
+	}
+
+	c := newCrontabOnMemFs(t, []string{"ubuntu", "debian", "linux", "unix", "os"}, files, nil)
+	assert.Equal(t, []string{"/usr/bin/touch /var/tmp/g04cron/okname"}, crontabCommands(t, c))
+	assert.ElementsMatch(t, []string{"/etc/crontab", "/etc/cron.d/g04-ok_name"}, crontabFilePaths(t, c))
+
+	// Measured: cron 3.0pl1-200ubuntu1 on Ubuntu 26.04.1 arm64, 2026-12-23, where
+	// char is unsigned, loads a cron.d file with a "-*/10" line.
+	c = newCrontabOnMemFs(t, []string{"ubuntu", "debian", "linux", "unix", "os"}, files, nil)
+	c.MqlRuntime.Connection.(shared.Connection).Asset().Platform.Arch = "aarch64"
+	assert.Len(t, crontabCommands(t, c), 7)
+
+	c = newCrontabOnMemFs(t, []string{"centos", "redhat", "linux", "unix", "os"}, files, nil)
+	assert.Len(t, crontabCommands(t, c), 7)
+	assert.ElementsMatch(t, []string{"/etc/crontab", "/etc/cron.d/g04", "/etc/cron.d/g04-ok_name"}, crontabFilePaths(t, c))
+}
+
+func TestCronShellCommand(t *testing.T) {
+	// Synthetic: cron hands the shell the command up to the first unescaped
+	// %, and \% is a literal %.
+	assert.Equal(t, "/usr/bin/mail root", cronShellCommand("/usr/bin/mail root%hello%world"))
+	assert.Equal(t, "/bin/date +%Y-%m-%d", cronShellCommand(`/bin/date +\%Y-\%m-\%d`))
+	assert.Equal(t, "/usr/bin/x", cronShellCommand("/usr/bin/x"))
+}
+
+func TestCronSearchPath(t *testing.T) {
+	// Synthetic
+	assert.Equal(t, []string{"/usr/bin", "/bin"}, cronSearchPath(""))
+	assert.Equal(t, []string{"/usr/local/bin", ".", "/usr/bin"}, cronSearchPath("/usr/local/bin::/usr/bin"))
+}
+
+func TestExecutableLookup(t *testing.T) {
+	// Synthetic: what the shell would run from a PATH directory
+	mfs := afero.NewMemMapFs()
+	writeMemFSFile(t, mfs, "/usr/bin/run", []byte("#!/bin/sh\n"))
+	require.NoError(t, mfs.Chmod("/usr/bin/run", 0o755))
+	writeMemFSFile(t, mfs, "/usr/bin/data", []byte("x"))
+	require.NoError(t, mfs.MkdirAll("/usr/bin/dir", 0o755))
+
+	lookup := executableLookup(mfs)
+	for p, want := range map[string]bool{
+		"/usr/bin/run":     true,
+		"/usr/bin/data":    false, // no execute bit
+		"/usr/bin/dir":     false, // a directory
+		"/usr/bin/missing": false,
+		"/nope/x":          false,
+	} {
+		got, err := lookup(p)
+		require.NoError(t, err, p)
+		assert.Equal(t, want, got, p)
+	}
+
+	denied := executableLookup(&unstatableFs{Fs: mfs, denied: map[string]bool{"/usr/bin/run": true}})
+	_, err := denied("/usr/bin/run")
+	require.Error(t, err)
+	assert.True(t, errors.Is(err, llx.ErrForbidden))
+}
+
+// unstatableFs refuses to stat the denied paths, as a directory without
+// search permission does for the files in it.
+type unstatableFs struct {
+	afero.Fs
+	denied map[string]bool
+}
+
+func (f *unstatableFs) Stat(name string) (os.FileInfo, error) {
+	if f.denied[name] {
+		return nil, &os.PathError{Op: "stat", Path: name, Err: os.ErrPermission}
+	}
+	return f.Fs.Stat(name)
+}
+
+// The PATH a crontab sets reaches commandFiles, only for the entries after it.
+func TestCrontabEntryCommandFiles(t *testing.T) {
+	// Synthetic: a Debian system crontab with PATH set between two entries
+	mfs := afero.NewMemMapFs()
+	writeMemFSFile(t, mfs, "/etc/crontab", []byte(
+		"SHELL=/bin/sh\n"+
+			"1 * * * * root backup\n"+
+			"PATH = /usr/local/sbin:/usr/local/bin:/sbin:/bin:/usr/sbin:/usr/bin\n"+
+			"2 * * * * root backup --full | /opt/report/send\n"+
+			"3 * * * * root cd / && run-parts --report /etc/cron.hourly\n"+
+			"4 * * * * root echo hi\n"+
+			"5 * * * * root /opt/job%/opt/stdin-not-a-command\n"))
+	for _, p := range []string{"/usr/local/bin/backup", "/usr/bin/run-parts"} {
+		writeMemFSFile(t, mfs, p, []byte("#!/bin/sh\n"))
+		require.NoError(t, mfs.Chmod(p, 0o755))
+	}
+	runtime := memFSRuntimeOn(t, mfs, &inventory.Platform{Name: "debian", Family: []string{"debian", "linux", "unix", "os"}})
+
+	raw, err := CreateResource(runtime, "crontab", nil)
+	require.NoError(t, err)
+	entries := raw.(*mqlCrontab).GetEntries()
+	require.NoError(t, entries.Error)
+	require.Len(t, entries.Data, 5)
+
+	got := map[int64][]string{}
+	for _, e := range entries.Data {
+		entry := e.(*mqlCrontabEntry)
+		files := entry.GetCommandFiles()
+		require.NoError(t, files.Error)
+		paths := []string{}
+		for _, f := range files.Data {
+			paths = append(paths, f.(*mqlFile).Path.Data)
+		}
+		got[entry.LineNumber.Data] = paths
+	}
+	assert.Equal(t, map[int64][]string{
+		// before PATH is set the cron default applies, where backup is not
+		2: {},
+		4: {"/usr/local/bin/backup", "/opt/report/send"},
+		5: {"/usr/bin/run-parts", "/etc/cron.hourly"},
+		6: {},
+		7: {"/opt/job"},
+	}, got)
+}
+
+// Synthetic: a PATH directory the scan may not search is forbidden, not an
+// entry that runs nothing.
+func TestCrontabEntryCommandFilesForbidden(t *testing.T) {
+	mfs := afero.NewMemMapFs()
+	writeMemFSFile(t, mfs, "/etc/crontab", []byte("1 * * * * root backup\n"))
+	denied := &unstatableFs{Fs: mfs, denied: map[string]bool{"/usr/bin/backup": true}}
+	runtime := memFSRuntimeOn(t, denied, &inventory.Platform{Name: "debian", Family: []string{"debian", "linux", "unix", "os"}})
+
+	raw, err := CreateResource(runtime, "crontab", nil)
+	require.NoError(t, err)
+	entries := raw.(*mqlCrontab).GetEntries()
+	require.NoError(t, entries.Error)
+	require.Len(t, entries.Data, 1)
+	files := entries.Data[0].(*mqlCrontabEntry).GetCommandFiles()
+	require.Error(t, files.Error)
+	assert.True(t, errors.Is(files.Error, llx.ErrForbidden))
 }

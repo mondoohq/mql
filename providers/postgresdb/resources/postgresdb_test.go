@@ -1,15 +1,20 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
 
 import (
+	"errors"
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
 
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql"
+	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
 
@@ -178,6 +183,28 @@ func TestRedactOptions(t *testing.T) {
 	}
 }
 
+// Measured: PostgreSQL 18, 2026-12-21. The access-control list of a table on
+// which u_opts and g1 both granted SELECT to u_inf:
+// {u_opts=arwdDxtm/u_opts,g1=r*/u_opts,u_inf=r/g1,u_inf=r*/u_opts}
+func TestMergeGrants(t *testing.T) {
+	got := mergeGrants([]aclGrant{
+		{"u_opts", "SELECT", false},
+		{"g1", "SELECT", true},
+		{"u_inf", "SELECT", false},
+		{"u_inf", "SELECT", true},
+		{"u_opts", "INSERT", false},
+	})
+	want := []aclGrant{
+		{"u_opts", "SELECT", false},
+		{"g1", "SELECT", true},
+		{"u_inf", "SELECT", true},
+		{"u_opts", "INSERT", false},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("mergeGrants = %v, want %v", got, want)
+	}
+}
+
 func TestIdentifierBuilders(t *testing.T) {
 	if got := roleResourceID("SYS", "app_admin"); got != "app_admin@SYS" {
 		t.Errorf("roleResourceID = %q", got)
@@ -235,4 +262,38 @@ func withStructuredErrors(t *testing.T, on bool) {
 	} else {
 		plugin.ReadFeatures([]byte(mql.Features{byte(mql.ResourceContext)}))
 	}
+}
+
+func TestRefusedList(t *testing.T) {
+	// Measured: PostgreSQL 17.12, 2026-12-16. A role that is a member of
+	// pg_read_all_settings, and not a superuser, reading pg_hba_file_rules
+	// gets "42501: permission denied for view pg_hba_file_rules" (psql,
+	// VERBOSITY verbose). pgx returns it from rows.Err(), wrapped here.
+	denied := fmt.Errorf("rows: %w", &pgconn.PgError{Code: "42501", Message: "permission denied for view pg_hba_file_rules"})
+	// Synthetic: a connection that ends mid-read.
+	other := &pgconn.PgError{Code: "57P01", Message: "terminating connection"}
+
+	t.Run("structured errors off keeps the v13 empty list", func(t *testing.T) {
+		withStructuredErrors(t, false)
+		list, err := refusedList(denied, pgHbaRulesPermission)
+		require.NoError(t, err)
+		assert.NotNil(t, list)
+		assert.Empty(t, list)
+
+		list, err = refusedList(other, pgHbaRulesPermission)
+		assert.Nil(t, list)
+		assert.Same(t, other, err)
+	})
+
+	t.Run("structured errors on is Forbidden", func(t *testing.T) {
+		withStructuredErrors(t, true)
+		list, err := refusedList(denied, pgHbaRulesPermission)
+		assert.Nil(t, list)
+		assert.True(t, errors.Is(err, llx.ErrForbidden), "want Forbidden, got %v", err)
+		assert.Equal(t, []string{pgHbaRulesPermission}, llx.ErrorDetailOf(err).Permissions)
+
+		list, err = refusedList(other, pgHbaRulesPermission)
+		assert.Nil(t, list)
+		assert.Same(t, other, err)
+	})
 }

@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package config
@@ -14,7 +14,7 @@ var Config = plugin.Provider{
 	// Every kind this provider hands out as its own asset is a root (ADR 031).
 	Root:    "weaviate.instance",
 	ID:      "go.mondoo.com/mql/providers/weaviate",
-	Version: "14.3.0",
+	Version: "14.3.10",
 	// Every root carries `asset`, which core owns (ADR 042).
 	Requires: []plugin.ProviderDep{
 		{ID: "go.mondoo.com/mql/providers/core", Name: "core", MinVersion: "13.0.0"},
@@ -23,9 +23,10 @@ var Config = plugin.Provider{
 	Platforms:       connection.Platforms,
 	Connectors: []plugin.Connector{
 		{
-			Name:  "weaviate",
-			Use:   "weaviate [host]",
-			Short: "a Weaviate vector database",
+			Name:    "weaviate",
+			Use:     "weaviate [host]",
+			Short:   "a Weaviate vector database",
+			MaxArgs: 1,
 			Long: `Use the weaviate provider to query a Weaviate vector database server.
 
 The provider connects to the server's REST API and runs read-only requests to
@@ -78,6 +79,7 @@ Examples:
 					Long:        "ask-api-key",
 					Type:        plugin.FlagType_Bool,
 					Default:     "false",
+					Option:      plugin.FlagOption_AskInput,
 					Desc:        "Prompt for the API key",
 					ConfigEntry: "-",
 				},

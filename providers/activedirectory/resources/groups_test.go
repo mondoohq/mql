@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -6,6 +6,10 @@ package resources
 import (
 	"reflect"
 	"testing"
+
+	"github.com/go-ldap/ldap/v3"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/utils/syncx"
 )
 
 func TestParseGroupType(t *testing.T) {
@@ -148,5 +152,45 @@ func TestMemberLookupBatches(t *testing.T) {
 
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("memberLookupBatches() = %#v, want %#v", got, want)
+	}
+}
+
+func TestPrivilegedGroupSIDs(t *testing.T) {
+	// Measured: Samba 4.22.11 AD DC (cep test bed, pass state), 2026-12-20:
+	// Protected Users (RID 525) read isPrivileged true before the fix.
+	sids := privilegedGroupSIDs(testDomainSID, testRootDomainSID)
+	if sids[testDomainSID+"-525"] {
+		t.Errorf("Protected Users must not be a privileged group")
+	}
+	// Synthetic: the well-known privileged groups stay in the set.
+	for _, sid := range []string{
+		testDomainSID + "-512",
+		testRootDomainSID + "-518",
+		testRootDomainSID + "-519",
+		"S-1-5-32-544",
+		"S-1-5-32-551",
+	} {
+		if !sids[sid] {
+			t.Errorf("%s is missing from the privileged group SIDs", sid)
+		}
+	}
+}
+
+// Measured: members of groups on a Samba 4.22.10 AD DC, 2026-12-22: a foreign
+// security principal and a contact have no sAMAccountName.
+func TestGroupMemberName(t *testing.T) {
+	runtime := &plugin.Runtime{Resources: &syncx.Map[plugin.Resource]{}}
+	for want, attrs := range map[string]map[string][]string{
+		"alice":       {"sAMAccountName": {"alice"}, "cn": {"Alice A"}},
+		"S-1-5-11":    {"cn": {"S-1-5-11"}, "objectClass": {"top", "foreignSecurityPrincipal"}},
+		"ext-contact": {"cn": {"ext-contact"}, "objectClass": {"top", "person", "contact"}},
+	} {
+		res, err := createGroupMemberResource(runtime, ldap.NewEntry("CN="+want+",DC=x", attrs), "CN="+want+",DC=x")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := res.(*mqlActivedirectoryGroupMember).Name.Data; got != want {
+			t.Errorf("name = %q, want %q", got, want)
+		}
 	}
 }

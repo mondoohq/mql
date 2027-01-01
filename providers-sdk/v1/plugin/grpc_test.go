@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package plugin
@@ -101,19 +101,25 @@ func TestRecoverPanic(t *testing.T) {
 		assert.NotContains(t, st.Message(), "goroutine") // stack trace stays in log, not on the wire
 	})
 
-	t.Run("recovers nil pointer panic", func(t *testing.T) {
+	// A runtime error, as a provider bug raises one. An index out of range is
+	// raised by the runtime's bounds check; a nil pointer dereference would go
+	// through a hardware fault and the OS exception handler, which on the
+	// Windows runners intermittently crashed the test binary ("unexpected
+	// return pc for sigtramp", "panic during panic") before recoverPanic ran.
+	t.Run("recovers runtime error panic", func(t *testing.T) {
 		var err error
 		func() {
 			defer recoverPanic("GetData", &err)
-			var s *string
-			_ = *s // nil pointer dereference
+			var s []string
+			i := len(t.Name()) // any index is out of range for an empty slice
+			_ = s[i]
 		}()
 
 		require.Error(t, err)
 		st, ok := status.FromError(err)
 		require.True(t, ok)
 		assert.Equal(t, codes.Internal, st.Code())
-		assert.Contains(t, st.Message(), "panic in provider GetData")
+		assert.Contains(t, st.Message(), "panic in provider GetData: runtime error: index out of range")
 	})
 
 	t.Run("no panic leaves error nil", func(t *testing.T) {
@@ -124,5 +130,89 @@ func TestRecoverPanic(t *testing.T) {
 		}()
 
 		assert.NoError(t, err)
+	})
+}
+
+// streamingHost is a host callback that takes finding streams. With noSink
+// set it answers OpenFindings as a host without a findings sink does.
+type streamingHost struct {
+	ProviderCallback
+	opened int
+	calls  int
+	noSink bool
+}
+
+func (h *streamingHost) OpenFindings(*OpenFindingsReq) (*OpenFindingsRes, error) {
+	h.calls++
+	if h.noSink {
+		return nil, status.Error(codes.FailedPrecondition, "no findings sink is installed for this asset")
+	}
+	h.opened++
+	return &OpenFindingsRes{StreamId: "1"}, nil
+}
+
+func (h *streamingHost) EmitFindings(req *EmitFindingsReq) (*EmitFindingsRes, error) {
+	return &EmitFindingsRes{Accepted: uint32(len(req.Findings))}, nil
+}
+
+func (h *streamingHost) CloseFindings(*CloseFindingsReq) (*CloseFindingsRes, error) {
+	return &CloseFindingsRes{}, nil
+}
+
+// dialCallbackServer serves impl as a host callback over an in-memory
+// connection and returns the provider's client for it.
+func dialCallbackServer(t *testing.T, impl ProviderCallback, findingStreams bool) *GRPCProviderCallbackClient {
+	t.Helper()
+	listener := bufconn.Listen(1 << 20)
+	server := grpc.NewServer()
+	RegisterProviderCallbackServer(server, &GRPCProviderCallbackServer{Impl: impl})
+	go func() { _ = server.Serve(listener) }()
+	t.Cleanup(server.Stop)
+	conn, err := grpc.NewClient("passthrough:///callback", grpc.WithTransportCredentials(insecure.NewCredentials()),
+		grpc.WithContextDialer(func(context.Context, string) (net.Conn, error) { return listener.Dial() }))
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = conn.Close() })
+	return NewGRPCProviderCallbackClient(NewProviderCallbackClient(conn), findingStreams)
+}
+
+func TestGRPCCallbackFindings(t *testing.T) {
+	t.Run("host advertised streams", func(t *testing.T) {
+		host := &streamingHost{}
+		rt := &Runtime{Callback: dialCallbackServer(t, host, true)}
+		s, err := rt.OpenFindings("yara", "")
+		require.NoError(t, err)
+		require.NoError(t, s.Close(true, ""))
+		assert.Equal(t, 1, host.opened)
+	})
+
+	t.Run("host did not advertise streams", func(t *testing.T) {
+		host := &streamingHost{}
+		rt := &Runtime{Callback: dialCallbackServer(t, host, false)}
+		_, err := rt.OpenFindings("yara", "")
+		require.ErrorIs(t, err, ErrFindingsUnsupported)
+		assert.Equal(t, 0, host.opened, "the provider must not call a host that did not advertise streams")
+	})
+
+	t.Run("host has no sink yet, then installs one", func(t *testing.T) {
+		host := &streamingHost{noSink: true}
+		rt := &Runtime{Callback: dialCallbackServer(t, host, true)}
+		_, err := rt.OpenFindings("yara", "")
+		require.ErrorIs(t, err, ErrFindingsUnsupported)
+
+		// The refusal is not remembered: the next open asks the host again.
+		host.noSink = false
+		s, err := rt.OpenFindings("yara", "")
+		require.NoError(t, err)
+		require.NoError(t, s.Close(true, ""))
+		assert.Equal(t, 2, host.calls)
+		assert.Equal(t, 1, host.opened)
+	})
+
+	t.Run("host callback cannot stream", func(t *testing.T) {
+		// A host whose callback implementation has no FindingsCallback answers
+		// Unimplemented, as an older host's generated server does.
+		rt := &Runtime{Callback: dialCallbackServer(t, oldCallback{}, true)}
+		_, err := rt.OpenFindings("yara", "")
+		require.ErrorIs(t, err, ErrFindingsUnsupported)
 	})
 }

@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -34,34 +34,39 @@ func (a *mqlAtlassianConfluence) users() ([]any, error) {
 	client := conn.Client()
 	cql := "type = user"
 	res := []any{}
-	startAt := 0
-	for {
-		page, _, err := client.Search.Users(context.Background(), cql, startAt, CONFLUENCE_PAGE_LIMIT, nil)
-		if err != nil {
-			return nil, err
-		}
-		if page == nil || len(page.Results) == 0 {
-			break
-		}
-		for _, hit := range page.Results {
-			if hit == nil || hit.User == nil {
-				continue
+	err := walkListPages("the list of Confluence users",
+		func(hit *models.SearchResultScheme) string {
+			if hit.User == nil {
+				return ""
+			}
+			return hit.User.AccountID
+		},
+		func(startAt int) (listPage[models.SearchResultScheme], error) {
+			page, resp, err := client.Search.Users(context.Background(), cql, startAt, CONFLUENCE_PAGE_LIMIT, nil)
+			if err != nil || page == nil {
+				return listPage[models.SearchResultScheme]{}, err
+			}
+			return confluenceListPage(page.Results, startAt, CONFLUENCE_PAGE_LIMIT, resp), nil
+		},
+		func(hit *models.SearchResultScheme) error {
+			if hit.User == nil {
+				return nil
 			}
 			mqlUser, err := CreateResource(a.MqlRuntime, "atlassian.confluence.user",
 				map[string]*llx.RawData{
-					"id":   llx.StringData(hit.User.AccountID),
-					"type": llx.StringData(hit.User.AccountType),
-					"name": llx.StringData(hit.User.DisplayName),
+					"id":    llx.StringData(hit.User.AccountID),
+					"type":  llx.StringData(hit.User.AccountType),
+					"name":  llx.StringData(hit.User.DisplayName),
+					"email": llx.StringDataPtr(nilIfEmpty(hit.User.Email)),
 				})
 			if err != nil {
-				return nil, err
+				return err
 			}
 			res = append(res, mqlUser)
-		}
-		if len(page.Results) < CONFLUENCE_PAGE_LIMIT {
-			break
-		}
-		startAt += len(page.Results)
+			return nil
+		})
+	if err != nil {
+		return nil, err
 	}
 	return res, nil
 }
@@ -105,22 +110,16 @@ func (a *mqlAtlassianConfluence) spaces() ([]any, error) {
 
 	options := &models.GetSpacesOptionScheme{Expand: []string{"permissions", "history", "homepage"}}
 	res := []any{}
-	startAt := 0
-
-	for {
-		page, _, err := client.Space.Gets(context.Background(), options, startAt, CONFLUENCE_SPACE_LIMIT)
-		if err != nil {
-			return nil, err
-		}
-		if page == nil || len(page.Results) == 0 {
-			break
-		}
-
-		for _, space := range page.Results {
-			if space == nil {
-				continue
+	err := walkListPages("the list of Confluence spaces",
+		func(space *models.SpaceScheme) string { return space.Key },
+		func(startAt int) (listPage[models.SpaceScheme], error) {
+			page, resp, err := client.Space.Gets(context.Background(), options, startAt, CONFLUENCE_SPACE_LIMIT)
+			if err != nil || page == nil {
+				return listPage[models.SpaceScheme]{}, err
 			}
-
+			return confluenceListPage(page.Results, startAt, CONFLUENCE_SPACE_LIMIT, resp), nil
+		},
+		func(space *models.SpaceScheme) error {
 			anon := false
 			unlicensed := false
 			perms := []any{}
@@ -188,11 +187,11 @@ func (a *mqlAtlassianConfluence) spaces() ([]any, error) {
 
 			homepage, err := mqlConfluencePageFromContent(a.MqlRuntime, space.HomePage, space.Key)
 			if err != nil {
-				return nil, err
+				return err
 			}
 			createdBy, err := mqlConfluenceUserFromContent(a.MqlRuntime, spaceHistoryCreator(space))
 			if err != nil {
-				return nil, err
+				return err
 			}
 
 			mqlSpace, err := CreateResource(a.MqlRuntime, "atlassian.confluence.space",
@@ -210,15 +209,13 @@ func (a *mqlAtlassianConfluence) spaces() ([]any, error) {
 					"createdAt":        llx.TimeDataPtr(parseConfluenceTime(spaceHistoryCreatedDate(space))),
 				})
 			if err != nil {
-				return nil, err
+				return err
 			}
 			res = append(res, mqlSpace)
-		}
-
-		startAt += len(page.Results)
-		if len(page.Results) < CONFLUENCE_SPACE_LIMIT {
-			break
-		}
+			return nil
+		})
+	if err != nil {
+		return nil, err
 	}
 	return res, nil
 }
@@ -267,7 +264,7 @@ func confluenceUserRef(runtime *plugin.Runtime, index map[string]*mqlAtlassianCo
 		return user, nil
 	}
 	return NewResource(runtime, "atlassian.confluence.user",
-		map[string]*llx.RawData{"id": llx.StringData(accountID)})
+		map[string]*llx.RawData{"id": llx.StringData(accountID), "email": llx.NilData})
 }
 
 // permissionUsers returns the distinct typed atlassian.confluence.user resources
@@ -348,7 +345,6 @@ func (a *mqlAtlassianConfluenceSpace) pages() ([]any, error) {
 	}
 
 	res := []any{}
-	startAt := 0
 
 	// Restrictions are loaded lazily by fetchRestrictions; requesting them in
 	// the bulk expand without caching them here would just pay for data we
@@ -362,20 +358,18 @@ func (a *mqlAtlassianConfluenceSpace) pages() ([]any, error) {
 		"ancestors",
 	}
 
-	for {
-		// Use ContentByType so we get only pages and don't mix in blogposts, comments, attachments.
-		// status="current" excludes trashed and draft pages — better for audit use cases.
-		page, _, err := client.Space.ContentByType(context.Background(), spaceKey, "page", "current", expand, startAt, CONFLUENCE_PAGE_LIMIT)
-		if err != nil {
-			return nil, err
-		}
-		if page == nil || len(page.Results) == 0 {
-			break
-		}
-		for _, content := range page.Results {
-			if content == nil {
-				continue
+	err := walkListPages("the list of Confluence pages",
+		func(content *models.ContentScheme) string { return content.ID },
+		func(startAt int) (listPage[models.ContentScheme], error) {
+			// Use ContentByType so we get only pages and don't mix in blogposts, comments, attachments.
+			// status="current" excludes trashed and draft pages — better for audit use cases.
+			page, resp, err := client.Space.ContentByType(context.Background(), spaceKey, "page", "current", expand, startAt, CONFLUENCE_PAGE_LIMIT)
+			if err != nil || page == nil {
+				return listPage[models.ContentScheme]{}, err
 			}
+			return confluenceListPage(page.Results, startAt, CONFLUENCE_PAGE_LIMIT, resp), nil
+		},
+		func(content *models.ContentScheme) error {
 			mqlPage, err := CreateResource(a.MqlRuntime, "atlassian.confluence.page",
 				map[string]*llx.RawData{
 					"id":       llx.StringData(content.ID),
@@ -385,15 +379,14 @@ func (a *mqlAtlassianConfluenceSpace) pages() ([]any, error) {
 					"spaceKey": llx.StringData(spaceKey),
 				})
 			if err != nil {
-				return nil, err
+				return err
 			}
 			mqlPage.(*mqlAtlassianConfluencePage).cacheFromContent(content)
 			res = append(res, mqlPage)
-		}
-		startAt += len(page.Results)
-		if len(page.Results) < CONFLUENCE_PAGE_LIMIT {
-			break
-		}
+			return nil
+		})
+	if err != nil {
+		return nil, err
 	}
 	return res, nil
 }
@@ -525,9 +518,10 @@ func mqlConfluenceUserFromContent(runtime *plugin.Runtime, user *models.ContentU
 	}
 	mqlUser, err := NewResource(runtime, "atlassian.confluence.user",
 		map[string]*llx.RawData{
-			"id":   llx.StringData(user.AccountID),
-			"name": llx.StringData(user.DisplayName),
-			"type": llx.StringData(user.AccountType),
+			"id":    llx.StringData(user.AccountID),
+			"name":  llx.StringData(user.DisplayName),
+			"type":  llx.StringData(user.AccountType),
+			"email": llx.StringDataPtr(nilIfEmpty(user.Email)),
 		})
 	if err != nil {
 		return nil, err
@@ -697,9 +691,10 @@ func (a *mqlAtlassianConfluencePage) createdBy() (*mqlAtlassianConfluenceUser, e
 	}
 	mqlUser, err := NewResource(a.MqlRuntime, "atlassian.confluence.user",
 		map[string]*llx.RawData{
-			"id":   llx.StringData(a.cacheCreatedBy.AccountID),
-			"name": llx.StringData(a.cacheCreatedBy.DisplayName),
-			"type": llx.StringData(a.cacheCreatedBy.AccountType),
+			"id":    llx.StringData(a.cacheCreatedBy.AccountID),
+			"name":  llx.StringData(a.cacheCreatedBy.DisplayName),
+			"type":  llx.StringData(a.cacheCreatedBy.AccountType),
+			"email": llx.StringDataPtr(nilIfEmpty(a.cacheCreatedBy.Email)),
 		})
 	if err != nil {
 		return nil, err
@@ -717,9 +712,10 @@ func (a *mqlAtlassianConfluencePage) updatedBy() (*mqlAtlassianConfluenceUser, e
 	}
 	mqlUser, err := NewResource(a.MqlRuntime, "atlassian.confluence.user",
 		map[string]*llx.RawData{
-			"id":   llx.StringData(a.cacheUpdatedBy.AccountID),
-			"name": llx.StringData(a.cacheUpdatedBy.DisplayName),
-			"type": llx.StringData(a.cacheUpdatedBy.AccountType),
+			"id":    llx.StringData(a.cacheUpdatedBy.AccountID),
+			"name":  llx.StringData(a.cacheUpdatedBy.DisplayName),
+			"type":  llx.StringData(a.cacheUpdatedBy.AccountType),
+			"email": llx.StringDataPtr(nilIfEmpty(a.cacheUpdatedBy.Email)),
 		})
 	if err != nil {
 		return nil, err

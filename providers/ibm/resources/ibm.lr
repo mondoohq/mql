@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 import core
@@ -31,6 +31,14 @@ option root = "ibm"
 ibm @root {
   // Account ID
   accountId string
+  // Account name
+  accountName() string
+  // Account type, for example TRIAL, PAYG, or SUBSCRIPTION
+  accountType() string
+  // Account status, for example ACTIVE or SUSPENDED
+  accountStatus() string
+  // User who owns the account; null when the user is not listed in iamUsers
+  accountOwner() ibm.iam.user
   // IAM settings of the account
   iamAccountSettings() ibm.iam.accountSettings
   // Resource groups
@@ -228,6 +236,8 @@ private ibm.resourceInstance @defaults("name service region state") {
   updatedAt time
   // IAM ID of the identity that created the instance
   createdBy string
+  // IAM ID of the identity that last updated the instance
+  updatedBy string
   // Resource group the instance belongs to
   resourceGroup() ibm.resourceGroup
   // User tags, for example env:prod
@@ -407,7 +417,9 @@ private ibm.iam.user @defaults("userId state") {
 // IBM Cloud IAM trusted profile
 //
 // An identity that compute resources and federated users assume to receive
-// access, with its last authentication.
+// access, with its last authentication, who may assume it (claim rules,
+// compute resource links, and identities), and the access it grants (policies
+// and access groups).
 private ibm.iam.trustedProfile @defaults("name") {
   // Trusted profile ID
   id string
@@ -425,6 +437,107 @@ private ibm.iam.trustedProfile @defaults("name") {
   lastAuthentication() time
   // Number of authentications recorded for the profile
   authenticationCount() int
+  // Claim rules: the conditions under which federated users or compute resources may assume the profile
+  claimRules() []ibm.iam.trustedProfile.claimRule
+  // Links to the specific compute resources that may assume the profile
+  links() []ibm.iam.trustedProfile.link
+  // Users, service IDs, and CRNs that may assume the profile
+  identities() []ibm.iam.trustedProfile.identity
+  // Access policies assigned to the profile directly, not through an access group
+  policies() []ibm.iam.policy
+  // Access groups the profile is a member of
+  accessGroups() []ibm.iam.accessGroup
+}
+
+// IBM Cloud IAM trusted profile claim rule
+//
+// A rule that lets every federated user or compute resource matching its
+// conditions assume the trusted profile. The type says which: Profile-SAML
+// rules match the claims of users of the identity provider in realmName,
+// Profile-CR rules match the attributes of compute resources of crType. All
+// conditions of a rule must hold.
+private ibm.iam.trustedProfile.claimRule @defaults("type name") {
+  // Claim rule ID
+  id string
+  // Claim rule name; empty when the rule has none
+  name string
+  // Rule type: Profile-SAML (federated users) or Profile-CR (compute resources)
+  type string
+  // Realm of the identity provider a Profile-SAML rule applies to; empty for Profile-CR rules
+  realmName string
+  // Compute resource type a Profile-CR rule applies to; empty for Profile-SAML rules
+  //
+  // One of VSI, PVS, BMS, IKS_SA, ROKS_SA, or CE.
+  crType string
+  // Conditions of the rule
+  //
+  // Each entry has `claim` (the claim or attribute evaluated), `operator`
+  // (EQUALS, NOT_EQUALS, EQUALS_IGNORE_CASE, NOT_EQUALS_IGNORE_CASE, CONTAINS,
+  // or IN), and `value` (the JSON-encoded value compared against, so a string
+  // carries its quotes).
+  conditions []dict
+  // Lifetime in seconds of a session started through the rule; null when IBM Cloud returns none
+  sessionExpirationSeconds int
+  // Creation timestamp
+  createdAt time
+  // Last modification timestamp
+  modifiedAt time
+}
+
+// IBM Cloud IAM trusted profile link
+//
+// A link that lets one compute resource assume the trusted profile: a virtual
+// server instance, or a service account of a Kubernetes Service or OpenShift
+// cluster, or a Code Engine component.
+private ibm.iam.trustedProfile.link @defaults("crType resourceCrn") {
+  // Link ID
+  id string
+  // Link name; empty when the link has none
+  name string
+  // Compute resource type
+  //
+  // One of VSI, PVS, BMS, IKS_SA, ROKS_SA, or CE.
+  crType string
+  // Whether the link grants access to a compute resource of another account; null when IBM Cloud does not say
+  crossAccount bool
+  // CRN of the linked compute resource
+  resourceCrn string
+  // Kubernetes namespace of the linked service account (IKS_SA and ROKS_SA links)
+  namespace string
+  // Name of the linked service account (IKS_SA and ROKS_SA links)
+  resourceName string
+  // Component type of the linked Code Engine resource (CE links)
+  componentType string
+  // Component name of the linked Code Engine resource (CE links)
+  componentName string
+  // Creation timestamp
+  createdAt time
+  // Last modification timestamp
+  modifiedAt time
+  // Linked virtual server instance (VSI links); null for other link types, and when the instance is not listed in vpcInstances
+  instance() ibm.vpc.instance
+  // Linked cluster (IKS_SA and ROKS_SA links); null for other link types, and when the cluster is not listed in kubernetesClusters
+  cluster() ibm.kubernetes.cluster
+}
+
+// IBM Cloud IAM trusted profile identity
+//
+// A user, service ID, or CRN that is allowed to assume the trusted profile.
+private ibm.iam.trustedProfile.identity @defaults("type identifier") {
+  // IAM ID of the identity
+  iamId string
+  // Identifier of the identity: the IAM ID of a user, the ID of a service ID, or a CRN
+  identifier string
+  // Identity type: user, serviceid, or crn
+  type string
+  // Accounts from which a user may assume the profile (user identities)
+  accounts []string
+  // Description of the identity
+  description string
+  // User the identity names; null for other identity types, and when the user is not listed in iamUsers
+  user() ibm.iam.user
+  // Service ID the identity names; null for other identity types, and when the service ID is not listed in iamServiceIds
+  serviceId() ibm.iam.serviceId
 }
 
 // IBM Cloud VPC region
@@ -554,10 +667,18 @@ private ibm.vpc.instance @defaults("name zone status") {
   metadataServiceProtocol string
   // Hop limit for metadata service responses; 1 keeps them on the instance
   metadataServiceResponseHopLimit int
+  // Health state: ok, degraded, faulted, or inapplicable
+  healthState string
+  // Primary private IP addresses of the instance's network interfaces and attachments
+  privateIpAddresses []string
   // Creation timestamp
   createdAt time
   // VPC the instance runs in
   vpc() ibm.vpc
+  // Subnets the instance's network interfaces and attachments are in
+  subnets() []ibm.vpc.subnet
+  // Boot volume of the instance
+  bootVolume() ibm.vpc.volume
   // Resource group of the instance
   resourceGroup() ibm.resourceGroup
   // Volumes attached to the instance
@@ -624,6 +745,21 @@ private ibm.vpc.securityGroup @defaults("name region") {
   resourceGroup() ibm.resourceGroup
   // Inbound and outbound rules
   rules() []ibm.vpc.securityGroup.rule
+  // Virtual server instances whose network interfaces the group is attached to
+  instances() []ibm.vpc.instance
+  // Load balancers the group is attached to
+  loadBalancers() []ibm.vpc.loadBalancer
+  // Whether the group's inbound rules admit traffic from the internet on some port
+  //
+  // The group's inbound rules are judged together per protocol and port: a
+  // port is open when the remote CIDRs of the rules covering it, taken
+  // together, admit the internet (0.0.0.0/0, ::/0, or ranges as wide).
+  allowsInternetIngress() bool
+  // Inbound rules that open the group to the internet
+  //
+  // Every rule whose remote CIDR is part of an open port's union, as judged
+  // for `allowsInternetIngress`.
+  openIngressRules() []ibm.vpc.securityGroup.rule
   // User tags, for example env:prod
   tags() []string
   // Access management tags, which IAM policies can grant access by
@@ -1216,12 +1352,20 @@ private ibm.power.workspace @defaults("name zone state") {
   state string
   // Creation timestamp
   createdAt time
+  // IAM ID of the identity that created the workspace
+  createdBy string
+  // Last update timestamp
+  updatedAt time
+  // IAM ID of the identity that last updated the workspace
+  updatedBy string
   // Resource group of the workspace
   resourceGroup() ibm.resourceGroup
   // Virtual server instances in the workspace
   instances() []ibm.power.instance
   // Networks in the workspace
   networks() []ibm.power.network
+  // Public networks (type pub-vlan) in the workspace, which give the instances attached to them an external IP address
+  publicNetworks() []ibm.power.network
   // Storage volumes in the workspace
   volumes() []ibm.power.volume
   // Boot images available in the workspace
@@ -1236,6 +1380,15 @@ private ibm.power.workspace @defaults("name zone state") {
   defaultNetworkSecurityGroup() ibm.power.networkSecurityGroup
   // Network address groups of the workspace, which network security group rules name as remotes; empty when network security groups are not enabled
   networkAddressGroups() []ibm.power.networkAddressGroup
+  // Instance snapshots in the workspace
+  snapshots() []ibm.power.snapshot
+  // Whether the workspace's datacenter supports zonal instance snapshots; null when the datacenter does not report it
+  zonalSnapshotsSupported() bool
+  // Whether the workspace's datacenter supports regional instance snapshots
+  //
+  // A regional snapshot is copied to a paired site. Null when the datacenter
+  // does not report it.
+  regionalSnapshotsSupported() bool
   // User tags, for example env:prod
   tags() []string
   // Access management tags, which IAM policies can grant access by
@@ -1277,16 +1430,88 @@ private ibm.power.instance @defaults("name status osType") {
   externalIps []string
   // Creation timestamp
   createdAt time
+  // Last update timestamp
+  updatedAt time
   // Boot image of the instance
   image() ibm.power.image
   // Networks the instance is attached to
   networks() []ibm.power.network
+  // Public networks (type pub-vlan) the instance is attached to
+  publicNetworks() []ibm.power.network
+  // Network security groups the instance's network interfaces are members of
+  networkSecurityGroups() []ibm.power.networkSecurityGroup
   // Volumes attached to the instance
   volumes() []ibm.power.volume
+  // Instance snapshots taken of the instance
+  snapshots() []ibm.power.snapshot
+  // Network boot mode
+  //
+  // One of a (boot from disk copy A), b (boot from disk copy B), c (reserved
+  // for IBM lab use), or d (boot from media or the network). Null when the
+  // instance has no network boot configuration.
+  netbootBootMode() string
+  // Network boot operating mode, normal or manual; null when the instance has no network boot configuration
+  netbootOperatingMode() string
+  // IP address of the iSCSI target the instance boots from; null when it does not boot over iSCSI
+  netbootIscsiTargetIpAddress() string
+  // iSCSI Qualified Name (IQN) of the target the instance boots from; null when it does not boot over iSCSI
+  netbootIscsiTargetName() string
+  // Port of the iSCSI target the instance boots from; null when it does not boot over iSCSI
+  netbootIscsiTargetPort() string
+  // iSCSI Qualified Name (IQN) of the instance as iSCSI initiator; null when it does not boot over iSCSI
+  netbootIscsiInitiatorName() string
+  // IP address of the NFS server the instance boots from; null when it does not boot over NFS
+  netbootNfsServerIpAddress() string
+  // Directory on the NFS server that holds the boot or installation image; null when the instance does not boot over NFS
+  netbootNfsServerDirectory() string
   // User tags, for example env:prod
   tags() []string
   // Access management tags, which IAM policies can grant access by
   accessTags() []string
+}
+
+// IBM Power Virtual Server instance snapshot
+//
+// A point-in-time snapshot of a Power virtual server instance's volumes, with
+// its type, status, and completion times. `remoteCopy` is the peer snapshot
+// in another workspace that a zonal or regional snapshot is replicated to,
+// and `remoteCopyStatus` and `remoteCopyCompletedAt` tell whether the
+// snapshot exists outside its own site.
+private ibm.power.snapshot @defaults("name type status createdAt") {
+  // Snapshot ID
+  id string
+  // Snapshot CRN
+  crn string
+  // Snapshot name
+  name string
+  // Snapshot description
+  description string
+  // Snapshot type, for example in-place, zonal, or regional
+  type string
+  // Status of the snapshot, for example available or error
+  status string
+  // Details on the last action performed on the snapshot
+  statusDetail string
+  // Completion percentage of the snapshot operation
+  percentComplete int
+  // Creation timestamp
+  createdAt time
+  // Last update timestamp
+  updatedAt time
+  // When the snapshot completed; for a zonal snapshot with a remote copy, when both completed
+  completedAt time
+  // When the zonal snapshot completed
+  zonalCompletedAt time
+  // User tags, for example env:prod
+  tags []string
+  // Instance the snapshot was taken of; null for a regional snapshot received from another site
+  instance() ibm.power.instance
+  // Peer snapshot in another workspace that this snapshot is replicated to or from; null when there is none or its workspace is not visible
+  remoteCopy() ibm.power.snapshot
+  // Status of the remote peer snapshot; empty when there is none
+  remoteCopyStatus string
+  // When the remote peer snapshot completed; null when there is none
+  remoteCopyCompletedAt time
 }
 
 // IBM Power Virtual Server network
@@ -1593,6 +1818,8 @@ private ibm.kms.instance @defaults("name region service") {
   resourceGroup() ibm.resourceGroup
   // Keys in the instance
   keys() []ibm.kms.key
+  // KMIP adapters of the instance, which let KMIP clients such as storage arrays and VMware vSphere fetch keys
+  kmipAdapters() []ibm.kms.kmipAdapter
   // User tags, for example env:prod
   tags() []string
   // Access management tags, which IAM policies can grant access by
@@ -1621,7 +1848,9 @@ private ibm.kms.key @defaults("name standardKey state") {
   imported bool
   // Key ring the key belongs to
   keyRingId string
-  // Algorithm, for example AES
+  // Key algorithm, for example AES
+  //
+  // Key Protect marks this value as deprecated and may stop returning it. Null when the service omits it.
   algorithmType string
   // Whether the key has been deleted
   deleted bool
@@ -1645,6 +1874,50 @@ private ibm.kms.key @defaults("name standardKey state") {
   instance() ibm.kms.instance
   // Resources protected by the key
   registrations() []ibm.kms.key.registration
+}
+
+// IBM Cloud key management KMIP adapter
+//
+// A KMIP adapter of a Key Protect or Hyper Protect Crypto Services instance,
+// with its profile, the root key that protects the keys KMIP clients create,
+// and the client certificates that authenticate those clients. Each client
+// certificate parses into a certificate with its key and signature
+// algorithms and its validity period.
+private ibm.kms.kmipAdapter @defaults("name profile") {
+  // Adapter ID
+  id string
+  // Adapter name
+  name string
+  // Adapter profile, for example native_1.0
+  profile string
+  // Adapter description
+  description string
+  // Creation timestamp
+  createdAt time
+  // IAM ID of the identity that created the adapter
+  createdBy string
+  // Last update timestamp
+  updatedAt time
+  // IAM ID of the identity that last updated the adapter
+  updatedBy string
+  // Root key that protects the keys KMIP clients create through the adapter; null when the profile names none or the key is not listed
+  rootKey() ibm.kms.key
+  // Client certificates that authenticate KMIP clients to the adapter
+  clientCertificates() []ibm.kms.kmipClientCertificate
+}
+
+// IBM Cloud key management KMIP client certificate
+private ibm.kms.kmipClientCertificate @defaults("name") {
+  // Certificate resource ID
+  id string
+  // Certificate name
+  name string
+  // Creation timestamp
+  createdAt time
+  // IAM ID of the identity that added the certificate
+  createdBy string
+  // Parsed client certificate; null when its PEM does not parse
+  certificate() network.certificate
 }
 
 // IBM Cloud key management key registration
@@ -1784,6 +2057,10 @@ private ibm.database @defaults("name type version region") {
   diskEncryptionKey() ibm.kms.key
   // Key Protect or Hyper Protect Crypto Services key encrypting the backups; null when IBM manages the key
   backupEncryptionKey() ibm.kms.key
+  // Certificate authority that clients verify the deployment's TLS certificate against
+  //
+  // Read from the connection information of the public endpoint, or of the private endpoint when public endpoints are disabled. Null when the deployment has neither, or its connection information carries no certificate.
+  caCertificate() network.certificate
   // Resource group of the deployment
   resourceGroup() ibm.resourceGroup
   // Context-based restrictions rules that cover the whole deployment, in any enforcement mode
@@ -1835,9 +2112,13 @@ private ibm.kubernetes.cluster @defaults("name region state") {
   // Whether Kubernetes secrets are encrypted with a root key from Key Protect or Hyper Protect Crypto Services
   kmsEnabled() bool
   // Key management instance that holds the root key, as the API reports it; empty without a KMS provider
-  kmsInstanceId() string
+  //
+  // Deprecated in favor of kmsInstance, which resolves the same instance.
+  kmsInstanceId() @maturity("deprecated") @replaced_by("ibm.kubernetes.cluster.kmsInstance") string
   // ID of the root key encrypting the Kubernetes secrets; empty without a KMS provider
-  kmsRootKeyId() string
+  //
+  // Deprecated in favor of kmsKey, which resolves the same key.
+  kmsRootKeyId() @maturity("deprecated") @replaced_by("ibm.kubernetes.cluster.kmsKey") string
   // Key management instance that holds the root key; null without a KMS provider or when the instance is not in the account
   kmsInstance() ibm.kms.instance
   // Root key encrypting the Kubernetes secrets; null without a KMS provider or when the key is not listed
@@ -1969,8 +2250,32 @@ private ibm.cis.zone @defaults("name status") {
   authenticatedOriginPulls() string
   // DNSSEC status, for example active, pending, disabled, or pending-disabled
   dnssecStatus() string
+  // DNSSEC signing algorithm number, for example 13 (ECDSAP256SHA256)
+  //
+  // The DNSKEY algorithm number from the IANA DNS Security Algorithm Numbers registry. Null when the API returns none, as for a zone without DNSSEC.
+  dnssecAlgorithm() string
+  // DNSSEC signing key type, for example ECDSAP256SHA256; null when the API returns none, as for a zone without DNSSEC
+  dnssecKeyType() string
+  // DNSSEC DS record digest type number, for example 2 (SHA-256); null when the API returns none, as for a zone without DNSSEC
+  dnssecDigestType() string
+  // DNSSEC DS record digest algorithm, for example SHA256; null when the API returns none, as for a zone without DNSSEC
+  dnssecDigestAlgorithm() string
+  // DNSSEC DNSKEY flags, for example 257 for a key signing key; null when the API returns none, as for a zone without DNSSEC
+  dnssecFlags() int
+  // DNSSEC key tag the DS record refers to; null when the API returns none, as for a zone without DNSSEC
+  dnssecKeyTag() int
+  // DS record to publish at the registrar
+  //
+  // For example `example.com. 3600 IN DS 2371 13 2 48E9...`. Null when the API returns none, as for a zone without DNSSEC.
+  dnssecDs() string
+  // Base64 DNSSEC public key of the zone; null when the API returns none, as for a zone without DNSSEC
+  dnssecPublicKey() string
   // Edge, custom, and origin certificates of the zone
   certificates() []ibm.cis.certificate
+  // Client certificates the edge presents to origin servers for zone-wide authenticated origin pulls
+  //
+  // Listed with kind `originPull`. Empty when no certificate was uploaded, in which case the edge presents the shared IBM Cloud Internet Services certificate.
+  originPullCertificates() []ibm.cis.certificate
 }
 
 // IBM Cloud Internet Services certificate
@@ -1978,14 +2283,15 @@ private ibm.cis.zone @defaults("name status") {
 // A TLS certificate of a Cloud Internet Services zone. The `kind` field says
 // what the certificate is for: `edge` for a certificate the edge presents to
 // clients and that IBM Cloud orders, `custom` for one uploaded to the edge,
-// and `origin` for a certificate the CIS origin certificate authority issued
-// for an origin server. Edge certificates are listed one per certificate of
+// `origin` for a certificate the CIS origin certificate authority issued
+// for an origin server, and `originPull` for a client certificate the edge
+// presents to origin servers. Edge certificates are listed one per certificate of
 // a certificate pack; a pack that holds no certificate yet, such as one
 // pending validation, is listed once with its status.
 private ibm.cis.certificate @defaults("kind hosts status expiresOn") {
   // Certificate ID; for an edge certificate pack without certificates, the pack ID
   id string
-  // Kind of certificate: edge, custom, or origin
+  // Kind of certificate: edge, custom, origin, or originPull
   kind string
   // Certificate type
   //
@@ -2004,6 +2310,8 @@ private ibm.cis.certificate @defaults("kind hosts status expiresOn") {
   // Expiration timestamp
   expiresOn time
   // Parsed certificate; null for edge and custom certificates, whose PEM the API does not return
+  //
+  // Set for origin and originPull certificates.
   certificate() network.certificate
 }
 
@@ -2136,6 +2444,24 @@ private ibm.secretsManager.secret @defaults("name type state") {
   issuer string
   // Common name of a certificate; empty for other secrets
   commonName string
+  // Key algorithm of a certificate, for example RSA2048, RSA4096, ECDSA256, or ECDSA384
+  //
+  // The algorithm of the certificate's public key. Null for other secrets, and for a certificate whose metadata does not name it.
+  keyAlgorithm string
+  // Signature algorithm of a certificate, for example SHA256-RSA or ECDSA-SHA384
+  //
+  // The algorithm the issuing certificate authority signed the certificate with. Null for other secrets, and for a certificate whose metadata does not name it.
+  signingAlgorithm string
+  // Serial number of a certificate; null for other secrets
+  serialNumber string
+  // Subject alternative names of a certificate; null for other secrets
+  altNames []string
+  // Start of the validity period of a certificate; null for other secrets
+  validFrom time
+  // Whether an imported certificate includes intermediate certificates; null for other secrets
+  intermediateIncluded bool
+  // Whether an imported certificate includes its private key; null for other secrets
+  privateKeyIncluded bool
   // Number of versions of the secret
   versionsTotal int
   // Creation timestamp

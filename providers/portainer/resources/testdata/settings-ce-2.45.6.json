@@ -1,0 +1,70 @@
+{
+  "LogoURL": "",
+  "BlackListedLabels": [],
+  "AuthenticationMethod": 1,
+  "InternalAuthSettings": {
+    "RequiredPasswordLength": 12
+  },
+  "LDAPSettings": {
+    "AnonymousMode": true,
+    "ReaderDN": "",
+    "URL": "",
+    "TLSConfig": {
+      "TLS": false,
+      "TLSSkipVerify": false
+    },
+    "StartTLS": false,
+    "SearchSettings": [
+      {
+        "BaseDN": "",
+        "Filter": "",
+        "UserNameAttribute": ""
+      }
+    ],
+    "GroupSearchSettings": [
+      {
+        "GroupBaseDN": "",
+        "GroupFilter": "",
+        "GroupAttribute": ""
+      }
+    ],
+    "AutoCreateUsers": true
+  },
+  "OAuthSettings": {
+    "ClientID": "",
+    "AccessTokenURI": "",
+    "AuthorizationURI": "",
+    "ResourceURI": "",
+    "RedirectURI": "",
+    "UserIdentifier": "",
+    "Scopes": "",
+    "OAuthAutoCreateUsers": false,
+    "DefaultTeamID": 0,
+    "SSO": true,
+    "LogoutURI": "",
+    "KubeSecretKey": null,
+    "AuthStyle": 0
+  },
+  "FeatureFlagSettings": null,
+  "SnapshotInterval": "5m",
+  "TemplatesURL": "",
+  "GlobalDeploymentOptions": {
+    "hideStacksFunctionality": false
+  },
+  "EdgeAgentCheckinInterval": 5,
+  "EnableEdgeComputeFeatures": false,
+  "UserSessionTimeout": "8h",
+  "KubeconfigExpiry": "0",
+  "HelmRepositoryURL": "https://charts.bitnami.com/bitnami",
+  "KubectlShellImage": "portainer/kubectl-shell:2.45.6",
+  "TrustOnFirstConnect": false,
+  "EnforceEdgeID": true,
+  "AgentSecret": "",
+  "EdgePortainerUrl": "",
+  "Edge": {
+    "CommandInterval": 0,
+    "PingInterval": 0,
+    "SnapshotInterval": 0
+  },
+  "ForceSecureCookies": false
+}

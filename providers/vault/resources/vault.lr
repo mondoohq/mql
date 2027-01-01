@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 import core
@@ -14,7 +14,8 @@ option root = "vault"
 // cluster state come from the health endpoints, `secretsEngines`,
 // `authMethods`, `auditDevices` and `policies` list what is configured, and
 // `pkiEngines` gives the certificate authorities, issuing roles and stored
-// certificates of every PKI secrets engine. No field returns a secret value.
+// certificates of every PKI secrets engine, `sshEngines` the SSH certificate
+// authorities and their signing roles. No field returns a secret value.
 vault @root {
   // Address of the server the connection was made to
   address string
@@ -88,6 +89,8 @@ vault @root {
   transitEngines() []vault.transit
   // KV secrets engines mounted on the server, of both versions
   kvEngines() []vault.kv
+  // SSH secrets engines mounted on the server
+  sshEngines() []vault.ssh
   // Listeners the server accepts requests on
   //
   // From the configuration the server runs with. Vault and OpenBao report
@@ -223,8 +226,8 @@ vault.authMethod @defaults("path type") {
   runningPluginVersion string
   // Roles of the method
   //
-  // Read for approle, kubernetes, jwt, oidc and token methods. Empty for
-  // every other type.
+  // Read for approle, cert, kubernetes, jwt, oidc and token methods. Empty
+  // for every other type.
   roles() []vault.authMethod.role
   // Kubernetes API server that a kubernetes method checks tokens with
   //
@@ -238,6 +241,10 @@ vault.authMethod @defaults("path type") {
   //
   // Null for methods of other types.
   kubernetesIssuerValidationDisabled() bool
+  // CA certificates a kubernetes method trusts for the Kubernetes API server
+  //
+  // Empty when none are configured. Null for methods of other types.
+  kubernetesCaCertificates() []network.certificate
   // Issuer that a jwt or oidc method requires in tokens
   //
   // Empty when any issuer is accepted. Null for methods of other types.
@@ -250,6 +257,17 @@ vault.authMethod @defaults("path type") {
   //
   // Null for methods of other types.
   jwtOidcDiscoveryUrl() string
+  // CA certificates a jwt or oidc method trusts for its JWKS URLs
+  //
+  // Includes the CA certificates of every JWKS URL in jwks_pairs. Empty when
+  // none are configured, which means the system trust store. Null for
+  // methods of other types.
+  jwtJwksCaCertificates() []network.certificate
+  // CA certificates a jwt or oidc method trusts for its OIDC discovery URL
+  //
+  // Empty when none are configured, which means the system trust store.
+  // Null for methods of other types.
+  jwtOidcDiscoveryCaCertificates() []network.certificate
   // Number of public keys configured on a jwt method to check tokens with
   //
   // Null for methods of other types.
@@ -267,8 +285,8 @@ vault.authMethod @defaults("path type") {
 
 // Vault auth method role
 //
-// A role of an approle, kubernetes, jwt or oidc auth method: what a login
-// must present, and the tokens the login receives. A role of the token
+// A role of an approle, cert, kubernetes, jwt or oidc auth method: what a
+// login must present, and the tokens the login receives. A role of the token
 // method sets what the tokens created with it may carry. The token fields
 // apply to every type. The fields of one method type are null in the roles
 // of the others.
@@ -396,6 +414,23 @@ vault.authMethod.role @defaults("name") {
   //
   // Null for roles of other method types.
   renewable bool
+  // CA certificates a cert role trusts for client certificates
+  //
+  // A client certificate that chains to one of them, or is one of them,
+  // matches the role. Null for roles of other method types.
+  trustedCertificates() []network.certificate
+  // Common names a cert role accepts in client certificates
+  //
+  // Empty means any name. Null for roles of other method types.
+  allowedCommonNames []string
+  // Whether a cert role checks the revocation of client certificates with OCSP
+  //
+  // Null for roles of other method types.
+  ocspEnabled bool
+  // CA certificates a cert role trusts for the signatures of OCSP responses
+  //
+  // Null for roles of other method types.
+  ocspCaCertificates() []network.certificate
 }
 
 // Vault audit device
@@ -468,6 +503,10 @@ vault.pki @defaults("path") {
   secretsEngine() vault.secretsEngine
   // Certificate authorities of the engine
   issuers() []vault.pki.issuer
+  // Keys of the engine
+  //
+  // Every key the engine holds, whether an issuer signs with it or not.
+  keys() []vault.pki.key
   // Issuer used when a request names none
   defaultIssuer() vault.pki.issuer
   // Whether the default issuer changes to the most recently imported one
@@ -523,9 +562,14 @@ vault.pki.issuer @defaults("name id") {
   pki() vault.pki
   // ID of the key the issuer signs with
   //
-  // Empty when the engine holds the certificate without its private key,
-  // as for an imported root that only completes a chain.
-  keyId string
+  // Deprecated in favor of key, which gives the key with its type and
+  // parameter set.
+  keyId @maturity("deprecated") @replaced_by("vault.pki.issuer.key") string
+  // Key the issuer signs with
+  //
+  // Null when the engine holds the certificate without its private key, as
+  // for an imported root that only completes a chain.
+  key() vault.pki.key
   // Whether this is the default issuer of the engine
   isDefault() bool
   // Operations the issuer may be used for
@@ -560,6 +604,40 @@ vault.pki.issuer @defaults("name id") {
   ocspServers []string
 }
 
+// Vault PKI key
+//
+// A key held by a PKI secrets engine, without its key material: its type,
+// its ML-DSA parameter set and the `issuers` that sign with it. A key no
+// issuer uses is often left over from a replaced or removed CA.
+vault.pki.key @defaults("name type") {
+  // Unique ID of the key
+  id string
+  // Name of the key
+  //
+  // Empty when the key was created without a name.
+  name string
+  // PKI secrets engine the key belongs to
+  pki() vault.pki
+  // Type of the key
+  //
+  // One of rsa, ec, ed25519 or ml-dsa.
+  type string
+  // ML-DSA parameter set of the key, for example ml-dsa-65
+  //
+  // Empty for keys of other types.
+  parameterSet string
+  // Subject key identifier of the public key, as colon-separated hex
+  subjectKeyId string
+  // Name of the managed key that holds the private key in an HSM or cloud KMS
+  //
+  // Null when Vault stores the private key itself.
+  managedKeyName string
+  // Whether this is the default key of the engine
+  isDefault bool
+  // Issuers that sign with the key
+  issuers() []vault.pki.issuer
+}
+
 // Vault PKI role
 //
 // A role of a PKI secrets engine. It fixes the key type and size, the
@@ -573,13 +651,17 @@ vault.pki.role @defaults("name keyType keyBits") {
   issuer() vault.pki.issuer
   // Key type of the certificates
   //
-  // One of rsa, ec, ed25519 or any. With any the role accepts every key
-  // type and size a request brings.
+  // One of rsa, ec, ed25519, ml-dsa or any. With any the role accepts every
+  // key type and size a request brings.
   keyType string
   // Key size in bits
   //
-  // Zero means the default of the key type.
+  // Zero means the default of the key type. Not used for ed25519 and ml-dsa.
   keyBits int
+  // ML-DSA parameter set of the certificates, for example ml-dsa-65
+  //
+  // Empty when the key type is not ml-dsa.
+  parameterSet string
   // Size of the signature hash in bits
   //
   // Zero means the default for the key of the issuer.
@@ -764,6 +846,58 @@ vault.transit.key @defaults("name type") {
   supportsSigning bool
   // Whether the key supports key derivation
   supportsDerivation bool
+  // Operations the key may be used for
+  //
+  // For example aead-encryption, asymmetric-encryption, digital-signature or
+  // message-authentication. Empty on servers that do not report them.
+  keyUsages []string
+  // Size of an HMAC key in bytes
+  //
+  // Zero for keys of other types.
+  keySize int
+  // Type of the latest version of the key
+  latestVersionType string
+  // Parameter set of an ML-DSA, SLH-DSA or hybrid key
+  //
+  // For example 65 for ML-DSA-65. Empty for keys of other types.
+  parameterSet string
+  // Post-quantum algorithm of a hybrid key, for example ml-dsa
+  //
+  // Empty for keys of other types.
+  hybridKeyTypePqc string
+  // Classical algorithm of a hybrid key, for example ecdsa-p256 or ed25519
+  //
+  // Empty for keys of other types.
+  hybridKeyTypeEc string
+  // Versions of the key the engine still stores
+  //
+  // Empty for an HMAC key, whose versions the server does not list.
+  versions() []vault.transit.key.version
+}
+
+// Version of a Vault transit key
+//
+// A stored version of a transit key: when it was created and, for an
+// asymmetric key, its algorithm, public key and the certificate chain set
+// for it.
+private vault.transit.key.version @defaults("version name") {
+  // Version number
+  version int
+  // Algorithm of the version, for example rsa-3072, P-256 or ed25519
+  //
+  // Empty for a symmetric key.
+  name string
+  // Time the version was created
+  createdAt time
+  // Public key of the version
+  //
+  // PEM for RSA and ECDSA keys, base64 for ed25519 keys. Empty for a
+  // symmetric key.
+  publicKey string
+  // Certificate chain set for the version
+  //
+  // Empty when none was set.
+  certificates() []network.certificate
 }
 
 // Vault KV secrets engine
@@ -791,4 +925,137 @@ vault.kv @defaults("path version") {
   //
   // Zero means versions are kept until they are replaced. Null for version 1.
   deleteVersionAfterSeconds() int
+}
+
+// Vault SSH secrets engine
+//
+// An SSH secrets engine: the certificate authority that signs SSH user and
+// host certificates, with the algorithm, size and fingerprint of its key, and
+// the `roles` that decide what is signed. Every host and user that trusts the
+// CA public key accepts the certificates it signs.
+vault.ssh @defaults("path caKeyAlgorithm caKeyBits") {
+  // Path the engine is mounted at, with a trailing slash
+  path string
+  // Secrets engine mount of this SSH engine
+  secretsEngine() vault.secretsEngine
+  // Public key of the CA in OpenSSH format
+  //
+  // Null when no CA key is configured on the engine.
+  caPublicKey() string
+  // Key type of the CA, for example ssh-ed25519, ssh-rsa or ecdsa-sha2-nistp256
+  //
+  // Null when no CA key is configured or the key cannot be read.
+  caKeyAlgorithm() string
+  // Size of the CA key in bits
+  //
+  // The RSA modulus length, the ECDSA curve size, or 256 for Ed25519. Null
+  // when no CA key is configured or its size is not known.
+  caKeyBits() int
+  // SHA-256 fingerprint of the CA key as ssh-keygen prints it
+  //
+  // Null when no CA key is configured or the key cannot be read.
+  caKeyFingerprint() string
+  // Roles of the engine
+  roles() []vault.ssh.role
+}
+
+// Vault SSH role
+//
+// A role of an SSH secrets engine. A role of key type ca signs SSH
+// certificates with the CA of the engine: `algorithmSigner` is the signature
+// algorithm, `allowedUserKeyLengths` the client key types and sizes it
+// signs, and the principals, extensions and TTLs what the certificates may
+// carry. A role of key type otp issues one-time passwords for the Vault SSH
+// helper. The fields of one key type are null in the roles of the other.
+vault.ssh.role @defaults("name keyType algorithmSigner") {
+  // Name of the role
+  name string
+  // SSH secrets engine the role belongs to
+  ssh() vault.ssh
+  // Key type of the role, ca or otp
+  keyType string
+  // Signature algorithm of the certificates the role signs
+  //
+  // One of ssh-rsa, rsa-sha2-256, rsa-sha2-512 or default. ssh-rsa signs with
+  // SHA-1. default signs with rsa-sha2-256 when the CA key is RSA, and with
+  // the only algorithm of the CA key otherwise. Null for otp roles.
+  algorithmSigner string
+  // Key types the role signs, each with the key sizes in bits it accepts
+  //
+  // A key type that is not listed is refused. Empty means that every key
+  // type and size is signed, RSA keys of 1024 bits included. Null for otp
+  // roles.
+  allowedUserKeyLengths map[string][]int
+  // Whether the role signs user certificates
+  //
+  // Null for otp roles.
+  allowUserCertificates bool
+  // Whether the role signs host certificates
+  //
+  // Null for otp roles.
+  allowHostCertificates bool
+  // Users the role signs certificates or issues passwords for
+  //
+  // `*` allows any user.
+  allowedUsers []string
+  // User the role uses when a request names none
+  defaultUser string
+  // Domains the host certificates of the role may name
+  //
+  // Null for otp roles.
+  allowedDomains []string
+  // Whether host certificates may name subdomains of the allowed domains
+  //
+  // Null for otp roles.
+  allowSubdomains bool
+  // Whether host certificates may name the allowed domains themselves
+  //
+  // Null for otp roles.
+  allowBareDomains bool
+  // Whether the role signs certificates without principals
+  //
+  // A certificate without principals is valid for every user or host. Null
+  // for otp roles.
+  allowEmptyPrincipals bool
+  // Extensions a request may ask for
+  //
+  // `*` allows any extension. Empty means a request may ask for none, and the
+  // certificates carry the default extensions only. Null for otp roles.
+  allowedExtensions []string
+  // Extensions the certificates carry when a request asks for none
+  //
+  // Null for otp roles.
+  defaultExtensions map[string]string
+  // Critical options a request may ask for
+  //
+  // Null for otp roles.
+  allowedCriticalOptions []string
+  // Critical options the certificates carry when a request asks for none
+  //
+  // For example force-command or source-address. Null for otp roles.
+  defaultCriticalOptions map[string]string
+  // Default lifetime of a certificate in seconds
+  //
+  // Zero means the default of the mount. Null for otp roles.
+  ttlSeconds int
+  // Maximum lifetime of a certificate in seconds
+  //
+  // Zero means the maximum of the mount. Null for otp roles.
+  maxTtlSeconds int
+  // Seconds the start of validity is set back to tolerate clock skew
+  //
+  // Null for otp roles.
+  notBeforeSeconds int
+  // Networks of the hosts an otp role issues passwords for
+  //
+  // Null for ca roles.
+  cidrList []string
+  // Networks left out of cidrList
+  //
+  // Null for ca roles.
+  excludeCidrList []string
+  // SSH port of the hosts an otp role issues passwords for
+  //
+  // Null for ca roles.
+  port int
 }

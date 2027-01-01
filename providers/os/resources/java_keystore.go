@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -15,6 +15,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/rs/zerolog/log"
 	"github.com/spf13/afero"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
@@ -38,6 +39,9 @@ type mqlJavaKeystoreEntryInternal struct {
 	// certs holds the entry's DER-encoded certificates, carried over from the
 	// parse so the entry does not have to re-read the store.
 	certs [][]byte
+	// keyCert is the DER-encoded certificate issued for the entry's private
+	// key, nil when the entry holds none (java.Entry.KeyCert).
+	keyCert []byte
 }
 
 func initJavaKeystore(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
@@ -152,6 +156,7 @@ func (s *mqlJavaKeystore) entries() ([]any, error) {
 		}
 		mqlEntry := raw.(*mqlJavaKeystoreEntry)
 		mqlEntry.certs = entry.Certs
+		mqlEntry.keyCert = entry.KeyCert
 		res = append(res, mqlEntry)
 	}
 	return res, nil
@@ -201,6 +206,32 @@ func (s *mqlJavaKeystoreEntry) id() (string, error) {
 
 func (s *mqlJavaKeystoreEntry) certificates() ([]any, error) {
 	return certificatesFromDER(s.MqlRuntime, s.certs)
+}
+
+// spkiSha256 identifies the entry's private key by its public half, which the
+// certificate issued for the key carries in the clear. Neither the store
+// password nor the key is needed.
+func (s *mqlJavaKeystoreEntry) spkiSha256() (string, error) {
+	digest, ok := keyCertSPKISha256(s.keyCert)
+	if !ok {
+		s.SpkiSha256.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return digest, nil
+}
+
+// keyCertSPKISha256 is the SPKI digest of a DER-encoded certificate. ok is
+// false when there is no certificate or it does not parse.
+func keyCertSPKISha256(der []byte) (string, bool) {
+	if len(der) == 0 {
+		return "", false
+	}
+	cert, err := x509.ParseCertificate(der)
+	if err != nil {
+		log.Debug().Err(err).Msg("java.keystore> the certificate of a private key entry does not parse, its key is not identified")
+		return "", false
+	}
+	return spkiSha256Hex(cert.RawSubjectPublicKeyInfo), true
 }
 
 // readableDER splits certificates into those the X.509 parser accepts and a
@@ -288,6 +319,21 @@ var javaHomeGlobs = []string{
 	"/opt/*jdk*",
 	"/opt/*jre*",
 	"/usr/local/jdk*",
+	// IBM Java and IBM Semeru on AIX install as /usr/java<version>[_64]:
+	// /usr/java8_64, /usr/java8 (32-bit), /usr/java11_64, /usr/java17_64.
+	"/usr/java[0-9]*",
+	// Homebrew's openjdk formulae (openjdk, openjdk@21, ...) on Apple Silicon
+	// and Intel Macs. They are linked into /Library/Java/JavaVirtualMachines
+	// only if the user follows the install caveat, which needs sudo.
+	"/opt/homebrew/opt/openjdk*/libexec/openjdk.jdk/Contents/Home",
+	"/usr/local/opt/openjdk*/libexec/openjdk.jdk/Contents/Home",
+}
+
+// javaUserHomeRoots are directories under each user's home that JVMs get
+// installed in, scanned like javaHomeRoots. macOS's per-user location, where
+// IntelliJ IDEA and other tools download JDKs.
+var javaUserHomeRoots = []string{
+	"Library/Java/JavaVirtualMachines",
 }
 
 // javaTruststoreFiles are absolute paths that hold a trust store in their own
@@ -347,10 +393,10 @@ func windowsPathJoin(elem ...string) string {
 	return strings.Join(elem, `\`)
 }
 
-// javaWindowsTruststoreCandidates returns every trust store found in the JVM
-// homes under the Windows install roots, in no particular order.
-func javaWindowsTruststoreCandidates(afs *afero.Afero) []string {
-	found := []string{}
+// javaWindowsHomes returns the JVM homes under the Windows install roots, in
+// no particular order.
+func javaWindowsHomes(afs *afero.Afero) []string {
+	homes := []string{}
 	for _, pf := range javaWindowsProgramFiles {
 		for _, vendor := range javaWindowsVendorDirs {
 			root := windowsPathJoin(pf, vendor)
@@ -359,15 +405,24 @@ func javaWindowsTruststoreCandidates(afs *afero.Afero) []string {
 				continue
 			}
 			for _, entry := range entries {
-				if !entry.IsDir() {
-					continue
+				if entry.IsDir() {
+					homes = append(homes, windowsPathJoin(root, entry.Name()))
 				}
-				for _, dir := range javaTruststoreDirs {
-					p := windowsPathJoin(root, entry.Name(), strings.ReplaceAll(dir, "/", `\`), "cacerts")
-					if ok, _ := afs.Exists(p); ok {
-						found = append(found, p)
-					}
-				}
+			}
+		}
+	}
+	return homes
+}
+
+// javaWindowsTruststoreCandidates returns every trust store found in the JVM
+// homes under the Windows install roots, in no particular order.
+func javaWindowsTruststoreCandidates(afs *afero.Afero) []string {
+	found := []string{}
+	for _, home := range javaWindowsHomes(afs) {
+		for _, dir := range javaTruststoreDirs {
+			p := windowsPathJoin(home, strings.ReplaceAll(dir, "/", `\`), "cacerts")
+			if ok, _ := afs.Exists(p); ok {
+				found = append(found, p)
 			}
 		}
 	}
@@ -380,7 +435,18 @@ func (s *mqlJavaTruststores) id() (string, error) {
 
 func (s *mqlJavaTruststores) paths() ([]any, error) {
 	conn := s.MqlRuntime.Connection.(shared.Connection)
-	out := findJavaTruststores(conn, &afero.Afero{Fs: conn.FileSystem()})
+	var userHomes []string
+	if asset := conn.Asset(); asset != nil && asset.Platform != nil && asset.Platform.IsFamily("darwin") {
+		users, err := targetUserHomes(s.MqlRuntime)
+		if err != nil {
+			// The system-wide locations are still worth reading.
+			log.Debug().Err(err).Msg("could not list user homes for per-user JVMs")
+		}
+		for _, u := range users {
+			userHomes = append(userHomes, u.home)
+		}
+	}
+	out := findJavaTruststores(conn, &afero.Afero{Fs: conn.FileSystem()}, userHomes)
 
 	res := make([]any, 0, len(out))
 	for _, p := range out {
@@ -390,27 +456,67 @@ func (s *mqlJavaTruststores) paths() ([]any, error) {
 }
 
 // findJavaTruststores returns the trust stores on the asset, one name per
-// file, sorted.
-func findJavaTruststores(conn shared.Connection, afs *afero.Afero) []string {
+// file, sorted. userHomes are searched for per-user JVMs.
+func findJavaTruststores(conn shared.Connection, afs *afero.Afero, userHomes []string) []string {
 	// Windows has no distribution store and no symlinked JVM aliases to fold
 	// together, and resolving links goes through readlink, which it lacks.
 	if conn.Asset().Platform.IsFamily("windows") {
-		return dedupeByRealPath(javaWindowsTruststoreCandidates(afs), nil)
+		return dedupeByRealPath(javaWindowsTruststoreCandidates(afs), nil, nil)
 	}
 
-	candidates := javaTruststoreCandidates(afs)
+	candidates := javaTruststoreCandidates(afs, userHomes)
 
 	// Distributions point every JVM's cacerts at one shared store (RHEL links
 	// all of them to /etc/pki/ca-trust/extracted/java/cacerts, Debian to
 	// /etc/ssl/certs/java/cacerts), and version aliases such as
 	// /usr/lib/jvm/java-21 link to a JDK directory that is listed as well.
 	// Reporting each name would audit one file many times over.
-	return dedupeByRealPath(candidates, resolveTruststorePaths(conn, candidates))
+	return dedupeByRealPath(candidates, resolveTruststorePaths(conn, candidates), nil)
+}
+
+// javaHomeCandidates returns the directories that may hold a JVM: every
+// entry of the known JVM roots, including those under userHomes, with
+// macOS's Contents/Home inside it, and every match of the JVM home globs.
+// The caller checks which of them hold the file it looks for.
+func javaHomeCandidates(afs *afero.Afero, userHomes []string) []string {
+	homes := []string{}
+
+	// A machine usually has more than one runtime installed, and they do not
+	// have to agree, so every one of them is reported rather than the first
+	// that turns up.
+	roots := slices.Clone(javaHomeRoots)
+	for _, home := range userHomes {
+		for _, dir := range javaUserHomeRoots {
+			roots = append(roots, path.Join(home, dir))
+		}
+	}
+	for _, root := range roots {
+		entries, err := afs.ReadDir(root)
+		if err != nil {
+			continue
+		}
+		for _, entry := range entries {
+			// macOS nests the runtime one level further, under Contents/Home.
+			homes = append(homes,
+				path.Join(root, entry.Name()),
+				path.Join(root, entry.Name(), "Contents", "Home"))
+		}
+	}
+
+	for _, pattern := range javaHomeGlobs {
+		matches, err := afero.Glob(afs.Fs, pattern)
+		if err != nil {
+			continue
+		}
+		homes = append(homes, matches...)
+	}
+	return homes
 }
 
 // javaTruststoreCandidates returns every trust store found in the known
-// distribution locations and JVM homes, in no particular order.
-func javaTruststoreCandidates(afs *afero.Afero) []string {
+// distribution locations and JVM homes, including those under userHomes, in no
+// particular order.
+func javaTruststoreCandidates(afs *afero.Afero, userHomes []string) []string {
 	found := map[string]struct{}{}
 
 	add := func(p string) {
@@ -422,37 +528,9 @@ func javaTruststoreCandidates(afs *afero.Afero) []string {
 	for _, p := range javaTruststoreFiles {
 		add(p)
 	}
-
-	// A machine usually has more than one runtime installed, and they do not
-	// have to agree about what they trust, so every one of them is reported
-	// rather than the first that turns up.
-	for _, root := range javaHomeRoots {
-		entries, err := afs.ReadDir(root)
-		if err != nil {
-			continue
-		}
-		for _, entry := range entries {
-			// macOS nests the runtime one level further, under Contents/Home.
-			for _, home := range []string{
-				path.Join(root, entry.Name()),
-				path.Join(root, entry.Name(), "Contents", "Home"),
-			} {
-				for _, dir := range javaTruststoreDirs {
-					add(path.Join(home, dir, "cacerts"))
-				}
-			}
-		}
-	}
-
-	for _, pattern := range javaHomeGlobs {
-		homes, err := afero.Glob(afs.Fs, pattern)
-		if err != nil {
-			continue
-		}
-		for _, home := range homes {
-			for _, dir := range javaTruststoreDirs {
-				add(path.Join(home, dir, "cacerts"))
-			}
+	for _, home := range javaHomeCandidates(afs, userHomes) {
+		for _, dir := range javaTruststoreDirs {
+			add(path.Join(home, dir, "cacerts"))
 		}
 	}
 
@@ -491,39 +569,64 @@ func resolveTruststorePaths(conn shared.Connection, candidates []string) map[str
 		return real
 	}
 	// Candidate names include directory entries read from the target (the
-	// JVM directories under each javaHomeRoots entry), so every name is
-	// shell-quoted rather than trusted.
-	var script strings.Builder
-	script.WriteString("for p in")
-	for _, p := range candidates {
-		script.WriteString(" " + shellQuote(p))
-	}
-	script.WriteString(`; do printf '%s\t%s\n' "$p" "$(readlink -f "$p" 2>/dev/null)"; done`)
-	// Run through sh -c so that --sudo elevates the loop as one command rather
-	// than prefixing only its first word.
-	cmd, err := conn.RunCommand("sh -c " + shellQuote(script.String()))
-	if err != nil || cmd.ExitStatus != 0 {
-		return real
-	}
-	data, err := io.ReadAll(cmd.Stdout)
+	// JVM directories under each javaHomeRoots entry).
+	res, err := runPathLoop(conn, candidates, `readlink -f "$p" 2>/dev/null`)
 	if err != nil {
 		return real
 	}
-	return parseReadlinkOutput(string(data))
+	return res
 }
 
-// parseReadlinkOutput reads the "<path>\t<resolved>" lines the readlink loop
-// prints. An empty resolution (a dangling link, or no readlink -f) is skipped.
-func parseReadlinkOutput(out string) map[string]string {
-	res := map[string]string{}
-	for line := range strings.SplitSeq(out, "\n") {
-		p, r, ok := strings.Cut(line, "\t")
-		if !ok || p == "" || !strings.HasPrefix(r, "/") {
-			continue
-		}
-		res[p] = r
+// runPathLoop runs fragment for every path in one shell loop and returns
+// each path's output, leaving out the paths whose output is empty. fragment
+// reads the path from $p and prints one line.
+//
+// Path names come from the target, so each is shell-quoted, and the loop
+// prints only the result: line i belongs to paths[i]. Printing the name
+// beside its result would let a name holding a tab and a newline (any user
+// can create one under a directory a glob reaches) add a line claiming
+// another path's result. A name or result holding a newline shifts the
+// lines, so output with any other number of lines than paths is refused.
+// The loop runs through sh -c so that --sudo elevates it as one command
+// rather than prefixing only its first word.
+func runPathLoop(conn shared.Connection, paths []string, fragment string) (map[string]string, error) {
+	if len(paths) == 0 {
+		return map[string]string{}, nil
 	}
-	return res
+	var script strings.Builder
+	script.WriteString("for p in")
+	for _, p := range paths {
+		script.WriteString(" " + shellQuote(p))
+	}
+	script.WriteString(`; do printf '%s\n' "$(` + fragment + `)"; done`)
+	cmd, err := conn.RunCommand("sh -c " + shellQuote(script.String()))
+	if err != nil {
+		return nil, err
+	}
+	if cmd.ExitStatus != 0 {
+		return nil, fmt.Errorf("resolving paths failed with exit status %d", cmd.ExitStatus)
+	}
+	data, err := io.ReadAll(cmd.Stdout)
+	if err != nil {
+		return nil, err
+	}
+	return parsePathLoopOutput(paths, string(data))
+}
+
+// parsePathLoopOutput matches the lines runPathLoop's loop printed to the
+// paths by position.
+func parsePathLoopOutput(paths []string, out string) (map[string]string, error) {
+	lines := strings.Split(strings.TrimSuffix(out, "\n"), "\n")
+	if len(lines) != len(paths) {
+		return nil, fmt.Errorf("resolving %d paths printed %d lines", len(paths), len(lines))
+	}
+	res := make(map[string]string, len(paths))
+	for i, p := range paths {
+		if lines[i] != "" {
+			res[p] = lines[i]
+		}
+	}
+	return res, nil
 }
 
 // resolveSymlinks is filepath.EvalSymlinks over a connection's filesystem: it
@@ -566,17 +669,20 @@ func resolveSymlinks(lr afero.LinkReader, p string) (string, error) {
 // same file, a fixed store location (javaTruststoreFiles) wins over a name
 // reached through a JVM directory, so a shared store is reported under the
 // distribution's own name (/etc/pki/java/cacerts, /etc/ssl/certs/java/cacerts,
-// /var/lib/ca-certificates/java-cacerts). Among equals the lexicographically
-// smallest is kept, which is stable across scans. The result is sorted so a
-// check's output does not shuffle between scans of the same host.
-func dedupeByRealPath(candidates []string, real map[string]string) []string {
+// /var/lib/ca-certificates/java-cacerts). Next, a name in linked loses to one
+// that is not: linked holds the names reached through a JVM directory that is
+// itself a link to another, such as Debian's java-1.21.0-openjdk-amd64 alias of
+// java-21-openjdk-amd64. Among equals the lexicographically smallest is kept,
+// which is stable across scans. The result is sorted so a check's output does
+// not shuffle between scans of the same host.
+func dedupeByRealPath(candidates []string, real map[string]string, linked map[string]bool) []string {
 	keep := map[string]string{}
 	for _, p := range candidates {
 		key, ok := real[p]
 		if !ok {
 			key = p
 		}
-		if cur, ok := keep[key]; !ok || preferTruststoreName(p, cur) {
+		if cur, ok := keep[key]; !ok || preferTruststoreName(p, cur, linked) {
 			keep[key] = p
 		}
 	}
@@ -589,12 +695,15 @@ func dedupeByRealPath(candidates []string, real map[string]string) []string {
 }
 
 // preferTruststoreName reports whether a is the better name than b for the
-// same store.
-func preferTruststoreName(a, b string) bool {
+// same file.
+func preferTruststoreName(a, b string, linked map[string]bool) bool {
 	aFixed := slices.Contains(javaTruststoreFiles, a)
 	bFixed := slices.Contains(javaTruststoreFiles, b)
 	if aFixed != bFixed {
 		return aFixed
+	}
+	if linked[a] != linked[b] {
+		return !linked[a]
 	}
 	return a < b
 }

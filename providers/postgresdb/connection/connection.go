@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package connection
@@ -51,6 +51,11 @@ type PostgresdbConnection struct {
 	versionOnce sync.Once
 	versionNum  int
 	versionErr  error
+
+	tlsOnce    sync.Once
+	tlsSession TLSSession
+	tlsOK      bool
+	tlsErr     error
 }
 
 func NewPostgresdbConnection(id uint32, asset *inventory.Asset, conf *inventory.Config) (*PostgresdbConnection, error) {

@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -117,6 +117,28 @@ minfree:5
 	minfree, err := x.minfree(params)
 	require.NoError(t, err)
 	assert.Equal(t, int64(5), minfree)
+}
+
+func TestOpenBSMAuditParserEmptyLists(t *testing.T) {
+	// Measured: macOS 27.2 VM, 2026-12-05, audit_control with an empty flags line.
+	content := "dir:/var/audit\nexpire-after:30d AND 1G\nflags:\n"
+
+	x := &mqlOpenBSMAudit{}
+	params, err := x.params(content)
+	require.NoError(t, err)
+
+	flags, err := x.flags(params)
+	require.NoError(t, err)
+	assert.Equal(t, []any{}, flags)
+
+	// Synthetic: empty entries between commas are dropped; no target showed this.
+	naflags, err := x.naflags(map[string]any{"naflags": "lo,,aa,"})
+	require.NoError(t, err)
+	assert.Equal(t, []any{"lo", "aa"}, naflags)
+
+	policy, err := x.policy(map[string]any{"policy": " "})
+	require.NoError(t, err)
+	assert.Equal(t, []any{}, policy)
 }
 
 func TestOpenBSMAuditPlatformValidation(t *testing.T) {

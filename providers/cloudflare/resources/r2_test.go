@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -332,9 +332,9 @@ func TestR2BucketCustomDomainsForbidden(t *testing.T) {
 	})
 
 	bucket := bucketFor(t, r2, "backups")
-	domains, err := bucket.customDomains()
-	require.NoError(t, err, "a gated or unreadable add-on must not fail the whole query")
-	assert.Empty(t, domains)
+	domains := bucket.GetCustomDomains()
+	require.NoError(t, domains.Error, "a gated or unreadable add-on must not fail the whole query")
+	assert.True(t, domains.IsNull(), "a refused read does not say the bucket has no domains")
 }
 
 // TestR2BucketCustomDomainsUnboundAccountIssuesNoRequest mirrors the buckets()
@@ -356,4 +356,89 @@ func TestR2BucketCustomDomainsUnboundAccountIssuesNoRequest(t *testing.T) {
 	domains, err := bucket.customDomains()
 	require.NoError(t, err)
 	assert.Empty(t, domains)
+}
+
+// Synthetic: an active catalog on a listed bucket and an inactive one on a
+// bucket the account does not list; field names follow cloudflare-go's
+// R2DataCatalogListResponseWarehouse tags. No target showed this.
+func TestR2DataCatalogs(t *testing.T) {
+	env := setupTestEnv(t)
+	r2 := createTestR2(t, env)
+	env.Mux.HandleFunc(fmt.Sprintf("/accounts/%s/basin-catalog", testAccountID), func(w http.ResponseWriter, r *http.Request) {
+		jsonResponse(w, `{"success":true,"errors":[],"messages":[],"result":{"warehouses":[
+			{"id":"cat-1","bucket":"logs-archive","name":"acc_logs-archive","status":"active",
+			 "catalog_uri":"https://catalog.cloudflarestorage.com/acc/logs-archive","credential_status":"present","jurisdiction":"default"},
+			{"id":"cat-2","bucket":"gone","name":"acc_gone","status":"inactive","credential_status":null,"jurisdiction":"default"}
+		]}}`)
+	})
+	env.Mux.HandleFunc(fmt.Sprintf("/accounts/%s/r2/buckets", testAccountID), func(w http.ResponseWriter, r *http.Request) {
+		jsonResponse(w, loadFixture("r2_buckets"))
+	})
+
+	result, err := r2.dataCatalogs()
+	require.NoError(t, err)
+	require.Len(t, result, 2)
+
+	active := result[0].(*mqlCloudflareR2DataCatalog)
+	assert.Equal(t, "cat-1", active.Id.Data)
+	assert.Equal(t, "acc_logs-archive", active.Name.Data)
+	assert.Equal(t, "active", active.Status.Data)
+	assert.Equal(t, "https://catalog.cloudflarestorage.com/acc/logs-archive", active.CatalogUri.Data)
+	assert.Equal(t, "present", active.CredentialStatus.Data)
+	assert.Equal(t, "default", active.Jurisdiction.Data)
+	bucket, err := active.bucket()
+	require.NoError(t, err)
+	require.NotNil(t, bucket)
+	assert.Equal(t, "logs-archive", bucket.Name.Data)
+
+	inactive := result[1].(*mqlCloudflareR2DataCatalog)
+	assert.True(t, inactive.CatalogUri.IsNull())
+	assert.True(t, inactive.CredentialStatus.IsNull())
+	bucket, err = inactive.bucket()
+	require.NoError(t, err)
+	assert.Nil(t, bucket)
+	assert.True(t, inactive.Bucket.IsNull())
+}
+
+func TestR2ListsNotEnabledOrRefused(t *testing.T) {
+	paths := []string{"r2/buckets", "basin-catalog"}
+	answer := func(t *testing.T, body string) *mqlCloudflareR2 {
+		env := setupTestEnv(t)
+		for _, path := range paths {
+			env.Mux.HandleFunc(fmt.Sprintf("/accounts/%s/%s", testAccountID, path), func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusForbidden)
+				fmt.Fprint(w, body)
+			})
+		}
+		return createTestR2(t, env)
+	}
+	// Synthetic: code and message as in TestIsUnavailable.
+	notEnabled := `{"success":false,"errors":[{"code":10042,"message":"Please enable R2 through the Cloudflare Dashboard."}]}`
+	// Synthetic: the generic refusal of the API.
+	refused := `{"success":false,"errors":[{"code":10000,"message":"Authentication error"}]}`
+
+	for _, structured := range []bool{false, true} {
+		t.Run(fmt.Sprintf("structured errors %t", structured), func(t *testing.T) {
+			if structured {
+				enableStructuredErrors(t)
+			}
+			off := answer(t, notEnabled)
+			for _, list := range []*plugin.TValue[[]any]{off.GetBuckets(), off.GetDataCatalogs()} {
+				require.NoError(t, list.Error)
+				assert.False(t, list.IsNull(), "an account without R2 has no buckets")
+				assert.Empty(t, list.Data)
+			}
+
+			r2 := answer(t, refused)
+			for _, list := range []*plugin.TValue[[]any]{r2.GetBuckets(), r2.GetDataCatalogs()} {
+				if structured {
+					assert.ErrorIs(t, list.Error, llx.ErrForbidden)
+					continue
+				}
+				require.NoError(t, list.Error)
+				assert.True(t, list.IsNull())
+			}
+		})
+	}
 }

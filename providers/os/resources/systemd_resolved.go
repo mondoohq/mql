@@ -1,14 +1,17 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
 
 import (
 	"bufio"
+	"errors"
+	"os"
 	"slices"
 	"strings"
 	"sync"
 
+	"github.com/rs/zerolog/log"
 	"github.com/spf13/afero"
 
 	"go.mondoo.com/mql/llx"
@@ -21,7 +24,7 @@ func (r *mqlSystemdResolved) id() (string, error) {
 }
 
 func (r *mqlSystemdResolved) active() (bool, error) {
-	return isSystemdUnitActive(r.MqlRuntime, "systemd-resolved")
+	return systemdUnitActiveField(r.MqlRuntime, "systemd-resolved", &r.Active)
 }
 
 type resolvedGlobal struct {
@@ -41,6 +44,39 @@ type resolvedGlobal struct {
 	// whatever the configuration says
 	dnsOverTlsUnsupported   bool
 	multicastDnsUnsupported bool
+
+	// notInstalled is set when the host has no systemd-resolved, so no
+	// setting applies, whatever resolved.conf and its drop-ins say
+	notInstalled bool
+}
+
+// resolvedInstallPaths are the systemd-resolved daemon and its unit file, in
+// the merged-/usr and the older /lib layouts. A host without systemd-resolved
+// has none of them: on CentOS Stream 10 it is a separate package that is not
+// installed by default, while /etc/systemd/resolved.conf.d can still exist.
+var resolvedInstallPaths = []string{
+	"/usr/lib/systemd/systemd-resolved",
+	"/lib/systemd/systemd-resolved",
+	"/etc/systemd/system/systemd-resolved.service",
+	"/usr/lib/systemd/system/systemd-resolved.service",
+	"/lib/systemd/system/systemd-resolved.service",
+}
+
+// resolvedInstalled reports whether systemd-resolved is installed, by its
+// daemon binary or unit file. A path that cannot be checked for another
+// reason than its absence counts as installed, as does a connection without
+// a file system.
+func resolvedInstalled(conn shared.Connection) bool {
+	fs := conn.FileSystem()
+	if fs == nil {
+		return true
+	}
+	for _, p := range resolvedInstallPaths {
+		if _, err := fs.Stat(p); err == nil || !errors.Is(err, os.ErrNotExist) {
+			return true
+		}
+	}
+	return false
 }
 
 // resolvedSettingSince is the systemd release that taught systemd-resolved
@@ -81,11 +117,16 @@ func (r *mqlSystemdResolved) resolveGlobal() (*resolvedGlobal, error) {
 	// starts systemd-resolved, and its DNS listener, on a host where it is
 	// installed but not running (stock Debian 9 to 11). So only a running
 	// resolved is asked; otherwise the settings come from the configuration.
-	running, err := isSystemdUnitActive(r.MqlRuntime, "systemd-resolved")
-	if err != nil {
-		return nil, err
-	}
+	running := isSystemdUnitKnownActive(r.MqlRuntime, "systemd-resolved")
 	g := &resolvedGlobal{}
+	if !running {
+		if conn, ok := r.MqlRuntime.Connection.(shared.Connection); ok && !resolvedInstalled(conn) {
+			g.notInstalled = true
+			r.fetched = true
+			r.cachedGlobal = g
+			return g, nil
+		}
+	}
 	if running {
 		// resolvectl arrived in systemd 239. Ubuntu 18.04 (systemd 237) has
 		// the same report as `systemd-resolve --status`; systemd 229 (Ubuntu
@@ -331,6 +372,10 @@ func (r *mqlSystemdResolved) dns() ([]any, error) {
 	if err != nil {
 		return nil, err
 	}
+	if g.notInstalled {
+		r.Dns.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
 	return stringsToAny(g.dns), nil
 }
 
@@ -338,6 +383,10 @@ func (r *mqlSystemdResolved) currentDnsServer() (string, error) {
 	g, err := r.resolveGlobal()
 	if err != nil {
 		return "", err
+	}
+	if g.notInstalled {
+		r.CurrentDnsServer.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
 	}
 	return g.currentDnsServer, nil
 }
@@ -347,6 +396,10 @@ func (r *mqlSystemdResolved) fallbackDns() ([]any, error) {
 	if err != nil {
 		return nil, err
 	}
+	if g.notInstalled {
+		r.FallbackDns.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
 	return stringsToAny(g.fallbackDns), nil
 }
 
@@ -354,6 +407,10 @@ func (r *mqlSystemdResolved) domains() ([]any, error) {
 	g, err := r.resolveGlobal()
 	if err != nil {
 		return nil, err
+	}
+	if g.notInstalled {
+		r.Domains.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
 	}
 	return stringsToAny(g.domains), nil
 }
@@ -363,6 +420,10 @@ func (r *mqlSystemdResolved) dnssec() (string, error) {
 	if err != nil {
 		return "", err
 	}
+	if g.notInstalled {
+		r.Dnssec.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
 	return g.dnssec, nil
 }
 
@@ -370,6 +431,10 @@ func (r *mqlSystemdResolved) dnsOverTls() (string, error) {
 	g, err := r.resolveGlobal()
 	if err != nil {
 		return "", err
+	}
+	if g.notInstalled {
+		r.DnsOverTls.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
 	}
 	if g.dnsOverTlsUnsupported {
 		r.DnsOverTls.State = plugin.StateIsSet | plugin.StateIsNull
@@ -383,6 +448,10 @@ func (r *mqlSystemdResolved) llmnr() (string, error) {
 	if err != nil {
 		return "", err
 	}
+	if g.notInstalled {
+		r.Llmnr.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
 	return g.llmnr, nil
 }
 
@@ -390,6 +459,10 @@ func (r *mqlSystemdResolved) multicastDns() (string, error) {
 	g, err := r.resolveGlobal()
 	if err != nil {
 		return "", err
+	}
+	if g.notInstalled {
+		r.MulticastDns.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
 	}
 	if g.multicastDnsUnsupported {
 		r.MulticastDns.State = plugin.StateIsSet | plugin.StateIsNull
@@ -402,6 +475,10 @@ func (r *mqlSystemdResolved) resolvConfMode() (string, error) {
 	g, err := r.resolveGlobal()
 	if err != nil {
 		return "", err
+	}
+	if g.notInstalled {
+		r.ResolvConfMode.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
 	}
 	// systemd before 240 does not report the mode, and a resolved that is not
 	// running is not asked for it
@@ -416,6 +493,10 @@ func (r *mqlSystemdResolved) cache() (bool, error) {
 	g, err := r.resolveGlobal()
 	if err != nil {
 		return false, err
+	}
+	if g.notInstalled {
+		r.Cache.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
 	}
 	return g.cache, nil
 }
@@ -647,13 +728,47 @@ func parseResolvectlProtocols(value string, g *resolvedGlobal) {
 // connection, missing binary in a way that produces an error rather than
 // a non-zero exit, etc.) propagates back to the caller so connectivity
 // problems aren't silently rendered as "inactive".
+// Windows has no systemd, so no unit is active there and nothing is run.
 func isSystemdUnitActive(runtime *plugin.Runtime, unit string) (bool, error) {
+	if conn, ok := runtime.Connection.(shared.Connection); ok && isWindowsAsset(conn) {
+		return false, nil
+	}
 	o, err := CreateResource(runtime, "command", map[string]*llx.RawData{
 		"command": llx.StringData("systemctl is-active -- " + shellQuoteUnit(unit)),
 	})
 	if err != nil {
 		return false, err
 	}
-	cmd := o.(*mqlCommand)
-	return cmd.GetExitcode().Data == 0, nil
+	exit := o.(*mqlCommand).waitExitcode()
+	if exit.Error != nil {
+		return false, exit.Error
+	}
+	return exit.Data == 0, nil
+}
+
+// isSystemdUnitKnownActive reports whether a daemon is up and can be asked for
+// its state. A unit whose state cannot be read is not asked, so its settings
+// still come from the configuration, which a mounted disk has too.
+func isSystemdUnitKnownActive(runtime *plugin.Runtime, unit string) bool {
+	active, err := isSystemdUnitActive(runtime, unit)
+	if err != nil {
+		log.Debug().Err(err).Str("unit", unit).Msg("os> cannot tell whether the systemd unit is active")
+		return false
+	}
+	return active
+}
+
+// systemdUnitActiveField computes an `active` field. A mounted disk cannot say
+// whether a unit is active: the field is null there, or not applicable with
+// structured errors.
+func systemdUnitActiveField(runtime *plugin.Runtime, unit string, field *plugin.TValue[bool]) (bool, error) {
+	active, err := isSystemdUnitActive(runtime, unit)
+	if !errors.Is(err, plugin.ErrRunCommandNotImplemented) {
+		return active, err
+	}
+	if plugin.StructuredErrors() {
+		return false, llx.NotApplicable(errors.New("whether " + unit + " is active needs a running system, and this connection cannot run commands"))
+	}
+	field.State = plugin.StateIsSet | plugin.StateIsNull
+	return false, nil
 }

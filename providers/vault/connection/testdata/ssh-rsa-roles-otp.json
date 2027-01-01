@@ -1,0 +1,1 @@
+{"request_id":"3bc524ad-0ebb-4052-78d9-12837d237e6a","lease_id":"","renewable":false,"lease_duration":0,"data":{"allowed_users":"","cidr_list":"10.0.0.0/8","default_user":"ubuntu","exclude_cidr_list":"","key_type":"otp","port":22},"wrap_info":null,"warnings":null,"auth":null,"mount_type":"ssh"}

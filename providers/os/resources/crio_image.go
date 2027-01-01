@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -344,7 +344,7 @@ type mqlCrioImageInternal struct {
 }
 
 // load reads the image's configuration once. Nil without an error when it is
-// not stored.
+// not stored, an error when reading it is refused.
 func (p *mqlCrioImage) load() (*ociImageContent, error) {
 	p.lock.Lock()
 	defer p.lock.Unlock()
@@ -353,9 +353,10 @@ func (p *mqlCrioImage) load() (*ociImageContent, error) {
 		if p.configPath == "" {
 			return nil, nil
 		}
-		raw, ok := readSmallRegularFile(p.MqlRuntime, p.configPath, maxSmallFileSize)
+		raw, ok, err := readSmallRegularFile(p.MqlRuntime, p.configPath, maxSmallFileSize)
 		if !ok {
-			return nil, nil
+			p.err = err
+			return nil, err
 		}
 		c := &ociImageContent{configDigest: p.configDigest, size: p.Size.Data}
 		if err := json.Unmarshal([]byte(raw), &c.config); err != nil {

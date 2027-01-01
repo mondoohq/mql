@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -21,6 +21,7 @@ var Platforms = []*plugin.PlatformInfo{
 	{Name: "azure-aks-cluster", Title: "Azure AKS Cluster", Kind: []string{"azure-object"}, Runtime: []string{"azure"}},
 	{Name: "azure-app-service-webapp", Title: "Azure App Service App", Kind: []string{"azure-object"}, Runtime: []string{"azure"}},
 	{Name: "azure-cache-redis-instance", Title: "Azure Cache for Redis Instance", Kind: []string{"azure-object"}, Runtime: []string{"azure"}},
+	{Name: "azure-cache-redis-enterprise-cluster", Title: "Azure Managed Redis Cluster", Kind: []string{"azure-object"}, Runtime: []string{"azure"}},
 	{Name: "azure-batch-account", Title: "Azure Batch Account", Kind: []string{"azure-object"}, Runtime: []string{"azure"}},
 	{Name: "azure-storage-account", Title: "Azure Storage Account", Kind: []string{"azure-object"}, Runtime: []string{"azure"}},
 	{Name: "azure-storage-container", Title: "Azure Storage Account Container", Kind: []string{"azure-object"}, Runtime: []string{"azure"}},

@@ -1,0 +1,31 @@
+{
+  "request_id": "76888dea-986b-d91e-91b5-3d70a26d25f7",
+  "lease_id": "",
+  "renewable": false,
+  "lease_duration": 0,
+  "data": {
+    "key_info": {
+      "0534f2b4-ec74-7f79-0623-00b6db0e587c": {
+        "is_default": false,
+        "key_name": "spare"
+      },
+      "214fdebd-4f38-ffb1-51de-9e54d7417247": {
+        "is_default": false,
+        "key_name": "ecroot"
+      },
+      "6a9ba14f-f25e-01fc-6d07-24125e29d4ee": {
+        "is_default": true,
+        "key_name": "mlroot"
+      }
+    },
+    "keys": [
+      "0534f2b4-ec74-7f79-0623-00b6db0e587c",
+      "214fdebd-4f38-ffb1-51de-9e54d7417247",
+      "6a9ba14f-f25e-01fc-6d07-24125e29d4ee"
+    ]
+  },
+  "wrap_info": null,
+  "warnings": null,
+  "auth": null,
+  "mount_type": "pki"
+}

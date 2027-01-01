@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 package resources
 
@@ -59,8 +59,11 @@ func (c *mqlCloudflareAccount) workers() (*mqlCloudflareWorkers, error) {
 // pipeline_hash) that the typed cloudflare-go script struct no longer
 // exposes.
 type workerScript struct {
-	ID               string    `json:"id"`
-	ETag             string    `json:"etag"`
+	ID   string `json:"id"`
+	ETag string `json:"etag"`
+	// Tag is the script's immutable identifier, which other resources such
+	// as Spectrum applications use to name the Worker.
+	Tag              string    `json:"tag"`
 	Size             int64     `json:"size"`
 	DeploymentID     *string   `json:"deployment_id"`
 	PipelineHash     *string   `json:"pipeline_hash"`
@@ -143,6 +146,7 @@ func (c *mqlCloudflareWorkers) workers() ([]any, error) {
 		// account through for bindings(), tailConsumers() and
 		// observabilityEnabled().
 		res.(*mqlCloudflareWorkersWorker).accountID = c.AccountID
+		res.(*mqlCloudflareWorkersWorker).cacheTag = w.Tag
 		result = append(result, res)
 	}
 
@@ -160,7 +164,7 @@ func (c *mqlCloudflareWorkers) pages() ([]any, error) {
 
 	conn := c.MqlRuntime.Connection.(*connection.CloudflareConnection)
 
-	projects, err := cfGetPaged[pagesProject](conn, fmt.Sprintf("accounts/%s/pages/projects", c.AccountID))
+	projects, err := cfGetPagedSize[pagesProject](conn, fmt.Sprintf("accounts/%s/pages/projects", c.AccountID), 10)
 	if err != nil {
 		if isUnavailable(err) {
 			return []any{}, nil
@@ -330,7 +334,7 @@ func (c *mqlCloudflareWorkers) pageEnvVars() ([]any, error) {
 
 	conn := c.MqlRuntime.Connection.(*connection.CloudflareConnection)
 
-	projects, err := cfGetPaged[pagesProject](conn, fmt.Sprintf("accounts/%s/pages/projects", c.mqlCloudflareWorkersInternal.AccountID))
+	projects, err := cfGetPagedSize[pagesProject](conn, fmt.Sprintf("accounts/%s/pages/projects", c.AccountID), 10)
 	if err != nil {
 		if isUnavailable(err) {
 			return nil, nil

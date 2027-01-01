@@ -1,15 +1,17 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package printer
 
 import (
-	"errors"
 	"sort"
 	"strconv"
 	"strings"
 
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/resources"
+	"go.mondoo.com/mql/utils/multierr"
+	"go.mondoo.com/mql/utils/stringx"
 )
 
 // Rendering classified errors (ADR 046 §7).
@@ -19,11 +21,17 @@ import (
 // version skew: nothing failed, the thing asked about does not exist here.
 // Every other kind stays an error.
 
-// fieldError renders a failed value.
+// fieldError renders a failed value. The text of an error can span several
+// lines.
 func (print *Printer) fieldError(err error) string {
+	// Not a failure of the target: the client is not registered. Short and
+	// dimmed here; registrationHint says once below the result how to fix it.
+	if resources.IsMissingUpstreamError(err) {
+		return print.Disabled(MsgRequiresRegistration)
+	}
 	e := classified(err)
 	if e == nil {
-		return print.Error(strings.TrimSpace(err.Error()))
+		return print.Error(stringx.EscapeControlBlock(strings.TrimSpace(err.Error())))
 	}
 	text := describeError(e, 0)
 	// An error built without an upstream error has its kind's label as the
@@ -31,7 +39,7 @@ func (print *Printer) fieldError(err error) string {
 	if msg := strings.TrimSpace(err.Error()); msg != e.Kind.Label() {
 		text += ": " + msg
 	}
-	return print.kindColor(e.Kind, text)
+	return print.kindColor(e.Kind, stringx.EscapeControlBlock(text))
 }
 
 func (print *Printer) kindColor(kind llx.ErrorKind, text string) string {
@@ -41,13 +49,10 @@ func (print *Printer) kindColor(kind llx.ErrorKind, text string) string {
 	return print.Error(text)
 }
 
-// classified returns err's classification, or nil when it has none.
+// classified returns err's classification, or nil when it has none. For
+// errors collected from a list, the first classified one names the kind.
 func classified(err error) *llx.Error {
-	var e *llx.Error
-	if !errors.As(err, &e) || e.Kind == llx.ErrorKind_ERROR_KIND_UNSPECIFIED {
-		return nil
-	}
-	return e
+	return llx.Classified(err)
 }
 
 // describeError names the kind, the partition, and the permissions, e.g.
@@ -148,7 +153,7 @@ func (print *Printer) errorSummary(results map[string]*llx.RawResult) []string {
 
 	lines := make([]string, len(repeated))
 	for i, g := range repeated {
-		lines[i] = print.kindColor(g.first.Kind, describeError(g.first, g.count))
+		lines[i] = print.kindColor(g.first.Kind, stringx.EscapeControl(describeError(g.first, g.count)))
 	}
 	return lines
 }
@@ -203,7 +208,7 @@ func (print *Printer) coverageGapLines(results map[string]*llx.RawResult) []stri
 		if g.msg != "" && g.msg != g.kind.Label() {
 			text += ": " + g.msg
 		}
-		lines[i] = print.Disabled(text)
+		lines[i] = print.Disabled(stringx.EscapeControl(text))
 	}
 	return lines
 }
@@ -223,4 +228,63 @@ func appendLines(body string, lines []string) string {
 		res.WriteByte('\n')
 	}
 	return res.String()
+}
+
+// MsgRequiresRegistration is what a value that needs Mondoo Platform reads as
+// when the client is not registered.
+const MsgRequiresRegistration = "requires a registered client"
+
+// hasMissingUpstream reports whether data, or anything nested in it, failed
+// because the client is not registered with Mondoo Platform.
+func hasMissingUpstream(data *llx.RawData) bool {
+	if data == nil {
+		return false
+	}
+	if isMissingUpstream(data.Error) {
+		return true
+	}
+	return valueHasMissingUpstream(data.Value)
+}
+
+func isMissingUpstream(err error) bool {
+	if merr, ok := err.(*multierr.Errors); ok {
+		for _, e := range merr.Errors {
+			if resources.IsMissingUpstreamError(e) {
+				return true
+			}
+		}
+		return false
+	}
+	return resources.IsMissingUpstreamError(err)
+}
+
+func valueHasMissingUpstream(value any) bool {
+	switch v := value.(type) {
+	case *llx.RawData:
+		return hasMissingUpstream(v)
+	case map[string]any:
+		for _, cur := range v {
+			if valueHasMissingUpstream(cur) {
+				return true
+			}
+		}
+	case []any:
+		for _, cur := range v {
+			if valueHasMissingUpstream(cur) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// registrationHint is one line below the results when any value needs a
+// registered client, instead of the full message on every value that does.
+func (print *Printer) registrationHint(results map[string]*llx.RawResult) []string {
+	for _, r := range results {
+		if r != nil && hasMissingUpstream(r.Data) {
+			return []string{print.Secondary("Some values need a client registered with Mondoo Platform. To learn how to register, read: " + resources.RegistrationDocsURL)}
+		}
+	}
+	return nil
 }

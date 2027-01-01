@@ -1,12 +1,12 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
 
 import (
-	"bytes"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/spf13/afero"
@@ -38,15 +38,15 @@ func TestNpmPackage_unique(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, gcPkg)
 
-	// Both declare yosay. A range ("^2.0.2") is not an installed version and is
-	// not listed, so pin each one: the same name then comes from two files.
-	yoPkg = bytes.Replace(yoPkg, []byte(`"yosay": "^2.0.2"`), []byte(`"yosay": "2.0.2"`), 1)
-	gcPkg = bytes.Replace(gcPkg, []byte(`"yosay": "^3.0.0"`), []byte(`"yosay": "3.0.0"`), 1)
-
 	err = afero.WriteFile(mockFS, "/usr/local/lib/node_modules/generator-code/package.json", gcPkg, 0o644)
 	require.NoError(t, err)
 	err = afero.WriteFile(mockFS, "/usr/local/lib/node_modules/yo/package.json", yoPkg, 0o644)
 	require.NoError(t, err)
+
+	// The same name installed twice, in two global prefixes: each copy comes
+	// from its own file.
+	writeNpmManifest(t, mockFS, "/usr/local/lib/node_modules/yosay", "yosay", "2.0.2")
+	writeNpmManifest(t, mockFS, "/usr/lib/node_modules/yosay", "yosay", "3.0.0")
 
 	conn, err := fs.NewFileSystemConnectionWithFs(0, &inventory.Config{}, &inventory.Asset{}, "", nil, mockFS)
 	require.NoError(t, err)
@@ -79,8 +79,8 @@ func TestNpmPackage_unique(t *testing.T) {
 
 	// To get the correct data, we need distinct IDs
 	require.NotEqual(t, pkg2.MqlID(), pkg3.MqlID())
-	require.Equal(t, "yosay/usr/local/lib/node_modules/yo/package.json", pkg2.MqlID())
-	require.Equal(t, "yosay/usr/local/lib/node_modules/generator-code/package.json", pkg3.MqlID())
+	require.Equal(t, "yosay/usr/local/lib/node_modules/yosay/package.json", pkg2.MqlID())
+	require.Equal(t, "yosay/usr/lib/node_modules/yosay/package.json", pkg3.MqlID())
 }
 
 // Synthetic: a default location holds a package; paths: [] must not reach it.
@@ -119,6 +119,40 @@ func TestNpmPackages_emptyPathsSearchesNothing(t *testing.T) {
 	paths := empty.GetPaths()
 	require.NoError(t, paths.Error)
 	assert.Empty(t, paths.Data)
+}
+
+// The default search's id must not depend on what the defaults expand to on
+// the filesystem: an imported SBOM's recording stores its npm packages under
+// "npm.packages", and an id derived from the expanded paths missed it, so every
+// npm package of the SBOM was dropped.
+func TestNpmPackages_defaultSearchID(t *testing.T) {
+	mockFS := afero.NewMemMapFs()
+	// Two default locations exist, so the expanded search has several paths.
+	require.NoError(t, mockFS.MkdirAll("/usr/local/lib/node_modules", 0o755))
+	require.NoError(t, mockFS.MkdirAll("/app", 0o755))
+	conn, err := fs.NewFileSystemConnectionWithFs(0, &inventory.Config{}, &inventory.Asset{}, "", nil, mockFS)
+	require.NoError(t, err)
+	r := &plugin.Runtime{
+		Resources:  &syncx.Map[plugin.Resource]{},
+		Connection: conn,
+		Callback:   &providerCallbacks{},
+	}
+
+	defaults, err := CreateResource(r, "npm.packages", map[string]*llx.RawData{})
+	require.NoError(t, err)
+	assert.Equal(t, "npm.packages", defaults.MqlID())
+
+	one, err := CreateResource(r, "npm.packages", map[string]*llx.RawData{
+		"path": llx.StringData("/app"),
+	})
+	require.NoError(t, err)
+	assert.Equal(t, "npm.packages//app", one.MqlID())
+
+	empty, err := CreateResource(r, "npm.packages", map[string]*llx.RawData{
+		"paths": llx.ArrayData([]any{}, types.String),
+	})
+	require.NoError(t, err)
+	assert.Equal(t, "npm.packages/[]", empty.MqlID())
 }
 
 // Mock callbacks for testing
@@ -500,7 +534,7 @@ func TestNpmDefaultsFindNvmGlobalsAndHomeApps(t *testing.T) {
 		Callback:   &providerCallbacks{},
 	}
 
-	direct, transitive, _, err := collectNpmPackagesInPaths(r, conn.FileSystem(), defaultNpmPaths)
+	direct, transitive, _, err := collectNpmPackagesInPaths(r, conn.FileSystem(), unixNpmPaths)
 	require.NoError(t, err)
 	assert.ElementsMatch(t, []string{
 		"lodash@4.17.20",
@@ -540,7 +574,7 @@ func TestCollectNpmPackagesInPaths_fedoraVersionedNodeModules(t *testing.T) {
 	require.NoError(t, afero.WriteFile(mockFS, "/usr/lib/node_modules_24/.package-lock.json", []byte(`{}`), 0o644))
 
 	r := npmTestRuntime(t, mockFS)
-	direct, transitive, _, err := collectNpmPackagesInPaths(r, mockFS, defaultNpmPaths)
+	direct, transitive, _, err := collectNpmPackagesInPaths(r, mockFS, unixNpmPaths)
 	require.NoError(t, err)
 	assert.ElementsMatch(t, []string{"npm@11.16.0", "@scope/tool@1.2.3"}, packageNames(direct))
 	assert.ElementsMatch(t, []string{"npm@11.16.0", "@scope/tool@1.2.3"}, packageNames(transitive))
@@ -555,7 +589,7 @@ func TestCollectNpmPackagesInPaths_rhel10LinkedNodeModulesOnce(t *testing.T) {
 	require.NoError(t, afero.WriteFile(mockFS, "/usr/lib/node_modules_22/npm/package.json", npm10, 0o644))
 
 	r := npmTestRuntime(t, mockFS)
-	direct, _, _, err := collectNpmPackagesInPaths(r, mockFS, defaultNpmPaths)
+	direct, _, _, err := collectNpmPackagesInPaths(r, mockFS, unixNpmPaths)
 	require.NoError(t, err)
 	assert.Equal(t, []string{"npm@10.9.8"}, packageNames(direct))
 }
@@ -567,7 +601,7 @@ func TestCollectNpmPackagesInPaths_differentVersionsInBothDirs(t *testing.T) {
 	require.NoError(t, afero.WriteFile(mockFS, "/usr/lib/node_modules_24/npm/package.json", []byte(npm11PackageJSON), 0o644))
 
 	r := npmTestRuntime(t, mockFS)
-	direct, _, _, err := collectNpmPackagesInPaths(r, mockFS, defaultNpmPaths)
+	direct, _, _, err := collectNpmPackagesInPaths(r, mockFS, unixNpmPaths)
 	require.NoError(t, err)
 	assert.ElementsMatch(t, []string{"npm@10.9.8", "npm@11.16.0"}, packageNames(direct))
 }
@@ -593,7 +627,7 @@ func TestCollectNpmPackagesInPaths_debianModuleRoots(t *testing.T) {
 	writeNpmManifest(t, mockFS, "/usr/local/lib/node_modules/semver", "semver", "7.5.0")
 
 	r := npmTestRuntime(t, mockFS)
-	direct, transitive, _, err := collectNpmPackagesInPaths(r, mockFS, defaultNpmPaths)
+	direct, transitive, _, err := collectNpmPackagesInPaths(r, mockFS, unixNpmPaths)
 	require.NoError(t, err)
 	installed := []string{
 		"npm@7.5.2", "node-gyp@7.1.2", "@types/node@14.14.20", "extend@3.0.2", "semver@7.5.0",
@@ -646,12 +680,70 @@ specifiers:
 `), 0o644))
 
 	r := npmTestRuntime(t, mockFS)
-	direct, _, _, err := collectNpmPackagesInPaths(r, mockFS, defaultNpmPaths)
+	direct, _, _, err := collectNpmPackagesInPaths(r, mockFS, unixNpmPaths)
 	require.NoError(t, err)
 	assert.Equal(t, []string{"browserslist@4.21.4"}, packageNames(direct))
 }
 
-// Fails if /usr/lib64 is dropped from defaultNpmPaths: on SLES and openSUSE
+// Fails if a module root package's pinned dependencies are listed: lodash-cli
+// pins lodash 4.17.20, which no directory on the host holds, and
+// npm.packages.list.none(name == "lodash" && version == "4.17.20") fails on a
+// host without it.
+func TestCollectNpmPackagesInPaths_debianPinnedDependenciesAreNotInstalled(t *testing.T) {
+	mockFS := afero.NewMemMapFs()
+	// Measured: Ubuntu 26.10, 2026-12-05. lodash-cli's manifest (from
+	// node-lodash 4.18.1+dfsg1-2, trimmed to the fields read) and the glob and
+	// semver siblings it pins older versions of; closure-compiler and
+	// uglify-js are not installed at all.
+	require.NoError(t, afero.WriteFile(mockFS, "/usr/share/nodejs/lodash-cli/package.json", []byte(`{
+  "name": "lodash-cli",
+  "version": "4.17.21",
+  "description": "The Lodash command-line interface.",
+  "license": "MIT",
+  "author": "John-David Dalton <john.david.dalton@gmail.com>",
+  "dependencies": {
+    "closure-compiler": "0.2.12",
+    "glob": "7.1.1",
+    "lodash": "4.17.20",
+    "semver": "5.3.0",
+    "uglify-js": "2.7.5"
+  },
+  "devDependencies": {
+    "babel-cli": "^6.18.0",
+    "qunitjs": "2.1.0"
+  }
+}`), 0o644))
+	writeNpmManifest(t, mockFS, "/usr/share/nodejs/glob", "glob", "13.0.6")
+	writeNpmManifest(t, mockFS, "/usr/share/nodejs/semver", "semver", "7.7.4")
+
+	r := npmTestRuntime(t, mockFS)
+	direct, transitive, _, err := collectNpmPackagesInPaths(r, mockFS, unixNpmPaths)
+	require.NoError(t, err)
+	installed := []string{"lodash-cli@4.17.21", "glob@13.0.6", "semver@7.7.4"}
+	assert.ElementsMatch(t, installed, packageNames(direct))
+	assert.ElementsMatch(t, installed, packageNames(transitive))
+}
+
+// A project without a lockfile: its own pinned dependency is still reported,
+// but a pin inside an installed package under node_modules is not, since the
+// installed copy has its own directory.
+// Synthetic: no target showed this; names and versions are invented.
+func TestCollectNpmPackagesInPaths_nodeModulesPinsAreNotInstalled(t *testing.T) {
+	mockFS := afero.NewMemMapFs()
+	require.NoError(t, afero.WriteFile(mockFS, "/srv/app/package.json",
+		[]byte(`{"name":"app","version":"1.0.0","dependencies":{"left":"2.0.0","right":"^1.0.0"}}`), 0o644))
+	require.NoError(t, afero.WriteFile(mockFS, "/srv/app/node_modules/left/package.json",
+		[]byte(`{"name":"left","version":"2.0.0","dependencies":{"right":"1.0.0"}}`), 0o644))
+	writeNpmManifest(t, mockFS, "/srv/app/node_modules/right", "right", "1.4.0")
+
+	r := npmTestRuntime(t, mockFS)
+	_, transitive, _, err := collectNpmPackagesInPaths(r, mockFS, []string{"/srv/app"})
+	require.NoError(t, err)
+	// left@2.0.0 appears twice: the project's pin and the installed copy
+	assert.ElementsMatch(t, []string{"left@2.0.0", "left@2.0.0", "right@1.4.0"}, packageNames(transitive))
+}
+
+// Fails if /usr/lib64 is dropped from unixNpmPaths: on SLES and openSUSE
 // Leap the npm bundled with each nodejs package is the only npm on the host,
 // and npm.packages.list.none(name == "npm") passes.
 func TestCollectNpmPackagesInPaths_suseLib64BundledNpm(t *testing.T) {
@@ -662,7 +754,7 @@ func TestCollectNpmPackagesInPaths_suseLib64BundledNpm(t *testing.T) {
 	writeNpmManifest(t, mockFS, "/usr/lib64/node_modules/npm24", "npm", "11.16.0")
 
 	r := npmTestRuntime(t, mockFS)
-	direct, _, _, err := collectNpmPackagesInPaths(r, mockFS, defaultNpmPaths)
+	direct, _, _, err := collectNpmPackagesInPaths(r, mockFS, unixNpmPaths)
 	require.NoError(t, err)
 	assert.ElementsMatch(t, []string{"npm@10.9.8", "npm@11.16.0"}, packageNames(direct))
 }
@@ -694,4 +786,161 @@ func TestCollectNpmPackagesInPaths_bundledNpmDeclaredRanges(t *testing.T) {
 		assert.NotContains(t, pkg.Version, "~", pkg.Name)
 		assert.Regexp(t, `^\d+\.\d+\.\d+`, pkg.Version, pkg.Name)
 	}
+}
+
+// Measured: Solaris 11.4.86, runtime/nodejs/nodejs-22 22.15.1 from IPS,
+// 2026-12-05: `npm root -g` is /usr/nodejs/22/lib/node_modules, holding npm
+// 10.9.2 and corepack 0.32.0. Fails if /usr/nodejs/*/lib is dropped from
+// unixNpmPaths: npm.packages.list was empty on that host.
+func TestCollectNpmPackagesInPaths_solarisNodeStreams(t *testing.T) {
+	mockFS := afero.NewMemMapFs()
+	writeNpmManifest(t, mockFS, "/usr/nodejs/22/lib/node_modules/npm", "npm", "10.9.2")
+	writeNpmManifest(t, mockFS, "/usr/nodejs/22/lib/node_modules/corepack", "corepack", "0.32.0")
+
+	r := npmTestRuntime(t, mockFS)
+	direct, _, _, err := collectNpmPackagesInPaths(r, mockFS, unixNpmPaths)
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []string{"npm@10.9.2", "corepack@0.32.0"}, packageNames(direct))
+}
+
+// Fails if a global package's own node_modules is not searched: semver
+// 7.5.4's lru-cache 6.0.0 and npm's bundled modules are on disk only there,
+// and npm.packages.list.none(name == "lru-cache" && version == "6.0.0")
+// passed on a host that had it. Also fails if the nested packages are listed
+// as direct dependencies, or a scoped package's own node_modules is skipped.
+func TestCollectNpmPackagesInPaths_globalPackagesNestedNodeModules(t *testing.T) {
+	// Measured: Ubuntu 27.04 daily, 2026-12-10. `npm ls -g --all --parseable`
+	// for /usr/local (npm install -g semver@7.5.4 @google/gemini-cli) and for
+	// the ubuntu user's nvm Node.js v22.24.0 (npm install -g chalk@4.1.2),
+	// each path's package.json trimmed to name and version; npm's 186 bundled
+	// modules trimmed to the @isaacs/cliui subtree and tar.
+	mockFS := afero.NewMemMapFs()
+	tree := map[string][2]string{
+		"/usr/local/lib/node_modules/semver":                                                                               {"semver", "7.5.4"},
+		"/usr/local/lib/node_modules/semver/node_modules/lru-cache":                                                        {"lru-cache", "6.0.0"},
+		"/usr/local/lib/node_modules/semver/node_modules/yallist":                                                          {"yallist", "4.0.0"},
+		"/usr/local/lib/node_modules/@google/gemini-cli":                                                                   {"@google/gemini-cli", "0.73.0"},
+		"/usr/local/lib/node_modules/@google/gemini-cli/node_modules/@github/keytar":                                       {"@github/keytar", "7.10.6"},
+		"/usr/local/lib/node_modules/@google/gemini-cli/node_modules/node-addon-api":                                       {"node-addon-api", "8.9.2"},
+		"/usr/local/lib/node_modules/@google/gemini-cli/node_modules/node-pty":                                             {"node-pty", "1.0.0"},
+		"/usr/local/lib/node_modules/@google/gemini-cli/node_modules/nan":                                                  {"nan", "2.30.0"},
+		"/usr/local/lib/node_modules/@openai/codex":                                                                        {"@openai/codex", "0.176.0"},
+		"/usr/local/lib/node_modules/@openai/codex/node_modules/@openai/codex-linux-x64":                                   {"@openai/codex", "0.176.0-linux-x64"},
+		"/home/ubuntu/.nvm/versions/node/v22.24.0/lib/node_modules/chalk":                                                  {"chalk", "4.1.2"},
+		"/home/ubuntu/.nvm/versions/node/v22.24.0/lib/node_modules/chalk/node_modules/has-flag":                            {"has-flag", "4.0.0"},
+		"/home/ubuntu/.nvm/versions/node/v22.24.0/lib/node_modules/npm":                                                    {"npm", "10.9.9"},
+		"/home/ubuntu/.nvm/versions/node/v22.24.0/lib/node_modules/npm/node_modules/tar":                                   {"tar", "7.5.22"},
+		"/home/ubuntu/.nvm/versions/node/v22.24.0/lib/node_modules/npm/node_modules/@isaacs/cliui":                         {"@isaacs/cliui", "8.0.2"},
+		"/home/ubuntu/.nvm/versions/node/v22.24.0/lib/node_modules/npm/node_modules/@isaacs/cliui/node_modules/strip-ansi": {"strip-ansi", "7.2.0"},
+	}
+	for dir, nv := range tree {
+		writeNpmManifest(t, mockFS, dir, nv[0], nv[1])
+	}
+
+	r := npmTestRuntime(t, mockFS)
+	direct, transitive, _, err := collectNpmPackagesInPaths(r, mockFS, unixNpmPaths)
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []string{
+		"semver@7.5.4", "@google/gemini-cli@0.73.0", "@openai/codex@0.176.0", "chalk@4.1.2", "npm@10.9.9",
+	}, packageNames(direct))
+	assert.ElementsMatch(t, []string{
+		"semver@7.5.4", "lru-cache@6.0.0", "yallist@4.0.0",
+		"@google/gemini-cli@0.73.0", "@github/keytar@7.10.6", "node-addon-api@8.9.2", "node-pty@1.0.0", "nan@2.30.0",
+		"@openai/codex@0.176.0", "@openai/codex@0.176.0-linux-x64",
+		"chalk@4.1.2", "has-flag@4.0.0",
+		"npm@10.9.9", "tar@7.5.22", "@isaacs/cliui@8.0.2", "strip-ansi@7.2.0",
+	}, packageNames(transitive))
+
+	// each nested copy carries its own manifest as evidence
+	for _, pkg := range transitive {
+		if pkg.Name == "lru-cache" {
+			require.Len(t, pkg.EvidenceList, 1)
+			assert.Equal(t, "/usr/local/lib/node_modules/semver/node_modules/lru-cache/package.json", pkg.EvidenceList[0].Value)
+		}
+	}
+}
+
+// Fails if a node_modules directory given as the search path is not searched
+// below each package, or if Debian's module directories are: those hold over
+// 1,500 packages and one more round trip each doubles a scan over SSH.
+// Synthetic: no target showed a nested package in both kinds of root at once.
+func TestCollectNpmPackagesInPaths_nestedNodeModulesOfModuleRoots(t *testing.T) {
+	mockFS := afero.NewMemMapFs()
+	writeNpmManifest(t, mockFS, "/usr/lib/node_modules_24/npm", "npm", "11.16.0")
+	writeNpmManifest(t, mockFS, "/usr/lib/node_modules_24/npm/node_modules/tar", "tar", "7.5.1")
+	writeNpmManifest(t, mockFS, "/usr/share/nodejs/npm", "npm", "9.2.0")
+	writeNpmManifest(t, mockFS, "/usr/share/nodejs/npm/node_modules/proc-log", "proc-log", "5.0.0")
+
+	r := npmTestRuntime(t, mockFS)
+	_, transitive, _, err := collectNpmPackagesInPaths(r, mockFS, []string{"/usr/lib/node_modules_24", "/usr/share/nodejs"})
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []string{"npm@11.16.0", "tar@7.5.1", "npm@9.2.0"}, packageNames(transitive))
+}
+
+// Fails if a Debian module root is not searched below a package that declares
+// bundled dependencies: npm.packages listed only npm, corepack and yarn on
+// dhi.io/node:22-debian13-dev, leaving out the 140 modules bundled in npm.
+// Also fails if packages that declare none are searched.
+func TestCollectNpmPackagesInPaths_debianModuleRootBundledDependencies(t *testing.T) {
+	// Measured: dhi.io/node:22-debian13-dev (linux/amd64), 2026-12-14,
+	// /usr/lib/nodejs. Manifests trimmed to name, version and
+	// bundleDependencies (npm's list cut to two of its 65 entries).
+	mockFS := afero.NewMemMapFs()
+	const npmDir = "/usr/lib/nodejs/npm"
+	require.NoError(t, afero.WriteFile(mockFS, npmDir+"/package.json",
+		[]byte(`{"name":"npm","version":"11.21.3","bundleDependencies":["@npmcli/arborist","tar"]}`), 0o644))
+	writeNpmManifest(t, mockFS, npmDir+"/node_modules/tar", "tar", "7.5.21")
+	writeNpmManifest(t, mockFS, npmDir+"/node_modules/@npmcli/arborist", "@npmcli/arborist", "9.9.4")
+	writeNpmManifest(t, mockFS, npmDir+"/node_modules/minimatch", "minimatch", "10.2.5+dhi.1")
+	writeNpmManifest(t, mockFS, npmDir+"/node_modules/tinyglobby", "tinyglobby", "0.2.17")
+	writeNpmManifest(t, mockFS, npmDir+"/node_modules/tinyglobby/node_modules/picomatch", "picomatch", "4.0.4")
+	writeNpmManifest(t, mockFS, "/usr/lib/nodejs/corepack", "corepack", "0.37.0")
+	writeNpmManifest(t, mockFS, "/usr/lib/nodejs/yarn", "yarn", "1.22.22")
+	// Synthetic: a package that declares no bundles is not searched below,
+	// whatever is there
+	writeNpmManifest(t, mockFS, "/usr/lib/nodejs/yarn/node_modules/left-pad", "left-pad", "1.3.0")
+
+	r := npmTestRuntime(t, mockFS)
+	direct, transitive, _, err := collectNpmPackagesInPaths(r, mockFS, []string{"/usr/lib/nodejs"})
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []string{"npm@11.21.3", "corepack@0.37.0", "yarn@1.22.22"}, packageNames(direct))
+	assert.ElementsMatch(t, []string{
+		"npm@11.21.3", "corepack@0.37.0", "yarn@1.22.22",
+		"tar@7.5.21", "@npmcli/arborist@9.9.4", "minimatch@10.2.5+dhi.1", "tinyglobby@0.2.17", "picomatch@4.0.4",
+	}, packageNames(transitive))
+}
+
+// Fails if /usr/share/node_modules is dropped from unixNpmPaths: yarn and
+// corepack were missing from npm.packages on dhi.io/node:22-alpine3.24-dev.
+func TestCollectNpmPackagesInPaths_usrShareNodeModules(t *testing.T) {
+	// Measured: dhi.io/node:22-alpine3.24-dev (linux/amd64), 2026-12-14
+	mockFS := afero.NewMemMapFs()
+	writeNpmManifest(t, mockFS, "/usr/lib/node_modules/npm", "npm", "11.21.3")
+	writeNpmManifest(t, mockFS, "/usr/share/node_modules/yarn", "yarn", "1.22.22")
+	writeNpmManifest(t, mockFS, "/usr/share/node_modules/corepack", "corepack", "0.37.0")
+
+	r := npmTestRuntime(t, mockFS)
+	direct, _, _, err := collectNpmPackagesInPaths(r, mockFS, unixNpmPaths)
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []string{"npm@11.21.3", "yarn@1.22.22", "corepack@0.37.0"}, packageNames(direct))
+}
+
+// A Windows asset is searched with Windows paths only and any other asset with
+// Unix paths only. On Windows the target resolves /Users/* and /home/* to
+// C:\Users and probes every profile, one WinRM round trip each.
+func TestNpmSearchPaths(t *testing.T) {
+	for _, p := range npmSearchPaths(true) {
+		assert.Regexp(t, `^[A-Z]:\\`, p)
+	}
+	for _, p := range npmSearchPaths(false) {
+		assert.True(t, strings.HasPrefix(p, "/"), p)
+	}
+	assert.Contains(t, npmSearchPaths(true), `C:\Users\*\AppData\Roaming\npm`)
+	assert.Contains(t, npmSearchPaths(false), "/usr/local/lib")
+}
+
+func TestDefaultNpmPaths_windowsSystemProfile(t *testing.T) {
+	// npm install -g run as LocalSystem installs into the SYSTEM profile,
+	// which is not under C:\Users
+	assert.Contains(t, npmSearchPaths(true), `C:\Windows\System32\config\systemprofile\AppData\Roaming\npm`)
 }

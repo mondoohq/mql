@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package connection
@@ -26,14 +26,15 @@ const pagedSearchPageSize = 1000
 // functionalLevels maps AD domainFunctionality / forestFunctionality integer
 // strings to human-readable Windows Server version names.
 var functionalLevels = map[string]string{
-	"0": "2000",
-	"1": "2003Interim",
-	"2": "2003",
-	"3": "2008",
-	"4": "2008R2",
-	"5": "2012",
-	"6": "2012R2",
-	"7": "2016",
+	"0":  "2000",
+	"1":  "2003Interim",
+	"2":  "2003",
+	"3":  "2008",
+	"4":  "2008R2",
+	"5":  "2012",
+	"6":  "2012R2",
+	"7":  "2016",
+	"10": "2025",
 }
 
 // FunctionalLevelName converts a numeric functional level string to its
@@ -94,9 +95,9 @@ func FileTimeToTime(ft int64) time.Time {
 	if ft <= 0 || ft == filetimeNeverExpires {
 		return time.Time{}
 	}
-	// Convert from Windows 100ns ticks to Unix nanoseconds.
-	unixNano := (ft - windowsEpochDelta) * 100
-	return time.Unix(0, unixNano).UTC()
+	// Counted in seconds: nanoseconds in an int64 end in the year 2262.
+	ticks := ft - windowsEpochDelta
+	return time.Unix(ticks/10_000_000, ticks%10_000_000*100).UTC()
 }
 
 // DurationToMinutes converts an AD negative 100-nanosecond duration to minutes.
@@ -154,6 +155,11 @@ func PagedSearch(conn *ldap.Conn, req *ldap.SearchRequest) ([]*ldap.Entry, error
 	}
 
 	return allEntries, nil
+}
+
+// Search runs a paged search on the connection's LDAP session.
+func (c *ActiveDirectoryConnection) Search(req *ldap.SearchRequest) ([]*ldap.Entry, error) {
+	return PagedSearch(c.ldapConn, req)
 }
 
 // GetStringAttr safely returns the first value of the named attribute,

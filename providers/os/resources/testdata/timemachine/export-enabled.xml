@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>AutoBackup</key>
+	<true/>
+	<key>BackupAlias</key>
+	<data>
+	AAAAAAD2AAIAAQxNYWNpbnRvc2ggSEQAAAAAAAAAAAAAAAAAAADmouHLQkQAAf////8M
+	TWFjaW50b3NoIEhEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+	AAAAAAAAAAAAAAAA/////+ai4csAAAAAAAAAAP////8AAAogY3UAAAAAAAAAAAAAAAAA
+	DE1hY2ludG9zaCBIRAACAAEvAAAOABoADABNAGEAYwBpAG4AdABvAHMAaAAgAEgARAAP
+	ABoADABNAGEAYwBpAG4AdABvAHMAaAAgAEgARAASAAAAEwABLwD//wAA
+	</data>
+	<key>Destinations</key>
+	<array>
+		<dict>
+			<key>BytesAvailable</key>
+			<integer>2138615808</integer>
+			<key>BytesUsed</key>
+			<integer>393216</integer>
+			<key>DestinationID</key>
+			<string>EFBC9C28-0893-4806-9321-EB99BEBBD399</string>
+			<key>DestinationUUIDs</key>
+			<array>
+				<string>D8D5180C-AAEB-43FE-BF87-CF5E9C3EFEC1</string>
+			</array>
+			<key>DestinationVersion</key>
+			<integer>23</integer>
+			<key>HealthCheckDecision</key>
+			<integer>0</integer>
+			<key>InheritanceDecision</key>
+			<integer>0</integer>
+			<key>LastKnownVolumeName</key>
+			<string>TMFIX</string>
+			<key>RESULT</key>
+			<integer>0</integer>
+			<key>SMBConversionState</key>
+			<integer>0</integer>
+		</dict>
+	</array>
+	<key>ExcludedVolumeUUIDs</key>
+	<array>
+		<string>D8D5180C-AAEB-43FE-BF87-CF5E9C3EFEC1</string>
+	</array>
+	<key>LastDestinationID</key>
+	<string>EFBC9C28-0893-4806-9321-EB99BEBBD399</string>
+	<key>PreferencesVersion</key>
+	<integer>6</integer>
+	<key>SkipPaths</key>
+	<array>
+		<string>/Users/Shared</string>
+	</array>
+</dict>
+</plist>

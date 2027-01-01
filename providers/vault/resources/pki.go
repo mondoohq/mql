@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -279,26 +279,33 @@ type mqlVaultPkiIssuerInternal struct {
 // there. Built on its own, one would answer every field with an error or, for
 // an issuer, dereference a nil record, so the init refuses it.
 func initVaultPkiIssuer(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
-	return nil, nil, errNotStandalone("vault.pki.issuer", "issuers")
+	return nil, nil, errNotStandalone("vault.pki.issuer", "pkiEngines { issuers }")
 }
 
 func initVaultPkiRole(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
-	return nil, nil, errNotStandalone("vault.pki.role", "roles")
+	return nil, nil, errNotStandalone("vault.pki.role", "pkiEngines { roles }")
+}
+
+func initVaultPkiKey(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
+	return nil, nil, errNotStandalone("vault.pki.key", "pkiEngines { keys }")
 }
 
 func initVaultPkiCertificate(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
-	return nil, nil, errNotStandalone("vault.pki.certificate", "certificates")
+	return nil, nil, errNotStandalone("vault.pki.certificate", "pkiEngines { certificates }")
 }
 
-func errNotStandalone(resource, field string) error {
-	return fmt.Errorf("%s cannot be created on its own, use vault.pkiEngines { %s }", resource, field)
+// errNotStandalone is the error of a resource that is only built from the
+// list of its parent. query is the path to that list below vault, for
+// example "pkiEngines { issuers }".
+func errNotStandalone(resource, query string) error {
+	return fmt.Errorf("%s cannot be created on its own, use vault.%s", resource, query)
 }
 
 // issuerRecord is the API record of an issuer, an error for an issuer that
 // was not built from the list of its engine.
 func (r *mqlVaultPkiIssuer) issuerRecord() (*connection.PKIIssuer, error) {
 	if r.record == nil {
-		return nil, errNotStandalone("vault.pki.issuer", "issuers")
+		return nil, errNotStandalone("vault.pki.issuer", "pkiEngines { issuers }")
 	}
 	return r.record, nil
 }
@@ -346,7 +353,7 @@ func (r *mqlVaultPki) issuers() ([]any, error) {
 // only this field reports the refusal.
 func (r *mqlVaultPkiIssuer) isDefault() (bool, error) {
 	if r.mount == "" {
-		return false, errNotStandalone("vault.pki.issuer", "issuers")
+		return false, errNotStandalone("vault.pki.issuer", "pkiEngines { issuers }")
 	}
 	pki, err := newPki(r.MqlRuntime, r.mount)
 	if err != nil {
@@ -409,6 +416,31 @@ func (r *mqlVaultPkiIssuer) pki() (*mqlVaultPki, error) {
 	return newPki(r.MqlRuntime, r.mount)
 }
 
+// key resolves the key of the issuer from the key list of its engine. An
+// issuer without a key, or whose key is not in the list, has none.
+func (r *mqlVaultPkiIssuer) key() (*mqlVaultPkiKey, error) {
+	if r.mount == "" {
+		return nil, errNotStandalone("vault.pki.issuer", "pkiEngines { issuers }")
+	}
+	if r.KeyId.Data != "" {
+		pki, err := newPki(r.MqlRuntime, r.mount)
+		if err != nil {
+			return nil, err
+		}
+		keys, err := pki.keyList()
+		if err != nil {
+			return nil, err
+		}
+		for _, key := range keys {
+			if key.Id.Data == r.KeyId.Data {
+				return key, nil
+			}
+		}
+	}
+	r.Key.State = plugin.StateIsSet | plugin.StateIsNull
+	return nil, nil
+}
+
 func (r *mqlVaultPkiIssuer) certificate() (plugin.Resource, error) {
 	rec, err := r.issuerRecord()
 	if err != nil {
@@ -456,6 +488,103 @@ func certificateResources(runtime *plugin.Runtime, pemData string) ([]any, error
 	return items, nil
 }
 
+type mqlVaultPkiKeyInternal struct {
+	mount string
+}
+
+func (r *mqlVaultPki) keys() ([]any, error) {
+	ctx := context.Background()
+	client := vaultClient(r.MqlRuntime)
+	list, err := client.PKIKeys(ctx, r.Path.Data)
+	if err != nil {
+		return nil, err
+	}
+	records := fetchAll(list.Keys, fetchWorkers, func(id string) (*connection.PKIKey, error) {
+		return client.PKIKey(ctx, r.Path.Data, id)
+	})
+	if err := firstError(list.Keys, records); err != nil {
+		return nil, err
+	}
+	res := make([]any, 0, len(list.Keys))
+	for _, id := range list.Keys {
+		rec := records[id].rec
+		key, err := CreateResource(r.MqlRuntime, ResourceVaultPkiKey, map[string]*llx.RawData{
+			"__id":           llx.StringData(pkiID(r.Path.Data, "key", rec.ID)),
+			"id":             llx.StringData(rec.ID),
+			"name":           llx.StringData(rec.Name),
+			"type":           llx.StringData(rec.Type),
+			"parameterSet":   llx.StringData(mlDsaParameterSet(rec.Type, rec.ParameterSet)),
+			"subjectKeyId":   llx.StringData(rec.SubjectKeyID),
+			"managedKeyName": managedKeyName(rec),
+			"isDefault":      llx.BoolData(list.KeyInfo[id].IsDefault),
+		})
+		if err != nil {
+			return nil, err
+		}
+		mqlKey := key.(*mqlVaultPkiKey)
+		mqlKey.mount = r.Path.Data
+		res = append(res, mqlKey)
+	}
+	return res, nil
+}
+
+// managedKeyName is the name of the managed key behind a PKI key, null for
+// a key whose private key Vault stores itself.
+func managedKeyName(rec *connection.PKIKey) *llx.RawData {
+	if rec.ManagedKeyName == "" {
+		return llx.NilData
+	}
+	return llx.StringData(rec.ManagedKeyName)
+}
+
+// mlDsaParameterSet is the parameter set of a key or role of type ml-dsa,
+// empty for any other type. Vault 2.2 reports ml-dsa-44 for the keys of
+// every type, so the value only counts for ml-dsa.
+func mlDsaParameterSet(keyType, parameterSet string) string {
+	if keyType != "ml-dsa" {
+		return ""
+	}
+	return parameterSet
+}
+
+// keyList returns the keys of the engine as resources, from the field
+// cache after the first call.
+func (r *mqlVaultPki) keyList() ([]*mqlVaultPkiKey, error) {
+	list := r.GetKeys()
+	if list.Error != nil {
+		return nil, list.Error
+	}
+	res := make([]*mqlVaultPkiKey, 0, len(list.Data))
+	for _, item := range list.Data {
+		if key, ok := item.(*mqlVaultPkiKey); ok {
+			res = append(res, key)
+		}
+	}
+	return res, nil
+}
+
+func (r *mqlVaultPkiKey) pki() (*mqlVaultPki, error) {
+	return newPki(r.MqlRuntime, r.mount)
+}
+
+func (r *mqlVaultPkiKey) issuers() ([]any, error) {
+	pki, err := newPki(r.MqlRuntime, r.mount)
+	if err != nil {
+		return nil, err
+	}
+	issuers, err := pki.issuerList()
+	if err != nil {
+		return nil, err
+	}
+	res := []any{}
+	for _, issuer := range issuers {
+		if issuer.KeyId.Data == r.Id.Data {
+			res = append(res, issuer)
+		}
+	}
+	return res, nil
+}
+
 type mqlVaultPkiRoleInternal struct {
 	mount     string
 	issuerRef string
@@ -490,6 +619,7 @@ func (r *mqlVaultPki) roles() ([]any, error) {
 			"allowSubdomains":           llx.BoolData(rec.AllowSubdomains),
 			"allowGlobDomains":          llx.BoolData(rec.AllowGlobDomains),
 			"allowWildcardCertificates": llx.BoolData(roleAllowsWildcards(rec)),
+			"parameterSet":              llx.StringData(mlDsaParameterSet(rec.KeyType, rec.ParameterSet)),
 			"allowLocalhost":            llx.BoolData(rec.AllowLocalhost),
 			"allowIpSans":               llx.BoolData(rec.AllowIPSANs),
 			"enforceHostnames":          llx.BoolData(rec.EnforceHostnames),

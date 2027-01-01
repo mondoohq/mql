@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package services
@@ -144,10 +144,13 @@ func (s *WindowsServiceManager) List() ([]*Service, error) {
 	// scans, ask the Service Control Manager directly instead of starting
 	// PowerShell. If the services cannot be enumerated, use Get-Service.
 	if useNativeWindowsServices(s.conn, runtime.GOOS) {
+		done := shared.NativeCall("services")
 		res, err := listNativeWindowsServices()
+		done(err)
 		if err == nil {
 			return res, nil
 		}
+		shared.NativeFallback("services", err)
 		log.Debug().Err(err).Msg("could not list services through the service control manager, falling back to PowerShell")
 	}
 	return s.listPowerShell()
@@ -162,5 +165,9 @@ func (s *WindowsServiceManager) listPowerShell() ([]*Service, error) {
 }
 
 func (s *WindowsServiceManager) Get(name string) (*Service, error) {
-	return getServiceFromList(name, s.List)
+	services, err := s.List()
+	if err != nil {
+		return nil, err
+	}
+	return FindWindowsService(services, name)
 }

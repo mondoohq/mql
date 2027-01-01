@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -10,7 +10,9 @@ import (
 	"fmt"
 	"maps"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -111,6 +113,7 @@ type namespaceDiscoveryConnection struct {
 	asset      *inventory.Asset
 	namespaces []corev1.Namespace
 	pods       []corev1.Pod
+	nodes      []corev1.Node
 	// forbidClusterWidePods makes a cluster-wide pod list come back empty, as the
 	// API connection does when namespace-scoped RBAC forbids it.
 	forbidClusterWidePods bool
@@ -128,10 +131,17 @@ func (c *namespaceDiscoveryConnection) Runtime() string {
 	return "k8s-cluster"
 }
 
-// Resources serves the fake's pods for the pods kind and nothing for any
-// other kind, so discovery targets other than pods find an empty cluster.
+// Resources serves the fake's pods for the pods kind, its nodes for the nodes
+// kind and nothing for any other kind, so other discovery targets find an
+// empty cluster.
 func (c *namespaceDiscoveryConnection) Resources(kind string, name string, namespace string) (*shared.ResourceResult, error) {
 	res := &shared.ResourceResult{Kind: kind, Name: name, Namespace: namespace}
+	if kind == gvkString(corev1.SchemeGroupVersion.WithKind("nodes")) {
+		for i := range c.nodes {
+			res.Resources = append(res.Resources, &c.nodes[i])
+		}
+		return res, nil
+	}
 	if kind != gvkString(corev1.SchemeGroupVersion.WithKind("pods")) {
 		return res, nil
 	}
@@ -357,6 +367,45 @@ func TestAssetFromAdmissionReviewUsesAdmittedObjectPlatform(t *testing.T) {
 	assert.Contains(t, asset.PlatformIds[0], "pod")
 }
 
+// TestDiscoverAdmissionReviewsReadsThroughParentConnection guards the
+// admissionreviews target: the admitted object's asset must neither discover
+// again nor open a connection of its own, or every query on it fails with
+// "connection N not found".
+func TestDiscoverAdmissionReviewsReadsThroughParentConnection(t *testing.T) {
+	deployRaw := []byte(`{"apiVersion": "apps/v1", "kind": "Deployment", "metadata": {"name": "web", "namespace": "default", "uid": "deploy-uid"}}`)
+	review := admissionv1.AdmissionReview{
+		APIVersion: "admission.k8s.io/v1",
+		Kind:       "AdmissionReview",
+		Request: &admissionv1.AdmissionRequest{
+			UID:       types.UID("review-uid"),
+			Namespace: "default",
+			Object:    runtime.RawExtension{Raw: deployRaw},
+		},
+	}
+	reviewJSON, err := json.Marshal(review)
+	require.NoError(t, err)
+
+	connection := &inventory.Config{
+		Id:       7,
+		Type:     "k8s",
+		Options:  map[string]string{shared.OPTION_ADMISSION: base64.StdEncoding.EncodeToString(reviewJSON)},
+		Discover: &inventory.Discovery{Targets: []string{DiscoveryAdmissionReviews}},
+	}
+	parent := &inventory.Asset{Name: "admission-review", Connections: []*inventory.Config{connection}}
+	conn, err := admissionconn.NewConnection(7, parent, connection.Options[shared.OPTION_ADMISSION])
+	require.NoError(t, err)
+
+	assets, err := discoverAdmissionReviews(conn, connection, "cluster-id", nil, nil, FilterOpts{}, nil)
+	require.NoError(t, err)
+	require.Len(t, assets, 1)
+	require.Len(t, assets[0].Connections, 1)
+	child := assets[0].Connections[0]
+	assert.Empty(t, child.GetDiscover().GetTargets(), "the admitted object is not discovered again")
+	assert.Equal(t, uint32(7), child.ParentConnectionId, "the admitted object reads through the review's connection")
+	assert.Equal(t, connection.Options[shared.OPTION_ADMISSION], child.Options[shared.OPTION_ADMISSION])
+	assert.Equal(t, []string{DiscoveryAdmissionReviews}, connection.Discover.Targets, "the parent's config is left as it was")
+}
+
 func TestAssetFromAdmissionReviewAppliesNamespaceLabelSelector(t *testing.T) {
 	podRaw := []byte(`{
   "apiVersion": "v1",
@@ -559,8 +608,9 @@ func inheritanceTestConn(options map[string]string, targets []string, pods ...co
 	cfg := &inventory.Config{
 		Type: "k8s",
 		Options: map[string]string{
-			plugin.OptionStagedDiscovery: "",
-			shared.OPTION_NAMESPACE:      "team-a",
+			plugin.OptionStagedDiscovery:  "",
+			shared.OPTION_NAMESPACE:       "team-a",
+			shared.OPTION_NAMESPACE_STAGE: "",
 		},
 		Discover: &inventory.Discovery{Targets: targets},
 	}
@@ -626,6 +676,7 @@ func TestDiscoverManifestUndeclaredNamespaceInheritsNothing(t *testing.T) {
 		Options: map[string]string{
 			plugin.OptionStagedDiscovery:           "",
 			shared.OPTION_NAMESPACE:                "undeclared",
+			shared.OPTION_NAMESPACE_STAGE:          "",
 			shared.OPTION_INHERIT_NAMESPACE_LABELS: "*",
 		},
 		Discover: &inventory.Discovery{Targets: []string{DiscoveryPods}},
@@ -1050,4 +1101,159 @@ func TestDiscoverSkipsObjectsCoveredByTheirController(t *testing.T) {
 		inv := discoverOwnersManifest(t, map[string]string{"k8s-resources": "pod:prod:web-5d9c-x2k4p"}, DiscoveryAuto)
 		assert.Contains(t, assetsByName(inv, "k8s-pod"), "prod/web-5d9c-x2k4p")
 	})
+}
+
+func TestNamespaceStageName(t *testing.T) {
+	cases := []struct {
+		name    string
+		options map[string]string
+		want    string
+		wantOk  bool
+	}{
+		{
+			name:    "namespace emitted by the cluster stage",
+			options: map[string]string{shared.OPTION_NAMESPACE: "prod", shared.OPTION_NAMESPACE_STAGE: ""},
+			want:    "prod",
+			wantOk:  true,
+		},
+		{
+			name:    "user selects one namespace",
+			options: map[string]string{shared.OPTION_NAMESPACE: "prod"},
+		},
+		{
+			name:    "user selects and excludes the same namespace",
+			options: map[string]string{shared.OPTION_NAMESPACE: "prod", shared.OPTION_NAMESPACE_EXCLUDE: "prod"},
+		},
+		{
+			name:    "marker with a glob",
+			options: map[string]string{shared.OPTION_NAMESPACE: "prod-*", shared.OPTION_NAMESPACE_STAGE: ""},
+		},
+		{
+			name:    "marker with two namespaces",
+			options: map[string]string{shared.OPTION_NAMESPACE: "prod,dev", shared.OPTION_NAMESPACE_STAGE: ""},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, ok := namespaceStageName(&inventory.Config{Options: tc.options})
+			assert.Equal(t, tc.wantOk, ok)
+			assert.Equal(t, tc.want, got)
+		})
+	}
+}
+
+// A user's --namespaces naming one namespace runs the cluster stage, so the
+// namespace asset is scanned along with its workloads, as legacy discovery
+// does. An exclude list naming the same namespace changes nothing: the
+// include list wins, as it does for every other namespace filter.
+func TestDiscoverStagedSingleNamespaceEmitsNamespace(t *testing.T) {
+	legacy := discoverCrossReferences(t, false)
+	var wantWorkloads []string
+	for _, a := range legacy.Spec.Assets {
+		if a.GetPlatform().GetName() != "k8s-namespace" {
+			wantWorkloads = append(wantWorkloads, a.Name)
+		}
+	}
+	require.NotEmpty(t, wantWorkloads)
+
+	for _, exclude := range []string{"", "prod"} {
+		t.Run("exclude="+exclude, func(t *testing.T) {
+			cfg := &inventory.Config{
+				Type: "k8s",
+				Options: map[string]string{
+					plugin.OptionStagedDiscovery: "",
+					shared.OPTION_NAMESPACE:      "prod",
+				},
+				Discover: &inventory.Discovery{Targets: []string{DiscoveryAll}},
+			}
+			if exclude != "" {
+				cfg.Options[shared.OPTION_NAMESPACE_EXCLUDE] = exclude
+			}
+			conn, err := manifest.NewConnection(0, &inventory.Asset{Connections: []*inventory.Config{cfg}}, manifest.WithManifestFile(crossRefFixture))
+			require.NoError(t, err)
+			inv, err := Discover(newDiscoveryTestRuntime(conn), mql.Features{})
+			require.NoError(t, err)
+
+			require.Len(t, inv.Spec.Assets, 1)
+			ns := inv.Spec.Assets[0]
+			assert.Equal(t, "k8s-namespace", ns.GetPlatform().GetName())
+			assert.Equal(t, "prod", ns.Name)
+			assert.NotEmpty(t, ns.PlatformIds, "the namespace is scanned")
+
+			nsCfg := ns.Connections[0]
+			assert.Equal(t, "prod", nsCfg.Options[shared.OPTION_NAMESPACE])
+			assert.Contains(t, nsCfg.Options, shared.OPTION_NAMESPACE_STAGE)
+			assert.NotContains(t, nsCfg.Options, shared.OPTION_NAMESPACE_EXCLUDE)
+
+			nsConn, err := manifest.NewConnection(0, &inventory.Asset{Connections: []*inventory.Config{nsCfg}}, manifest.WithManifestFile(crossRefFixture))
+			require.NoError(t, err)
+			workloads, err := Discover(newDiscoveryTestRuntime(nsConn), mql.Features{})
+			require.NoError(t, err)
+			var got []string
+			for _, a := range workloads.Spec.Assets {
+				got = append(got, a.Name)
+			}
+			assert.ElementsMatch(t, wantWorkloads, got)
+		})
+	}
+}
+
+// barrierListConnection holds every list until want of them are in flight, and
+// records the kinds listed.
+type barrierListConnection struct {
+	*namespaceDiscoveryConnection
+	want int
+
+	mu       sync.Mutex
+	kinds    []string
+	released chan struct{}
+}
+
+func (c *barrierListConnection) Resources(kind string, name string, namespace string) (*shared.ResourceResult, error) {
+	c.mu.Lock()
+	c.kinds = append(c.kinds, kind)
+	if len(c.kinds) == c.want {
+		close(c.released)
+	}
+	c.mu.Unlock()
+	select {
+	case <-c.released:
+	case <-time.After(5 * time.Second):
+		return nil, fmt.Errorf("the list of %s waited for the lists before it", kind)
+	}
+	return c.namespaceDiscoveryConnection.Resources(kind, name, namespace)
+}
+
+func TestDiscoverAssetsListsKindsInParallel(t *testing.T) {
+	// Synthetic: a fake cluster with one pod.
+	conn := &barrierListConnection{
+		namespaceDiscoveryConnection: inheritanceTestConn(nil, []string{DiscoveryAuto},
+			newTestPod("team-a", "web", "uid-web", nil)),
+		want:     10,
+		released: make(chan struct{}),
+	}
+
+	inv, err := Discover(newDiscoveryTestRuntime(conn), mql.Features{})
+	require.NoError(t, err)
+	require.Len(t, inv.Spec.Assets, 1)
+	assert.Equal(t, "team-a/web", inv.Spec.Assets[0].Name)
+	assert.Len(t, conn.kinds, 10, "each kind is listed once")
+}
+
+func TestDiscoverAssetsListsOnlyFilteredKinds(t *testing.T) {
+	// Synthetic: a resource filter that names one pod.
+	conn := &barrierListConnection{
+		namespaceDiscoveryConnection: inheritanceTestConn(
+			map[string]string{"k8s-resources": "pod:team-a:web"}, []string{DiscoveryAuto},
+			newTestPod("team-a", "web", "uid-web", nil),
+			newTestPod("team-a", "db", "uid-db", nil)),
+		want:     1,
+		released: make(chan struct{}),
+	}
+
+	inv, err := Discover(newDiscoveryTestRuntime(conn), mql.Features{})
+	require.NoError(t, err)
+	require.Len(t, inv.Spec.Assets, 1)
+	assert.Equal(t, "team-a/web", inv.Spec.Assets[0].Name)
+	assert.Equal(t, []string{gvkString(corev1.SchemeGroupVersion.WithKind("pods"))}, conn.kinds)
 }

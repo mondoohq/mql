@@ -1,0 +1,17 @@
+{
+  "request_id": "e532499c-ea9c-096e-5ee8-8077ec4de9c9",
+  "lease_id": "",
+  "renewable": false,
+  "lease_duration": 0,
+  "data": {
+    "key_id": "0534f2b4-ec74-7f79-0623-00b6db0e587c",
+    "key_name": "spare",
+    "key_type": "rsa",
+    "parameter_set": "ml-dsa-44",
+    "subject_key_id": "ae:7b:9d:95:a8:f1:f1:46:b6:f6:5f:8a:60:9c:3d:6f:a1:f5:a5:ec"
+  },
+  "wrap_info": null,
+  "warnings": null,
+  "auth": null,
+  "mount_type": "pki"
+}

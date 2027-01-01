@@ -1,0 +1,3 @@
+# svcprop fixtures are Solaris command output: check them out as committed,
+# without CRLF conversion on Windows.
+svcprop_*.txt -text

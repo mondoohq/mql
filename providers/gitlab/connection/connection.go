@@ -1,14 +1,14 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package connection
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	nethttp "net/http"
 	"net/url"
-	"os"
 	"path"
 	"strconv"
 	"sync"
@@ -26,6 +26,7 @@ type GitLabConnection struct {
 	Conf        *inventory.Config
 	asset       *inventory.Asset
 	group       *gitlab.Group
+	groupRaw    json.RawMessage
 	project     *gitlab.Project
 	projectID   string // only used for initial setup, use project.ID afterwards!
 	groupName   string
@@ -63,38 +64,37 @@ func (c *GitLabConnection) MemberRoles(key string, fetch func() ([]*gitlab.Membe
 }
 
 func NewGitLabConnection(id uint32, asset *inventory.Asset, conf *inventory.Config) (*GitLabConnection, error) {
-	// check if the token was provided by the option. This way is deprecated since it does not pass the token as secret
-	token := conf.Options["token"]
+	url := conf.Options["url"]
 
-	// if no token was provided, lets read the env variable
-	if token == "" {
-		token = os.Getenv("GITLAB_TOKEN")
-	}
-
+	var token Token
 	// If credentials were supplied they are authoritative — falling back to the
 	// option/env token when the only credential is one we can't use would
 	// silently scan as a different account than the inventory asked for.
 	if len(conf.Credentials) > 0 {
-		token = ""
 		for i := range conf.Credentials {
 			cred := conf.Credentials[i]
-			if cred.Type == vault.CredentialType_password {
-				token = string(cred.Secret)
+			if cred.Type == vault.CredentialType_password || cred.Type == vault.CredentialType_bearer {
+				token = Token{Value: string(cred.Secret), OAuth: cred.Type == vault.CredentialType_bearer}
 				break
 			}
 			log.Warn().Str("credential-type", cred.Type.String()).Msg("unsupported credential type for GitLab provider")
 		}
-		if token == "" {
+		if token.Value == "" {
 			return nil, errors.New("gitlab provider requires a password/token credential, but none of the supplied credentials are usable")
 		}
+	} else {
+		// The token option is deprecated since it does not pass the token as
+		// a secret. Without it, the env is the source. glab's login is read
+		// only in ParseCLI: an inventory names its own URL, and glab's token
+		// must not travel to a host the inventory chose.
+		token = ResolveToken(conf.Options["token"])
 	}
 
-	if token == "" {
+	if token.Value == "" {
 		return nil, errors.New("you must provide GitLab token e.g. via GITLAB_TOKEN env")
 	}
 
 	var opts gitlab.ClientOptionFunc
-	url := conf.Options["url"]
 	if url != "" {
 		opts = gitlab.WithBaseURL(url)
 	}
@@ -109,7 +109,11 @@ func NewGitLabConnection(id uint32, asset *inventory.Asset, conf *inventory.Conf
 		clientOpts = append(clientOpts, opts)
 	}
 
-	client, err := gitlab.NewClient(token, clientOpts...)
+	newClient := gitlab.NewClient
+	if token.OAuth {
+		newClient = gitlab.NewOAuthClient
+	}
+	client, err := newClient(token.Value, clientOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -165,20 +169,38 @@ func (c *GitLabConnection) Group() (*gitlab.Group, error) {
 	log.Debug().Str("id", gid).Msgf("finding group")
 
 	// A full path ("acme/platform/api") is a valid group id for this endpoint:
-	// the SDK URL-escapes it for us, so nested groups resolve in one call. The
+	// it is URL-escaped below, so nested groups resolve in one call. The
 	// previous subgroup traversal matched on the group's *display* name rather
 	// than its path (so a group renamed away from its slug was unreachable)
 	// and kept only the first two path segments, silently resolving "a/b" when
 	// the caller asked for "a/b/c".
-	var err error
-	c.group, _, err = c.Client().Groups.GetGroup(gid, nil)
+	req, err := c.Client().NewRequest(nethttp.MethodGet, "groups/"+gitlab.PathEscape(gid), nil, nil)
 	if err != nil {
 		return nil, fmt.Errorf("cannot find gitlab group %q: %w", gid, err)
 	}
-	if c.group == nil {
+	var raw json.RawMessage
+	if _, err := c.Client().Do(req, &raw); err != nil {
+		return nil, fmt.Errorf("cannot find gitlab group %q: %w", gid, err)
+	}
+	var group *gitlab.Group
+	if err := json.Unmarshal(raw, &group); err != nil {
+		return nil, fmt.Errorf("cannot read gitlab group %q: %w", gid, err)
+	}
+	if group == nil {
 		return nil, fmt.Errorf("gitlab group %q not found", gid)
 	}
+	c.group, c.groupRaw = group, raw
 	return c.group, nil
+}
+
+// GroupJSON returns the response Group decoded. The SDK types many settings as
+// a plain bool or string, so only the response tells a setting GitLab did not
+// report from one that is off.
+func (c *GitLabConnection) GroupJSON() (json.RawMessage, error) {
+	if _, err := c.Group(); err != nil {
+		return nil, err
+	}
+	return c.groupRaw, nil
 }
 
 func (c *GitLabConnection) IsGroup() bool {

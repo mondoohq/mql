@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package packages
@@ -89,11 +89,21 @@ func dpkgFilesInstalled(status string) bool {
 
 // ParseDpkgPackages parses the dpkg database content located in /var/lib/dpkg/status
 func ParseDpkgPackages(pf *inventory.Platform, input io.Reader) ([]Package, error) {
+	return parseDpkgPackages(pf, input, nil)
+}
+
+// parseDpkgPackages is ParseDpkgPackages, and also calls recorded with the
+// name and architecture of every package the stream has an entry for,
+// including the ones it leaves out because they are not installed.
+func parseDpkgPackages(pf *inventory.Platform, input io.Reader, recorded func(name, arch string)) ([]Package, error) {
 	const STATE_RESET = 0
 	const STATE_DESC = 1
 	pkgs := []Package{}
 
 	add := func(pkg Package) {
+		if recorded != nil && pkg.Name != "" {
+			recorded(pkg.Name, pkg.Arch)
+		}
 		// A package that was removed but not purged stays in the status file
 		// as "deinstall ok config-files": its files are gone, only its
 		// configuration is left. It is not installed.
@@ -389,6 +399,8 @@ type DebPkgManager struct {
 	infoListsOnce sync.Once
 	infoLists     dpkgInfoLists
 	infoListsOK   bool
+
+	refreshOnce sync.Once
 }
 
 // fileLists returns the listing of /var/lib/dpkg/info, reading it once.
@@ -417,10 +429,20 @@ func (dpm *DebPkgManager) List() ([]Package, error) {
 	if fErr != nil && dErr != nil {
 		log.Debug().Err(fErr).Str("path", dpkgStatusFile).Msg("cannot find status file")
 		log.Debug().Err(dErr).Str("path", dpkgStatusDir).Msg("cannot find status dir")
-		return nil, fmt.Errorf("could not find dpkg package list")
+		// A chiseled Ubuntu image has no dpkg database, only chisel's manifest.
+		fi, err := fs.Open(chiselManifestPath)
+		if err != nil {
+			return nil, fmt.Errorf("could not find dpkg package list")
+		}
+		defer fi.Close()
+		log.Debug().Str("file", chiselManifestPath).Msg("parse chisel manifest")
+		return parseChiselManifest(dpm.platform, fi)
 	}
 
 	pkgList := []Package{}
+	// Every package the status file has an entry for, installed or not, keyed
+	// by name and architecture.
+	inStatus := map[string]struct{}{}
 	// main pkg file for debian systems
 	if fErr == nil {
 		log.Debug().Str("file", dpkgStatusFile).Msg("parse dpkg status file")
@@ -430,7 +452,9 @@ func (dpm *DebPkgManager) List() ([]Package, error) {
 		}
 		defer fi.Close()
 
-		list, err := ParseDpkgPackages(dpm.platform, fi)
+		list, err := parseDpkgPackages(dpm.platform, fi, func(name, arch string) {
+			inStatus[dpkgPackageKey(name, arch)] = struct{}{}
+		})
 		if err != nil {
 			return nil, fmt.Errorf("could not parse dpkg package list: %w", err)
 		}
@@ -438,6 +462,13 @@ func (dpm *DebPkgManager) List() ([]Package, error) {
 	}
 
 	// e.g. google distroless images stores their pkg data in /var/lib/dpkg/status.d/
+	//
+	// Some hardened images write both: the status file, and a status.d file
+	// per package with the same entry minus its Status line. dpkg only updates
+	// the status file, so where that file has an entry for a package it is the
+	// answer. Adding the status.d copy as well would list every package twice,
+	// list a package apt upgraded at its old version too, and bring back a
+	// package apt removed, since a status.d entry has no Status to say so.
 	if dErr == nil && dStat.IsDir() {
 		afutil := afero.Afero{Fs: fs}
 		wErr := afutil.Walk(dpkgStatusDir, func(path string, f os.FileInfo, fErr error) error {
@@ -460,7 +491,12 @@ func (dpm *DebPkgManager) List() ([]Package, error) {
 			}
 
 			log.Debug().Int("pkgs", len(list)).Msg("completed parsing")
-			pkgList = append(pkgList, list...)
+			for _, pkg := range list {
+				if _, ok := inStatus[dpkgPackageKey(pkg.Name, pkg.Arch)]; ok {
+					continue
+				}
+				pkgList = append(pkgList, pkg)
+			}
 			return nil
 		})
 		if wErr != nil {
@@ -471,6 +507,12 @@ func (dpm *DebPkgManager) List() ([]Package, error) {
 	dpm.applyInstallDates(fs, pkgList)
 
 	return pkgList, nil
+}
+
+// dpkgPackageKey identifies a dpkg package by name and architecture: with
+// multiarch, libc6:amd64 and libc6:i386 are two packages.
+func dpkgPackageKey(name, arch string) string {
+	return name + ":" + arch
 }
 
 // applyInstallDates fills in the install time dpkg recorded for each package.
@@ -546,23 +588,31 @@ func (dpm *DebPkgManager) timeZone(fs afero.Fs) *time.Location {
 	return time.UTC
 }
 
+// refreshIndexes runs `apt-get update` once per scan, before whichever comes
+// first of the update check and source resolution. Both read the indexes in
+// /var/lib/apt/lists, so a refresh between them gave osProvided and source a
+// different answer depending on whether available was read before them.
+//
+// Its exit status is not checked. As non-root it always fails on the lock,
+// while the indexes the system's own apt timers refresh are still current, and
+// a single unreachable repository fails it as root. What matters is whether
+// apt has any indexes to read, which checkAptIndexes answers when nothing is
+// pending.
+func (dpm *DebPkgManager) refreshIndexes() {
+	dpm.refreshOnce.Do(func() {
+		if !dpm.conn.Capabilities().Has(shared.Capability_RunCommand) {
+			return
+		}
+		_, _ = dpm.conn.RunCommand(aptUpdateCmd)
+	})
+}
+
 func (dpm *DebPkgManager) Available() (map[string]PackageUpdate, error) {
 	if !dpm.conn.Capabilities().Has(shared.Capability_RunCommand) {
 		return nil, errors.New("cannot check for deb package updates without running commands")
 	}
 
-	// TODO: run this as a complete shell script in motor
-	// DEBIAN_FRONTEND=noninteractive apt-get update >/dev/null 2>&1
-	// readlock() { cat /proc/locks | awk '{print $5}' | grep -v ^0 | xargs -I {1} find /proc/{1}/fd -maxdepth 1 -exec readlink {} \; | grep '^/var/lib/dpkg/lock$'; }
-	// while test -n "$(readlock)"; do sleep 1; done
-	// DEBIAN_FRONTEND=noninteractive apt-get upgrade --dry-run
-	//
-	// The refresh's exit status is not checked. As non-root it always fails
-	// on the lock, while the indexes the system's own apt timers refresh are
-	// still current, and a single unreachable repository fails it as root.
-	// What matters is whether apt has any indexes to read, which
-	// checkAptIndexes answers when nothing is pending.
-	_, _ = dpm.conn.RunCommand("DEBIAN_FRONTEND=noninteractive apt-get update >/dev/null 2>&1")
+	dpm.refreshIndexes()
 
 	// A simulated upgrade only names what `apt-get upgrade` would install:
 	// it leaves out held packages, packages kept back because they need a
@@ -596,6 +646,8 @@ func (dpm *DebPkgManager) Available() (map[string]PackageUpdate, error) {
 }
 
 const (
+	// aptUpdateCmd refreshes the package indexes.
+	aptUpdateCmd = "DEBIAN_FRONTEND=noninteractive apt-get update >/dev/null 2>&1"
 	// aptListUpgradableCmd lists every installed package that has a newer
 	// candidate. LC_ALL=C keeps the "[upgradable from: ...]" marker
 	// untranslated.
@@ -774,11 +826,15 @@ func (dpm *DebPkgManager) Files(name string, version string, arch string) ([]Fil
 }
 
 // PythonMetadataOwners implements PythonOwnerResolver. With a connection that
-// runs commands it asks dpkg once (COMPLETE). Without one, or on a host with
-// no dpkg binary, it reads the file lists of the packages that can ship Python
-// metadata (PARTIAL, see pythonOwnersFromLists).
+// runs commands it greps the file lists once (COMPLETE), or asks dpkg when
+// that fails. Without one, or on a host with no dpkg binary, it reads the file
+// lists of the packages that can ship Python metadata (PARTIAL, see
+// pythonOwnersFromLists).
 func (dpm *DebPkgManager) PythonMetadataOwners(pkgs []Package) (*PythonOwnership, error) {
 	if dpm.conn.Capabilities().Has(shared.Capability_RunCommand) {
+		if idx, ok := dpm.pythonOwnersFromListGrep(pkgs); ok {
+			return idx, nil
+		}
 		cmd, err := dpm.conn.RunCommand(dpkgPythonOwnersCmd)
 		if err == nil && cmd != nil {
 			out := readCommandOutput(cmd.Stdout)
@@ -800,6 +856,45 @@ func (dpm *DebPkgManager) PythonMetadataOwners(pkgs []Package) (*PythonOwnership
 		log.Debug().Err(err).Msg("mql[packages]> dpkg -S for python metadata failed, reading file lists")
 	}
 	return dpm.pythonOwnersFromLists(pkgs), nil
+}
+
+// pythonOwnersFromListGrep builds the index from one grep over every file
+// list. It reports false, for the caller to ask dpkg instead, when grep fails
+// or when the lists cannot be listed to check them against the packages.
+//
+// dpkg -S warned about an installed package whose list was missing (an image
+// that stripped /var/lib/dpkg/info/*.list), and that warning marked the index
+// PARTIAL. grep never sees a list that is not there, so the packages are
+// checked against the lists instead.
+func (dpm *DebPkgManager) pythonOwnersFromListGrep(pkgs []Package) (*PythonOwnership, bool) {
+	lists, ok := dpm.fileLists()
+	if !ok {
+		return nil, false
+	}
+	cmd, err := dpm.conn.RunCommand(dpkgPythonListsCmd)
+	if err != nil || cmd == nil || (cmd.ExitStatus != 0 && cmd.ExitStatus != 1) {
+		log.Debug().Err(err).Msg("mql[packages]> grep over dpkg file lists failed, asking dpkg")
+		return nil, false
+	}
+	idx := ParseDpkgPythonListMatches(readCommandOutput(cmd.Stdout))
+	if installedPackageMissesList(pkgs, lists) {
+		idx.Downgrade(OwnershipPartial)
+	}
+	return idx, true
+}
+
+// installedPackageMissesList reports whether a package whose dpkg state means
+// it has a file list has none, under its name or its multi-arch name.
+func installedPackageMissesList(pkgs []Package, lists dpkgInfoLists) bool {
+	for _, p := range pkgs {
+		if !dpkgStateHasCurrentFileList(p.Status) {
+			continue
+		}
+		if !lists.has(p.Name) && (p.Arch == "" || !lists.has(p.Name+":"+p.Arch)) {
+			return true
+		}
+	}
+	return false
 }
 
 // pythonOwnersFromLists reads /var/lib/dpkg/info/<pkg>.list (or

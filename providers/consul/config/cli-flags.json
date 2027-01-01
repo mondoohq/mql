@@ -1,0 +1,38 @@
+{
+  "connectors": [
+    {
+      "name": "consul",
+      "flags": [
+        {
+          "long": "address",
+          "type": "String"
+        },
+        {
+          "long": "ca-cert",
+          "type": "String"
+        },
+        {
+          "long": "client-cert",
+          "type": "String"
+        },
+        {
+          "long": "client-key",
+          "type": "String"
+        },
+        {
+          "long": "tls-server-name",
+          "type": "String"
+        },
+        {
+          "long": "tls-skip-verify",
+          "type": "Bool",
+          "default": "false"
+        },
+        {
+          "long": "token",
+          "type": "String"
+        }
+      ]
+    }
+  ]
+}

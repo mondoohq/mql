@@ -1,15 +1,21 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
 
 import (
+	"errors"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers/oci/connection"
 )
 
 // TestDiscoveryPlatformIDFormat pins the platform id every discovery target
@@ -260,6 +266,18 @@ func TestGetDiscoveryTargetsResolvesAliases(t *testing.T) {
 		}
 	})
 
+	t.Run("resources is every API resource without the tenancy", func(t *testing.T) {
+		got := getDiscoveryTargets(conf(DiscoveryResources))
+		gotSet := slices.Clone(got)
+		slices.Sort(gotSet)
+		if !slices.Equal(gotSet, AllAPIResources) {
+			t.Errorf("got %v, want AllAPIResources %v", got, AllAPIResources)
+		}
+		if slices.Contains(got, DiscoveryTenancy) {
+			t.Errorf("resources must not include %q: %v", DiscoveryTenancy, got)
+		}
+	})
+
 	t.Run("explicit targets pass through", func(t *testing.T) {
 		// Set equality, for the same reason the auto case above uses it: this
 		// path also ends in stringx.DedupStringArray, whose result comes out of
@@ -340,4 +358,217 @@ func TestDiscoveryExtractCarriesState(t *testing.T) {
 	if obj.state != "DELETED" || !ociDiscoveryGone(obj.state) {
 		t.Errorf("extracted state %q, want DELETED, which discovery skips", obj.state)
 	}
+}
+
+// TestRootPlatformIDs pins when the root asset is an asset. With discovery it
+// gets no platform id, so the scan scans what discovery returns and nothing
+// else: `resources` leaves the tenancy out, and `auto` brings it back through
+// the tenancy target. Without discovery the root is the tenancy.
+func TestRootPlatformIDs(t *testing.T) {
+	const tenant = "ocid1.tenancy.oc1..aaaaexample"
+	withTargets := func(targets ...string) *inventory.Config {
+		return &inventory.Config{Discover: &inventory.Discovery{Targets: targets}}
+	}
+
+	if got := RootPlatformIDs(withTargets(), tenant); !slices.Equal(got, []string{TenancyPlatformID(tenant)}) {
+		t.Errorf("without discovery: got %v, want the tenancy platform id", got)
+	}
+	if got := RootPlatformIDs(&inventory.Config{}, tenant); len(got) != 1 {
+		t.Errorf("with no discovery config: got %v, want the tenancy platform id", got)
+	}
+	for _, target := range []string{DiscoveryAuto, DiscoveryResources, DiscoveryUsers} {
+		if got := RootPlatformIDs(withTargets(target), tenant); got != nil {
+			t.Errorf("with --discover %s: got %v, want none", target, got)
+		}
+	}
+}
+
+// TestTenancyAsset checks the asset the tenancy target emits. It must keep the
+// platform id the root asset used to carry, or every tenancy scanned before
+// becomes a new asset upstream, and it must not discover again.
+func TestTenancyAsset(t *testing.T) {
+	const tenant = "ocid1.tenancy.oc1..aaaaexample"
+	conf := &inventory.Config{
+		Id:       7,
+		Type:     "oci",
+		Host:     "oci",
+		Options:  map[string]string{"compartments": "prod", "region": "us-ashburn-1"},
+		Discover: &inventory.Discovery{Targets: []string{DiscoveryAuto}},
+	}
+
+	asset := tenancyAsset(conf, tenant, "OCI Tenant acme")
+
+	wantID := "//platformid.api.mondoo.app/runtime/oci/" + tenant
+	if !slices.Equal(asset.PlatformIds, []string{wantID}) {
+		t.Errorf("platform ids: got %v, want [%s]", asset.PlatformIds, wantID)
+	}
+	if asset.Name != "OCI Tenant acme" {
+		t.Errorf("name: got %q", asset.Name)
+	}
+	if asset.Platform.GetName() != "oci" {
+		t.Errorf("platform: got %q, want oci", asset.Platform.GetName())
+	}
+	if len(asset.Connections) != 1 {
+		t.Fatalf("got %d connections, want 1", len(asset.Connections))
+	}
+	c := asset.Connections[0]
+	if c.PlatformId != wantID {
+		t.Errorf("connection platform id: got %q, want %q", c.PlatformId, wantID)
+	}
+	if len(c.GetDiscover().GetTargets()) != 0 {
+		t.Errorf("the tenancy asset must not discover again: %v", c.GetDiscover().GetTargets())
+	}
+	if c.ParentConnectionId != conf.Id {
+		t.Errorf("parent connection: got %d, want %d", c.ParentConnectionId, conf.Id)
+	}
+	if c.Options["compartments"] != "prod" {
+		t.Errorf("the tenancy asset must keep the root's filters: %v", c.Options)
+	}
+	if len(conf.GetDiscover().GetTargets()) != 1 {
+		t.Errorf("building the asset changed the root config: %v", conf.GetDiscover().GetTargets())
+	}
+}
+
+// TestDiscoveryFilteredOutByTags checks the tag filters discovery applies: a
+// freeform tag, a defined tag by "namespace.key", and an exclude.
+func TestDiscoveryFilteredOutByTags(t *testing.T) {
+	cluster := &mqlOciRedisCluster{
+		FreeformTags: plugin.TValue[map[string]any]{Data: map[string]any{"env": "prod"}, State: plugin.StateIsSet},
+		DefinedTags: plugin.TValue[map[string]any]{Data: map[string]any{
+			"Operations": map[string]any{"CostCenter": "42"},
+		}, State: plugin.StateIsSet},
+	}
+	cases := []struct {
+		name    string
+		filters connection.DiscoveryFilters
+		want    bool
+	}{
+		{"no tag filter", connection.DiscoveryFilters{}, false},
+		{"matching freeform tag", connection.DiscoveryFilters{Tags: map[string]string{"env": "prod"}}, false},
+		{"other freeform value", connection.DiscoveryFilters{Tags: map[string]string{"env": "dev"}}, true},
+		{"matching defined tag", connection.DiscoveryFilters{Tags: map[string]string{"Operations.CostCenter": "42"}}, false},
+		{"excluded freeform tag", connection.DiscoveryFilters{ExcludeTags: map[string]string{"env": "prod"}}, true},
+	}
+	for _, c := range cases {
+		if got := ociDiscoveryFilteredOutByTags(c.filters, cluster); got != c.want {
+			t.Errorf("%s: got %v, want %v", c.name, got, c.want)
+		}
+	}
+}
+
+// TestDiscoveryTargetsCarryTags checks that every target's resource carries
+// the tags ociDiscoveryFilteredOutByTags reads. The tag filters are applied in
+// discovery only, so a target whose resource did not would ignore them.
+func TestDiscoveryTargetsCarryTags(t *testing.T) {
+	resources := map[string]any{
+		DiscoverySecurityLists:         &mqlOciNetworkSecurityList{},
+		DiscoveryUsers:                 &mqlOciIdentityUser{},
+		DiscoveryPolicies:              &mqlOciIdentityPolicy{},
+		DiscoveryBuckets:               &mqlOciObjectStorageBucket{},
+		DiscoveryAPIGatewayDeployments: &mqlOciApigatewayDeployment{},
+		DiscoveryLoadBalancers:         &mqlOciLoadBalancerLoadBalancer{},
+		DiscoveryRedisClusters:         &mqlOciRedisCluster{},
+		DiscoveryVaultSecrets:          &mqlOciVaultSecret{},
+		DiscoveryOkeClusters:           &mqlOciOkeCluster{},
+		DiscoveryGenerativeAiEndpoints: &mqlOciAiGenerativeAiEndpoint{},
+	}
+	for _, target := range ociDiscoveryTargets {
+		res, ok := resources[target.Target]
+		if !ok {
+			t.Errorf("target %s: add its resource to this test", target.Target)
+			continue
+		}
+		if _, ok := res.(ociTagged); !ok {
+			t.Errorf("target %s: %T carries no freeform and defined tags", target.Target, res)
+		}
+	}
+}
+
+func namedAssets(names ...string) []*inventory.Asset {
+	res := make([]*inventory.Asset, 0, len(names))
+	for _, name := range names {
+		res = append(res, &inventory.Asset{Name: name})
+	}
+	return res
+}
+
+func assetNames(assets []*inventory.Asset) []string {
+	res := make([]string, 0, len(assets))
+	for _, a := range assets {
+		res = append(res, a.Name)
+	}
+	return res
+}
+
+// Synthetic: targets of different services overlap, and the assets keep the
+// order of the targets although the first one finishes last.
+func TestRunDiscoveryTargetsInParallel(t *testing.T) {
+	bucketsListed := make(chan struct{})
+	assets, err := runDiscoveryTargets(
+		[]string{DiscoveryTenancy, DiscoverySecurityLists, DiscoveryBuckets},
+		func(target string) ([]*inventory.Asset, error) {
+			switch target {
+			case DiscoverySecurityLists:
+				select {
+				case <-bucketsListed:
+				case <-time.After(10 * time.Second):
+					return nil, errors.New("the buckets were not listed at the same time")
+				}
+			case DiscoveryBuckets:
+				close(bucketsListed)
+			}
+			return namedAssets(target+"/1", target+"/2"), nil
+		})
+	require.NoError(t, err)
+	assert.Equal(t, []string{
+		"tenancy/1", "tenancy/2",
+		"network-securitylists/1", "network-securitylists/2",
+		"objectstorage-buckets/1", "objectstorage-buckets/2",
+	}, assetNames(assets))
+}
+
+// Synthetic: users and policies are fields of the one oci.identity resource.
+func TestRunDiscoveryTargetsKeepsAServiceSerial(t *testing.T) {
+	var identity sync.Mutex
+	assets, err := runDiscoveryTargets(
+		[]string{DiscoveryPolicies, DiscoveryBuckets, DiscoveryUsers},
+		func(target string) ([]*inventory.Asset, error) {
+			if target != DiscoveryBuckets {
+				if !identity.TryLock() {
+					return nil, errors.New("two identity targets ran at the same time")
+				}
+				defer identity.Unlock()
+				time.Sleep(20 * time.Millisecond)
+			}
+			return namedAssets(target), nil
+		})
+	require.NoError(t, err)
+	assert.Equal(t, []string{DiscoveryPolicies, DiscoveryBuckets, DiscoveryUsers}, assetNames(assets))
+}
+
+// Synthetic: a failing target keeps the assets of the others, and only the
+// failure of every target is an error.
+func TestRunDiscoveryTargetsErrors(t *testing.T) {
+	denied := errors.New("denied")
+	assets, err := runDiscoveryTargets(
+		[]string{DiscoveryUsers, DiscoveryPolicies, DiscoveryBuckets},
+		func(target string) ([]*inventory.Asset, error) {
+			if target == DiscoveryUsers {
+				return nil, denied
+			}
+			return namedAssets(target), nil
+		})
+	require.NoError(t, err)
+	assert.Equal(t, []string{DiscoveryPolicies, DiscoveryBuckets}, assetNames(assets))
+
+	_, err = runDiscoveryTargets(
+		[]string{DiscoveryUsers, DiscoveryBuckets},
+		func(string) ([]*inventory.Asset, error) { return nil, denied })
+	require.ErrorIs(t, err, denied)
+	assert.ErrorContains(t, err, DiscoveryUsers)
+	assert.ErrorContains(t, err, DiscoveryBuckets)
+
+	assets, err = runDiscoveryTargets(nil, nil)
+	require.NoError(t, err)
+	assert.Empty(t, assets)
 }

@@ -1,0 +1,11 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: debug
+spec:
+  containers:
+    - name: shell
+      image: busybox:1.36
+  ephemeralContainers:
+    - name: debugger
+      image: docker.io/library/alpine:3.20

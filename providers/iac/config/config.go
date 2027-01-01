@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package config
@@ -56,7 +56,7 @@ change between releases.
 					Long: "iac-ignore",
 					Type: plugin.FlagType_List,
 					Desc: "Directory names to skip while walking the tree, replacing the defaults (" +
-						".git, .terraform, .terragrunt-cache, .venv, node_modules, vendor, target, dist).",
+						".git, .terraform, .terragrunt-cache, .venv, .aws-sam, node_modules, vendor, target, dist).",
 				},
 			},
 		},

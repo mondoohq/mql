@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package connection
@@ -66,7 +66,7 @@ func (f DiscoveryFilters) HasFilters() bool {
 
 // IsFilteredOut reports whether a resource carrying these labels is dropped.
 // An include filter keeps a resource matching any of its selectors, so a
-// resource without labels, such as a security group or a DBaaS service,
+// resource without labels, such as a DBaaS service,
 // cannot satisfy one. An exclude match drops the resource regardless.
 func (f DiscoveryFilters) IsFilteredOut(labels map[string]string) bool {
 	if len(f.Labels) > 0 && !matchesAny(labels, f.Labels) {

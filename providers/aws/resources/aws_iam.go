@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -6,7 +6,9 @@ package resources
 import (
 	"bytes"
 	"context"
+	"encoding/xml"
 	"fmt"
+	"io"
 	"strconv"
 	"strings"
 	"sync"
@@ -22,6 +24,7 @@ import (
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers-sdk/v1/util/convert"
+	"go.mondoo.com/mql/providers-sdk/v1/util/sshutil"
 	"go.mondoo.com/mql/providers/aws/connection"
 	"go.mondoo.com/mql/providers/aws/resources/awsiam"
 	"go.mondoo.com/mql/types"
@@ -661,9 +664,9 @@ func (a *mqlAwsIamUser) permissionsBoundary() (*mqlAwsIamPolicy, error) {
 
 // fetchMfaDevices pages ListMFADevices once for the user. Both mfaDevices and
 // assignedMfaDevices answer from it, so querying the deprecated dict alongside
-// its typed replacement costs one call per user rather than two. An
-// access-denied response yields whatever pages were read, matching what the
-// individual accessors did before they shared this fetch.
+// its typed replacement costs one call per user rather than two. A refused
+// call sets mfaDevicesDenied: an empty list would report the user as having no
+// MFA device.
 func (a *mqlAwsIamUser) fetchMfaDevices() ([]iamtypes.MFADevice, error) {
 	if a.mfaDevicesFetched.Load() {
 		return a.mfaDevicesCache, nil
@@ -685,7 +688,12 @@ func (a *mqlAwsIamUser) fetchMfaDevices() ([]iamtypes.MFADevice, error) {
 		devices, err := paginator.NextPage(ctx)
 		if err != nil {
 			if Is400AccessDeniedError(err) {
-				break
+				if plugin.StructuredErrors() {
+					return nil, llx.Forbidden(err, llx.WithPermissions("iam:ListMFADevices"))
+				}
+				a.mfaDevicesDenied = true
+				a.mfaDevicesFetched.Store(true)
+				return nil, nil
 			}
 			return nil, err
 		}
@@ -702,6 +710,10 @@ func (a *mqlAwsIamUser) mfaDevices() ([]any, error) {
 	if err != nil {
 		return nil, err
 	}
+	if a.mfaDevicesDenied {
+		a.MfaDevices.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
 	if len(devices) == 0 {
 		return []any{}, nil
 	}
@@ -712,6 +724,10 @@ func (a *mqlAwsIamUser) assignedMfaDevices() ([]any, error) {
 	devices, err := a.fetchMfaDevices()
 	if err != nil {
 		return nil, err
+	}
+	if a.mfaDevicesDenied {
+		a.AssignedMfaDevices.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
 	}
 	res := []any{}
 	for i := range devices {
@@ -736,18 +752,15 @@ func (a *mqlAwsIam) virtualMfaDevices() ([]any, error) {
 	svc := conn.Iam("")
 	ctx := context.Background()
 
-	devicesResp, err := svc.ListVirtualMFADevices(ctx, &iam.ListVirtualMFADevicesInput{})
+	devices, err := listVirtualMfaDevices(ctx, svc)
 	if err != nil {
 		log.Error().Err(err).Msg("cannot gather virtual mfa devices info")
 		a.VirtualMfaDevices = plugin.TValue[[]any]{Error: err, State: plugin.StateIsSet}
 		return nil, nil
 	}
 
-	// note: adding pagination to this call results in Throttling: Rate exceeded error
 	res := []any{}
-	for i := range devicesResp.VirtualMFADevices {
-		device := devicesResp.VirtualMFADevices[i]
-
+	for _, device := range devices {
 		mqlAwsIamMfaDevice, err := CreateResource(a.MqlRuntime, ResourceAwsIamVirtualmfadevice, virtualMfaDeviceArgs(device))
 		if err != nil {
 			return nil, err
@@ -761,6 +774,24 @@ func (a *mqlAwsIam) virtualMfaDevices() ([]any, error) {
 	}
 
 	return res, nil
+}
+
+// listVirtualMfaDevices reads all virtual MFA devices of the account. IAM
+// throttles this call early, so it asks for the largest page IAM offers (the
+// default is 100): most accounts need a single request.
+func listVirtualMfaDevices(ctx context.Context, client iam.ListVirtualMFADevicesAPIClient) ([]iamtypes.VirtualMFADevice, error) {
+	var devices []iamtypes.VirtualMFADevice
+	paginator := iam.NewListVirtualMFADevicesPaginator(client, &iam.ListVirtualMFADevicesInput{
+		MaxItems: new(int32(1000)),
+	})
+	for paginator.HasMorePages() {
+		page, err := paginator.NextPage(ctx)
+		if err != nil {
+			return nil, err
+		}
+		devices = append(devices, page.VirtualMFADevices...)
+	}
+	return devices, nil
 }
 
 // virtualMfaDeviceArgs builds the resource fields for one listed virtual MFA
@@ -1344,6 +1375,7 @@ type mqlAwsIamUserInternal struct {
 
 	mfaDevicesFetched atomic.Bool
 	mfaDevicesCache   []iamtypes.MFADevice
+	mfaDevicesDenied  bool // written before mfaDevicesFetched is set
 	mfaDevicesLock    sync.Mutex
 
 	permissionsBoundaryArn    string
@@ -1594,6 +1626,131 @@ func (a *mqlAwsIamUserServiceSpecificCredential) id() (string, error) {
 
 func (a *mqlAwsIamUserSshPublicKey) id() (string, error) {
 	return a.Id.Data, nil
+}
+
+type mqlAwsIamUserSshPublicKeyInternal struct {
+	detailFetched atomic.Bool
+	detailLock    sync.Mutex
+	// detail is nil when the key no longer exists.
+	detail    *sshPublicKeyDetail
+	detailErr error
+}
+
+// sshPublicKeyDetail holds what GetSSHPublicKey returns for one key, with the
+// algorithm and size parsed from the key body.
+type sshPublicKeyDetail struct {
+	publicKey   string
+	fingerprint string
+	algorithm   string
+	bits        int64
+}
+
+// newSSHPublicKeyDetail reads a GetSSHPublicKey answer requested with the SSH
+// encoding. It returns nil when the answer carries no key body.
+func newSSHPublicKeyDetail(key *iamtypes.SSHPublicKey) *sshPublicKeyDetail {
+	if key == nil || key.SSHPublicKeyBody == nil {
+		return nil
+	}
+	body := strings.TrimSpace(*key.SSHPublicKeyBody)
+	algorithm, bits := sshutil.ParsePublicKey(body)
+	fingerprint := ""
+	if key.Fingerprint != nil {
+		fingerprint = *key.Fingerprint
+	}
+	return &sshPublicKeyDetail{
+		publicKey:   body,
+		fingerprint: fingerprint,
+		algorithm:   algorithm,
+		bits:        bits,
+	}
+}
+
+// fetchDetail reads the key body once and shares it between publicKey,
+// fingerprint, algorithm and bits.
+func (a *mqlAwsIamUserSshPublicKey) fetchDetail() (*sshPublicKeyDetail, error) {
+	if a.detailFetched.Load() {
+		return a.detail, a.detailErr
+	}
+	a.detailLock.Lock()
+	defer a.detailLock.Unlock()
+	if a.detailFetched.Load() {
+		return a.detail, a.detailErr
+	}
+
+	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
+	svc := conn.Iam("")
+	username := a.Username.Data
+	keyID := a.Id.Data
+	resp, err := svc.GetSSHPublicKey(context.Background(), &iam.GetSSHPublicKeyInput{
+		UserName:       &username,
+		SSHPublicKeyId: &keyID,
+		Encoding:       iamtypes.EncodingTypeSsh,
+	})
+	if err != nil {
+		var notFoundErr *iamtypes.NoSuchEntityException
+		if errors.As(err, &notFoundErr) {
+			// The key was deleted after it was listed.
+			a.detailFetched.Store(true)
+			return nil, nil
+		}
+		if Is400AccessDeniedError(err) {
+			a.detailErr = llx.Forbidden(err, llx.WithPermissions("iam:GetSSHPublicKey"))
+			a.detailFetched.Store(true)
+			return nil, a.detailErr
+		}
+		return nil, err
+	}
+	a.detail = newSSHPublicKeyDetail(resp.SSHPublicKey)
+	a.detailFetched.Store(true)
+	return a.detail, nil
+}
+
+func (a *mqlAwsIamUserSshPublicKey) publicKey() (string, error) {
+	detail, err := a.fetchDetail()
+	if err != nil {
+		return "", err
+	}
+	if detail == nil {
+		a.PublicKey.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return detail.publicKey, nil
+}
+
+func (a *mqlAwsIamUserSshPublicKey) fingerprint() (string, error) {
+	detail, err := a.fetchDetail()
+	if err != nil {
+		return "", err
+	}
+	if detail == nil {
+		a.Fingerprint.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return detail.fingerprint, nil
+}
+
+func (a *mqlAwsIamUserSshPublicKey) algorithm() (string, error) {
+	detail, err := a.fetchDetail()
+	if err != nil {
+		return "", err
+	}
+	if detail == nil {
+		a.Algorithm.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return detail.algorithm, nil
+}
+
+func (a *mqlAwsIamUserSshPublicKey) bits() (int64, error) {
+	detail, err := a.fetchDetail()
+	if err != nil {
+		return 0, err
+	}
+	if detail == nil {
+		a.Bits.State = plugin.StateIsSet | plugin.StateIsNull
+		return 0, nil
+	}
+	return detail.bits, nil
 }
 
 func (a *mqlAwsIamUser) policies() ([]any, error) {
@@ -2685,6 +2842,9 @@ func (a *mqlAwsIamUser) loginProfile() (*mqlAwsIamLoginProfile, error) {
 		}
 	}
 	if err != nil {
+		if plugin.StructuredErrors() && Is400AccessDeniedError(err) {
+			return nil, llx.Forbidden(err, llx.WithPermissions("iam:GetLoginProfile"))
+		}
 		return nil, err
 	}
 
@@ -2955,6 +3115,106 @@ func (a *mqlAwsIamSamlProvider) keyHashes() (map[string]any, error) {
 		return nil, err
 	}
 	return samlKeyHashesToMap(details.SAMLKeyHashes), nil
+}
+
+func (a *mqlAwsIamSamlProvider) signingCertificates() ([]any, error) {
+	details, err := a.fetchSamlProviderDetails()
+	if err != nil {
+		return nil, err
+	}
+	certs, err := samlSigningCertificateData(convert.ToValue(details.SAMLMetadataDocument))
+	if err != nil {
+		return nil, llx.MalformedData(err)
+	}
+	res := []any{}
+	for _, c := range certs {
+		parsed, err := encodedCertificates(a.MqlRuntime, c)
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, parsed...)
+	}
+	return res, nil
+}
+
+func (a *mqlAwsIamSamlProvider) assertionEncryptionMode() (string, error) {
+	details, err := a.fetchSamlProviderDetails()
+	if err != nil {
+		return "", err
+	}
+	if details.AssertionEncryptionMode == "" {
+		a.AssertionEncryptionMode.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return string(details.AssertionEncryptionMode), nil
+}
+
+// samlSigningCertificateData returns the base64 DER certificates of the
+// signing key descriptors of the IdP in a SAML metadata document: key
+// descriptors inside an IDPSSODescriptor whose use is signing or unset (SAML
+// metadata says a descriptor without a use applies to both signing and
+// encryption). Each certificate is listed once, in document order.
+func samlSigningCertificateData(doc string) ([]string, error) {
+	res := []string{}
+	if strings.TrimSpace(doc) == "" {
+		return res, nil
+	}
+	seen := map[string]bool{}
+	dec := xml.NewDecoder(strings.NewReader(doc))
+	inIdp := 0
+	inSigningKey := false
+	var cert *strings.Builder
+	for {
+		tok, err := dec.Token()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return nil, fmt.Errorf("SAML metadata document does not parse: %w", err)
+		}
+		switch t := tok.(type) {
+		case xml.StartElement:
+			switch t.Name.Local {
+			case "IDPSSODescriptor":
+				inIdp++
+			case "KeyDescriptor":
+				if inIdp > 0 {
+					use := ""
+					for _, attr := range t.Attr {
+						if attr.Name.Local == "use" {
+							use = attr.Value
+						}
+					}
+					inSigningKey = use == "" || use == "signing"
+				}
+			case "X509Certificate":
+				if inSigningKey {
+					cert = &strings.Builder{}
+				}
+			}
+		case xml.CharData:
+			if cert != nil {
+				cert.Write(t)
+			}
+		case xml.EndElement:
+			switch t.Name.Local {
+			case "IDPSSODescriptor":
+				inIdp--
+			case "KeyDescriptor":
+				inSigningKey = false
+			case "X509Certificate":
+				if cert != nil {
+					data := strings.Join(strings.Fields(cert.String()), "")
+					if data != "" && !seen[data] {
+						seen[data] = true
+						res = append(res, data)
+					}
+					cert = nil
+				}
+			}
+		}
+	}
+	return res, nil
 }
 
 // samlKeyHashesToMap groups the SAML provider's key hashes by issuer URL.

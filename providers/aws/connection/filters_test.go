@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package connection
@@ -403,7 +403,6 @@ func TestDiscoveryFiltersFromOpts(t *testing.T) {
 			"s3:exclude:bucket-names": "bucket3,bucket4",
 			// EcsDiscoveryFilters
 			"ecs:only-running-containers": "true",
-			"ecs:discover-images":         "T",
 			"ecs:discover-instances":      "false",
 			// Account-level filters
 			"propagate-account-tags": "true",
@@ -429,7 +428,6 @@ func TestDiscoveryFiltersFromOpts(t *testing.T) {
 			},
 			Ecs: EcsDiscoveryFilters{
 				OnlyRunningContainers: true,
-				DiscoverImages:        true,
 				DiscoverInstances:     false,
 			},
 			Ecr: EcrDiscoveryFilters{

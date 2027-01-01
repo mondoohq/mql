@@ -20,6 +20,13 @@ Arguments:
 - `--org-id` - the JumpCloud organization id. Required only for multi-tenant
   (MSP) API keys. Can also be supplied through the `JUMPCLOUD_ORG_ID`
   environment variable.
+- `--region` - the JumpCloud region of the organization, `us` (default) or
+  `eu`. Organizations in the EU region are served from
+  `https://console.eu.jumpcloud.com/api`. Can also be supplied through the
+  `JUMPCLOUD_REGION` environment variable.
+- `--api-url` - overrides the API base URL and takes precedence over
+  `--region`. Can also be supplied through the `JUMPCLOUD_API_URL` environment
+  variable.
 
 > You can generate an API key from the JumpCloud Admin Portal under your
 > account profile ("API Settings"). The key inherits the privileges of the
@@ -29,6 +36,7 @@ Arguments:
 ```shell
 mql shell jumpcloud --api-key API_KEY
 mql shell jumpcloud --api-key API_KEY --org-id ORG_ID
+mql shell jumpcloud --api-key API_KEY --region eu
 ```
 
 ## Usage

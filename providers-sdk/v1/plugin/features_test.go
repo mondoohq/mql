@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package plugin
@@ -67,11 +67,11 @@ func TestGRPCServerReadsFeaturesOnConnect(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			resetStructuredErrors(t)
 
-			// Without a broker the callback dial panics and the request fails.
+			// Without a broker the callback dial fails and so does the request.
 			// The features must already have been read by then: a provider's
 			// own Connect runs after the dial and may consult the flag.
 			err := connect(&GRPCServer{}, &ConnectReq{Features: withStructuredErrors})
-			require.Error(t, err)
+			require.ErrorIs(t, err, errNoCallbackBroker)
 			assert.True(t, StructuredErrors())
 		})
 	}

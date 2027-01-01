@@ -5,6 +5,6 @@
   "result": {
     "hold": false,
     "hold_after": "",
-    "include_subdomains": "false"
+    "include_subdomains": false
   }
 }

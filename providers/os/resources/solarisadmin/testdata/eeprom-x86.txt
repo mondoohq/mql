@@ -1,0 +1,14 @@
+keyboard-layout=Unknown
+ata-dma-enabled=1
+atapi-cd-dma-enabled=1
+ttyb-rts-dtr-off=false
+ttyb-ignore-cd=true
+ttya-rts-dtr-off=false
+ttya-ignore-cd=true
+ttyb-mode=9600,8,n,1,-
+ttya-mode=9600,8,n,1,-
+lba-access-ok=1
+console=ttya
+security-mode=command
+mql-test=
+security-password=Sekr3tValue

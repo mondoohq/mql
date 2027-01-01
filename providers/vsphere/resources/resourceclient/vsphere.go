@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resourceclient
@@ -69,21 +69,13 @@ func (c *Client) ListLicenses() ([]types.LicenseManagerLicenseInfo, error) {
 	return res, nil
 }
 
+// ListDatacenters returns every datacenter of the inventory, including those
+// inside folders.
 func (c *Client) ListDatacenters() ([]*object.Datacenter, error) {
 	finder := find.NewFinder(c.Client.Client, true)
-	l, err := finder.ManagedObjectListChildren(context.Background(), "/")
-	if err != nil {
+	dcs, err := finder.DatacenterList(context.Background(), "*")
+	if err != nil && !IsNotFound(err) {
 		return nil, err
-	}
-	var dcs []*object.Datacenter
-	for _, item := range l {
-		if item.Object.Reference().Type == "Datacenter" {
-			dc, err := getDatacenter(c.Client, item.Path)
-			if err != nil {
-				return nil, err
-			}
-			dcs = append(dcs, dc)
-		}
 	}
 	return dcs, nil
 }

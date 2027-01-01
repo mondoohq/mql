@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -190,16 +190,75 @@ type K8sObject interface {
 	GetName() *plugin.TValue[string]
 }
 
-func objId(o runtime.Object, meta metav1.Object) (string, error) {
+// objectIDSuffixer is implemented by connections that read objects from
+// manifest files, where several objects can share a kind, namespace and name.
+type objectIDSuffixer interface {
+	ObjectIDSuffix(obj any) string
+}
+
+// manifestIDSuffix returns what tells obj apart from another object of the
+// manifest with the same kind, namespace and name. It is "" for an object
+// declared once and for every object of a cluster.
+func manifestIDSuffix(rt *plugin.Runtime, obj any) string {
+	if rt == nil {
+		return ""
+	}
+	if c, ok := rt.Connection.(objectIDSuffixer); ok {
+		return c.ObjectIDSuffix(obj)
+	}
+	return ""
+}
+
+// idSuffix returns the manifestIDSuffix that the id of an object, or of a
+// resource derived from one, ends in. No Kubernetes name in front of it holds
+// one of its two separators.
+func idSuffix(id string) string {
+	if i := strings.IndexAny(id, "@#"); i >= 0 {
+		return id[i:]
+	}
+	return ""
+}
+
+// derivedFrom returns the item that the resource with the id derivedID was
+// derived from. items are the objects with the namespace and name of that
+// resource's source: one in a cluster, possibly several in a manifest folder.
+// It returns the first item when none has the suffix of derivedID, and false
+// when there are no items.
+func derivedFrom[T plugin.Resource](derivedID string, items []T) (T, bool) {
+	if len(items) == 0 {
+		var none T
+		return none, false
+	}
+	suffix := idSuffix(derivedID)
+	for _, item := range items {
+		if idSuffix(item.MqlID()) == suffix {
+			return item, true
+		}
+	}
+	return items[0], true
+}
+
+// itemsNamed returns the items of a list for which match reports true.
+func itemsNamed[T plugin.Resource](items []any, match func(T) bool) []T {
+	var out []T
+	for _, item := range items {
+		if r, ok := item.(T); ok && match(r) {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+func objId(rt *plugin.Runtime, o runtime.Object, meta metav1.Object) (string, error) {
 	kind := o.GetObjectKind().GroupVersionKind().Kind
 	name := meta.GetName()
 	namespace := meta.GetNamespace()
 
-	return objIdFromFields(kind, namespace, name), nil
+	return objIdFromFields(kind, namespace, name) + manifestIDSuffix(rt, o), nil
 }
 
-func objIdFromK8sObj(o metav1.Object, objT metav1.Type) string {
-	return objIdFromFields(objT.GetKind(), o.GetNamespace(), o.GetName())
+func objIdFromK8sObj(rt *plugin.Runtime, o metav1.Object, objT metav1.Type) string {
+	return objIdFromFields(objT.GetKind(), o.GetNamespace(), o.GetName()) + manifestIDSuffix(rt, o)
 }
 
 func objIdFromFields(kind, namespace, name string) string {
@@ -243,12 +302,6 @@ func initNamespacedResource[T K8sNamespacedObject](
 		nameRaw, namespaceRaw = obj.name, obj.namespace
 		what = fmt.Sprintf("in namespace %q with name %q", namespaceRaw, nameRaw)
 	}
-	if matchFn == nil {
-		matchFn = func(nsR T) bool {
-			return nsR.GetName().Data == nameRaw && nsR.GetNamespace().Data == namespaceRaw
-		}
-	}
-
 	obj, err := CreateResource(runtime, "k8s", nil)
 	if err != nil {
 		return args, nil, err
@@ -258,6 +311,21 @@ func initNamespacedResource[T K8sNamespacedObject](
 	nsResources := r(k8s)
 	if nsResources.Error != nil {
 		return args, nil, nsResources.Error
+	}
+
+	// A lookup by name reads the list's index instead of scanning it.
+	if matchFn == nil {
+		idx := k8s.objectIndex(nsResources, func(r plugin.Resource) (string, bool) {
+			o, ok := r.(T)
+			if !ok {
+				return "", false
+			}
+			return namespacedKey(o.GetNamespace().Data, o.GetName().Data), true
+		})
+		if found, ok := idx[namespacedKey(namespaceRaw, nameRaw)]; ok {
+			return args, found, nil
+		}
+		return args, nil, fmt.Errorf("%s %s %w", resource, what, ErrResourceNotFound)
 	}
 
 	for i := range nsResources.Data {
@@ -270,6 +338,11 @@ func initNamespacedResource[T K8sNamespacedObject](
 	// The message ends in "not found" and wraps ErrResourceNotFound, which
 	// callers match with errors.Is.
 	return args, nil, fmt.Errorf("%s %s %w", resource, what, ErrResourceNotFound)
+}
+
+// namespacedKey identifies a namespaced object by namespace and name.
+func namespacedKey(namespace, name string) string {
+	return namespace + "/" + name
 }
 
 func initResource[T K8sObject](
@@ -304,12 +377,6 @@ func initResource[T K8sObject](
 		nameRaw = obj.name
 		what = fmt.Sprintf("with name %q", nameRaw)
 	}
-	if matchFn == nil {
-		matchFn = func(entry T) bool {
-			return entry.GetName().Data == nameRaw
-		}
-	}
-
 	obj, err := CreateResource(runtime, "k8s", nil)
 	if err != nil {
 		return args, nil, err
@@ -319,6 +386,21 @@ func initResource[T K8sObject](
 	k8sResources := r(k8s)
 	if k8sResources.Error != nil {
 		return nil, nil, k8sResources.Error
+	}
+
+	// A lookup by name reads the list's index instead of scanning it.
+	if matchFn == nil {
+		idx := k8s.objectIndex(k8sResources, func(r plugin.Resource) (string, bool) {
+			o, ok := r.(T)
+			if !ok {
+				return "", false
+			}
+			return o.GetName().Data, true
+		})
+		if found, ok := idx[nameRaw]; ok {
+			return nil, found, nil
+		}
+		return nil, nil, fmt.Errorf("%s %s %w", resource, what, ErrResourceNotFound)
 	}
 
 	for i := range k8sResources.Data {
@@ -438,7 +520,7 @@ func k8sOwnerReferences(runtime *plugin.Runtime, obj any) ([]any, error) {
 		if t, err := meta.TypeAccessor(obj); err == nil {
 			kind = strings.ToLower(t.GetKind())
 		}
-		parentKey = kind + ":" + m.GetNamespace() + "/" + m.GetName()
+		parentKey = kind + ":" + m.GetNamespace() + "/" + m.GetName() + manifestIDSuffix(runtime, obj)
 	}
 	refs := m.GetOwnerReferences()
 	out := make([]any, 0, len(refs))

@@ -1,0 +1,59 @@
+{
+  "connectors": [
+    {
+      "name": "ldap",
+      "flags": [
+        {
+          "long": "ask-pass",
+          "type": "Bool",
+          "default": "false"
+        },
+        {
+          "long": "base-dn",
+          "type": "String"
+        },
+        {
+          "long": "bind-dn",
+          "type": "String"
+        },
+        {
+          "long": "ca-cert",
+          "type": "String"
+        },
+        {
+          "long": "host",
+          "type": "String"
+        },
+        {
+          "long": "insecure",
+          "short": "k",
+          "type": "Bool",
+          "default": "false"
+        },
+        {
+          "long": "ldaps",
+          "type": "Bool",
+          "default": "false"
+        },
+        {
+          "long": "password",
+          "short": "p",
+          "type": "String",
+          "options": [
+            "Password"
+          ]
+        },
+        {
+          "long": "port",
+          "type": "Int",
+          "default": "0"
+        },
+        {
+          "long": "starttls",
+          "type": "Bool",
+          "default": "false"
+        }
+      ]
+    }
+  ]
+}

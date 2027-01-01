@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -51,6 +51,44 @@ func TestSshArgsHardened(t *testing.T) {
 	assert.Equal(t, true, args["alwaysAllowPasswordLogin"].Value)
 	assert.Equal(t, "both", args["forwardingEnabled"].Value)
 	assert.Equal(t, []any{"chacha20-poly1305", "aes256-gcm", "aes128-ctr"}, args["ciphers"].Value)
+	// host-key-size applies only to RSA keys; an ed25519 key is 256 bits
+	assert.Equal(t, int64(256), args["hostKeySize"].Value)
+}
+
+func TestSshArgsLive(t *testing.T) {
+	// Measured: RouterOS 7.23.2 CHR default (testdata/live/ip-ssh.json)
+	args := sshArgs(liveRows(t, "ip-ssh.json")[0])
+
+	assert.Equal(t, "rsa", args["hostKeyType"].Value)
+	assert.Equal(t, int64(2048), args["hostKeySize"].Value)
+	assert.Equal(t, []any{"auto"}, args["ciphers"].Value)
+	assert.Equal(t, "none", args["publickeyAuthenticationOptions"].Value)
+}
+
+func TestSshArgsPublickeyAuthenticationOptions(t *testing.T) {
+	// Measured: RouterOS CHR 7.25.3 arm64, 2026-12-09, after
+	// `/ip/ssh/set publickey-authentication-options=...` with each value
+	for _, v := range []string{"touch-required", "verify-required"} {
+		args := sshArgs(map[string]string{"publickey-authentication-options": v})
+		assert.Equal(t, v, args["publickeyAuthenticationOptions"].Value)
+	}
+}
+
+func TestSshHostKeySize(t *testing.T) {
+	// Synthetic: the host-key-type values in the RouterOS ip/ssh reference,
+	// each paired with the RSA-only host-key-size the device still reports
+	for keyType, want := range map[string]any{
+		"rsa":       int64(4096),
+		"":          int64(4096),
+		"ed25519":   int64(256),
+		"secp256r1": int64(256),
+		"secp384r1": int64(384),
+		"secp521r1": int64(521),
+		"unknown":   nil,
+	} {
+		row := map[string]string{"host-key-size": "4096", "host-key-type": keyType}
+		assert.Equal(t, want, sshHostKeySize(row).Value, "host-key-type %q", keyType)
+	}
 }
 
 func TestSshArgsAbsentMenu(t *testing.T) {
@@ -62,6 +100,8 @@ func TestSshArgsAbsentMenu(t *testing.T) {
 	assert.Nil(t, args["alwaysAllowPasswordLogin"].Value)
 	assert.Nil(t, args["hostKeySize"].Value)
 	assert.Nil(t, args["ciphers"].Value)
+	// a release without the setting must not read as "none"
+	assert.Nil(t, args["publickeyAuthenticationOptions"].Value)
 	assert.Equal(t, "", args["hostKeyType"].Value)
 }
 

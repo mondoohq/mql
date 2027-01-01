@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package connection
@@ -80,6 +80,40 @@ func (c *cliConfig) contextToken(name string) (string, error) {
 		return c.Contexts[i].Token, nil
 	}
 	return "", fmt.Errorf("hcloud context %q not found", name)
+}
+
+// contextNameForToken returns the name of the first context that holds token,
+// or "" when none does.
+func (c *cliConfig) contextNameForToken(token string) string {
+	if token == "" {
+		return ""
+	}
+	for i := range c.Contexts {
+		if c.Contexts[i].Token == token {
+			return c.Contexts[i].Name
+		}
+	}
+	return ""
+}
+
+// contextNameForToken looks up the hcloud CLI context that holds token, so a
+// token passed with --token or HCLOUD_TOKEN still gets the context's name. A
+// config file that is missing or can't be read gives "": the name is only a
+// label, and the token was already resolved.
+func contextNameForToken(token string) string {
+	path := cliConfigPath()
+	if path == "" {
+		return ""
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return ""
+	}
+	cfg, err := parseCLIConfig(data)
+	if err != nil {
+		return ""
+	}
+	return cfg.contextNameForToken(token)
 }
 
 // tokenFromCLIContext reads the token of an hcloud CLI context. name selects

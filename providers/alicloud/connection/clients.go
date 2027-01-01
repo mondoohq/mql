@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package connection
@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 
 	actiontrailclient "github.com/alibabacloud-go/actiontrail-20200706/v3/client"
 	aiworkspaceclient "github.com/alibabacloud-go/aiworkspace-20210204/v6/client"
@@ -39,7 +40,7 @@ import (
 	ramclient "github.com/alibabacloud-go/ram-20150501/v2/client"
 	rdsclient "github.com/alibabacloud-go/rds-20140815/v17/client"
 	rmclient "github.com/alibabacloud-go/resourcemanager-20200331/v3/client"
-	sasclient "github.com/alibabacloud-go/sas-20181203/v11/client"
+	sasclient "github.com/alibabacloud-go/sas-20181203/v12/client"
 	slbclient "github.com/alibabacloud-go/slb-20140515/v4/client"
 	slsclient "github.com/alibabacloud-go/sls-20201230/v6/client"
 	stsclient "github.com/alibabacloud-go/sts-20150401/v2/client"
@@ -51,13 +52,30 @@ import (
 	credential "github.com/aliyun/credentials-go/credentials"
 )
 
+// sharedEndpointRegions lists the regions in which a service has no
+// <service>.<region>.aliyuncs.com host name. It answers for them on
+// <service>.aliyuncs.com, which the SDK's own endpoint map names too. A region
+// that is missing here looks like one without the service, because its host name
+// does not resolve. Checked against public DNS in December 2026.
+var sharedEndpointRegions = map[string][]string{
+	"ess": {
+		"cn-hangzhou", "cn-shanghai", "cn-qingdao", "cn-beijing", "cn-shenzhen", "cn-nanjing",
+		"cn-shenzhen-finance-1", "cn-hangzhou-finance",
+	},
+	"mongodb":   {"cn-hangzhou", "cn-hangzhou-finance"},
+	"polardb":   {"cn-hangzhou", "cn-wulanchabu", "cn-heyuan", "cn-beijing-finance-1", "cn-hangzhou-finance"},
+	"r-kvstore": {"cn-hangzhou"},
+}
+
 // endpoint builds the public Alibaba Cloud service endpoint for a region. A few
 // services do not follow the usual <service>.<region>.aliyuncs.com layout: RAM,
 // IMS, ActionTrail, Resource Management, and Cloud Enterprise Network (cbn) are
 // global (region-less), Cloud Config is a center service reached through
 // cn-shanghai, Certificate Management Service answers its China center on the
 // bare cas host, and Log Service (SLS) puts the region ahead of a fixed log
-// host. PAI Elastic Algorithm Service (eas) answers on pai-eas.<region>.
+// host. PAI Elastic Algorithm Service (eas) answers on pai-eas.<region>. Auto
+// Scaling, MongoDB, PolarDB, and Redis have no regional host in some regions, see
+// sharedEndpointRegions.
 func endpoint(service, region string) string {
 	switch service {
 	case "ram", "ims", "actiontrail", "resourcemanager", "cbn":
@@ -74,6 +92,9 @@ func endpoint(service, region string) string {
 		return region + ".log.aliyuncs.com"
 	case "eas":
 		return "pai-eas." + region + ".aliyuncs.com"
+	}
+	if slices.Contains(sharedEndpointRegions[service], region) {
+		return service + ".aliyuncs.com"
 	}
 	return fmt.Sprintf("%s.%s.aliyuncs.com", service, region)
 }

@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -201,6 +201,7 @@ var servicePrincipalFields = []string{
 	// sources termsOfServiceUrl; omitting it leaves that field unset, not null
 	"info",
 	"preferredSingleSignOnMode",
+	"preferredTokenSigningKeyThumbprint",
 	"notificationEmailAddresses",
 	"verifiedPublisher",
 	"appRoles",
@@ -219,6 +220,12 @@ type mqlMicrosoftServiceprincipalInternal struct {
 	// certKeys holds the certificate data of the key credentials, read on
 	// first use and shared by all of them
 	certKeys *keyCredentialKeys
+	// isAgentPrincipal is set when Graph listed the service principal as an
+	// agent identity or agent identity blueprint principal
+	isAgentPrincipal bool
+	// ids of the agent identities in the list this service principal was
+	// first created from; their agent fields are fetched together
+	agentPeerIDs []string
 }
 
 func (m *mqlMicrosoftServiceprincipal) id() (string, error) {
@@ -323,7 +330,7 @@ func fetchServicePrincipals(runtime *plugin.Runtime, conn *connection.Ms365Conne
 	if err != nil {
 		return nil, transformError(err)
 	}
-	sps, err := iterate[*models.ServicePrincipal](ctx, resp, graphClient.GetAdapter(), serviceprincipals.CreateDeltaGetResponseFromDiscriminatorValue)
+	sps, err := iterate[models.ServicePrincipalable](ctx, resp, graphClient.GetAdapter(), serviceprincipals.CreateDeltaGetResponseFromDiscriminatorValue)
 	if err != nil {
 		return nil, transformError(err)
 	}
@@ -331,9 +338,13 @@ func fetchServicePrincipals(runtime *plugin.Runtime, conn *connection.Ms365Conne
 	// as assignments, so enterprise applications batch among themselves
 	// instead of pulling in every service principal in the tenant
 	peerIDs := make([]string, 0, len(sps))
+	var agentPeerIDs []string
 	for _, sp := range sps {
 		if id := sp.GetId(); id != nil {
 			peerIDs = append(peerIDs, *id)
+			if isAgentIdentityPrincipal(sp) {
+				agentPeerIDs = append(agentPeerIDs, *id)
+			}
 		}
 	}
 
@@ -346,6 +357,7 @@ func fetchServicePrincipals(runtime *plugin.Runtime, conn *connection.Ms365Conne
 		}
 		if mqlResource.batchPeerIDs == nil {
 			mqlResource.batchPeerIDs = peerIDs
+			mqlResource.agentPeerIDs = agentPeerIDs
 		}
 
 		// also fill up the index
@@ -399,35 +411,37 @@ func newMqlMicrosoftServicePrincipal(runtime *plugin.Runtime, sp models.ServiceP
 	}
 
 	args := map[string]*llx.RawData{
-		"id":                         llx.StringDataPtr(sp.GetId()),
-		"type":                       llx.StringDataPtr(sp.GetServicePrincipalType()),
-		"name":                       llx.StringDataPtr(sp.GetDisplayName()),
-		"appId":                      llx.StringDataPtr(sp.GetAppId()),
-		"appOwnerOrganizationId":     llx.StringData(appVerifiedOrganizationID),
-		"description":                llx.StringDataPtr(sp.GetDescription()),
-		"tags":                       llx.ArrayData(convert.SliceAnyToInterface(sp.GetTags()), types.String),
-		"enabled":                    llx.BoolDataPtr(sp.GetAccountEnabled()),
-		"homepageUrl":                llx.StringDataPtr(sp.GetHomepage()),
-		"replyUrls":                  llx.ArrayData(convert.SliceAnyToInterface(sp.GetReplyUrls()), types.String),
-		"assignmentRequired":         llx.BoolDataPtr(sp.GetAppRoleAssignmentRequired()),
-		"visibleToUsers":             llx.BoolData(!hideApp),
-		"notes":                      llx.StringDataPtr(sp.GetNotes()),
-		"applicationTemplateId":      llx.StringDataPtr(sp.GetApplicationTemplateId()),
-		"loginUrl":                   llx.StringDataPtr(sp.GetLoginUrl()),
-		"logoutUrl":                  llx.StringDataPtr(sp.GetLogoutUrl()),
-		"servicePrincipalNames":      llx.ArrayData(convert.SliceAnyToInterface(sp.GetServicePrincipalNames()), types.String),
-		"signInAudience":             llx.StringDataPtr(sp.GetSignInAudience()),
-		"preferredSingleSignOnMode":  llx.StringDataPtr(sp.GetPreferredSingleSignOnMode()),
-		"notificationEmailAddresses": llx.ArrayData(convert.SliceAnyToInterface(sp.GetNotificationEmailAddresses()), types.String),
-		"appRoleAssignmentRequired":  llx.BoolDataPtr(sp.GetAppRoleAssignmentRequired()),
-		"verifiedPublisher":          llx.DictData(verifiedPublisher),
-		"appRoles":                   llx.ArrayData(mqlAppRoleList, types.Resource("microsoft.application.role")),
-		"alternativeNames":           llx.ArrayData(convert.SliceAnyToInterface(sp.GetAlternativeNames()), types.String),
-		"appDescription":             llx.StringDataPtr(sp.GetAppDescription()),
-		"disabledByMicrosoftStatus":  llx.StringDataPtr(sp.GetDisabledByMicrosoftStatus()),
-		"keyCredentials":             llx.ArrayData(certificates, types.Resource("microsoft.keyCredential")),
-		"passwordCredentials":        llx.ArrayData(secrets, types.Resource("microsoft.passwordCredential")),
-		"oauth2PermissionScopes":     llx.ArrayData(oauth2PermissionScopes, types.Dict),
+		"id":                                 llx.StringDataPtr(sp.GetId()),
+		"type":                               llx.StringDataPtr(sp.GetServicePrincipalType()),
+		"name":                               llx.StringDataPtr(sp.GetDisplayName()),
+		"appId":                              llx.StringDataPtr(sp.GetAppId()),
+		"appOwnerOrganizationId":             llx.StringData(appVerifiedOrganizationID),
+		"description":                        llx.StringDataPtr(sp.GetDescription()),
+		"tags":                               llx.ArrayData(convert.SliceAnyToInterface(sp.GetTags()), types.String),
+		"enabled":                            llx.BoolDataPtr(sp.GetAccountEnabled()),
+		"homepageUrl":                        llx.StringDataPtr(sp.GetHomepage()),
+		"replyUrls":                          llx.ArrayData(convert.SliceAnyToInterface(sp.GetReplyUrls()), types.String),
+		"assignmentRequired":                 llx.BoolDataPtr(sp.GetAppRoleAssignmentRequired()),
+		"visibleToUsers":                     llx.BoolData(!hideApp),
+		"notes":                              llx.StringDataPtr(sp.GetNotes()),
+		"applicationTemplateId":              llx.StringDataPtr(sp.GetApplicationTemplateId()),
+		"loginUrl":                           llx.StringDataPtr(sp.GetLoginUrl()),
+		"logoutUrl":                          llx.StringDataPtr(sp.GetLogoutUrl()),
+		"servicePrincipalNames":              llx.ArrayData(convert.SliceAnyToInterface(sp.GetServicePrincipalNames()), types.String),
+		"signInAudience":                     llx.StringDataPtr(sp.GetSignInAudience()),
+		"preferredSingleSignOnMode":          llx.StringDataPtr(sp.GetPreferredSingleSignOnMode()),
+		"preferredTokenSigningKeyThumbprint": llx.StringDataPtr(sp.GetPreferredTokenSigningKeyThumbprint()),
+		"notificationEmailAddresses":         llx.ArrayData(convert.SliceAnyToInterface(sp.GetNotificationEmailAddresses()), types.String),
+		"appRoleAssignmentRequired":          llx.BoolDataPtr(sp.GetAppRoleAssignmentRequired()),
+		"verifiedPublisher":                  llx.DictData(verifiedPublisher),
+		"appRoles":                           llx.ArrayData(mqlAppRoleList, types.Resource("microsoft.application.role")),
+		"alternativeNames":                   llx.ArrayData(convert.SliceAnyToInterface(sp.GetAlternativeNames()), types.String),
+		"appDescription":                     llx.StringDataPtr(sp.GetAppDescription()),
+		"disabledByMicrosoftStatus":          llx.StringDataPtr(sp.GetDisabledByMicrosoftStatus()),
+		"keyCredentials":                     llx.ArrayData(certificates, types.Resource("microsoft.keyCredential")),
+		"passwordCredentials":                llx.ArrayData(secrets, types.Resource("microsoft.passwordCredential")),
+		"oauth2PermissionScopes":             llx.ArrayData(oauth2PermissionScopes, types.Dict),
+		"isAgentIdentity":                    llx.BoolData(isAgentIdentity(sp)),
 	}
 	// Set unconditionally. A CreateResource arg map must never omit a declared
 	// field: an omitted key leaves the field UNSET rather than null, and an
@@ -445,11 +459,75 @@ func newMqlMicrosoftServicePrincipal(runtime *plugin.Runtime, sp models.ServiceP
 		return nil, err
 	}
 	res := mqlResource.(*mqlMicrosoftServiceprincipal)
+	if isAgentIdentityPrincipal(sp) {
+		res.isAgentPrincipal = true
+	}
 	if res.certKeys == nil {
 		res.certKeys = servicePrincipalKeyCredentials(runtime, res.Id.Data)
 	}
 	attachKeyCredentialKeys(res.certKeys, certificates)
 	return res, nil
+}
+
+// tokenSigningKey resolves the SAML token signing thumbprint to the key
+// credential that holds the certificate with that thumbprint.
+//
+// The thumbprint is the SHA-1 fingerprint of the certificate, while a key
+// credential's customKeyIdentifier is a different digest, so the two cannot
+// be compared directly: the certificate of each credential is read and its
+// fingerprint compared instead. A signing certificate is registered twice,
+// once for Sign and once for Verify; the Verify entry is the public half and
+// is preferred.
+func (a *mqlMicrosoftServiceprincipal) tokenSigningKey() (*mqlMicrosoftKeyCredential, error) {
+	thumbprint := a.PreferredTokenSigningKeyThumbprint.Data
+	if thumbprint == "" || a.certKeys == nil {
+		a.TokenSigningKey.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	var candidates []*mqlMicrosoftKeyCredential
+	keys := map[string][]byte{}
+	for _, c := range a.KeyCredentials.Data {
+		cred, ok := c.(*mqlMicrosoftKeyCredential)
+		if !ok || cred.Type.Data != keyCredentialTypeX509 {
+			continue
+		}
+		key, err := a.certKeys.key(cred.KeyId.Data)
+		if err != nil {
+			return nil, err
+		}
+		candidates = append(candidates, cred)
+		keys[cred.KeyId.Data] = key
+	}
+	idx := signingKeyIndex(candidates, keys, thumbprint)
+	if idx < 0 {
+		a.TokenSigningKey.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return candidates[idx], nil
+}
+
+// signingKeyIndex returns the index of the credential whose certificate has
+// this SHA-1 thumbprint, preferring a Verify credential over any other, or -1
+// when none matches. keys maps a credential's key ID to its certificate data.
+func signingKeyIndex(creds []*mqlMicrosoftKeyCredential, keys map[string][]byte, thumbprint string) int {
+	match := -1
+	if thumbprint == "" {
+		return match
+	}
+	for i, cred := range creds {
+		// a credential without certificate data has no thumbprint to compare
+		got := certificateSHA1Thumbprint(keys[cred.KeyId.Data])
+		if got == "" || !strings.EqualFold(got, thumbprint) {
+			continue
+		}
+		if strings.EqualFold(cred.Usage.Data, "Verify") {
+			return i
+		}
+		if match < 0 {
+			match = i
+		}
+	}
+	return match
 }
 
 func (a *mqlMicrosoftServiceprincipal) isFirstParty() (bool, error) {
@@ -625,28 +703,25 @@ func (m *mqlMicrosoft) loadServicePrincipalPermissions(ids []string) (map[string
 		return nil, nil, spList.Error
 	}
 
+	// delegated grants come from one tenant-wide listing, grouped by client
+	// (see loadOauthGrants); app role assignments still need a request per
+	// principal, as Graph has no tenant-wide listing of them
+	grants, err := m.loadOauthGrants()
+	if err != nil {
+		return nil, nil, err
+	}
+
 	ctx := context.Background()
 	roleReqs := make([]batchItemRequest, 0, len(ids))
-	oauthReqs := make([]batchItemRequest, 0, len(ids))
 	for _, id := range ids {
 		roleInfo, err := graphClient.ServicePrincipals().ByServicePrincipalId(id).AppRoleAssignments().ToGetRequestInformation(ctx, nil)
 		if err != nil {
 			return nil, nil, transformError(err)
 		}
 		roleReqs = append(roleReqs, batchItemRequest{key: id, reqInfo: roleInfo})
-
-		oauthInfo, err := graphClient.ServicePrincipals().ByServicePrincipalId(id).Oauth2PermissionGrants().ToGetRequestInformation(ctx, nil)
-		if err != nil {
-			return nil, nil, transformError(err)
-		}
-		oauthReqs = append(oauthReqs, batchItemRequest{key: id, reqInfo: oauthInfo})
 	}
 
 	roleRes, err := batchGet[*models.AppRoleAssignmentCollectionResponse](ctx, graphClient.GetAdapter(), roleReqs, models.CreateAppRoleAssignmentCollectionResponseFromDiscriminatorValue)
-	if err != nil {
-		return nil, nil, err
-	}
-	oauthRes, err := batchGet[*models.OAuth2PermissionGrantCollectionResponse](ctx, graphClient.GetAdapter(), oauthReqs, models.CreateOAuth2PermissionGrantCollectionResponseFromDiscriminatorValue)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -659,14 +734,10 @@ func (m *mqlMicrosoft) loadServicePrincipalPermissions(ids []string) (map[string
 			errs[id] = e
 			continue
 		}
-		if e := oauthRes.errs[id]; e != nil {
-			errs[id] = e
-			continue
-		}
 
 		// A $batch sub-response carries only the first page of a collection.
 		// Drain any @odata.nextLink so service principals with many role
-		// assignments or grants are not silently truncated; the PageIterator
+		// assignments are not silently truncated; the PageIterator
 		// makes no additional HTTP calls when the first page is already
 		// complete, which is the common case.
 		var roleAssignments []models.AppRoleAssignmentable
@@ -677,16 +748,7 @@ func (m *mqlMicrosoft) loadServicePrincipalPermissions(ids []string) (map[string
 				continue
 			}
 		}
-		var oauthGrants []models.OAuth2PermissionGrantable
-		if coll := oauthRes.results[id]; coll != nil {
-			oauthGrants, err = iterate[models.OAuth2PermissionGrantable](ctx, coll, adapter, models.CreateOAuth2PermissionGrantCollectionResponseFromDiscriminatorValue)
-			if err != nil {
-				errs[id] = err
-				continue
-			}
-		}
-
-		list, err := m.buildServicePrincipalPermissions(roleAssignments, oauthGrants)
+		list, err := m.buildServicePrincipalPermissions(roleAssignments, grants.byClient[id])
 		if err != nil {
 			errs[id] = err
 			continue

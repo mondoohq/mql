@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package connection
@@ -72,6 +72,21 @@ func TestCLIConfigContextToken(t *testing.T) {
 	// active_context naming a context that was removed from the file
 	_, err = (&cliConfig{ActiveContext: "gone"}).contextToken("")
 	assert.ErrorContains(t, err, `"gone" not found`)
+}
+
+// Synthetic: contexts with made-up tokens.
+func TestCLIConfigContextNameForToken(t *testing.T) {
+	cfg := &cliConfig{
+		Contexts: []cliContext{
+			{Name: "prod", Token: "prod-token"},
+			{Name: "empty", Token: ""},
+			{Name: "prod-copy", Token: "prod-token"},
+		},
+	}
+	assert.Equal(t, "prod", cfg.contextNameForToken("prod-token"))
+	assert.Empty(t, cfg.contextNameForToken("unknown-token"))
+	// An empty token must not match a context whose token is empty.
+	assert.Empty(t, cfg.contextNameForToken(""))
 }
 
 func TestCLIConfigPath(t *testing.T) {

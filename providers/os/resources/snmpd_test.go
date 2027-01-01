@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -39,6 +39,16 @@ func TestSnmpdConfigPath(t *testing.T) {
 		write(t, fs, "/usr/local/etc/snmp/snmpd.conf")
 		write(t, fs, "/usr/local/share/snmp/snmpd.conf")
 		assert.Equal(t, "/usr/local/etc/snmp/snmpd.conf", snmpdConfigPath(fs))
+	})
+
+	// Measured: Solaris 11.4.86, net-snmp 5.9.4 from IPS, 2026-12-05.
+	// `net-snmp-config --snmpconfpath` lists /etc/net-snmp/snmp, which holds
+	// the shipped snmpd.conf (`rocommunity public`); /etc/snmp does not exist.
+	t.Run("Solaris ships its snmpd.conf in /etc/net-snmp/snmp", func(t *testing.T) {
+		fs := afero.NewMemMapFs()
+		write(t, fs, "/etc/net-snmp/snmp/snmpd.conf")
+		write(t, fs, "/var/net-snmp/snmpd.conf")
+		assert.Equal(t, "/etc/net-snmp/snmp/snmpd.conf", snmpdConfigPath(fs))
 	})
 
 	t.Run("nothing installed names the default path", func(t *testing.T) {

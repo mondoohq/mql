@@ -8,7 +8,7 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
-	"io"
+	"io/fs"
 	"maps"
 	stdpath "path"
 	"regexp"
@@ -21,8 +21,10 @@ import (
 	"go.mondoo.com/mql/checksums"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers-sdk/v1/util/convert"
 	"go.mondoo.com/mql/providers/os/connection/shared"
 	"go.mondoo.com/mql/providers/os/resources/parsers"
+	"go.mondoo.com/mql/providers/os/resources/systemd"
 	"go.mondoo.com/mql/types"
 	"go.mondoo.com/mql/utils/multierr"
 )
@@ -260,10 +262,22 @@ func (s *mqlAuditdRules) id() (string, error) {
 	return s.Path.Data, nil
 }
 
-// path resolves the ruleset the way the audit service loads it: augenrules
-// builds audit.rules from rules.d, and leaves an existing audit.rules alone
-// when rules.d has no *.rules files.
+// path resolves the ruleset the way the audit service loads it. Where that
+// service runs augenrules, it builds audit.rules from rules.d, and leaves an
+// existing audit.rules alone when rules.d has no *.rules files. Where it does
+// not, the rules in rules.d are never loaded.
 func (s *mqlAuditdRules) path() (string, error) {
+	if conn, ok := s.MqlRuntime.Connection.(shared.Connection); ok {
+		afs := &afero.Afero{Fs: conn.FileSystem()}
+		file, err := auditdServiceRulesFile(afs, systemdDropInDirs(s.MqlRuntime, afs))
+		if err != nil {
+			return "", err
+		}
+		if file != "" {
+			return file, nil
+		}
+	}
+
 	files, err := auditdRuleFiles(s.MqlRuntime, defaultAuditdRulesDir)
 	if err != nil {
 		return "", err
@@ -281,6 +295,103 @@ func (s *mqlAuditdRules) path() (string, error) {
 	}
 
 	return defaultAuditdRulesDir, nil
+}
+
+// auditdServiceRulesFile returns the rules file the audit service passes to
+// auditctl itself, or "" when it runs augenrules or nothing tells. Debian 8 and
+// Ubuntu 16.04 ship an auditd.service with the augenrules line commented out,
+// and later units describe how to switch to that. RHEL 6 has an init script.
+func auditdServiceRulesFile(afs *afero.Afero, dirs systemd.DropInDirs) (string, error) {
+	name, aliases, unit, err := systemdServiceUnit(afs, "auditd.service")
+	if err != nil {
+		return "", err
+	}
+	if name == "" {
+		return auditdInitRulesFile(afs)
+	}
+	contents := []string{unit}
+	for _, p := range systemd.FindDropIns(afs, name, dirs, aliases...) {
+		data, err := afs.ReadFile(p)
+		if err != nil {
+			return "", err
+		}
+		contents = append(contents, string(data))
+	}
+	return auditdUnitRulesFile(contents...), nil
+}
+
+// auditdUnitRulesFile returns the file that a unit, with its drop-ins, loads
+// with `auditctl -R`, or "" when the unit runs augenrules or neither of them.
+func auditdUnitRulesFile(contents ...string) string {
+	commands := map[string][]string{}
+	for _, content := range contents {
+		for line := range strings.SplitSeq(content, "\n") {
+			key, value, ok := strings.Cut(strings.TrimSpace(line), "=")
+			key, value = strings.TrimSpace(key), strings.TrimSpace(value)
+			if !ok || !slices.Contains([]string{"ExecStartPre", "ExecStart", "ExecStartPost"}, key) {
+				continue
+			}
+			if value == "" {
+				// an empty assignment drops the commands set before it
+				commands[key] = nil
+				continue
+			}
+			commands[key] = append(commands[key], value)
+		}
+	}
+
+	file := ""
+	for _, key := range []string{"ExecStartPre", "ExecStart", "ExecStartPost"} {
+		for _, command := range commands[key] {
+			argv := strings.Fields(strings.TrimLeft(command, "-@:+!"))
+			if len(argv) == 0 {
+				continue
+			}
+			switch stdpath.Base(argv[0]) {
+			case "augenrules":
+				return ""
+			case "auditctl":
+				if i := slices.Index(argv, "-R"); i >= 0 && i+1 < len(argv) {
+					file = argv[i+1]
+				}
+			}
+		}
+	}
+	return file
+}
+
+// auditdInitRulesFile is auditdServiceRulesFile for a host that starts auditd
+// from an init script. The script always loads audit.rules; USE_AUGENRULES in
+// its settings file decides whether augenrules rebuilds that file first. The
+// Red Hat script does so only when the variable is set to something other than
+// "no", the Debian one unless it is "no".
+func auditdInitRulesFile(afs *afero.Afero) (string, error) {
+	script, err := afs.ReadFile("/etc/init.d/auditd")
+	if errors.Is(err, fs.ErrNotExist) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	if !strings.Contains(string(script), "augenrules") {
+		return defaultAuditdRulesFile, nil
+	}
+
+	for _, p := range []string{"/etc/sysconfig/auditd", "/etc/default/auditd"} {
+		data, err := afs.ReadFile(p)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return "", err
+		}
+		value := systemd.ParseEnvFile(string(data))["USE_AUGENRULES"]
+		if strings.EqualFold(value, "no") || (value == "" && p == "/etc/sysconfig/auditd") {
+			return defaultAuditdRulesFile, nil
+		}
+		return "", nil
+	}
+	return "", nil
 }
 
 // auditdRuleFiles returns the rule files at path. For a directory these are
@@ -1135,9 +1246,13 @@ func (s *mqlAuditdRuleSyscall) id() (string, error) {
 }
 
 type mqlAuditdLoadedRulesInternal struct {
-	lock    sync.Mutex
-	loaded  bool
-	rules   *auditdRuleSet
+	lock   sync.Mutex
+	loaded bool
+	rules  *auditdRuleSet
+	// listed holds the lines of auditctl -l once the command succeeded, also
+	// when a rule then fails to parse.
+	listed  []string
+	hasList bool
 	loadErr error
 }
 
@@ -1163,28 +1278,46 @@ func (s *mqlAuditdLoadedRules) list() (*auditdRuleSet, error) {
 		return nil, llx.NotApplicable(errors.New("the loaded audit rules need a running system, and this connection cannot run commands"))
 	}
 
-	cmd, err := conn.RunCommand("auditctl -l")
+	// auditctl lives in /usr/sbin or /sbin, which a non-root user's PATH may
+	// leave out.
+	cmd, err := runSbinCommand(s.MqlRuntime, "auditctl -l")
 	if err != nil {
 		return nil, err
 	}
-	stdout, err := io.ReadAll(cmd.Stdout)
-	if err != nil {
-		return nil, err
+	exit := cmd.GetExitcode()
+	if exit.Error != nil {
+		return nil, exit.Error
 	}
-	if cmd.ExitStatus != 0 {
-		stderr, _ := io.ReadAll(cmd.Stderr)
-		return nil, auditctlListError(cmd.ExitStatus, string(stdout)+string(stderr))
+	stdout := cmd.GetStdout().Data
+	if exit.Data != 0 {
+		return nil, auditctlListError(int(exit.Data), stdout+cmd.GetStderr().Data)
 	}
 
 	// auditctl -l lists filter rules only, never control rules such as -b or
 	// -e, so the controls of the parsed set stay empty and are not exposed.
 	var errs multierr.Errors
+	listed := auditctlListedRules(stdout)
+	s.listed, s.hasList = auditctlRuleLines(listed), true
 	rules := newAuditdRuleSet(s.MqlRuntime)
-	rules.parse(auditctlListedRules(string(stdout)), &errs)
+	rules.parse(listed, &errs)
 	if err := errs.Deduplicate(); err != nil {
 		return nil, err
 	}
 	return rules, nil
+}
+
+// auditctlRuleLines returns the rules of `auditctl -l` one per line, as
+// auditctl printed them, without the empty lines.
+func auditctlRuleLines(listed string) []string {
+	lines := []string{}
+	for line := range strings.SplitSeq(listed, "\n") {
+		line = strings.TrimRight(line, "\r")
+		if strings.TrimSpace(line) == "" {
+			continue
+		}
+		lines = append(lines, line)
+	}
+	return lines
 }
 
 // auditctlListedRules returns the rule lines of `auditctl -l`, which prints
@@ -1209,6 +1342,14 @@ func auditctlListError(exitStatus int, out string) error {
 		return llx.Forbidden(err)
 	}
 	return err
+}
+
+func (s *mqlAuditdLoadedRules) lines() ([]any, error) {
+	// A rule the parser rejects fails the parsed fields, not the text.
+	if _, err := s.load(); err != nil && !s.hasList {
+		return nil, err
+	}
+	return convert.SliceAnyToInterface(s.listed), nil
 }
 
 func (s *mqlAuditdLoadedRules) files() ([]any, error) {
@@ -1257,20 +1398,19 @@ func initAuditdStatus(runtime *plugin.Runtime, args map[string]*llx.RawData) (ma
 		return nil, nil, errors.New("auditd.status runs auditctl, which this connection cannot do")
 	}
 
-	cmd, err := conn.RunCommand("auditctl -s")
+	cmd, err := runSbinCommand(runtime, "auditctl -s")
 	if err != nil {
 		return nil, nil, err
 	}
-	if cmd.ExitStatus != 0 {
-		stderr, _ := io.ReadAll(cmd.Stderr)
-		return nil, nil, fmt.Errorf("auditctl -s failed: %s", strings.TrimSpace(string(stderr)))
+	exit := cmd.GetExitcode()
+	if exit.Error != nil {
+		return nil, nil, exit.Error
 	}
-	stdout, err := io.ReadAll(cmd.Stdout)
-	if err != nil {
-		return nil, nil, err
+	if exit.Data != 0 {
+		return nil, nil, fmt.Errorf("auditctl -s failed: %s", strings.TrimSpace(cmd.GetStderr().Data))
 	}
 
-	status, err := parseAuditctlStatus(string(stdout))
+	status, err := parseAuditctlStatus(cmd.GetStdout().Data)
 	if err != nil {
 		return nil, nil, err
 	}

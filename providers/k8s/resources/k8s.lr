@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 import os
@@ -31,6 +31,25 @@ k8s @root {
   // major, minor, gitVersion, gitCommit, gitTreeState, buildDate,
   // goVersion, compiler, and platform.
   serverVersion() dict
+  // TLS endpoint of the API server
+  //
+  // The host and port the connection reaches the API server on, with the
+  // certificate chain it serves, the TLS versions, cipher suites, and key
+  // exchange groups it accepts, and what a modern client negotiates, for
+  // example `k8s.apiServerTls { negotiatedGroup certificates { publicKeyAlgorithm } }`.
+  // The endpoint is probed directly from the scanner, not through a proxy the
+  // kubeconfig configures. Null for manifest and admission review scans and
+  // for an API server reached over plain http.
+  apiServerTls() network.tls
+  // Service account token issuer
+  //
+  // The issuer the API server publishes through service account issuer
+  // discovery, with the keys that verify the service account tokens it
+  // signs, for example
+  // `k8s.serviceAccountIssuer.signingKeys { keyType algorithm bits }`.
+  // Null for manifest and admission review scans, and when the API server
+  // does not serve issuer discovery.
+  serviceAccountIssuer() k8s.serviceAccountTokenIssuer
   // Available resource types
   apiResources() []k8s.apiresource
   // Cluster namespaces
@@ -105,6 +124,8 @@ k8s @root {
   storageClasses() []k8s.storageclass
   // Kubernetes CSIDrivers
   csiDrivers() []k8s.csiDriver
+  // Kubernetes CSINodes, the CSI drivers registered on each node
+  csiNodes() []k8s.csiNode
   // Kubernetes PriorityClasses
   priorityClasses() []k8s.priorityclass
   // Kubernetes HorizontalPodAutoscalers
@@ -167,6 +188,8 @@ k8s @root {
   resourceClaims() []k8s.resourceclaim
   // Kubernetes dynamic resource allocation ResourceClaimTemplates
   resourceClaimTemplates() []k8s.resourceclaimtemplate
+  // Kubernetes dynamic resource allocation DeviceTaintRules
+  deviceTaintRules() []k8s.deviceTaintRule
   // Kubernetes RuntimeClasses
   runtimeClasses() []k8s.runtimeclass
   // Kubernetes Events
@@ -272,6 +295,13 @@ private k8s.namespace @defaults("name created") @root {
   name string
   // Kubernetes object creation timestamp
   created time
+  // Whether the namespace is only referenced, not declared
+  //
+  // True for a scan of a manifest or an admission review that places objects in
+  // the namespace without holding a Namespace object for it. Its labels, and
+  // the Pod Security fields read from them, are then empty because nothing was
+  // read. Always false for a cluster.
+  inferred bool
   // Full resource manifest
   manifest() dict
   // Kubernetes object type
@@ -565,6 +595,13 @@ private k8s.node @defaults("name labels['kubernetes.io/arch'] labels['kubernetes
   // mismatch detectable. Null when the kubelet advertises no handler features
   // at all, which is not the same as reporting that the feature is absent.
   supportsUserNamespaces() bool
+  // Whether any runtime handler on the node supports cgroup namespaces
+  //
+  // A pod that sets hostCgroupNamespace on a container fails to start on a
+  // node whose runtime cannot choose the cgroup namespace. Null when the kubelet
+  // advertises no handler features at all, which is not the same as reporting
+  // that the feature is absent.
+  supportsCgroupNamespaces() bool
   // Whether the node's runtime supports SupplementalGroupsPolicy
   //
   // Read from the node's reported features. When true the runtime honors a
@@ -601,6 +638,11 @@ private k8s.node @defaults("name labels['kubernetes.io/arch'] labels['kubernetes
   // renewTime shows when the kubelet last reported in. Null when the node has
   // no Lease, or when the asset does not cover the kube-node-lease namespace.
   lease() k8s.lease
+  // CSINode that lists the CSI drivers registered on this node
+  //
+  // Null when the kubelet has not created one, which it does once a CSI driver
+  // registers, or when the asset does not cover cluster-scoped objects.
+  csiNode() k8s.csiNode
   // Network exposures published on the node's addresses
   //
   // NodePort and LoadBalancer Services that are reachable from the Internet
@@ -686,7 +728,10 @@ private k8s.pod @defaults("namespace name created") @context("k8s.context") @roo
   dropsAllCapabilities() bool
   // Linux capabilities added to any container, deduplicated across all containers
   addedCapabilities() []string
-  // Whether the pod shares the host network, PID, or IPC namespace
+  // Whether the pod shares a host namespace
+  //
+  // True when the pod sets hostNetwork, hostPID, or hostIPC, or any container
+  // sets hostCgroupNamespace.
   usesHostNamespaces() bool
   // Whether the pod mounts a hostPath volume
   usesHostPath() bool
@@ -903,6 +948,13 @@ private k8s.pod @defaults("namespace name created") @context("k8s.context") @roo
   usesAzureWorkloadIdentity() bool
   // Whether the pod shares the host network namespace
   hostNetwork() bool
+  // Pod network attachment of the pod
+  //
+  // One of `Default`, which attaches the pod to the pod network, or `Isolated`,
+  // which gives the pod a network namespace with only a loopback interface, no
+  // pod IP, and no Service membership. Empty when not set, which behaves as
+  // `Default` for a pod without hostNetwork. Parsed from `spec.podNetwork`.
+  podNetwork() string
   // Whether NetworkPolicy does not apply to this pod
   //
   // True when the pod uses host networking, so Kubernetes NetworkPolicy governs
@@ -995,6 +1047,20 @@ private k8s.pod @defaults("namespace name created") @context("k8s.context") @roo
   reason() string
   // Human-readable message about the pod's current phase
   message() string
+  // Node allocatable resources that devices add to the pod's footprint
+  //
+  // Each entry has `containerName` (empty for the pod-level entry), `requests`,
+  // and `limits`, the resource quantities, such as `cpu` or `memory`, that the
+  // pod's dynamically allocated devices consume beyond its spec. Parsed from
+  // `status.extraNodeAllocatableResources`.
+  extraNodeAllocatableResources() []dict
+  // Status of the individual volumes the pod uses
+  //
+  // Each entry has `name`, the volume's name in the pod spec, `healthStatus`
+  // (with `healthConditions` and `lastTransitionTime`), and `hostPhase`, the
+  // phase of a node-local ephemeral volume on the host, such as `Pending`,
+  // `HostMounted`, or `Unmounting`. Parsed from `status.volumeStatuses`.
+  volumeStatuses() []dict
   // ReplicaSet that owns this pod (null if not owned by one)
   replicaSet() k8s.replicaset
   // ReplicationController that owns this pod (null if not owned by one)
@@ -1094,7 +1160,10 @@ private k8s.deployment @defaults("namespace name desiredReplicas readyReplicas c
   dropsAllCapabilities() bool
   // Linux capabilities added to any container, deduplicated across all containers
   addedCapabilities() []string
-  // Whether the pod shares the host network, PID, or IPC namespace
+  // Whether the pod shares a host namespace
+  //
+  // True when the pod sets hostNetwork, hostPID, or hostIPC, or any container
+  // sets hostCgroupNamespace.
   usesHostNamespaces() bool
   // Whether the pod mounts a hostPath volume
   usesHostPath() bool
@@ -1253,6 +1322,13 @@ private k8s.deployment @defaults("namespace name desiredReplicas readyReplicas c
   selector() dict
   // Rollout strategy (Recreate or RollingUpdate with maxSurge/maxUnavailable)
   strategy() dict
+  // Workload-aware scheduling settings for the deployment's pods
+  //
+  // Keys `schedulingPolicy` (`basic`, or `gang` with `minCount` for all-or-nothing
+  // placement), `schedulingConstraints` (`topology`), `disruptionMode`
+  // (`single` or `all`), and `resourceClaims` shared by the pod group. Null when
+  // the deployment sets none. Parsed from `spec.scheduling`.
+  scheduling() dict
   // Number of old ReplicaSets retained to allow rollback
   revisionHistoryLimit() int
   // Maximum seconds for the deployment to make progress before being marked failed
@@ -1367,7 +1443,10 @@ private k8s.daemonset @defaults("namespace name desiredNumberScheduled numberRea
   dropsAllCapabilities() bool
   // Linux capabilities added to any container, deduplicated across all containers
   addedCapabilities() []string
-  // Whether the pod shares the host network, PID, or IPC namespace
+  // Whether the pod shares a host namespace
+  //
+  // True when the pod sets hostNetwork, hostPID, or hostIPC, or any container
+  // sets hostCgroupNamespace.
   usesHostNamespaces() bool
   // Whether the pod mounts a hostPath volume
   usesHostPath() bool
@@ -1619,7 +1698,10 @@ private k8s.statefulset @defaults("namespace name desiredReplicas readyReplicas 
   dropsAllCapabilities() bool
   // Linux capabilities added to any container, deduplicated across all containers
   addedCapabilities() []string
-  // Whether the pod shares the host network, PID, or IPC namespace
+  // Whether the pod shares a host namespace
+  //
+  // True when the pod sets hostNetwork, hostPID, or hostIPC, or any container
+  // sets hostCgroupNamespace.
   usesHostNamespaces() bool
   // Whether the pod mounts a hostPath volume
   usesHostPath() bool
@@ -1907,7 +1989,10 @@ private k8s.replicaset @defaults("namespace name desiredReplicas readyReplicas c
   dropsAllCapabilities() bool
   // Linux capabilities added to any container, deduplicated across all containers
   addedCapabilities() []string
-  // Whether the pod shares the host network, PID, or IPC namespace
+  // Whether the pod shares a host namespace
+  //
+  // True when the pod sets hostNetwork, hostPID, or hostIPC, or any container
+  // sets hostCgroupNamespace.
   usesHostNamespaces() bool
   // Whether the pod mounts a hostPath volume
   usesHostPath() bool
@@ -2171,7 +2256,10 @@ private k8s.replicationcontroller @defaults("namespace name desiredReplicas read
   dropsAllCapabilities() bool
   // Linux capabilities added to any container, deduplicated across all containers
   addedCapabilities() []string
-  // Whether the pod shares the host network, PID, or IPC namespace
+  // Whether the pod shares a host namespace
+  //
+  // True when the pod sets hostNetwork, hostPID, or hostIPC, or any container
+  // sets hostCgroupNamespace.
   usesHostNamespaces() bool
   // Whether the pod mounts a hostPath volume
   usesHostPath() bool
@@ -2410,7 +2498,10 @@ private k8s.job @defaults("namespace name succeeded failed created") @context("k
   dropsAllCapabilities() bool
   // Linux capabilities added to any container, deduplicated across all containers
   addedCapabilities() []string
-  // Whether the pod shares the host network, PID, or IPC namespace
+  // Whether the pod shares a host namespace
+  //
+  // True when the pod sets hostNetwork, hostPID, or hostIPC, or any container
+  // sets hostCgroupNamespace.
   usesHostNamespaces() bool
   // Whether the pod mounts a hostPath volume
   usesHostPath() bool
@@ -2586,6 +2677,13 @@ private k8s.job @defaults("namespace name succeeded failed created") @context("k
   suspend() bool
   // Policy for replacing pods that are terminating (TerminatingOrFailed or Failed)
   podReplacementPolicy() string
+  // Rules that decide how the job handles a failed pod
+  //
+  // The rules of `spec.podFailurePolicy`, in the order the job controller
+  // evaluates them; the first rule that matches a failed pod decides. Empty
+  // when the job sets no pod failure policy, in which case every failure counts
+  // against backoffLimit.
+  podFailurePolicyRules() []k8s.job.podFailurePolicyRule
   // Label selector that identifies pods owned by this job
   //
   // Matches pods against the job's `matchLabels` (equality on label
@@ -2617,6 +2715,41 @@ private k8s.job @defaults("namespace name succeeded failed created") @context("k
   // Resolved from the Job's controller owner reference. Null for a Job created
   // on its own or whose CronJob is gone.
   cronJob() k8s.cronjob
+}
+
+// Pod failure policy rule of a Kubernetes job
+private k8s.job.podFailurePolicyRule @defaults("name action") {
+  // Name of the rule
+  //
+  // When the rule fails the job, the message of the job's failure condition
+  // names it; unnamed rules appear there by index. Null when the rule sets no
+  // name or the API server does not keep the field.
+  name string
+  // Position of the rule in the policy, starting at 0
+  index int
+  // Action taken when the rule matches a failed pod
+  //
+  // One of `FailJob`, which fails the whole job, `FailIndex`, which fails the
+  // pod's completion index, `Ignore`, which does not count the failure against
+  // backoffLimit, or `Count`, which counts it as usual.
+  action string
+  // Container whose exit code the rule checks
+  //
+  // Null when the rule checks every container, or when it matches on pod
+  // conditions instead of exit codes.
+  onExitCodesContainerName string
+  // Comparison applied to the exit codes
+  //
+  // One of `In` or `NotIn`. Empty when the rule matches on pod conditions
+  // instead of exit codes.
+  onExitCodesOperator string
+  // Exit codes the rule compares against
+  onExitCodesValues []int
+  // Pod conditions the rule matches, keyed by condition type
+  //
+  // Each value is the condition status the rule requires, for example
+  // `DisruptionTarget: "True"`. Empty when the rule matches on exit codes.
+  onPodConditions map[string]string
 }
 
 // Kubernetes CronJob
@@ -2685,7 +2818,10 @@ private k8s.cronjob @defaults("namespace name schedule suspend created") @contex
   dropsAllCapabilities() bool
   // Linux capabilities added to any container, deduplicated across all containers
   addedCapabilities() []string
-  // Whether the pod shares the host network, PID, or IPC namespace
+  // Whether the pod shares a host namespace
+  //
+  // True when the pod sets hostNetwork, hostPID, or hostIPC, or any container
+  // sets hostCgroupNamespace.
   usesHostNamespaces() bool
   // Whether the pod mounts a hostPath volume
   usesHostPath() bool
@@ -2968,10 +3104,37 @@ private k8s.container @defaults("name") {
   droppedCapabilities []string
   // Seccomp profile type applied to the container
   //
-  // One of `RuntimeDefault`, `Localhost`, or `Unconfined`. Empty when the
-  // container sets no seccomp profile, in which case the pod-level profile (if
-  // any) applies. Parsed from `securityContext.seccompProfile.type`.
+  // One of `RuntimeDefault`, `Localhost`, `Unconfined`, or `OCI`. Empty when
+  // the container sets no seccomp profile, in which case the pod-level profile
+  // (if any) applies. Parsed from `securityContext.seccompProfile.type`.
   seccompProfileType string
+  // OCI reference of the container's seccomp profile
+  //
+  // The digest-pinned registry reference the container runtime pulls the
+  // profile from, for example `registry.example.com/profiles/app@sha256:...`.
+  // Set only when `seccompProfileType` is `OCI`. Parsed from
+  // `securityContext.seccompProfile.oci.ref`.
+  seccompProfileOciReference string
+  // Base profile type merged with the container's OCI seccomp profile
+  //
+  // One of `RuntimeDefault` or `Localhost`. The effective profile permits an
+  // operation only if both the OCI profile and the base profile permit it.
+  // Empty when no base profile is set, in which case the runtime default
+  // applies. Parsed from `securityContext.seccompProfile.oci.baseProfile.type`.
+  seccompProfileOciBaseProfileType string
+  // Whether the container shares the host's cgroup namespace
+  //
+  // True lets the container see cgroups beyond its own. Null when not set, in
+  // which case the container runtime decides. Parsed from
+  // `hostCgroupNamespace`.
+  hostCgroupNamespace bool
+  // How the cgroup filesystem is mounted in the container
+  //
+  // One of `ReadOnly` or `ReadWrite`. `ReadWrite` lets the container write to
+  // the cgroup v2 filesystem. Empty when not set, in which case the container
+  // runtime default applies. Parsed from
+  // `securityContext.cgroupOptions.mountMode`.
+  cgroupMountMode string
   // AppArmor profile type applied to the container
   //
   // One of `RuntimeDefault`, `Localhost`, or `Unconfined`. Empty when the
@@ -3189,10 +3352,37 @@ private k8s.initContainer @defaults("name") {
   droppedCapabilities []string
   // Seccomp profile type applied to the container
   //
-  // One of `RuntimeDefault`, `Localhost`, or `Unconfined`. Empty when the
-  // container sets no seccomp profile, in which case the pod-level profile (if
-  // any) applies. Parsed from `securityContext.seccompProfile.type`.
+  // One of `RuntimeDefault`, `Localhost`, `Unconfined`, or `OCI`. Empty when
+  // the container sets no seccomp profile, in which case the pod-level profile
+  // (if any) applies. Parsed from `securityContext.seccompProfile.type`.
   seccompProfileType string
+  // OCI reference of the container's seccomp profile
+  //
+  // The digest-pinned registry reference the container runtime pulls the
+  // profile from, for example `registry.example.com/profiles/app@sha256:...`.
+  // Set only when `seccompProfileType` is `OCI`. Parsed from
+  // `securityContext.seccompProfile.oci.ref`.
+  seccompProfileOciReference string
+  // Base profile type merged with the container's OCI seccomp profile
+  //
+  // One of `RuntimeDefault` or `Localhost`. The effective profile permits an
+  // operation only if both the OCI profile and the base profile permit it.
+  // Empty when no base profile is set, in which case the runtime default
+  // applies. Parsed from `securityContext.seccompProfile.oci.baseProfile.type`.
+  seccompProfileOciBaseProfileType string
+  // Whether the container shares the host's cgroup namespace
+  //
+  // True lets the container see cgroups beyond its own. Null when not set, in
+  // which case the container runtime decides. Parsed from
+  // `hostCgroupNamespace`.
+  hostCgroupNamespace bool
+  // How the cgroup filesystem is mounted in the container
+  //
+  // One of `ReadOnly` or `ReadWrite`. `ReadWrite` lets the container write to
+  // the cgroup v2 filesystem. Empty when not set, in which case the container
+  // runtime default applies. Parsed from
+  // `securityContext.cgroupOptions.mountMode`.
+  cgroupMountMode string
   // AppArmor profile type applied to the container
   //
   // One of `RuntimeDefault`, `Localhost`, or `Unconfined`. Empty when the
@@ -3336,10 +3526,37 @@ private k8s.ephemeralContainer @defaults("name") {
   droppedCapabilities []string
   // Seccomp profile type applied to the container
   //
-  // One of `RuntimeDefault`, `Localhost`, or `Unconfined`. Empty when the
-  // container sets no seccomp profile, in which case the pod-level profile (if
-  // any) applies. Parsed from `securityContext.seccompProfile.type`.
+  // One of `RuntimeDefault`, `Localhost`, `Unconfined`, or `OCI`. Empty when
+  // the container sets no seccomp profile, in which case the pod-level profile
+  // (if any) applies. Parsed from `securityContext.seccompProfile.type`.
   seccompProfileType string
+  // OCI reference of the container's seccomp profile
+  //
+  // The digest-pinned registry reference the container runtime pulls the
+  // profile from, for example `registry.example.com/profiles/app@sha256:...`.
+  // Set only when `seccompProfileType` is `OCI`. Parsed from
+  // `securityContext.seccompProfile.oci.ref`.
+  seccompProfileOciReference string
+  // Base profile type merged with the container's OCI seccomp profile
+  //
+  // One of `RuntimeDefault` or `Localhost`. The effective profile permits an
+  // operation only if both the OCI profile and the base profile permit it.
+  // Empty when no base profile is set, in which case the runtime default
+  // applies. Parsed from `securityContext.seccompProfile.oci.baseProfile.type`.
+  seccompProfileOciBaseProfileType string
+  // Whether the container shares the host's cgroup namespace
+  //
+  // True lets the container see cgroups beyond its own. Null when not set, in
+  // which case the container runtime decides. Parsed from
+  // `hostCgroupNamespace`.
+  hostCgroupNamespace bool
+  // How the cgroup filesystem is mounted in the container
+  //
+  // One of `ReadOnly` or `ReadWrite`. `ReadWrite` lets the container write to
+  // the cgroup v2 filesystem. Empty when not set, in which case the container
+  // runtime default applies. Parsed from
+  // `securityContext.cgroupOptions.mountMode`.
+  cgroupMountMode string
   // AppArmor profile type applied to the container
   //
   // One of `RuntimeDefault`, `Localhost`, or `Unconfined`. Empty when the
@@ -3404,9 +3621,10 @@ private k8s.ephemeralContainer @defaults("name") {
 // Object that holds sensitive data such as passwords, tokens, and keys,
 // selected by namespace and name. The type field reports the secret's purpose
 // (for example kubernetes.io/tls or kubernetes.io/dockerconfigjson),
-// certificates parses any X.509 certificates the secret carries, and usedBy
-// returns the pods that consume the secret through volumes, environment
-// variables, or image-pull references.
+// certificates parses the X.509 certificate chain of a kubernetes.io/tls
+// secret, caCertificates parses its ca.crt key, privateKeyAlgorithm and
+// privateKeyBits describe the key of a TLS or SSH secret, and usedBy returns the pods that consume the secret through volumes,
+// environment variables, or image-pull references.
 private k8s.secret @defaults("namespace name created") @context("k8s.context") {
   // Mondoo ID for the Kubernetes object
   id string
@@ -3465,8 +3683,34 @@ private k8s.secret @defaults("namespace name created") @context("k8s.context") {
   // An immutable Secret's data cannot be changed after creation; it can only be
   // deleted and recreated. False when the field is unset.
   immutable() bool
-  // Secret certificates
+  // Certificates in the secret's tls.crt chain
+  //
+  // The X.509 certificates parsed from the tls.crt key of a kubernetes.io/tls
+  // secret. Other keys are not read; caCertificates reads ca.crt. Null for
+  // secrets of any other type and when tls.crt holds no parseable certificate.
   certificates() []network.certificate
+  // CA certificates in the secret's ca.crt key
+  //
+  // Read from a secret of any type: cert-manager writes the issuing CA to
+  // ca.crt of the kubernetes.io/tls secrets it manages, and
+  // kubernetes.io/service-account-token secrets carry the cluster CA there.
+  // Empty when the secret has no ca.crt key. Blocks that do not parse are
+  // skipped, so a single bad block does not hide the others.
+  caCertificates() []network.certificate
+  // Algorithm of the secret's private key
+  //
+  // Read from tls.key of a kubernetes.io/tls secret and from ssh-privatekey
+  // of a kubernetes.io/ssh-auth secret. One of `RSA`, `ECDSA`, `Ed25519`,
+  // `DSA`, or `ML-DSA`. Null for secrets of other types, and when the key is
+  // absent or does not parse. A passphrase-protected key in the OpenSSH
+  // format is still reported, since its public half is stored unencrypted.
+  privateKeyAlgorithm() string
+  // Size in bits of the secret's private key
+  //
+  // The modulus size for RSA and DSA, the curve size for ECDSA, and the size
+  // of the encoded public key for Ed25519 (256) and ML-DSA. Null whenever
+  // privateKeyAlgorithm is null.
+  privateKeyBits() int
   // Pods that reference this Secret through volumes, env, envFrom, or imagePullSecrets
   //
   // Volumes count when they mount the Secret (secret or projected) or name it
@@ -3496,19 +3740,22 @@ private k8s.secret @defaults("namespace name created") @context("k8s.context") {
   // True when no pod and no workload pod template (Deployment, StatefulSet,
   // DaemonSet, ReplicaSet, Job, CronJob, or ReplicationController) consumes
   // the Secret through a volume, environment variable, or image-pull
-  // reference, no Ingress uses it as a TLS certificate, no PersistentVolume
+  // reference, no Ingress, Gateway, or ListenerSet names it for TLS, no PersistentVolume
   // names it as a storage driver credential, and no service account lists it
   // among its tokens or image-pull secrets, and the Secret is not a token that
   // authenticates as an existing service account (serviceAccount). A signal
   // for orphaned credentials.
   isUnused() bool
   // Whether the secret holds a TLS certificate that has expired
+  //
+  // True when any certificate in the tls.crt chain of a kubernetes.io/tls
+  // secret is past its notAfter. False for secrets of any other type.
   hasExpiredCertificate() bool
   // Earliest expiry among the secret's TLS certificates
   //
   // The notAfter of the soonest-expiring certificate in the tls.crt chain, so a
-  // single comparison covers the whole chain. Null when the secret holds no
-  // certificate.
+  // single comparison covers the whole chain. Null for secrets that are not of
+  // type kubernetes.io/tls and when tls.crt holds no parseable certificate.
   certificateExpiry() time
   // ExternalSecrets that write this Secret
   //
@@ -4821,8 +5068,17 @@ private k8s.networkExposure @defaults("sourceKind namespace name internetExposed
   // Published protocols such as TCP, UDP, HTTP, HTTPS, or TLS
   protocols []string
   // Whether this exposure appears reachable from the public Internet
+  //
+  // Null when that depends on the public addresses of the nodes and the nodes
+  // could not be read. The exposureReason then ends in NodesUnknown.
   internetExposed bool
   // Classification reason, for example publicLoadBalancerAddress, nodePortPublicNode, publicIngressAddress, or gatewayPublicAddress
+  //
+  // nodePortNodesUnknown (Service), hostPortNodesUnknown, and
+  // hostNetworkNodesUnknown (Pod) mean that the nodes could not be read, which
+  // needs permission to list nodes, so internetExposed is not known.
+  // hostPortLoopback means that every hostPort of the pod is bound to a
+  // loopback address, which only the node itself can reach.
   exposureReason string
   // Network classifications such as internet, private, hostname, restrictedSourceRange, or internalOnly
   networkClassifications []string
@@ -4903,7 +5159,7 @@ private k8s.networkExposure @defaults("sourceKind namespace name internetExposed
   // reachable from the Internet. For a pod on the host network or with a
   // hostPort, the node the pod runs on. Empty for exposures published only
   // through a load balancer, Ingress, Gateway, or external IP, and for pods
-  // that are not scheduled yet.
+  // that are not scheduled yet. Null when the nodes could not be read.
   nodes() []k8s.node
   // Public DNS names published for this exposure
   //
@@ -5171,6 +5427,13 @@ private k8s.customresourcedefinition @defaults("name group scope") @context("k8s
   conversionWebhookServicePort int
   // ConversionReview versions the conversion webhook accepts, in order of preference
   conversionReviewVersions []string
+  // CA certificates the API server trusts for the conversion webhook's serving certificate
+  //
+  // Parsed from the caBundle of the conversion webhook's clientConfig. Empty
+  // when the definition has no conversion webhook or the webhook carries no
+  // CA bundle, in which case the API server verifies the endpoint against
+  // its own system trust roots. Blocks that do not parse are skipped.
+  conversionWebhookCaCertificates() []network.certificate
   // Whether the API server keeps fields not declared in the schema instead of pruning them
   preserveUnknownFields bool
   // Status conditions (Established, NamesAccepted, NonStructuralSchema, Terminating, KubernetesAPIApprovalPolicyConformant)
@@ -5445,6 +5708,26 @@ private k8s.volume @defaults("name type") {
   // Null when the volume is not an emptyDir or sets no limit, in which case it
   // may grow until the node's ephemeral storage is exhausted.
   emptyDirSizeLimit string
+  // Permission bits of an emptyDir volume's directory
+  //
+  // The mode as an integer, for example 1023 for `01777`, which makes the
+  // directory world-writable with the sticky bit. Null when the volume is not
+  // an emptyDir or sets no mode, in which case the directory gets `0777`.
+  // Parsed from `emptyDir.mode`.
+  emptyDirMode int
+  // Default owner UID of the files the volume writes
+  //
+  // The UID that owns the files of a secret, configMap, downwardAPI, or
+  // projected volume unless an item sets its own. Null when the volume sets no
+  // default, in which case the kubelet's default owner applies, and for every
+  // other volume type. Parsed from `defaultUser` of the volume source.
+  defaultFileUser int
+  // Owner UIDs that individual files of the volume set
+  //
+  // The distinct `user` values of the volume's items and projections, which
+  // take precedence over defaultFileUser for the files they name. Empty when no
+  // item sets an owner.
+  fileUsers []int
   // Name of the CSI driver backing an inline CSI volume
   //
   // Null for every volume type other than an inline csi volume.
@@ -6161,8 +6444,9 @@ private k8s.admission.validatingwebhookconfiguration @defaults("name") @context(
 // One webhook registered by a k8s.admission.validatingwebhookconfiguration or
 // k8s.admission.mutatingwebhookconfiguration, selected by its name within the
 // configuration. The API server sends matching requests either to url or to
-// service (with servicePath and servicePort), and hasCaBundle reports whether
-// the configuration pins the CA that signs the endpoint's certificate. Which
+// service (with servicePath and servicePort), hasCaBundle reports whether
+// the configuration pins the CA that signs the endpoint's certificate, and
+// caCertificates parses that CA bundle. Which
 // requests are sent is decided by rules, namespaceSelector, objectSelector,
 // matchPolicy, and matchConditions; failurePolicy decides whether a request is
 // admitted when the webhook fails. Fields the API server defaults report that
@@ -6187,6 +6471,12 @@ private k8s.admission.webhook @defaults("name failurePolicy") {
   // False means the API server verifies the endpoint against its own system
   // trust roots.
   hasCaBundle bool
+  // CA certificates the API server trusts for the webhook's serving certificate
+  //
+  // Parsed from the caBundle of the webhook's clientConfig. Empty when the
+  // configuration carries no CA bundle. Blocks that do not parse are skipped,
+  // so a single bad block does not hide the others.
+  caCertificates() []network.certificate
   // Operations and resources that trigger the webhook
   //
   // Each entry is a dict with operations (CREATE, UPDATE, DELETE, CONNECT, or
@@ -6510,6 +6800,64 @@ private k8s.gateway @defaults("namespace name gatewayClassName created") @contex
   // route: its allowedRoutes permit the route's namespace and kind, and its
   // hostname, when set, matches one of the route's hostnames.
   udpRoutes() []k8s.udproute
+  // TLS settings of the Gateway's listeners
+  //
+  // One entry per listener that has a tls block, with its mode, options, the
+  // Secrets that hold its serving certificates, and the parsed certificates,
+  // for example `k8s.gateways { tlsListeners { certificates.all(publicKeyBits >= 2048) } }`.
+  tlsListeners() []k8s.gateway.tlsListener
+  // CA certificates the Gateway validates client certificates against
+  //
+  // Read from the ca.crt key of the ConfigMaps and Secrets that the frontend
+  // TLS validation of spec.tls names, for the default and for every port.
+  // Empty when the Gateway does not validate client certificates. References
+  // to other kinds and to objects the scan does not list contribute nothing.
+  frontendCaCertificates() []network.certificate
+  // Secret holding the client certificate the Gateway presents to its backends
+  //
+  // The Secret that spec.tls.backend.clientCertificateRef names. Null when
+  // unset, when the reference is not a core Secret, and when the Secret does
+  // not exist or the scan does not list it.
+  backendClientCertificateSecret() k8s.secret
+}
+
+// TLS settings of one Gateway or ListenerSet listener
+//
+// A listener with a tls block, selected by its name within the Gateway or
+// ListenerSet. The mode field says whether the listener terminates TLS or
+// passes it through, options holds implementation-specific settings such as
+// minimum versions and cipher suites, certificateSecrets resolves the
+// listener's certificateRefs, and certificates parses the serving
+// certificates they hold.
+private k8s.gateway.tlsListener @defaults("name port mode") {
+  // Listener name, unique within its Gateway or ListenerSet
+  name string
+  // Hostname the listener matches (empty matches every hostname)
+  hostname string
+  // Port the listener accepts traffic on
+  port int
+  // Protocol of the listener, for example HTTPS or TLS
+  protocol string
+  // TLS mode (Terminate or Passthrough; Terminate when unset)
+  //
+  // Terminate ends TLS at the Gateway with the listener's certificates.
+  // Passthrough forwards the encrypted stream to the backend, which serves
+  // its own certificate.
+  mode string
+  // Implementation-specific TLS options
+  //
+  // Keys and values are defined by the Gateway implementation, for example
+  // a minimum TLS version or a cipher suite list.
+  options map[string]string
+  // Secrets that hold the listener's serving certificates
+  //
+  // The Secrets that certificateRefs names, in the listener's namespace
+  // unless the reference names another. References to kinds other than core
+  // Secrets, and to Secrets that do not exist or that the scan does not
+  // list, are left out.
+  certificateSecrets() []k8s.secret
+  // Serving certificates parsed from the tls.crt key of certificateSecrets
+  certificates() []network.certificate
 }
 
 // Kubernetes Gateway API BackendTLSPolicy
@@ -6665,6 +7013,11 @@ private k8s.listenerSet @defaults("namespace name") @context("k8s.context") {
   // supportedKinds (route kinds the listener accepts), attachedRoutes (the
   // number of routes bound to the listener), and conditions.
   listenerStatus []dict
+  // TLS settings of the ListenerSet's listeners
+  //
+  // One entry per listener that has a tls block, with its mode, options, the
+  // Secrets that hold its serving certificates, and the parsed certificates.
+  tlsListeners() []k8s.gateway.tlsListener
   // Status conditions (Accepted, Programmed)
   //
   // Each entry has keys type, status (True, False, or Unknown), reason,
@@ -7760,6 +8113,10 @@ private k8s.event @defaults("namespace name type reason") @context("k8s.context"
 // expirationSeconds state the requested key usages and lifetime. The username,
 // groups, and requesterUid fields identify the requester, conditions reports
 // approval state, and certificate holds the issued certificate once signed.
+// The requestPublicKeyAlgorithm, requestPublicKeyBits, and
+// requestSignatureAlgorithm fields describe the key being certified, and
+// issuedCertificates parses the issued chain, for example
+// `k8s.certificateSigningRequests { signerName requestPublicKeyAlgorithm requestPublicKeyBits }`.
 private k8s.certificatesigningrequest @defaults("name signerName username created") @context("k8s.context") {
   // Mondoo ID for the Kubernetes object
   id string
@@ -7797,6 +8154,24 @@ private k8s.certificatesigningrequest @defaults("name signerName username create
   manifest() dict
   // PEM-encoded certificate signing request
   request string
+  // Public key algorithm of the key the request asks to certify
+  //
+  // One of `RSA`, `ECDSA`, `Ed25519`, `ML-DSA`, or another name the
+  // network.certificate publicKeyAlgorithm field uses. An algorithm that is
+  // not recognized is reported as its dotted OID. Null when request does not
+  // hold a certificate request that parses.
+  requestPublicKeyAlgorithm() string
+  // Size in bits of the key the request asks to certify
+  //
+  // The modulus size for RSA and the curve size for ECDSA. For Ed25519 and
+  // ML-DSA, the size of the encoded public key. Null when request does not
+  // hold a certificate request that parses.
+  requestPublicKeyBits() int
+  // Algorithm the request is signed with, which proves possession of the key
+  //
+  // For example `SHA256-RSA`, `ECDSA-SHA256`, `Ed25519`, or `ML-DSA-65`. Null
+  // when request does not hold a certificate request that parses.
+  requestSignatureAlgorithm() string
   // Name of the signer that should handle this request (e.g., kubernetes.io/kube-apiserver-client)
   signerName string
   // Requested duration for the issued certificate, in seconds
@@ -7811,6 +8186,12 @@ private k8s.certificatesigningrequest @defaults("name signerName username create
   groups []string
   // PEM-encoded issued certificate (empty until the request is approved and signed)
   certificate string
+  // Certificates parsed from certificate
+  //
+  // The issued certificate first, followed by any intermediates the signer
+  // added. Empty until the request is signed. Blocks that do not parse are
+  // skipped, so a single bad block does not hide the others.
+  issuedCertificates() []network.certificate
   // Approval and signing state of the request
   //
   // One entry per condition. Each dict carries `type` (one of Approved,
@@ -7918,6 +8299,76 @@ private k8s.csiDriver.tokenRequest @defaults("audience expirationSeconds") {
   expirationSeconds int
 }
 
+// Kubernetes CSINode
+//
+// Cluster-scoped record of the Container Storage Interface drivers registered
+// on one node, selected by the node name. The drivers field lists each
+// driver's node ID, the topology keys it reports, and how many volumes it can
+// attach on the node; a node missing a driver that its pods' volumes need
+// cannot mount them. The node field links to the node the record describes,
+// for example `k8s.csiNodes { drivers { name == "ebs.csi.aws.com" } }`.
+private k8s.csiNode @defaults("name") {
+  // Mondoo ID for the Kubernetes object
+  id string
+  // Kubernetes object UID
+  uid string
+  // Kubernetes resource version
+  resourceVersion string
+  // Kubernetes labels
+  labels() map[string]string
+  // Kubernetes annotations
+  annotations() map[string]string
+  // Owner references describing the controllers and parent objects that own this object
+  ownerReferences() []k8s.ownerReference
+  // Server-side apply records describing which field managers own which fields
+  managedFields() []k8s.managedField
+  // Name of the node the CSINode describes
+  name string
+  // Kubernetes object type
+  kind string
+  // Kubernetes object creation timestamp
+  created time
+  // Full resource manifest
+  manifest() dict
+  // Node the CSINode describes
+  //
+  // Null when the node no longer exists or the asset does not cover nodes.
+  node() k8s.node
+  // CSI drivers registered on the node
+  drivers() []k8s.csiNode.driver
+  // Drivers registered with only their node ID, keyed by driver name
+  //
+  // Drivers that get their node information from the controller register here
+  // with the node ID as the value, until the controller fills in their topology
+  // and volume limits. Empty when no driver registered this way. Parsed from
+  // `spec.driverRegistrations`.
+  driverRegistrations map[string]string
+}
+
+// CSI driver registered on a node
+private k8s.csiNode.driver @defaults("name nodeId") {
+  // Name of the CSI driver, for example `ebs.csi.aws.com`
+  name string
+  // ID of the node as the driver knows it
+  //
+  // The storage system's own name for the node, such as a cloud instance ID,
+  // which it uses to attach volumes.
+  nodeId string
+  // Topology label keys the driver reports for the node
+  //
+  // For example `topology.ebs.csi.aws.com/zone`. The scheduler uses them to
+  // place pods only on nodes that can reach a volume.
+  topologyKeys []string
+  // Maximum number of the driver's volumes the node can use
+  //
+  // Null when the driver reports no limit.
+  allocatableVolumes int
+  // CSIDriver object of the driver
+  //
+  // Null when the cluster has no CSIDriver object for the driver.
+  csiDriver() k8s.csiDriver
+}
+
 // Kubernetes ClusterTrustBundle
 //
 // Cluster-scoped set of X.509 trust anchors that pods can mount through a
@@ -7970,8 +8421,8 @@ private k8s.clusterTrustBundle @defaults("name signerName created") @context("k8
 // aggregation layer, selected by name. The group and version fields name the API
 // the registration serves, serviceName and serviceNamespace identify the backend
 // that handles it (reached through service, or empty when served by
-// kube-apiserver itself), and caBundle and insecureSkipTLSVerify govern how the
-// API server trusts that backend. The conditions field reports whether the API
+// kube-apiserver itself), and caBundle (parsed by caCertificates) and
+// insecureSkipTLSVerify govern how the API server trusts that backend. The conditions field reports whether the API
 // is available.
 private k8s.apiservice @defaults("name group version created") @context("k8s.context") {
   // Mondoo ID for the Kubernetes object
@@ -8016,6 +8467,11 @@ private k8s.apiservice @defaults("name group version created") @context("k8s.con
   insecureSkipTLSVerify bool
   // PEM-encoded CA bundle used to validate the backend service
   caBundle string
+  // CA certificates parsed from caBundle
+  //
+  // Empty when caBundle is unset. Blocks that do not parse are skipped, so a
+  // single bad block does not hide the others.
+  caCertificates() []network.certificate
   // Minimum priority for this group across versions
   groupPriorityMinimum int
   // Ordering priority for this version within the group
@@ -8317,11 +8773,100 @@ private k8s.deviceclass @defaults("name created") {
   //
   // Empty when the class is only reachable through an explicit ResourceClaim.
   extendedResourceName string
+  // Capacity an extended resource request consumes from a shareable device
+  //
+  // Holds `capacity` with `requests`, the device capacity, keyed by name, that
+  // one unit of the extendedResourceName request takes from a device that
+  // allows multiple allocations. Null when the class sets none.
+  extendedResourceRequest dict
   // Whether the class admits every device its driver publishes
   //
   // True when the class declares no selectors, so any device the driver
   // publishes satisfies it.
   selectsAllDevices bool
+}
+
+// Kubernetes DeviceTaintRule
+//
+// Dynamic resource allocation rule that taints devices, selected by name. The
+// driver, pool, and device fields narrow which published devices the rule
+// matches, and selectsAllDevices reports a rule that taints every device in the
+// cluster. The taintKey, taintValue, and taintEffect fields describe the taint,
+// where `NoExecute` evicts pods already using a matching device. The
+// resourceSlices field lists the slices that publish a matching device.
+private k8s.deviceTaintRule @defaults("name taintKey taintEffect") {
+  // Mondoo ID for the Kubernetes object
+  id string
+  // Kubernetes object UID
+  uid string
+  // Kubernetes resource version
+  resourceVersion string
+  // Kubernetes labels
+  labels() map[string]string
+  // Kubernetes annotations
+  annotations() map[string]string
+  // Owner references describing the controllers and parent objects that own this object
+  ownerReferences() []k8s.ownerReference
+  // Server-side apply records describing which field managers own which fields
+  managedFields() []k8s.managedField
+  // Finalizers that must be removed before the object is deleted
+  finalizers() []string
+  // Time at which deletion of the object was requested
+  //
+  // Null unless the object is being deleted. An object that keeps a deletion
+  // timestamp is held back by its finalizers.
+  deletionTimestamp() time
+  // Generation of the object's desired state
+  //
+  // Incremented by the API server on each change to the desired state. 0 for
+  // kinds that do not track generations and for manifests that do not set it.
+  generation() int
+  // Kubernetes object name
+  name string
+  // Kubernetes object type
+  kind string
+  // Kubernetes object creation timestamp
+  created time
+  // Full resource manifest
+  manifest() dict
+  // Driver whose devices the rule taints
+  //
+  // Null when the rule does not narrow by driver.
+  driver string
+  // Pool whose devices the rule taints
+  //
+  // Null when the rule does not narrow by pool.
+  pool string
+  // Name of the single device the rule taints
+  //
+  // Null when the rule does not narrow by device name.
+  device string
+  // Whether the rule taints every device in the cluster
+  //
+  // True when the selector sets `all`, or sets none of driver, pool, and
+  // device. False when the rule has no selector at all, which matches no device.
+  selectsAllDevices bool
+  // Key of the taint the rule applies
+  taintKey string
+  // Value of the taint the rule applies
+  taintValue string
+  // Effect of the taint
+  //
+  // One of `None`, `NoSchedule`, which keeps new pods from allocating a
+  // matching device, or `NoExecute`, which also evicts pods already using one.
+  taintEffect string
+  // Time at which the taint was added
+  //
+  // Null when the API server has not set it.
+  taintTimeAdded time
+  // Status conditions of the rule
+  //
+  // Each entry has `type`, `status`, `reason`, `message`, and
+  // `lastTransitionTime`. `EvictionInProgress` reports pod eviction for a
+  // `NoExecute` taint.
+  conditions []dict
+  // ResourceSlices that publish a device the rule taints
+  resourceSlices() []k8s.resourceslice
 }
 
 // Kubernetes ResourceSlice
@@ -8394,8 +8939,18 @@ private k8s.resourceslice @defaults("name driver nodeName deviceCount") {
   // Each entry has `name`, `attributes` (driver-published values such as
   // `pciAddress`, `pfName`, or `vendor`, rendered as strings), `capacity`
   // (quantities keyed by name), `allowMultipleAllocations`, `nodeName`,
-  // `allNodes`, `taints`, and `bindingConditions`.
+  // `allNodes`, `taints`, `bindingConditions`, and `consumesCounters` (the
+  // `counterSet` and `counters` the device draws from the slice's shared
+  // counters).
   devices []dict
+  // DeviceTaintRules that taint a device the slice publishes
+  taintRules() []k8s.deviceTaintRule
+  // Counter sets the slice's devices share
+  //
+  // Each entry has `name` and `counters`, keyed by counter name, each with a
+  // `value` and an optional `consumptionPolicy`. A device that consumes from a
+  // counter set reduces what the other devices of the set can allocate.
+  sharedCounters []dict
   // Names of the devices the slice publishes
   deviceNames []string
   // Number of devices the slice publishes
@@ -8467,7 +9022,9 @@ private k8s.resourceclaim @defaults("namespace name allocated created") {
   // Devices the scheduler allocated
   //
   // Each entry has `request`, `driver`, `pool`, `device`, `adminAccess`,
-  // `tolerations`, and `bindingConditions`. Empty while the claim is pending.
+  // `tolerations`, `bindingConditions`, and `consumedCounters` (the counter
+  // amounts the allocation took from each shared counter set). Empty while the
+  // claim is pending.
   allocatedDevices []dict
   // Node selector that records where the allocated devices are available
   allocationNodeSelector dict
@@ -8549,4 +9106,71 @@ private k8s.resourceclaimtemplate @defaults("namespace name created") {
   templateLabels map[string]string
   // Annotations stamped onto every generated claim
   templateAnnotations map[string]string
+}
+
+// Kubernetes service account token issuer
+//
+// Issuer discovery document the API server serves at
+// /.well-known/openid-configuration, and the public keys it serves at
+// /openid/v1/jwks. Every service account token the API server issues, and
+// every workload identity federation that trusts those tokens, is verified
+// with these keys. The issuer field is the iss claim of the tokens,
+// signingAlgorithms lists the JWS algorithms the tokens are signed with, and
+// signingKeys lists the verification keys with their type and size, for
+// example `k8s.serviceAccountIssuer.signingKeys.all(bits >= 2048)`.
+k8s.serviceAccountTokenIssuer @defaults("issuer signingAlgorithms") {
+  // Issuer URL
+  //
+  // The iss claim of the service account tokens the API server issues, set
+  // by the kube-apiserver --service-account-issuer flag.
+  issuer string
+  // URL of the JSON Web Key Set
+  //
+  // The jwks_uri of the discovery document, where relying parties outside
+  // the cluster fetch the verification keys. It can point to a host other
+  // than the API server, for example a public bucket the cluster operator
+  // publishes the keys to. signingKeys is always read from the API server.
+  jwksUri string
+  // JWS algorithms of the issued tokens
+  //
+  // The id_token_signing_alg_values_supported of the discovery document,
+  // for example `RS256` or `ES256`.
+  signingAlgorithms []string
+  // Keys that verify the issued tokens
+  signingKeys() []k8s.serviceAccountTokenIssuer.signingKey
+}
+
+// Service account token verification key
+private k8s.serviceAccountTokenIssuer.signingKey @defaults("keyId keyType algorithm bits") {
+  // Key ID
+  //
+  // The kid of the key, carried in the header of each token it signed. Null
+  // when the key does not name one.
+  keyId string
+  // Key type
+  //
+  // The kty of the key, for example `RSA`, `EC`, `OKP`, or `AKP` (ML-DSA).
+  keyType string
+  // JWS algorithm of the key
+  //
+  // The alg of the key, for example `RS256` or `ES256`. Null when the key
+  // does not name one.
+  algorithm string
+  // Intended use of the key
+  //
+  // The use of the key, `sig` for a signing key. Null when the key does not
+  // name one.
+  use string
+  // Curve of the key
+  //
+  // The crv of an `EC` or `OKP` key, for example `P-256` or `Ed25519`. Null
+  // for an `RSA` key.
+  curve string
+  // Size of the key in bits
+  //
+  // The modulus size for an `RSA` key, the curve size for an `EC` key, and
+  // the size of the encoded public key for an `OKP` key (256 for Ed25519)
+  // and an `AKP` (ML-DSA) key. Null when the key type or curve is not known,
+  // or the key does not decode.
+  bits int
 }

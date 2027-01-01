@@ -1,0 +1,19 @@
+{
+  "Name": "okta", "Type": "OIDC", "TokenLocality": "global", "TokenNameFormat": "${auth_method_type}-${value.user}",
+  "MaxTokenTTL": "1h0m0s", "Default": true,
+  "Config": {
+    "OIDCDiscoveryURL": "https://example.okta.com/oauth2/default",
+    "OIDCClientID": "0oa1b2c3d4",
+    "OIDCClientSecret": "PLACEHOLDER-CLIENT-SECRET",
+    "OIDCEnablePKCE": true,
+    "OIDCScopes": ["groups"],
+    "BoundAudiences": ["0oa1b2c3d4"],
+    "BoundIssuer": ["https://example.okta.com/oauth2/default"],
+    "AllowedRedirectURIs": ["https://nomad.example.com:4646/ui/settings/tokens"],
+    "SigningAlgs": ["RS256"],
+    "ClaimMappings": {"email": "user"},
+    "ListClaimMappings": {"groups": "groups"}
+  },
+  "CreateTime": "2026-10-01T12:00:00Z", "ModifyTime": "2026-10-02T12:00:00Z",
+  "CreateIndex": 60, "ModifyIndex": 61
+}

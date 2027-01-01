@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -51,10 +51,6 @@ func (o *mqlOciRedis) clusters() ([]any, error) {
 			for i := range clusters {
 				c := clusters[i]
 
-				if conn.Filters.IsFilteredOutByTags(c.FreeformTags, c.DefinedTags) {
-					continue
-				}
-
 				var created, updated *time.Time
 				if c.TimeCreated != nil {
 					created = &c.TimeCreated.Time
@@ -69,27 +65,30 @@ func (o *mqlOciRedis) clusters() ([]any, error) {
 				}
 
 				mqlCluster, err := createOciResourceInCompartment(o.MqlRuntime, "oci.redis.cluster", stringValue(c.CompartmentId), map[string]*llx.RawData{
-					"id":                         llx.StringDataPtr(c.Id),
-					"name":                       llx.StringDataPtr(c.DisplayName),
-					"softwareVersion":            llx.StringData(string(c.SoftwareVersion)),
-					"clusterMode":                llx.StringData(string(c.ClusterMode)),
-					"clusterRole":                llx.StringDataPtr(redisClusterRole(c.ClusterRole)),
-					"nodeCount":                  llx.IntDataPtr(c.NodeCount),
-					"nodeMemoryInGBs":            llx.FloatData(nodeMemory),
-					"shardCount":                 llx.IntDataPtr(c.ShardCount),
-					"primaryFqdn":                llx.StringDataPtr(c.PrimaryFqdn),
-					"primaryEndpointIpAddress":   llx.StringDataPtr(c.PrimaryEndpointIpAddress),
-					"replicasFqdn":               llx.StringDataPtr(c.ReplicasFqdn),
-					"replicasEndpointIpAddress":  llx.StringDataPtr(c.ReplicasEndpointIpAddress),
-					"discoveryFqdn":              llx.StringDataPtr(c.DiscoveryFqdn),
-					"discoveryEndpointIpAddress": llx.StringDataPtr(c.DiscoveryEndpointIpAddress),
-					"state":                      llx.StringData(string(c.LifecycleState)),
-					"lifecycleDetails":           llx.StringDataPtr(c.LifecycleDetails),
-					"created":                    llx.TimeDataPtr(created),
-					"timeUpdated":                llx.TimeDataPtr(updated),
-					"freeformTags":               llx.MapData(strMapToAny(c.FreeformTags), types.String),
-					"definedTags":                llx.MapData(definedTagsToAny(c.DefinedTags), types.Any),
-					"systemTags":                 llx.MapData(definedTagsToAny(c.SystemTags), types.Dict),
+					"id":                           llx.StringDataPtr(c.Id),
+					"name":                         llx.StringDataPtr(c.DisplayName),
+					"softwareVersion":              llx.StringData(string(c.SoftwareVersion)),
+					"clusterMode":                  llx.StringData(string(c.ClusterMode)),
+					"clusterRole":                  llx.StringDataPtr(redisClusterRole(c.ClusterRole)),
+					"nodeCount":                    llx.IntDataPtr(c.NodeCount),
+					"nodeMemoryInGBs":              llx.FloatData(nodeMemory),
+					"shardCount":                   llx.IntDataPtr(c.ShardCount),
+					"primaryFqdn":                  llx.StringDataPtr(c.PrimaryFqdn),
+					"primaryEndpointIpAddress":     llx.StringDataPtr(c.PrimaryEndpointIpAddress),
+					"replicasFqdn":                 llx.StringDataPtr(c.ReplicasFqdn),
+					"replicasEndpointIpAddress":    llx.StringDataPtr(c.ReplicasEndpointIpAddress),
+					"discoveryFqdn":                llx.StringDataPtr(c.DiscoveryFqdn),
+					"discoveryEndpointIpAddress":   llx.StringDataPtr(c.DiscoveryEndpointIpAddress),
+					"primaryEndpointIpv6Address":   llx.StringDataPtr(c.PrimaryEndpointIpv6Address),
+					"replicasEndpointIpv6Address":  llx.StringDataPtr(c.ReplicasEndpointIpv6Address),
+					"discoveryEndpointIpv6Address": llx.StringDataPtr(c.DiscoveryEndpointIpv6Address),
+					"state":                        llx.StringData(string(c.LifecycleState)),
+					"lifecycleDetails":             llx.StringDataPtr(c.LifecycleDetails),
+					"created":                      llx.TimeDataPtr(created),
+					"timeUpdated":                  llx.TimeDataPtr(updated),
+					"freeformTags":                 llx.MapData(strMapToAny(c.FreeformTags), types.String),
+					"definedTags":                  llx.MapData(definedTagsToAny(c.DefinedTags), types.Any),
+					"systemTags":                   llx.MapData(definedTagsToAny(c.SystemTags), types.Dict),
 				})
 				if err != nil {
 					return nil, err
@@ -334,9 +333,6 @@ func (o *mqlOciRedis) users() ([]any, error) {
 			res := make([]any, 0, len(users))
 			for i := range users {
 				u := users[i]
-				if conn.Filters.IsFilteredOutByTags(u.FreeformTags, u.DefinedTags) {
-					continue
-				}
 				mqlUser, err := createOciResourceInCompartment(o.MqlRuntime, "oci.redis.user", stringValue(u.CompartmentId), map[string]*llx.RawData{
 					"id":                 llx.StringDataPtr(u.Id),
 					"name":               llx.StringDataPtr(u.Name),
@@ -479,4 +475,42 @@ func ociRedactRedisACL(acl string) string {
 		}
 	}
 	return strings.Join(out, " ")
+}
+
+// createdBy reports the principal the Oracle-Tags.CreatedBy tag recorded.
+func (o *mqlOciRedisCluster) createdBy() (string, error) {
+	return ociCreatedByFromTags(o.GetDefinedTags(), &o.CreatedBy)
+}
+
+// nodes reads the cluster's node list, which only GetRedisCluster returns.
+func (o *mqlOciRedisCluster) nodes() ([]any, error) {
+	conn := o.MqlRuntime.Connection.(*connection.OciConnection)
+	svc, err := conn.RedisClusterClient(o.cacheRegion)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := svc.GetRedisCluster(context.Background(), redis.GetRedisClusterRequest{
+		RedisClusterId: new(o.Id.Data),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return ociRedisNodes(resp.NodeCollection), nil
+}
+
+// ociRedisNodes flattens a cluster's node collection into one dict per node.
+// Absent values stay null rather than becoming empty strings.
+func ociRedisNodes(nodes *redis.NodeCollection) []any {
+	res := []any{}
+	if nodes == nil {
+		return res
+	}
+	for _, n := range nodes.Items {
+		res = append(res, map[string]any{
+			"name":                     ociStringOrNil(n.DisplayName),
+			"privateEndpointFqdn":      ociStringOrNil(n.PrivateEndpointFqdn),
+			"privateEndpointIpAddress": ociStringOrNil(n.PrivateEndpointIpAddress),
+		})
+	}
+	return res
 }

@@ -1,0 +1,4 @@
+[
+  {"ID": "e7a8d2c0-3b6c-4b26-8d9a-0f2b7c8e9a11", "Name": "operators", "Description": "Ops team",
+   "Policies": [{"Name": "ops"}, {"Name": "deleted-policy"}], "CreateIndex": 40, "ModifyIndex": 41}
+]

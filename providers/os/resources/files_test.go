@@ -1,13 +1,19 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
 
 import (
 	"bytes"
-	"go.mondoo.com/mql/providers/os/fsutil"
+	"fmt"
+	"os"
+	"path/filepath"
 	"regexp"
+	"runtime"
 	"testing"
+
+	"go.mondoo.com/mql/providers/os/fsutil"
+	"go.mondoo.com/mql/providers/os/mountedfs"
 
 	"github.com/spf13/afero"
 	"github.com/stretchr/testify/assert"
@@ -17,6 +23,7 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/os/connection/fs"
 	"go.mondoo.com/mql/providers/os/connection/shared"
+	"go.mondoo.com/mql/providers/os/resources/mount"
 	"go.mondoo.com/mql/utils/syncx"
 )
 
@@ -121,7 +128,7 @@ func TestFilesFindForwardsMountScope(t *testing.T) {
 		rt := memFSRuntime(t, f)
 		res, err := CreateResource(rt, "files.find", map[string]*llx.RawData{"from": llx.StringData("/etc"), "xdev": llx.BoolData(cross)})
 		require.NoError(t, err)
-		found, err := res.(*mqlFilesFind).fsFilesFind(rt.Connection.(shared.Connection))
+		found, err := res.(*mqlFilesFind).fsFilesFind(rt.Connection.(shared.Connection), "/etc", nil, nil)
 		require.NoError(t, err)
 		require.Equal(t, []string{"/etc/example.conf"}, found)
 		require.Equal(t, []bool{cross}, f.cross)
@@ -148,4 +155,270 @@ func TestFilesFindIDKeepsDepthZero(t *testing.T) {
 		ids[id] = true
 	}
 	assert.Len(t, ids, 3)
+}
+
+// Measured: /proc/mounts lines of a privileged debian:12 container on Docker
+// Desktop 29.10.1, 2026-12-07 (overlay root options shortened). The files
+// below them are synthetic stand-ins for what each mount held there.
+const localOnlyProcMounts = `overlay / overlay rw,relatime 0 0
+proc /proc proc rw,nosuid,nodev,noexec,relatime 0 0
+devpts /dev/pts devpts rw,nosuid,noexec,relatime,gid=5,mode=620,ptmxmode=666 0 0
+sysfs /sys sysfs rw,nosuid,nodev,noexec,relatime 0 0
+root@localhost:/srv/remote /mnt/remote fuse.sshfs rw,nosuid,nodev,relatime,user_id=0,group_id=0,allow_other 0 0
+tmpfs /mnt/scratch tmpfs rw,relatime 0 0
+127.0.0.1:/srv/nfsexport /mnt/nfs nfs rw,relatime,vers=3,hard,nolock,proto=tcp,sec=sys,addr=127.0.0.1 0 0
+`
+
+func localOnlyFS(t *testing.T) afero.Fs {
+	mockFS := afero.NewMemMapFs()
+	writeMemFSFile(t, mockFS, "/proc/mounts", []byte(localOnlyProcMounts))
+	writeMemFSFile(t, mockFS, "/proc/1/status", nil)
+	writeMemFSFile(t, mockFS, "/mnt/scratch/tmpfs-suid", nil)
+	writeMemFSFile(t, mockFS, "/mnt/nfs/nfs-suid", nil)
+	writeMemFSFile(t, mockFS, "/mnt/remote/remote-suid", nil)
+	return mockFS
+}
+
+func findPaths(t *testing.T, runtime *plugin.Runtime, args map[string]*llx.RawData) ([]string, error) {
+	t.Helper()
+	res, err := NewResource(runtime, "files.find", args)
+	require.NoError(t, err)
+	list := res.(*mqlFilesFind).GetList()
+	if list.Error != nil {
+		return nil, list.Error
+	}
+	paths := []string{}
+	for _, f := range list.Data {
+		paths = append(paths, f.(*mqlFile).Path.Data)
+	}
+	return paths, nil
+}
+
+func TestFilesFindLocalOnly(t *testing.T) {
+	linux := &inventory.Platform{Name: "debian", Family: []string{"debian", "linux", "unix", "os"}}
+	fsConn, err := fs.NewFileSystemConnectionWithFs(0, &inventory.Config{}, &inventory.Asset{Platform: linux}, "", nil, localOnlyFS(t))
+	require.NoError(t, err)
+	// A running system without find: the mount command fails too, so the
+	// mount table comes from /proc/mounts and the walk falls back to the
+	// native one, with the prunes of the live table.
+	live := &plugin.Runtime{
+		Resources:  &syncx.Map[plugin.Resource]{},
+		Connection: noFindConnection{fsConn},
+		Callback:   &providerCallbacks{},
+	}
+
+	all, err := findPaths(t, live, map[string]*llx.RawData{"from": llx.StringData("/mnt"), "type": llx.StringData("file"), "xdev": llx.BoolData(true)})
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []string{"/mnt/scratch/tmpfs-suid", "/mnt/nfs/nfs-suid", "/mnt/remote/remote-suid"}, all)
+
+	// localOnly alone crosses into local mounts
+	local, err := findPaths(t, live, map[string]*llx.RawData{"from": llx.StringData("/"), "type": llx.StringData("file"), "localOnly": llx.BoolData(true)})
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []string{"/mnt/scratch/tmpfs-suid"}, local)
+
+	// xdev: false keeps the search on the start filesystem
+	root, err := findPaths(t, live, map[string]*llx.RawData{"from": llx.StringData("/mnt/scratch"), "localOnly": llx.BoolData(true), "xdev": llx.BoolData(false)})
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []string{"/mnt/scratch", "/mnt/scratch/tmpfs-suid"}, root)
+
+	// a start on a remote filesystem of the live table has no local files
+	remote, err := findPaths(t, live, map[string]*llx.RawData{"from": llx.StringData("/mnt/nfs"), "localOnly": llx.BoolData(true)})
+	require.NoError(t, err)
+	assert.Empty(t, remote)
+}
+
+// Measured: /proc/mounts lines of an Ubuntu 27.04 daily server image
+// (20261201) on EC2, 2026-12-10, cut down to one mount of each kind. The tmpfs
+// on /dev/shm sits on the devtmpfs on /dev. The files below them are
+// synthetic stand-ins for the world-writable files placed there.
+const localOnlyNestedProcMounts = `/dev/nvme0n1p1 / ext4 rw,relatime,discard,errors=remount-ro,commit=30 0 0
+devtmpfs /dev devtmpfs rw,nosuid,size=909996k,nr_inodes=227499,mode=755,inode64 0 0
+tmpfs /dev/shm tmpfs rw,nosuid,nodev,inode64,usrquota 0 0
+devpts /dev/pts devpts rw,nosuid,noexec,relatime,gid=5,mode=600,ptmxmode=000 0 0
+proc /proc proc rw,nosuid,nodev,noexec,relatime 0 0
+127.0.0.1:/srv/nfs/rw /mnt/nfs3 nfs rw,relatime,vers=3,hard,proto=tcp,sec=sys,addr=127.0.0.1 0 0
+`
+
+// A local filesystem mounted on a pruned pseudo one is searched: the tmpfs on
+// /dev/shm below the devtmpfs on /dev, whether the search starts above /dev
+// or on it.
+func TestFilesFindLocalOnlyBelowPseudoMount(t *testing.T) {
+	linux := &inventory.Platform{Name: "ubuntu", Family: []string{"debian", "linux", "unix", "os"}}
+	mockFS := afero.NewMemMapFs()
+	writeMemFSFile(t, mockFS, "/proc/mounts", []byte(localOnlyNestedProcMounts))
+	writeMemFSFile(t, mockFS, "/etc/ww", nil)
+	writeMemFSFile(t, mockFS, "/dev/null", nil)
+	writeMemFSFile(t, mockFS, "/dev/pts/0", nil)
+	writeMemFSFile(t, mockFS, "/dev/shm/ww", nil)
+	writeMemFSFile(t, mockFS, "/dev/shm/sub/ww", nil)
+	writeMemFSFile(t, mockFS, "/mnt/nfs3/ww", nil)
+	fsConn, err := fs.NewFileSystemConnectionWithFs(0, &inventory.Config{}, &inventory.Asset{Platform: linux}, "", nil, mockFS)
+	require.NoError(t, err)
+	live := &plugin.Runtime{
+		Resources:  &syncx.Map[plugin.Resource]{},
+		Connection: noFindConnection{fsConn},
+		Callback:   &providerCallbacks{},
+	}
+
+	local, err := findPaths(t, live, map[string]*llx.RawData{"from": llx.StringData("/"), "type": llx.StringData("file"), "localOnly": llx.BoolData(true)})
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []string{"/etc/ww", "/dev/shm/ww", "/dev/shm/sub/ww"}, local)
+
+	dev, err := findPaths(t, live, map[string]*llx.RawData{"from": llx.StringData("/dev"), "type": llx.StringData("file"), "localOnly": llx.BoolData(true)})
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []string{"/dev/shm/ww", "/dev/shm/sub/ww"}, dev)
+
+	// xdev: false keeps the search on the filesystem of the start
+	one, err := findPaths(t, live, map[string]*llx.RawData{"from": llx.StringData("/dev"), "type": llx.StringData("file"), "localOnly": llx.BoolData(true), "xdev": llx.BoolData(false)})
+	require.NoError(t, err)
+	assert.Empty(t, one)
+}
+
+// Synthetic: the depth left below each extra start; no target showed this.
+func TestLocalOnlyRoots(t *testing.T) {
+	scope := mount.LocalSearchScope{Starts: []string{"/dev/shm", "/a/b/c/d"}}
+	depth := func(d int64) *int64 { return &d }
+
+	roots := localOnlyRoots("/", nil, true, scope)
+	assert.Equal(t, []findRoot{{path: "/"}, {path: "/dev/shm"}, {path: "/a/b/c/d"}}, roots)
+
+	roots = localOnlyRoots("/", depth(2), true, scope)
+	assert.Equal(t, []findRoot{{path: "/", depth: depth(2)}, {path: "/dev/shm", depth: depth(0)}}, roots)
+
+	roots = localOnlyRoots("/a", depth(4), true, mount.LocalSearchScope{Starts: []string{"/a/b/c/d"}})
+	assert.Equal(t, []findRoot{{path: "/a", depth: depth(4)}, {path: "/a/b/c/d", depth: depth(1)}}, roots)
+
+	scope.StartNonLocal = true
+	assert.Equal(t, []findRoot{{path: "/dev/shm"}, {path: "/a/b/c/d"}}, localOnlyRoots("/", nil, true, scope))
+	assert.Empty(t, localOnlyRoots("/", nil, false, scope))
+}
+
+// A filesystem connection reads a scanned disk: its /proc/mounts is a file
+// on that disk, which whoever wrote the disk controls. It never leaves
+// anything out of a localOnly search, and never empties one.
+func TestFilesFindLocalOnlyIgnoresTableOnDisk(t *testing.T) {
+	linux := &inventory.Platform{Name: "debian", Family: []string{"debian", "linux", "unix", "os"}}
+	disk := memFSRuntimeOn(t, localOnlyFS(t), linux)
+
+	local, err := findPaths(t, disk, map[string]*llx.RawData{"from": llx.StringData("/"), "type": llx.StringData("file"), "localOnly": llx.BoolData(true)})
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []string{"/proc/mounts", "/proc/1/status", "/mnt/scratch/tmpfs-suid", "/mnt/nfs/nfs-suid", "/mnt/remote/remote-suid"}, local)
+
+	nfs, err := findPaths(t, disk, map[string]*llx.RawData{"from": llx.StringData("/mnt/nfs"), "type": llx.StringData("file"), "localOnly": llx.BoolData(true)})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"/mnt/nfs/nfs-suid"}, nfs)
+}
+
+func TestFilesFindLocalOnlyRefusals(t *testing.T) {
+	windows := memFSRuntimeOn(t, afero.NewMemMapFs(), &inventory.Platform{Name: "windows", Family: []string{"windows", "os"}})
+	_, err := findPaths(t, windows, map[string]*llx.RawData{"from": llx.StringData(`C:\`), "localOnly": llx.BoolData(true)})
+	assert.ErrorContains(t, err, "not supported on Windows")
+
+	linux := &inventory.Platform{Name: "debian", Family: []string{"debian", "linux", "unix", "os"}}
+	rel := memFSRuntimeOn(t, localOnlyFS(t), linux)
+	_, err = findPaths(t, rel, map[string]*llx.RawData{"from": llx.StringData("etc"), "localOnly": llx.BoolData(true)})
+	assert.ErrorContains(t, err, "absolute from path")
+
+	// a running system whose mount table cannot be read
+	emptyConn, err := fs.NewFileSystemConnectionWithFs(0, &inventory.Config{}, &inventory.Asset{Platform: linux}, "", nil, afero.NewMemMapFs())
+	require.NoError(t, err)
+	none := &plugin.Runtime{
+		Resources:  &syncx.Map[plugin.Resource]{},
+		Connection: noFindConnection{emptyConn},
+		Callback:   &providerCallbacks{},
+	}
+	_, err = findPaths(t, none, map[string]*llx.RawData{"from": llx.StringData("/"), "localOnly": llx.BoolData(true)})
+	assert.ErrorContains(t, err, "cannot read the mount table")
+}
+
+// localOnly changes the result, so it needs an id of its own; an explicit
+// xdev: false is kept.
+func TestFilesFindLocalOnlyID(t *testing.T) {
+	rt := memFSRuntime(t, afero.NewMemMapFs())
+	id := func(args map[string]*llx.RawData) string {
+		res, err := NewResource(rt, "files.find", args)
+		require.NoError(t, err)
+		return res.MqlID()
+	}
+	plain := id(map[string]*llx.RawData{"from": llx.StringData("/")})
+	local := id(map[string]*llx.RawData{"from": llx.StringData("/"), "localOnly": llx.BoolData(true)})
+	localXdev := id(map[string]*llx.RawData{"from": llx.StringData("/"), "localOnly": llx.BoolData(true), "xdev": llx.BoolData(false)})
+	assert.Equal(t, "/ -xdev", plain)
+	assert.Equal(t, "/ localOnly", local)
+	assert.Equal(t, "/ -xdev localOnly", localXdev)
+}
+
+// A scan of a disk or image tests brokenLink, noUser and noGroup itself, with
+// the accounts of the image's /etc/passwd and /etc/group.
+func TestFilesFindNativeFileTests(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("needs symlinks and numeric owners")
+	}
+	// Synthetic: a mounted directory owned by the current user, with a
+	// dangling link, a link to a file and a link loop.
+	dir := t.TempDir()
+	p := func(elem ...string) string { return filepath.Join(append([]string{dir}, elem...)...) }
+	require.NoError(t, os.MkdirAll(p("etc"), 0o755))
+	require.NoError(t, os.MkdirAll(p("data"), 0o755))
+	require.NoError(t, os.WriteFile(p("data", "f"), nil, 0o644))
+	require.NoError(t, os.Symlink("f", p("data", "ok")))
+	require.NoError(t, os.Symlink("missing", p("data", "dangling")))
+	require.NoError(t, os.Symlink("loop", p("data", "loop")))
+	uid, gid := os.Getuid(), os.Getgid()
+
+	linux := &inventory.Platform{Name: "debian", Family: []string{"debian", "linux", "unix", "os"}}
+	find := func(args map[string]*llx.RawData) ([]string, error) {
+		rt := memFSRuntimeOn(t, mountedfs.NewMountedFs(dir), linux)
+		args["from"] = llx.StringData("/data")
+		return findPaths(t, rt, args)
+	}
+	writeAccounts := func(uid, gid int) {
+		require.NoError(t, os.WriteFile(p("etc", "passwd"), fmt.Appendf(nil, "root:x:0:0::/root:/bin/sh\nme:x:%d:%d::/:/bin/sh\n", uid, gid), 0o644))
+		require.NoError(t, os.WriteFile(p("etc", "group"), fmt.Appendf(nil, "root:x:0:\nme:x:%d:\n", gid), 0o644))
+	}
+
+	broken, err := find(map[string]*llx.RawData{"type": llx.StringData("brokenLink")})
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []string{"/data/dangling"}, broken)
+
+	// the current user is known: nothing is unowned
+	writeAccounts(uid, gid)
+	none, err := find(map[string]*llx.RawData{"type": llx.StringData("file"), "noUser": llx.BoolData(true)})
+	require.NoError(t, err)
+	assert.Empty(t, none)
+	none, err = find(map[string]*llx.RawData{"type": llx.StringData("file"), "noGroup": llx.BoolData(true)})
+	require.NoError(t, err)
+	assert.Empty(t, none)
+
+	// the current user is unknown: its files, and links to them, are unowned
+	writeAccounts(uid+4242, gid+4242)
+	unowned, err := find(map[string]*llx.RawData{"type": llx.StringData("file"), "noUser": llx.BoolData(true)})
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []string{"/data/f", "/data/ok"}, unowned)
+	ungrouped, err := find(map[string]*llx.RawData{"type": llx.StringData("file"), "noGroup": llx.BoolData(true)})
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []string{"/data/f", "/data/ok"}, ungrouped)
+
+	_, err = find(map[string]*llx.RawData{"xattr": llx.BoolData(true)})
+	assert.ErrorContains(t, err, "xattr")
+}
+
+func TestFilesFindFileTestsID(t *testing.T) {
+	rt := memFSRuntime(t, afero.NewMemMapFs())
+	res, err := NewResource(rt, "files.find", map[string]*llx.RawData{
+		"from": llx.StringData("/"), "noUser": llx.BoolData(true), "noGroup": llx.BoolData(true), "xattr": llx.BoolData(true),
+	})
+	require.NoError(t, err)
+	assert.Equal(t, "/ -xdev noUser noGroup xattr", res.MqlID())
+}
+
+func TestSplitFindOutput(t *testing.T) {
+	// Measured: GNU find 4.10.0 on Ubuntu 26.04.1, 2026-12-23, in a directory
+	// with a file named "new\nline".
+	assert.Equal(t, []string{"/opt/dd/a b", "/opt/dd/new\nline", "/opt/dd/z"},
+		splitFindOutput("/opt/dd/a b\n/opt/dd/new\nline\n/opt/dd/z\n", "/opt/dd"))
+	// Synthetic: a name that ends in a blank, consecutive line breaks, and no
+	// result; no target showed these.
+	assert.Equal(t, []string{"/d/x\n\ny", "/d/last "}, splitFindOutput("/d/x\n\ny\n/d/last \n", "/d"))
+	assert.Empty(t, splitFindOutput("\n", "/d"))
 }

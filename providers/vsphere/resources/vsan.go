@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -164,6 +164,16 @@ func (v *mqlVsphereClusterVsan) kmsProvider() (*mqlVsphereKmsCluster, error) {
 	}
 	v.KmsProvider.State = plugin.StateIsSet | plugin.StateIsNull
 	return nil, nil
+}
+
+// encryptionKey returns the key encryption key for data-at-rest encryption;
+// null when the cluster has none.
+func (v *mqlVsphereClusterVsan) encryptionKey() (*mqlVsphereEncryptionKey, error) {
+	if v.KekId.Data == "" {
+		v.EncryptionKey.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return newEncryptionKey(v.MqlRuntime, v.KekId.Data, v.cacheKmsProviderId)
 }
 
 // mqlVsphereHostVsanInternal caches the host's claimed disk groups so the

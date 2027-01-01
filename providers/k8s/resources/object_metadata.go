@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -190,6 +190,18 @@ func (k *mqlK8sDeviceclass) deletionTimestamp() (*time.Time, error) {
 }
 
 func (k *mqlK8sDeviceclass) generation() (int64, error) {
+	return k8sGeneration(k.obj)
+}
+
+func (k *mqlK8sDeviceTaintRule) finalizers() ([]any, error) {
+	return k8sFinalizers(k.obj)
+}
+
+func (k *mqlK8sDeviceTaintRule) deletionTimestamp() (*time.Time, error) {
+	return k8sDeletionTimestamp(&k.DeletionTimestamp, k.obj)
+}
+
+func (k *mqlK8sDeviceTaintRule) generation() (int64, error) {
 	return k8sGeneration(k.obj)
 }
 

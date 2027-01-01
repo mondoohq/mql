@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -11,6 +11,7 @@ import (
 	"path"
 	"sort"
 	"strings"
+	"sync"
 	"syscall"
 
 	"github.com/spf13/afero"
@@ -122,6 +123,38 @@ func fileRequiredContent(file *mqlFile) (string, error) {
 
 type mqlFileInternal struct {
 	statInfo *shared.FileInfoDetails
+
+	// access is the evaluated access shared by writableBy, writableByGroups
+	// and readableBy (file_access.go).
+	accessLock sync.Mutex
+	access     *fileAccess
+	accessErr  error
+
+	// meta backs modified, accessed, changed and inode, which one stat reads.
+	metaLock   sync.Mutex
+	metaLoaded bool
+	meta       *fileMeta
+	metaErr    error
+
+	// hashes backs sha256, sha1 and md5, which one read of the file computes.
+	hashLock   sync.Mutex
+	hashLoaded bool
+	hashes     fileHashes
+	hashErr    error
+}
+
+// initFile refuses a file that names no path. A query that says `file` with no
+// argument, also by accident inside a block of a resource that has no field
+// of that name, otherwise gets a resource with no id whose fields all read
+// null. A resource addressed by its id alone carries no path and passes.
+func initFile(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
+	if _, ok := args["path"]; ok {
+		return args, nil, nil
+	}
+	if _, ok := args["__id"]; ok {
+		return args, nil, nil
+	}
+	return nil, nil, errors.New(`file needs a path, for example file("/etc/hosts")`)
 }
 
 func (s *mqlFile) id() (string, error) {
@@ -641,29 +674,43 @@ const maxSmallFileSize = 4 << 20
 // engine's settings rather than from the provider: only an absolute path to a
 // regular file of at most maxSize bytes, after following links, so a path to
 // a device, FIFO, socket or huge file cannot hang the scan or exhaust its
-// memory. False when the file is missing, refused, or cannot be read.
-func readSmallRegularFile(runtime *plugin.Runtime, p string, maxSize int64) (string, bool) {
+// memory. False when the file is missing or cannot be read; a refused stat or
+// open is also an llx.Forbidden error, so a caller can tell it from a missing
+// file.
+func readSmallRegularFile(runtime *plugin.Runtime, p string, maxSize int64) (string, bool, error) {
 	if !path.IsAbs(p) {
-		return "", false
+		return "", false, nil
 	}
 	p = path.Clean(p)
 	conn, ok := runtime.Connection.(shared.Connection)
 	if !ok {
-		return "", false
+		return "", false, nil
 	}
 	fs := conn.FileSystem()
 	fi, err := fs.Stat(p)
-	if err != nil || !fi.Mode().IsRegular() || fi.Size() > maxSize {
-		return "", false
+	if err != nil {
+		return "", false, refusedReadError(err)
+	}
+	if !fi.Mode().IsRegular() || fi.Size() > maxSize {
+		return "", false, nil
 	}
 	f, err := fs.Open(p)
 	if err != nil {
-		return "", false
+		return "", false, refusedReadError(err)
 	}
 	defer f.Close()
 	b, err := io.ReadAll(io.LimitReader(f, maxSize+1))
 	if err != nil || int64(len(b)) > maxSize {
-		return "", false
+		return "", false, nil
 	}
-	return string(b), true
+	return string(b), true, nil
+}
+
+// refusedReadError is err as llx.Forbidden when it is a permission error, and
+// nil for any other.
+func refusedReadError(err error) error {
+	if errors.Is(err, os.ErrPermission) {
+		return llx.Forbidden(err)
+	}
+	return nil
 }

@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -45,6 +45,7 @@ func newMqlHetznerStorageBoxType(runtime *plugin.Runtime, t *hcloud.StorageBoxTy
 		"subaccountsLimit":       llx.IntData(int64(t.SubaccountsLimit)),
 		"size":                   llx.IntData(t.Size),
 		"deprecated":             llx.TimeDataPtr(timePtrUnix0(t.UnavailableAfter())),
+		"deprecationAnnounced":   llx.TimeDataPtr(timePtrUnix0(t.DeprecationAnnounced())),
 	})
 	if err != nil {
 		return nil, err

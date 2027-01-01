@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -6,6 +6,7 @@ package resources
 import (
 	"encoding/binary"
 	"fmt"
+	"slices"
 
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/providers/activedirectory/connection"
@@ -35,6 +36,12 @@ const (
 	rightGenericWrite    = 0x40000000
 	rightWriteProperty   = 0x00000020
 	rightDSControlAccess = 0x00000100
+
+	// rightFullControl is GenericAll as Active Directory stores it: the
+	// directory maps generic rights to specific ones when it writes an ACE,
+	// so a GenericAll grant reads back as 0x000F01FF, never with the
+	// GenericAll bit.
+	rightFullControl = 0x000F01FF
 )
 
 // Low-privilege SID prefixes and exact matches used to detect risky ACLs.
@@ -70,6 +77,50 @@ func hasDangerousRights(mask uint32) bool {
 		mask&rightWriteDACL != 0 ||
 		mask&rightWriteOwner != 0 ||
 		mask&rightGenericWrite != 0
+}
+
+// writesAllProperties reports whether an allow ACE grants WriteProperty on
+// every attribute of the object: a basic ACE, or an object ACE with no
+// object type. This is GenericWrite as Active Directory stores it
+// (READ_CONTROL | WRITE_PROPERTY | SELF, 0x00020028), since the generic bit
+// is mapped away when the ACE is written. An object ACE that names one
+// property or property set is narrower and does not count.
+func writesAllProperties(ace aceEntry) bool {
+	if ace.mask&rightWriteProperty == 0 {
+		return false
+	}
+	return ace.aceType == 0x00 || (ace.aceType == 0x05 && ace.objectGUID == "")
+}
+
+// grantsAllExtendedRights reports whether an allow ACE grants every extended
+// right of the object: DS_CONTROL_ACCESS in a basic ACE, or in an object ACE
+// with no object type.
+func grantsAllExtendedRights(ace aceEntry) bool {
+	if ace.mask&rightDSControlAccess == 0 {
+		return false
+	}
+	return ace.aceType == 0x00 || (ace.aceType == 0x05 && ace.objectGUID == "")
+}
+
+// lowPrivDangerousSIDs returns the low-privilege principals, each once, that an
+// ACE of the DACL gives full control, WriteDACL, WriteOwner or GenericWrite.
+func lowPrivDangerousSIDs(sd parsedSD) []string {
+	var sids []string
+	for _, ace := range sd.aces {
+		if ace.aceType != 0x00 && ace.aceType != 0x05 {
+			continue
+		}
+		if hasDangerousACE(ace) && isLowPrivSID(ace.sid) && !slices.Contains(sids, ace.sid) {
+			sids = append(sids, ace.sid)
+		}
+	}
+	return sids
+}
+
+// hasDangerousACE reports whether an ACE grants full control, WriteDACL,
+// WriteOwner or GenericWrite, in generic or in stored (mapped) form.
+func hasDangerousACE(ace aceEntry) bool {
+	return hasDangerousRights(ace.mask) || writesAllProperties(ace)
 }
 
 // parseSecurityDescriptor parses a raw Windows SECURITY_DESCRIPTOR binary

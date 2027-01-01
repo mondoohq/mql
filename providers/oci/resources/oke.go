@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -7,7 +7,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
 	"sync"
 	"time"
 
@@ -74,10 +73,6 @@ func (o *mqlOciOke) clusters() ([]any, error) {
 			for i := range clusters {
 				cluster := clusters[i]
 
-				if conn.Filters.IsFilteredOutByTags(cluster.FreeformTags, cluster.DefinedTags) {
-					continue
-				}
-
 				var created *time.Time
 				if cluster.Metadata != nil && cluster.Metadata.TimeCreated != nil {
 					created = &cluster.Metadata.TimeCreated.Time
@@ -128,6 +123,7 @@ func (o *mqlOciOke) clusters() ([]any, error) {
 				var isDashboardEnabled, isTillerEnabled bool
 				var podsCidr, servicesCidr string
 				var ipFamilies, serviceLbSubnetIDs []string
+				var lbPublic, lbPrivate, lbBackendNsgs []string
 				var isOidcEnabled bool
 				var oidcIssuerUrl, oidcClientId, oidcUsernameClaim, oidcGroupsClaim string
 				var oidcSigningAlgorithms []string
@@ -144,6 +140,7 @@ func (o *mqlOciOke) clusters() ([]any, error) {
 						ipFamilies = append(ipFamilies, string(f))
 					}
 					serviceLbSubnetIDs = opts.ServiceLbSubnetIds
+					lbPublic, lbPrivate, lbBackendNsgs = okeServiceLbConfig(opts.ServiceLbConfig)
 					if oidc := opts.OpenIdConnectTokenAuthenticationConfig; oidc != nil {
 						isOidcEnabled = boolValue(oidc.IsOpenIdConnectAuthEnabled)
 						oidcIssuerUrl = stringValue(oidc.IssuerUrl)
@@ -172,10 +169,11 @@ func (o *mqlOciOke) clusters() ([]any, error) {
 					}
 				}
 
-				var createdByUserID string
+				var createdByUserID, updatedByUserID string
 				var timeUpdated, timeCredentialExpiration *time.Time
 				if md := cluster.Metadata; md != nil {
 					createdByUserID = stringValue(md.CreatedByUserId)
+					updatedByUserID = stringValue(md.UpdatedByUserId)
 					if md.TimeUpdated != nil {
 						timeUpdated = &md.TimeUpdated.Time
 					}
@@ -224,10 +222,14 @@ func (o *mqlOciOke) clusters() ([]any, error) {
 				mqlCluster.cacheVcnID = stringValue(cluster.VcnId)
 				mqlCluster.cacheRegion = region
 				mqlCluster.cacheServiceLbSubnetIDs = serviceLbSubnetIDs
+				mqlCluster.cacheServiceLbPublicSubnetIDs = lbPublic
+				mqlCluster.cacheServiceLbPrivateSubnetIDs = lbPrivate
+				mqlCluster.cacheServiceLbBackendNsgIDs = lbBackendNsgs
 				mqlCluster.cacheEndpointSubnetID = endpointSubnetID
 				mqlCluster.cacheEndpointNsgIDs = endpointNsgIDs
 				mqlCluster.cacheImagePolicyKeyIDs = imagePolicyKeyIDs
 				mqlCluster.cacheCreatedByUserID = createdByUserID
+				mqlCluster.cacheUpdatedByUserID = updatedByUserID
 				res = append(res, mqlCluster)
 			}
 
@@ -242,14 +244,76 @@ type mqlOciOkeClusterInternal struct {
 	cacheVcnID              string
 	cacheRegion             string
 	cacheServiceLbSubnetIDs []string
-	cacheEndpointSubnetID   string
-	cacheEndpointNsgIDs     []string
-	cacheImagePolicyKeyIDs  []string
-	cacheCreatedByUserID    string
+
+	cacheServiceLbPublicSubnetIDs  []string
+	cacheServiceLbPrivateSubnetIDs []string
+	cacheServiceLbBackendNsgIDs    []string
+	cacheEndpointSubnetID          string
+	cacheEndpointNsgIDs            []string
+	cacheImagePolicyKeyIDs         []string
+	cacheCreatedByUserID           string
+	cacheUpdatedByUserID           string
 }
 
 func (o *mqlOciOkeCluster) serviceLbSubnets() ([]any, error) {
-	return resolveOciSubnets(o.MqlRuntime, stringsToAny(o.cacheServiceLbSubnetIDs))
+	ids := okeServiceLbSubnetIDs(o.cacheServiceLbSubnetIDs, o.cacheServiceLbPublicSubnetIDs, o.cacheServiceLbPrivateSubnetIDs)
+	return resolveOciSubnets(o.MqlRuntime, stringsToAny(ids))
+}
+
+func (o *mqlOciOkeCluster) serviceLbPublicSubnets() ([]any, error) {
+	return resolveOciSubnets(o.MqlRuntime, stringsToAny(o.cacheServiceLbPublicSubnetIDs))
+}
+
+func (o *mqlOciOkeCluster) serviceLbPrivateSubnets() ([]any, error) {
+	return resolveOciSubnets(o.MqlRuntime, stringsToAny(o.cacheServiceLbPrivateSubnetIDs))
+}
+
+func (o *mqlOciOkeCluster) serviceLbBackendNetworkSecurityGroups() ([]any, error) {
+	return resolveOciSecurityGroups(o.MqlRuntime, stringsToAny(o.cacheServiceLbBackendNsgIDs))
+}
+
+// okeServiceLbConfig splits a cluster's service load balancer configuration
+// into the PUBLIC and PRIVATE subnet sets and the backend NSG list. A set
+// with any other visibility is ignored, since it is neither.
+func okeServiceLbConfig(cfg *containerengine.ServiceLbConfigDetails) (public, private, backendNsgs []string) {
+	if cfg == nil {
+		return nil, nil, nil
+	}
+	for _, set := range cfg.LoadBalancerSubnetSets {
+		switch set.Visibility {
+		case containerengine.LoadBalancerSubnetSetDetailsVisibilityPublic:
+			public = append(public, set.SubnetIds...)
+		case containerengine.LoadBalancerSubnetSetDetailsVisibilityPrivate:
+			private = append(private, set.SubnetIds...)
+		}
+	}
+	return public, private, cfg.BackendNsgIds
+}
+
+// okeServiceLbSubnetIDs returns the legacy service load balancer subnet list
+// when the cluster has one. The legacy list and the visibility subnet sets are
+// mutually exclusive, so a cluster configured with sets reports an empty
+// legacy list; it then gets the union of both sets, public first, without
+// duplicates.
+func okeServiceLbSubnetIDs(legacy, public, private []string) []string {
+	if len(legacy) > 0 {
+		return legacy
+	}
+	seen := map[string]struct{}{}
+	out := make([]string, 0, len(public)+len(private))
+	for _, group := range [][]string{public, private} {
+		for _, id := range group {
+			if id == "" {
+				continue
+			}
+			if _, ok := seen[id]; ok {
+				continue
+			}
+			seen[id] = struct{}{}
+			out = append(out, id)
+		}
+	}
+	return out
 }
 
 func (o *mqlOciOkeCluster) endpointSubnet() (*mqlOciNetworkSubnet, error) {
@@ -275,17 +339,11 @@ func (o *mqlOciOkeCluster) imagePolicyKmsKeys() ([]any, error) {
 }
 
 func (o *mqlOciOkeCluster) createdByUser() (*mqlOciIdentityUser, error) {
-	if !strings.HasPrefix(o.cacheCreatedByUserID, "ocid1.user.") {
-		o.CreatedByUser.State = plugin.StateIsSet | plugin.StateIsNull
-		return nil, nil
-	}
-	res, err := NewResource(o.MqlRuntime, "oci.identity.user", map[string]*llx.RawData{
-		"id": llx.StringData(o.cacheCreatedByUserID),
-	})
-	if err != nil {
-		return nil, err
-	}
-	return res.(*mqlOciIdentityUser), nil
+	return listedOciIdentityUser(o.MqlRuntime, o.cacheCreatedByUserID, &o.CreatedByUser)
+}
+
+func (o *mqlOciOkeCluster) updatedByUser() (*mqlOciIdentityUser, error) {
+	return listedOciIdentityUser(o.MqlRuntime, o.cacheUpdatedByUserID, &o.UpdatedByUser)
 }
 
 // openIdConnectDiscoveryEndpoint is the one cluster field this resource needs
@@ -545,6 +603,7 @@ func (o *mqlOciOkeCluster) nodePools() ([]any, error) {
 			"nodeShapeConfig":     llx.DictData(nodeShapeConfig),
 			"bootVolumeSizeInGBs": llx.IntDataPtr(bootVolumeSizeInGBs),
 			"sshPublicKey":        llx.StringDataPtr(np.SshPublicKey),
+			"sshAuthorizedKeys":   llx.ArrayData(parseAuthorizedKeys(stringValue(np.SshPublicKey)), types.Dict),
 			"state":               llx.StringData(string(np.LifecycleState)),
 			"lifecycleDetails":    llx.StringDataPtr(np.LifecycleDetails),
 			"freeformTags":        llx.MapData(strMapToAny(np.FreeformTags), types.String),
@@ -684,4 +743,9 @@ func (o *mqlOciOkeCluster) exposure() (*mqlOciNetworkExposure, error) {
 	return ociSubnetEndpointExposure(o.MqlRuntime,
 		"oci.oke.cluster/"+o.Id.Data+"/exposure",
 		public.Data, subnet.Data, nsgs.Data, attributes)
+}
+
+// createdBy reports the principal the Oracle-Tags.CreatedBy tag recorded.
+func (o *mqlOciOkeCluster) createdBy() (string, error) {
+	return ociCreatedByFromTags(o.GetDefinedTags(), &o.CreatedBy)
 }

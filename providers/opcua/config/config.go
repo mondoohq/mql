@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package config
@@ -13,10 +13,12 @@ var Config = plugin.Provider{
 	// Every kind this provider hands out as its own asset is a root (ADR 031).
 	Root:    "opcua",
 	ID:      "go.mondoo.com/mql/providers/opcua",
-	Version: "14.0.15",
+	Version: "14.1.6",
 	// Every root carries `asset`, which core owns (ADR 042).
 	Requires: []plugin.ProviderDep{
 		{ID: "go.mondoo.com/mql/providers/core", Name: "core", MinVersion: "13.0.0"},
+		// Certificates are handed to the shared certificate resources.
+		{ID: "go.mondoo.com/mql/providers/network", Name: "network", MinVersion: "13.0.0"},
 	},
 	ConnectionTypes: []string{provider.ConnectionType},
 	Platforms:       provider.Platforms,
@@ -70,6 +72,12 @@ Examples:
 					Type:    plugin.FlagType_String,
 					Default: "",
 					Desc:    "Path to the PEM or DER encoded private key that belongs to the client certificate",
+				},
+				{
+					Long:    "force-nonce",
+					Type:    plugin.FlagType_Bool,
+					Default: "false",
+					Desc:    "Send a random client nonce when opening a secure channel under security policy None, for servers that drop the connection on an empty nonce",
 				},
 				{
 					Long:    "username",

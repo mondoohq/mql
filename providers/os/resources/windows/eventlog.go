@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package windows
@@ -106,6 +106,19 @@ type EventLogChannel struct {
 	// covers a modern provider channel left at its manifest default, where
 	// neither the classic Services\EventLog key nor an override exists.
 	LogMode string `json:"LogMode"`
+}
+
+// eventLogMode names the retention flags of a channel the way LogMode of
+// Get-WinEvent -ListLog does: archiving the full log wins over retaining it.
+func eventLogMode(retention, autoBackup bool) string {
+	switch {
+	case autoBackup:
+		return "AutoBackup"
+	case retention:
+		return "Retain"
+	default:
+		return "Circular"
+	}
 }
 
 // ExpandedLogFilePath is the full path of the backing .evtx file, with the

@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package shared
@@ -19,6 +19,23 @@ import (
 // satisfying Connection while transports adopt caller cancellation.
 type ContextCommandRunner interface {
 	RunCommandContext(context.Context, string) (*Command, error)
+}
+
+type runOnlyCancelKey struct{}
+
+// WithRunOnlyCancel marks a context whose cancellation or deadline is meant to
+// end a running command and nothing else. A transport that takes a context
+// (ContextCommandRunner) then opens its channel or session under the normal
+// command budget, so that a slow open for one bounded read never tears down the
+// connection that other commands share.
+func WithRunOnlyCancel(ctx context.Context) context.Context {
+	return context.WithValue(ctx, runOnlyCancelKey{}, true)
+}
+
+// RunOnlyCancel reports whether ctx was marked with WithRunOnlyCancel.
+func RunOnlyCancel(ctx context.Context) bool {
+	v, _ := ctx.Value(runOnlyCancelKey{}).(bool)
+	return v
 }
 
 // CommandContext applies a finite command budget even to legacy callers. An

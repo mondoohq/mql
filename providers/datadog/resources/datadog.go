@@ -1,9 +1,11 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
 
 import (
+	"context"
+	"fmt"
 	"net/http"
 	"strconv"
 	"sync"
@@ -13,6 +15,7 @@ import (
 	"github.com/DataDog/datadog-api-client-go/v2/api/datadogV2"
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/datadog/connection"
 	"go.mondoo.com/mql/types"
 )
@@ -48,12 +51,24 @@ type mqlDatadogInternal struct {
 
 	userIndexOnce sync.Once
 	userIndexData *userIndex
+
+	standardPatternsOnce sync.Once
+	standardPatternsList []datadogV2.SensitiveDataScannerStandardPatternsResponseItem
+	standardPatternsErr  error
+
+	actionConnectionsLock sync.Mutex
+	actionConnections     map[string]actionConnectionResult
 }
 
 // isForbidden checks if an HTTP response indicates a 403 Forbidden error,
 // which typically means the Datadog plan does not include the required feature.
 func isForbidden(resp *http.Response) bool {
 	return resp != nil && resp.StatusCode == http.StatusForbidden
+}
+
+// isRefused reports a 401 or a 403: the target refused the credential.
+func isRefused(resp *http.Response) bool {
+	return resp != nil && (resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden)
 }
 
 func (r *mqlDatadog) id() (string, error) {
@@ -293,7 +308,7 @@ func (r *mqlDatadog) syntheticsTests() ([]any, error) {
 	conn := r.MqlRuntime.Connection.(*connection.DatadogConnection)
 	api := datadogV1.NewSyntheticsApi(conn.ApiClient())
 
-	resp, httpResp, err := api.ListTests(conn.AuthCtx())
+	tests, httpResp, err := listSyntheticsTests(conn.AuthCtx(), api)
 	if err != nil {
 		if isForbidden(httpResp) {
 			log.Warn().Msg("datadog> synthetics tests not available (403 Forbidden)")
@@ -303,21 +318,13 @@ func (r *mqlDatadog) syntheticsTests() ([]any, error) {
 	}
 
 	var all []any
-	for _, t := range resp.GetTests() {
+	for _, t := range tests {
 		tags := toAnyStrings(t.GetTags())
 		locations := toAnyStrings(t.GetLocations())
 
 		creator := ""
 		if c, ok := t.GetCreatorOk(); ok && c != nil {
 			creator = c.GetEmail()
-		}
-
-		config := map[string]any{}
-		if cfg, ok := t.GetConfigOk(); ok && cfg != nil {
-			if req, ok := cfg.GetRequestOk(); ok && req != nil {
-				config["method"] = req.GetMethod()
-				config["url"] = req.GetUrl()
-			}
 		}
 
 		options := map[string]any{}
@@ -343,7 +350,7 @@ func (r *mqlDatadog) syntheticsTests() ([]any, error) {
 			"tags":      llx.ArrayData(tags, types.String),
 			"locations": llx.ArrayData(locations, types.String),
 			"monitorId": llx.IntData(t.GetMonitorId()),
-			"config":    llx.DictData(config),
+			"config":    llx.DictData(syntheticsTestConfig(t)),
 			"options":   llx.DictData(options),
 		})
 		if err != nil {
@@ -353,6 +360,61 @@ func (r *mqlDatadog) syntheticsTests() ([]any, error) {
 		all = append(all, res)
 	}
 	return all, nil
+}
+
+const syntheticsTestPageSize = int64(100)
+
+type syntheticsTestLister interface {
+	ListTests(ctx context.Context, o ...datadogV1.ListTestsOptionalParameters) (datadogV1.SyntheticsListTestsResponse, *http.Response, error)
+}
+
+// listSyntheticsTests walks every page of synthetics tests. The response is
+// returned with an error so the caller can classify a refusal.
+func listSyntheticsTests(ctx context.Context, api syntheticsTestLister) ([]datadogV1.SyntheticsTestDetailsWithoutSteps, *http.Response, error) {
+	return walkPagedList("synthetics tests", syntheticsTestPageSize,
+		func(t datadogV1.SyntheticsTestDetailsWithoutSteps) string { return t.GetPublicId() },
+		func(page int64) ([]datadogV1.SyntheticsTestDetailsWithoutSteps, int64, *http.Response, error) {
+			resp, httpResp, err := api.ListTests(ctx,
+				*datadogV1.NewListTestsOptionalParameters().
+					WithPageSize(syntheticsTestPageSize).
+					WithPageNumber(page))
+			if err != nil {
+				return nil, 0, httpResp, err
+			}
+			return resp.GetTests(), 0, httpResp, nil
+		})
+}
+
+// syntheticsTestConfig reads the target of a test's request. HTTP tests set
+// method and url; SSL, TCP, DNS, ICMP and gRPC tests set host and port
+// instead. Only the keys the request sets are present.
+func syntheticsTestConfig(t datadogV1.SyntheticsTestDetailsWithoutSteps) map[string]any {
+	config := map[string]any{}
+	cfg, ok := t.GetConfigOk()
+	if !ok || cfg == nil {
+		return config
+	}
+	req, ok := cfg.GetRequestOk()
+	if !ok || req == nil {
+		return config
+	}
+	if v, ok := req.GetMethodOk(); ok {
+		config["method"] = *v
+	}
+	if v, ok := req.GetUrlOk(); ok {
+		config["url"] = *v
+	}
+	if v, ok := req.GetHostOk(); ok {
+		config["host"] = *v
+	}
+	if port, ok := req.GetPortOk(); ok && port != nil {
+		if port.SyntheticsTestRequestNumericalPort != nil {
+			config["port"] = float64(*port.SyntheticsTestRequestNumericalPort)
+		} else if port.SyntheticsTestRequestVariablePort != nil {
+			config["port"] = *port.SyntheticsTestRequestVariablePort
+		}
+	}
+	return config
 }
 
 func (r *mqlDatadogSyntheticsTest) id() (string, error) {
@@ -542,58 +604,18 @@ func (r *mqlDatadog) securityRules() ([]any, error) {
 				continue
 			}
 
-			tags := toAnyStrings(rule.GetTags())
-
-			cases := make([]any, len(rule.GetCases()))
-			for i, c := range rule.GetCases() {
-				cases[i] = map[string]any{
-					"name":      c.GetName(),
-					"status":    string(c.GetStatus()),
-					"condition": c.GetCondition(),
-				}
-			}
-
-			filters := make([]any, len(rule.GetFilters()))
-			for i, f := range rule.GetFilters() {
-				filters[i] = map[string]any{
-					"query":  f.GetQuery(),
-					"action": string(f.GetAction()),
-				}
-			}
-
-			options := map[string]any{}
-			if opts, ok := rule.GetOptionsOk(); ok && opts != nil {
-				options["detectionMethod"] = string(opts.GetDetectionMethod())
-				if v, ok := opts.GetEvaluationWindowOk(); ok {
-					options["evaluationWindow"] = float64(*v)
-				}
-				if v, ok := opts.GetKeepAliveOk(); ok {
-					options["keepAlive"] = float64(*v)
-				}
-				if v, ok := opts.GetMaxSignalDurationOk(); ok {
-					options["maxSignalDuration"] = float64(*v)
-				}
-			}
-
-			res, err := CreateResource(r.MqlRuntime, "datadog.securityRule", map[string]*llx.RawData{
-				"id":               llx.StringData(rule.GetId()),
-				"name":             llx.StringData(rule.GetName()),
-				"type":             llx.StringData(string(rule.GetType())),
-				"message":          llx.StringData(rule.GetMessage()),
-				"isEnabled":        llx.BoolData(rule.GetIsEnabled()),
-				"hasExtendedTitle": llx.BoolData(rule.GetHasExtendedTitle()),
-				"tags":             llx.ArrayData(tags, types.String),
-				"isDefault":        llx.BoolData(rule.GetIsDefault()),
-				"isDeleted":        llx.BoolData(rule.GetIsDeleted()),
-				"createdAt":        llx.TimeDataPtr(timePtr(time.UnixMilli(rule.GetCreatedAt()))),
-				"updatedAt":        llx.TimeDataPtr(timePtr(time.UnixMilli(rule.GetUpdatedAt()))),
-				"cases":            llx.ArrayData(cases, types.Dict),
-				"filters":          llx.ArrayData(filters, types.Dict),
-				"options":          llx.DictData(options),
-			})
+			queries, err := createSecurityRuleQueries(r.MqlRuntime, rule.GetId(), rule.GetQueries())
 			if err != nil {
 				return nil, err
 			}
+
+			args := securityRuleArgs(*rule)
+			args["queries"] = llx.ArrayData(queries, types.Resource("datadog.securityRule.query"))
+			res, err := CreateResource(r.MqlRuntime, "datadog.securityRule", args)
+			if err != nil {
+				return nil, err
+			}
+			res.(*mqlDatadogSecurityRule).cacheDefaultRuleId = rule.GetDefaultRuleId()
 			all = append(all, res)
 		}
 
@@ -607,6 +629,132 @@ func (r *mqlDatadog) securityRules() ([]any, error) {
 
 func (r *mqlDatadogSecurityRule) id() (string, error) {
 	return "datadog.securityRule/" + r.Id.Data, nil
+}
+
+type mqlDatadogSecurityRuleInternal struct {
+	cacheDefaultRuleId string
+}
+
+// securityRuleArgs maps a standard detection rule, except for its queries.
+func securityRuleArgs(rule datadogV2.SecurityMonitoringStandardRuleResponse) map[string]*llx.RawData {
+	cases := make([]any, len(rule.GetCases()))
+	for i, c := range rule.GetCases() {
+		cases[i] = map[string]any{
+			"name":      c.GetName(),
+			"status":    string(c.GetStatus()),
+			"condition": c.GetCondition(),
+		}
+	}
+
+	filters := make([]any, len(rule.GetFilters()))
+	for i, f := range rule.GetFilters() {
+		filters[i] = map[string]any{
+			"query":  f.GetQuery(),
+			"action": string(f.GetAction()),
+		}
+	}
+
+	options := map[string]any{}
+	if opts, ok := rule.GetOptionsOk(); ok && opts != nil {
+		options["detectionMethod"] = string(opts.GetDetectionMethod())
+		if v, ok := opts.GetEvaluationWindowOk(); ok {
+			options["evaluationWindow"] = float64(*v)
+		}
+		if v, ok := opts.GetKeepAliveOk(); ok {
+			options["keepAlive"] = float64(*v)
+		}
+		if v, ok := opts.GetMaxSignalDurationOk(); ok {
+			options["maxSignalDuration"] = float64(*v)
+		}
+	}
+
+	return map[string]*llx.RawData{
+		"id":                         llx.StringData(rule.GetId()),
+		"name":                       llx.StringData(rule.GetName()),
+		"type":                       llx.StringData(string(rule.GetType())),
+		"message":                    llx.StringData(rule.GetMessage()),
+		"isEnabled":                  llx.BoolData(rule.GetIsEnabled()),
+		"hasExtendedTitle":           llx.BoolData(rule.GetHasExtendedTitle()),
+		"tags":                       llx.ArrayData(toAnyStrings(rule.GetTags()), types.String),
+		"isDefault":                  llx.BoolData(rule.GetIsDefault()),
+		"isDeleted":                  llx.BoolData(rule.GetIsDeleted()),
+		"createdAt":                  llx.TimeDataPtr(timePtr(time.UnixMilli(rule.GetCreatedAt()))),
+		"updatedAt":                  llx.TimeDataPtr(timePtr(time.UnixMilli(rule.GetUpdatedAt()))),
+		"cases":                      llx.ArrayData(cases, types.Dict),
+		"filters":                    llx.ArrayData(filters, types.Dict),
+		"options":                    llx.DictData(options),
+		"defaultTags":                llx.ArrayData(toAnyStrings(rule.DefaultTags), types.String),
+		"dependencies":               llx.ArrayData(toAnyStrings(rule.Dependencies), types.String),
+		"findingType":                llx.StringDataPtr(rule.FindingType),
+		"bitsSecurityAnalystEnabled": llx.BoolDataPtr(rule.IsBitsSecurityAnalystEnabled),
+	}
+}
+
+// defaultRule resolves the rule's default rule against the already-listed
+// rules rather than fetching it.
+func (r *mqlDatadogSecurityRule) defaultRule() (*mqlDatadogSecurityRule, error) {
+	if r.cacheDefaultRuleId == "" || r.cacheDefaultRuleId == r.Id.Data {
+		r.DefaultRule.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	root, err := datadogRoot(r.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	rules := root.GetSecurityRules()
+	if rules.Error != nil {
+		return nil, rules.Error
+	}
+	for _, item := range rules.Data {
+		if rule, ok := item.(*mqlDatadogSecurityRule); ok && rule.Id.Data == r.cacheDefaultRuleId {
+			return rule, nil
+		}
+	}
+	r.DefaultRule.State = plugin.StateIsSet | plugin.StateIsNull
+	return nil, nil
+}
+
+// securityRuleQueryArgs maps one query of a detection rule. Queries are named
+// only optionally, so position within the rule is what keys them.
+func securityRuleQueryArgs(ruleId string, i int, q datadogV2.SecurityMonitoringStandardRuleQuery) map[string]*llx.RawData {
+	var dataSource, aggregation *string
+	if q.DataSource != nil {
+		v := string(*q.DataSource)
+		dataSource = &v
+	}
+	if q.Aggregation != nil {
+		v := string(*q.Aggregation)
+		aggregation = &v
+	}
+	versions := make(map[string]any, len(q.DatasetVersions))
+	for k, v := range q.DatasetVersions {
+		versions[k] = v
+	}
+	return map[string]*llx.RawData{
+		"__id":            llx.StringData(fmt.Sprintf("datadog.securityRule/%s/query/%d", ruleId, i)),
+		"name":            llx.StringDataPtr(q.Name),
+		"query":           llx.StringDataPtr(q.Query),
+		"queryLanguage":   llx.StringDataPtr(q.QueryLanguage),
+		"dataSource":      llx.StringDataPtr(dataSource),
+		"aggregation":     llx.StringDataPtr(aggregation),
+		"groupByFields":   llx.ArrayData(toAnyStrings(q.GroupByFields), types.String),
+		"distinctFields":  llx.ArrayData(toAnyStrings(q.DistinctFields), types.String),
+		"datasetIds":      llx.ArrayData(toAnyStrings(q.DatasetIds), types.String),
+		"datasetVersions": llx.MapData(versions, types.Int),
+		"indexes":         llx.ArrayData(toAnyStrings(q.Indexes), types.String),
+	}
+}
+
+func createSecurityRuleQueries(runtime *plugin.Runtime, ruleId string, queries []datadogV2.SecurityMonitoringStandardRuleQuery) ([]any, error) {
+	out := make([]any, 0, len(queries))
+	for i, q := range queries {
+		res, err := CreateResource(runtime, "datadog.securityRule.query", securityRuleQueryArgs(ruleId, i, q))
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, res)
+	}
+	return out, nil
 }
 
 // --- Downtimes ---
@@ -885,17 +1033,30 @@ func (r *mqlDatadog) integrationAwsAccounts() ([]any, error) {
 			includedRegions = toAnyStrings(ar.AWSRegionsIncludeOnly.GetIncludeOnly())
 		}
 
+		var serviceQuotas *bool
+		var resourceTypeTagFilters []datadogV2.AWSResourceTypeTagFilter
+		if mc, ok := attrs.GetMetricsConfigOk(); ok && mc != nil {
+			serviceQuotas = mc.CollectServiceQuotas
+			resourceTypeTagFilters = mc.GetResourceTypeTagFilters()
+		}
+		tagFilters, err := createAwsResourceTypeTagFilters(r.MqlRuntime, attrs.GetAwsAccountId(), resourceTypeTagFilters)
+		if err != nil {
+			return nil, err
+		}
+
 		res, err := CreateResource(r.MqlRuntime, "datadog.integration.aws", map[string]*llx.RawData{
-			"accountId":                 llx.StringData(attrs.GetAwsAccountId()),
-			"roleName":                  llx.StringData(roleName),
-			"metricsEnabled":            llx.BoolData(metricsEnabled),
-			"resourceCollectionEnabled": llx.BoolData(resourceCollectionEnabled),
-			"logsEnabled":               llx.BoolData(logsEnabled),
-			"filterTags":                llx.ArrayData(filterTags, types.String),
-			"hostTags":                  llx.ArrayData([]any{}, types.String),
-			"accountTags":               llx.ArrayData(accountTags, types.String),
-			"excludedRegions":           llx.ArrayData([]any{}, types.String),
-			"includedRegions":           llx.ArrayData(includedRegions, types.String),
+			"serviceQuotasCollectionEnabled": llx.BoolDataPtr(serviceQuotas),
+			"resourceTypeTagFilters":         llx.ArrayData(tagFilters, types.Resource("datadog.integration.aws.resourceTypeTagFilter")),
+			"accountId":                      llx.StringData(attrs.GetAwsAccountId()),
+			"roleName":                       llx.StringData(roleName),
+			"metricsEnabled":                 llx.BoolData(metricsEnabled),
+			"resourceCollectionEnabled":      llx.BoolData(resourceCollectionEnabled),
+			"logsEnabled":                    llx.BoolData(logsEnabled),
+			"filterTags":                     llx.ArrayData(filterTags, types.String),
+			"hostTags":                       llx.ArrayData([]any{}, types.String),
+			"accountTags":                    llx.ArrayData(accountTags, types.String),
+			"excludedRegions":                llx.ArrayData([]any{}, types.String),
+			"includedRegions":                llx.ArrayData(includedRegions, types.String),
 		})
 		if err != nil {
 			return nil, err
@@ -907,6 +1068,30 @@ func (r *mqlDatadog) integrationAwsAccounts() ([]any, error) {
 
 func (r *mqlDatadogIntegrationAws) id() (string, error) {
 	return "datadog.integration.aws/" + r.AccountId.Data, nil
+}
+
+// awsResourceTypeTagFilterArgs maps one resource type tag filter. The filters
+// carry no identifier, so position within the account separates them.
+func awsResourceTypeTagFilterArgs(accountId string, i int, f datadogV2.AWSResourceTypeTagFilter) map[string]*llx.RawData {
+	return map[string]*llx.RawData{
+		"__id":          llx.StringData(fmt.Sprintf("datadog.integration.aws/%s/resourceTypeTagFilter/%d", accountId, i)),
+		"expression":    llx.StringData(f.GetExpression()),
+		"service":       llx.StringDataPtr(f.Service),
+		"resourceTypes": llx.ArrayData(toAnyStrings(f.GetResourceTypes()), types.String),
+		"custom":        llx.BoolDataPtr(f.Custom),
+	}
+}
+
+func createAwsResourceTypeTagFilters(runtime *plugin.Runtime, accountId string, filters []datadogV2.AWSResourceTypeTagFilter) ([]any, error) {
+	out := make([]any, 0, len(filters))
+	for i, f := range filters {
+		res, err := CreateResource(runtime, "datadog.integration.aws.resourceTypeTagFilter", awsResourceTypeTagFilterArgs(accountId, i, f))
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, res)
+	}
+	return out, nil
 }
 
 // --- Teams ---

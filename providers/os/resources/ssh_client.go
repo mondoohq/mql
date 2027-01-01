@@ -1,10 +1,12 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
 
 import (
 	"errors"
+	"fmt"
+	"io"
 	"strconv"
 	"strings"
 	"sync"
@@ -13,6 +15,7 @@ import (
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers-sdk/v1/util/sshutil"
 	"go.mondoo.com/mql/providers/os/connection/shared"
 	"go.mondoo.com/mql/providers/os/resources/sshclient"
 	"go.mondoo.com/mql/types"
@@ -79,6 +82,13 @@ type mqlSshConfigInternal struct {
 	// Parsed once: every field comes from the same read.
 	parsed   bool
 	parseErr error
+	// cfg is the parsed configuration, nil when ssh runs without one.
+	cfg *sshclient.Config
+
+	effectiveLock    sync.Mutex
+	effectiveFetched bool
+	effectiveCache   map[string]string
+	effectiveErr     error
 }
 
 func initSshConfig(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
@@ -94,7 +104,35 @@ func (s *mqlSshConfig) id() (string, error) {
 }
 
 func (s *mqlSshConfig) file() (*mqlFile, error) {
+	conn, ok := s.MqlRuntime.Connection.(shared.Connection)
+	if ok && (conn.Asset() == nil || conn.Asset().Platform == nil || !conn.Asset().Platform.IsFamily(inventory.FAMILY_WINDOWS)) {
+		// SUSE Linux Enterprise 16 and openSUSE Leap 16 ship the file only
+		// at /usr/etc/ssh/ssh_config; ssh reads it when /etc has none.
+		path := resolveVendorConfigPath(conn.FileSystem(), defaultSshClientConfig)
+		f, err := CreateResource(s.MqlRuntime, "file", map[string]*llx.RawData{
+			"path": llx.StringData(path),
+		})
+		if err != nil {
+			return nil, err
+		}
+		return f.(*mqlFile), nil
+	}
 	return sshDefaultFile(s.MqlRuntime, defaultSshClientConfig, windowsDefaultSshClientConfig)
+}
+
+// isSystemSshClientConfig reports whether p is a location of the system-wide
+// client configuration, which ssh treats as optional: without it, ssh runs on
+// its defaults.
+func isSystemSshClientConfig(p string) bool {
+	if p == windowsDefaultSshClientConfig {
+		return true
+	}
+	for _, c := range vendorConfigCandidates(defaultSshClientConfig) {
+		if p == c {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *mqlSshConfig) parse(file *mqlFile) error {
@@ -111,6 +149,20 @@ func (s *mqlSshConfig) parse(file *mqlFile) error {
 func (s *mqlSshConfig) parseLocked(file *mqlFile) error {
 	if file == nil {
 		return errors.New("no ssh client config file to read")
+	}
+
+	if isSystemSshClientConfig(file.Path.Data) {
+		exists := file.GetExists()
+		if exists.Error != nil {
+			return exists.Error
+		}
+		if !exists.Data {
+			s.Files = plugin.TValue[[]any]{Data: []any{}, State: plugin.StateIsSet}
+			s.Params = plugin.TValue[map[string]any]{Data: map[string]any{}, State: plugin.StateIsSet}
+			s.Blocks = plugin.TValue[[]any]{Data: []any{}, State: plugin.StateIsSet}
+			s.Hosts = plugin.TValue[[]any]{Data: []any{}, State: plugin.StateIsSet}
+			return nil
+		}
 	}
 
 	files := map[string]*mqlFile{file.Path.Data: file}
@@ -150,6 +202,7 @@ func (s *mqlSshConfig) parseLocked(file *mqlFile) error {
 	}
 
 	cfg, err := sshclient.Parse(file.Path.Data, sshclient.HomeOf(file.Path.Data), content, glob)
+	s.cfg = cfg
 	if err != nil {
 		s.Files = plugin.TValue[[]any]{Error: err, State: plugin.StateIsSet | plugin.StateIsNull}
 		s.Params = plugin.TValue[map[string]any]{Error: err, State: plugin.StateIsSet | plugin.StateIsNull}
@@ -222,6 +275,206 @@ func (s *mqlSshConfig) hosts(file *mqlFile) ([]any, error) {
 	return nil, s.parse(file)
 }
 
+func (s *mqlSshConfig) kexs(params map[string]any) ([]any, error) {
+	return s.algorithmList(&s.Kexs, params, "kexalgorithms")
+}
+
+func (s *mqlSshConfig) ciphers(params map[string]any) ([]any, error) {
+	return s.algorithmList(&s.Ciphers, params, "ciphers")
+}
+
+func (s *mqlSshConfig) macs(params map[string]any) ([]any, error) {
+	return s.algorithmList(&s.Macs, params, "macs")
+}
+
+func (s *mqlSshConfig) hostkeyalgorithms(params map[string]any) ([]any, error) {
+	return s.algorithmList(&s.Hostkeyalgorithms, params, "hostkeyalgorithms")
+}
+
+func (s *mqlSshConfig) pubkeyAcceptedAlgorithms(params map[string]any) ([]any, error) {
+	// OpenSSH before 8.5 names it PubkeyAcceptedKeyTypes, and later releases
+	// still read that name.
+	if _, ok := params["pubkeyacceptedalgorithms"]; !ok {
+		if _, ok := params["pubkeyacceptedkeytypes"]; ok {
+			return s.algorithmList(&s.PubkeyAcceptedAlgorithms, params, "pubkeyacceptedkeytypes")
+		}
+	}
+	return s.algorithmList(&s.PubkeyAcceptedAlgorithms, params, "pubkeyacceptedalgorithms")
+}
+
+// algorithmList returns the algorithms an algorithm list setting outside any
+// block selects. A value that only modifies ssh's built-in default list
+// names part of the change, not the list, so the list comes from ssh -G.
+// When ssh -G cannot answer, this is an error: the tokens alone would read
+// as the complete list. A setting that is not there is null.
+func (s *mqlSshConfig) algorithmList(field *plugin.TValue[[]any], params map[string]any, keyword string) ([]any, error) {
+	raw, ok := params[keyword]
+	if !ok {
+		field.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	value, ok := raw.(string)
+	if !ok || !modifiesSshdDefaultList(value) {
+		return parseConfigEntrySlice(raw)
+	}
+	resolved, err := s.effectiveParams()
+	if err != nil {
+		return nil, fmt.Errorf("%s %q modifies the default list of ssh, which only ssh -G can resolve: %w", keyword, value, err)
+	}
+	list, err := effectiveAlgorithms(resolved, keyword)
+	if err != nil {
+		return nil, err
+	}
+	if list == nil {
+		return nil, fmt.Errorf("%s %q modifies the default list of ssh, which only ssh -G can resolve, and ssh -G did not report it", keyword, value)
+	}
+	return list, nil
+}
+
+// effectiveAlgorithms returns the list ssh -G printed for keyword. OpenSSH
+// before 8.5 prints pubkeyacceptedkeytypes instead of
+// pubkeyacceptedalgorithms.
+func effectiveAlgorithms(params map[string]string, keyword string) ([]any, error) {
+	if keyword == "pubkeyacceptedalgorithms" || keyword == "pubkeyacceptedkeytypes" {
+		if _, ok := params["pubkeyacceptedalgorithms"]; ok {
+			keyword = "pubkeyacceptedalgorithms"
+		} else {
+			keyword = "pubkeyacceptedkeytypes"
+		}
+	}
+	return effectiveConfigEntrySlice(params, keyword)
+}
+
+// effectiveList returns the list ssh -G printed for keyword, null when it
+// printed none.
+func (s *mqlSshConfig) effectiveList(field *plugin.TValue[[]any], keyword string) ([]any, error) {
+	params, err := s.effectiveParams()
+	if err != nil {
+		return nil, err
+	}
+	list, err := effectiveAlgorithms(params, keyword)
+	if err == nil && list == nil {
+		field.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return list, err
+}
+
+func (s *mqlSshConfig) effectiveKexs() ([]any, error) {
+	return s.effectiveList(&s.EffectiveKexs, "kexalgorithms")
+}
+
+func (s *mqlSshConfig) effectiveCiphers() ([]any, error) {
+	return s.effectiveList(&s.EffectiveCiphers, "ciphers")
+}
+
+func (s *mqlSshConfig) effectiveMacs() ([]any, error) {
+	return s.effectiveList(&s.EffectiveMacs, "macs")
+}
+
+func (s *mqlSshConfig) effectiveHostkeyalgorithms() ([]any, error) {
+	return s.effectiveList(&s.EffectiveHostkeyalgorithms, "hostkeyalgorithms")
+}
+
+func (s *mqlSshConfig) effectivePubkeyAcceptedAlgorithms() ([]any, error) {
+	return s.effectiveList(&s.EffectivePubkeyAcceptedAlgorithms, "pubkeyacceptedalgorithms")
+}
+
+// effectiveParams returns the configuration ssh -G prints for this file and
+// sshclient.EffectiveHost, read once.
+func (s *mqlSshConfig) effectiveParams() (map[string]string, error) {
+	s.effectiveLock.Lock()
+	defer s.effectiveLock.Unlock()
+	if !s.effectiveFetched {
+		s.effectiveCache, s.effectiveErr = s.fetchEffectiveParams()
+		s.effectiveFetched = true
+	}
+	return s.effectiveCache, s.effectiveErr
+}
+
+func (s *mqlSshConfig) fetchEffectiveParams() (map[string]string, error) {
+	conn, ok := s.MqlRuntime.Connection.(shared.Connection)
+	if !ok || !conn.Capabilities().Has(shared.Capability_RunCommand) {
+		// The effective settings are what ssh -G answers, which an image or
+		// a mounted disk cannot run.
+		return nil, llx.NotApplicable(errors.New("the effective ssh client configuration needs a running system, and this connection cannot run commands"))
+	}
+
+	file := s.GetFile()
+	if file.Error != nil {
+		return nil, file.Error
+	}
+	if err := s.parse(file.Data); err != nil {
+		return nil, err
+	}
+
+	path := file.Data.Path.Data
+	var parsedFiles []string
+	if s.cfg == nil {
+		// A missing system configuration: ssh runs on its defaults.
+		path = ""
+	} else {
+		if b, ok := s.cfg.MatchExecBlock(); ok {
+			return nil, fmt.Errorf("not running ssh -G, which would run the command of the Match exec block at %s line %d", b.Path, b.Line)
+		}
+		parsedFiles = s.cfg.Files
+	}
+
+	win := sshclient.IsWindowsPath(path)
+	command, err := sshclient.EffectiveCommand(path, win, shared.ShellEscape)
+	if err != nil {
+		return nil, err
+	}
+	cmd, err := conn.RunCommand(command)
+	if err != nil {
+		return nil, err
+	}
+	var stderr []byte
+	if cmd.Stderr != nil {
+		stderr, _ = io.ReadAll(cmd.Stderr)
+	}
+	if cmd.ExitStatus != 0 {
+		return nil, fmt.Errorf("%s failed (exit %d): %s", command, cmd.ExitStatus, lastLines(string(stderr), 3))
+	}
+	stdout, err := io.ReadAll(cmd.Stdout)
+	if err != nil {
+		return nil, err
+	}
+
+	onlyRead, onlyParsed := sshclient.SameFiles(parsedFiles, sshclient.FilesRead(string(stderr)), win)
+	if len(onlyRead) > 0 || len(onlyParsed) > 0 {
+		var diff []string
+		if len(onlyRead) > 0 {
+			diff = append(diff, "read only by ssh: "+strings.Join(onlyRead, ", "))
+		}
+		if len(onlyParsed) > 0 {
+			diff = append(diff, "not read by ssh: "+strings.Join(onlyParsed, ", "))
+		}
+		return nil, fmt.Errorf("ssh -G read other files than the configuration includes (%s); "+
+			"ssh resolves relative and ~ Include paths against the home of the user it runs as", strings.Join(diff, "; "))
+	}
+
+	params := sshclient.ParseEffective(string(stdout))
+	if len(params) == 0 {
+		return nil, fmt.Errorf("%s printed no configuration", command)
+	}
+	return params, nil
+}
+
+// lastLines returns the last n non-empty lines of s, joined with "; ". The
+// debug lines of ssh -v come first, the error last.
+func lastLines(s string, n int) string {
+	var lines []string
+	for _, l := range strings.Split(s, "\n") {
+		if l = strings.TrimSpace(l); l != "" {
+			lines = append(lines, l)
+		}
+	}
+	if len(lines) > n {
+		lines = lines[len(lines)-n:]
+	}
+	return strings.Join(lines, "; ")
+}
+
 type mqlSshKnownHostsInternal struct {
 	lock     sync.Mutex
 	parsed   bool
@@ -287,6 +540,7 @@ func (s *mqlSshKnownHosts) parseLocked(file *mqlFile) error {
 			"keyType": llx.StringData(e.KeyType),
 			"key":     llx.StringData(e.Key),
 			"comment": llx.StringData(strings.TrimSpace(e.Comment)),
+			"bits":    sshKeyBitsData(knownHostKeyBits(e.KeyType, e.Key)),
 			"context": llx.ResourceData(ctx, "file.context"),
 		})
 		if err != nil {
@@ -314,4 +568,24 @@ func (s *mqlSshConfigBlock) context() (*mqlFileContext, error) {
 
 func (s *mqlSshKnownHostsEntry) context() (*mqlFileContext, error) {
 	return nil, errors.New("context of a known_hosts entry is set when it is read")
+}
+
+// sshKeyBitsData is the size of an SSH key as a field value: null when the
+// size is not known (0), such as for a security-key type, so that 0 is never
+// reported as a measured key size.
+func sshKeyBitsData(bits int64) *llx.RawData {
+	if bits == 0 {
+		return llx.NilData
+	}
+	return llx.IntData(bits)
+}
+
+// knownHostKeyBits returns the size of a known_hosts key, 0 when its type has
+// no known size.
+func knownHostKeyBits(keyType, key string) int64 {
+	k, ok := sshutil.ParsePublicKeyLine(keyType + " " + key)
+	if !ok {
+		return 0
+	}
+	return k.Bits
 }

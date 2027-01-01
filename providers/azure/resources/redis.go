@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -138,7 +138,7 @@ func (a *mqlAzureSubscriptionCacheService) redis() ([]any, error) {
 		}
 	}
 
-	return keepTagMatches(a.MqlRuntime, caches), nil
+	return caches, nil
 }
 
 // redactedRedisConfiguration copies a cache's Redis configuration with the

@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package sbom
@@ -135,7 +135,7 @@ func spdx3ToSbom(env *spdx3.Envelope, version string) *Sbom {
 					Name:    pkg.Name,
 					Version: pkg.Version,
 					Title:   pkg.Description,
-					Family:  familyMap[pkg.Name],
+					Family:  platformFamily(pkg.Name),
 					Cpes:    pkg.Cpes,
 				}
 			}

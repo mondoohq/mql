@@ -1,7 +1,8 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 import core
+import network
 
 option provider = "go.mondoo.com/mql/providers/claude"
 option go_package = "go.mondoo.com/mql/providers/claude/resources"
@@ -342,6 +343,11 @@ private claude.agent.customTool @defaults("name") {
   description string
   // JSON Schema for the tool's input parameters
   inputSchema dict
+  // Permission policy for calls to the tool
+  //
+  // One of always_allow, always_ask, or auto. Null when the agent does not
+  // return a policy for the tool.
+  permissionPolicy string
 }
 
 // Claude execution environment
@@ -460,6 +466,11 @@ claude.session @defaults("id title status") {
   vaults() []claude.vault
   // Repositories, files, and memory stores mounted into the session
   resources []claude.session.resource
+  // Whether the agent keeps working while its tool calls run
+  //
+  // When true, the agent can continue and respond to messages before a
+  // tool call returns. Null when the session does not report the setting.
+  asyncTools bool
   // User-provided metadata key-value pairs
   metadata map[string]string
   // Spend ceiling of the session
@@ -623,6 +634,11 @@ claude.deployment @defaults("id name status") {
   // For example agent_archived_error, vault_not_found_error, or
   // mcp_egress_blocked_error. Null unless `pausedReason` is error.
   pausedErrorType string
+  // Whether the agent keeps working while its tool calls run
+  //
+  // Applies to each session created from the deployment. Null when the
+  // deployment does not report the setting.
+  asyncTools bool
   // Spend ceiling of each session, in the currency's minor units
   //
   // List cost a session created from the deployment may accrue, for
@@ -644,6 +660,13 @@ claude.deployment @defaults("id name status") {
   archivedAt time
   // Runs the deployment produced, scheduled and on demand
   runs() []claude.deployment.run
+  // Token usage of the deployment's sessions, by the identity it is attributed to
+  //
+  // Entries since midnight UTC 30 days ago. The identity is the one the usage
+  // is attributed to, not the creator or owner of the deployment, which the
+  // API does not report. Empty when no session the deployment started used
+  // tokens in that window. Requires an admin credential.
+  analyticsActorUsage() []claude.organization.analyticsActorUsageEntry
 }
 
 // Run of a Claude managed agent deployment
@@ -1067,6 +1090,11 @@ claude.userProfile @defaults("id name accessType enforcementStatus") {
   //
   // Empty when no action is open.
   enforcementActions []claude.userProfile.enforcementAction
+  // Policy attestations recorded on this profile
+  //
+  // One entry per attestation key, with how the platform established it.
+  // Empty when the profile holds none.
+  policyAttestations() []claude.userProfile.policyAttestation
   // Organization workspaces this profile is attached to
   //
   // Every inference request through these workspaces must name this
@@ -1082,6 +1110,31 @@ claude.userProfile @defaults("id name accessType enforcementStatus") {
   // requests naming this profile run on Claude on Google Cloud's Agent
   // Platform. Every profile has one set.
   googleDataControls() claude.googleDataControls
+}
+
+// Policy attestation on a Claude user profile
+//
+// Attestation a platform recorded on a user profile under an attestation
+// `key`, with how the platform established it (`type`) and, for a match
+// against an eligibility list, the version of the list the end customer
+// was found in.
+private claude.userProfile.policyAttestation @defaults("key type") {
+  // Attestation key
+  //
+  // Names the policy attested to, for example `efs_edc_20261119`.
+  key string
+  // How the platform established the attestation
+  //
+  // One of list, policy, or unspecified, and Anthropic may add values.
+  // `list` when the platform found the end customer in a version of the
+  // key's eligibility list, `policy` when the platform applied the key's
+  // policy definition itself, which only platforms Anthropic approved for
+  // it may do, and `unspecified` when the platform did not say.
+  type string
+  // Eligibility list version the end customer was found in
+  //
+  // Identifier prefixed `elst_`. Set when `type` is `list`, null otherwise.
+  eligibilityListId string
 }
 
 // Enforcement action on a Claude user profile
@@ -1370,12 +1423,29 @@ claude.organization @defaults("id name") {
   externalStorages() []claude.organization.externalStorage
   // Plugins created in the organization's and its members' plugin marketplaces
   plugins() []claude.organization.plugin
+  // Connectors (remote MCP servers) added to the organization
+  //
+  // Connectors that were removed are not listed. Available to Claude
+  // Enterprise organizations, with an admin API key that has the
+  // read:connectors or read:org_audit scope.
+  connectors() []claude.organization.connector
+  // Requests from members to add a connector from the connector directory
+  //
+  // One entry per directory connector that a current member has asked for.
+  // Available to Claude Enterprise organizations, with an admin API key that
+  // has the read:connectors or read:org_audit scope.
+  connectorRequests() []claude.organization.connectorRequest
   // Plugin marketplaces the organization's plugins come from
   pluginMarketplaces() []claude.organization.pluginMarketplace
   // Webhook endpoints that belong to the organization
   webhooks() []claude.organization.webhook
   // OpenTelemetry destinations the organization exports telemetry to
   telemetryDestinations() []claude.organization.telemetryDestination
+  // Tag keys defined for the organization's Claude projects
+  //
+  // Includes archived keys. Requires an admin API key with the
+  // read:project_tags scope.
+  projectTagKeys() []claude.organization.projectTagKey
   // Token usage across every Claude product
   //
   // One entry per product, model, workspace, and managed agent with usage
@@ -1389,6 +1459,52 @@ claude.organization @defaults("id name") {
   // since midnight UTC seven days ago. Not available to organizations with
   // HIPAA readiness enabled.
   analyticsCost() []claude.organization.analyticsCostEntry
+  // Token usage by the identity it is attributed to
+  //
+  // One entry per combination of identity, API key, managed agent
+  // deployment, product, and Claude Tag category, covering every workspace
+  // since midnight UTC 30 days ago. Shows which identities the runs of a
+  // scheduled deployment are attributed to. Not available to organizations
+  // with HIPAA readiness enabled.
+  analyticsActorUsage() []claude.organization.analyticsActorUsageEntry
+  // Activity in Claude projects
+  //
+  // One entry per project with activity in the seven UTC days before
+  // today, summed over those days. Covers projects in the new projects
+  // experience, not classic projects. Available to organizations on a
+  // Claude Enterprise plan, with an admin API key that has the
+  // read:analytics scope.
+  analyticsProjects() []claude.organization.analyticsProjectEntry
+  // Activity of each organization member
+  //
+  // One entry per member over the 30 UTC days before today: the last day
+  // with activity, web searches, requests run under a tag, and files moved
+  // through connectors. Available to organizations on a Claude Enterprise
+  // plan, with an admin API key that has the read:analytics scope.
+  analyticsUsers() []claude.organization.analyticsUserEntry
+  // Activity of each plugin
+  //
+  // One entry per plugin and product over the seven UTC days before today:
+  // installs, invocations, and users. Covers the organization's own plugins
+  // and plugins from other marketplaces. Available to organizations on a
+  // Claude Enterprise plan, with an admin API key that has the
+  // read:analytics scope.
+  analyticsPlugins() []claude.organization.analyticsPluginEntry
+  // Activity of each connector
+  //
+  // One entry per connector and product over the seven UTC days before
+  // today: read and write tool calls, and users on individual or
+  // organization-managed credentials. Available to organizations on a
+  // Claude Enterprise plan, with an admin API key that has the
+  // read:analytics scope.
+  analyticsConnectors() []claude.organization.analyticsConnectorEntry
+  // Activity of each skill
+  //
+  // One entry per skill over the seven UTC days before today: invocations,
+  // users, share status, and attributed spend. Available to organizations
+  // on a Claude Enterprise plan, with an admin API key that has the
+  // read:analytics scope.
+  analyticsSkills() []claude.organization.analyticsSkillEntry
   // Compliance review cases Anthropic sent about flagged messages
   //
   // Open and closed cases. Requires an admin API key with the
@@ -1464,17 +1580,77 @@ claude.organization.telemetryDestination @defaults("id displayName state") {
   workspaces() []claude.organization.workspace
   // Message describing the most recent failed delivery
   //
+  // Deprecated in favor of tracesLastError.
+  lastError @maturity("deprecated") @replaced_by("claude.organization.telemetryDestination.tracesLastError") string
+  // Timestamp of the most recent failed delivery
+  //
+  // Deprecated in favor of tracesLastErrorAt.
+  lastErrorAt @maturity("deprecated") @replaced_by("claude.organization.telemetryDestination.tracesLastErrorAt") time
+  // Timestamp of the most recent successful delivery
+  //
+  // Deprecated in favor of tracesLastSuccessAt.
+  lastSuccessAt @maturity("deprecated") @replaced_by("claude.organization.telemetryDestination.tracesLastSuccessAt") time
+  // Message describing the most recent failed delivery of traces
+  //
   // For example timeout, TLS failure, or HTTP error (status 503). Null if
   // no delivery has failed. A later successful delivery does not clear it.
-  lastError string
-  // Timestamp of the most recent failed delivery
-  lastErrorAt time
-  // Timestamp of the most recent successful delivery
-  lastSuccessAt time
+  tracesLastError string
+  // Timestamp of the most recent failed delivery of traces
+  tracesLastErrorAt time
+  // Timestamp of the most recent successful delivery of traces
+  tracesLastSuccessAt time
   // Creation timestamp
   createdAt time
   // Timestamp of the last change to the configuration or state
   updatedAt time
+}
+
+// Claude organization project tag key
+//
+// A tag key the organization defined for labeling its Claude projects: the
+// `key` text, whether a project may use any value for it (`allowAnyValue`)
+// or only one of its listed `values`, and when it was created and archived.
+claude.organization.projectTagKey @defaults("key allowAnyValue archived") {
+  // Tag key identifier
+  id string
+  // Text of the key
+  key string
+  // Whether a project may set any value for this key
+  //
+  // When false, a project's value must be one of `values`.
+  allowAnyValue bool
+  // Whether the key may also be set on chats and sessions
+  //
+  // Always false while the key is archived.
+  allowOnChatsAndSessions bool
+  // Whether the key is archived
+  archived bool
+  // Timestamp the key was archived
+  //
+  // Null while the key is active.
+  archivedAt time
+  // Creation timestamp
+  createdAt time
+  // Values a project may set for this key
+  //
+  // Includes archived values. Empty when `allowAnyValue` is true.
+  values() []claude.organization.projectTagValue
+}
+
+// Claude organization project tag value
+claude.organization.projectTagValue @defaults("value archived") {
+  // Text of the value
+  //
+  // Unique within its key and matched exactly, including letter case.
+  value string
+  // Whether the value is archived
+  archived bool
+  // Timestamp the value was archived
+  //
+  // Null while the value is active.
+  archivedAt time
+  // Timestamp the key first had this value
+  createdAt time
 }
 
 // Claude organization token usage by product
@@ -1532,6 +1708,106 @@ claude.organization.analyticsUsageEntry @defaults("product model totalTokens") {
   webSearchRequests int
 }
 
+// Claude organization token usage by identity
+//
+// Token usage over one window for one combination of identity, API key,
+// managed agent deployment, product, and Claude Tag category, from the usage
+// and cost analytics report. The identity is the one Anthropic attributes the
+// usage to: the user if there is one, else the service account, else the
+// federated identity, else the API key. It is not the owner or the creator of
+// the deployment. Read through `claude.organization.analyticsActorUsage`, or
+// for one deployment through `claude.deployment.analyticsActorUsage`.
+claude.organization.analyticsActorUsageEntry @defaults("actorType actorId product totalTokens") {
+  // Window start timestamp
+  startingAt time
+  // Window end timestamp
+  endingAt time
+  // Kind of identity the usage is attributed to
+  //
+  // One of user_actor, service_account_actor, federated_actor, or api_actor.
+  // Null when the usage has no attributable identity, or when the credential
+  // is not allowed to see it.
+  actorType string
+  // Tagged identifier of the identity the usage is attributed to
+  //
+  // Prefixed user_, svac_, or apikey_. Null for a federated identity, which
+  // `federatedSubject` names, and when `actorType` is null.
+  actorId string
+  // Organization member the usage is attributed to
+  //
+  // Null when the usage is not attributed to a member, or when the member
+  // has left the organization.
+  member() claude.organization.member
+  // Email address of the user the usage is attributed to
+  //
+  // Stays set for a user who has left the organization. Null for other
+  // identities and for a deleted account.
+  userEmailAddress string
+  // Whether the user has left the organization or deleted their account
+  //
+  // Null for identities other than users.
+  userDeleted bool
+  // Service account the usage is attributed to
+  //
+  // Null when the usage is not attributed to a service account, or when the
+  // service account is archived.
+  serviceAccount() claude.organization.serviceAccount
+  // Identifier of the federated cloud identity the usage is attributed to
+  //
+  // As the provider names the caller, for example an IAM principal ARN on
+  // aws or serviceAccount:app@example.com on gcp. Null for other identities.
+  federatedSubject string
+  // Kind of provider that vouched for the federated identity
+  //
+  // One of aws, azure, gcp, or oidc. Null for other identities.
+  federatedProviderType string
+  // API key that authenticated the requests
+  //
+  // Set whichever identity the usage is attributed to. Null when no API key
+  // authenticated the requests.
+  apiKey() claude.organization.apiKey
+  // Identifier of the deployment that started the managed agent session
+  //
+  // The report covers every workspace of the organization, so this also names
+  // deployments outside the workspace of the API credential, for which
+  // `deployment` is null. Null for usage outside a managed agent session and
+  // for sessions no deployment started.
+  deploymentId string
+  // Deployment that started the managed agent session
+  //
+  // Null when `deploymentId` is null, or when the deployment is not in the
+  // workspace of the API credential.
+  deployment() claude.deployment
+  // Product surface that produced the usage
+  //
+  // For example chat, claude_code, cowork, claude_tag, messages_api, or
+  // managed_agents_api. Null when the usage cannot be attributed to a
+  // product.
+  product string
+  // Claude Tag (Claude in Slack) category of the usage
+  //
+  // One of engaged, proactive, scheduled, monitoring, or dm. The value
+  // scheduled means a scheduled routine ran. Anthropic may add values. Null
+  // for usage that is not Claude Tag.
+  claudeTagCategory string
+  // Uncached input tokens consumed
+  uncachedInputTokens int
+  // Input tokens read from cache
+  cacheReadInputTokens int
+  // Input tokens written to a 5-minute prompt cache entry
+  cacheCreation5mInputTokens int
+  // Input tokens written to a 1-hour prompt cache entry
+  cacheCreation1hInputTokens int
+  // Output tokens produced
+  outputTokens int
+  // Total tokens across all token types
+  totalTokens int
+  // Requests made
+  //
+  // Code execution counts execution spans rather than HTTP requests.
+  requests int
+}
+
 // Claude organization cost by product
 //
 // Cost over one window for one combination of product, model, workspace,
@@ -1576,6 +1852,272 @@ claude.organization.analyticsCostEntry @defaults("product model amount currency"
   currency string
   // Requests made
   requests int
+}
+
+// Claude organization project activity
+//
+// Activity in one Claude project over one window: messages sent, sessions
+// and users with activity, and the spend attributed to the project, with
+// its `name`, current `status`, `product`, and creator. Read through
+// `claude.organization.analyticsProjects`, or for one RBAC group through
+// `claude.organization.rbacGroup.analyticsProjects`.
+claude.organization.analyticsProjectEntry @defaults("name status messageCount userCount") {
+  // Window start timestamp
+  startingAt time
+  // Window end timestamp
+  endingAt time
+  // Project identifier
+  //
+  // For example `chan_01...`.
+  projectId string
+  // Project name
+  //
+  // Null when the project has no name, is private, is deleted, or cannot be
+  // resolved.
+  name string
+  // Current state of the project
+  //
+  // The state now, not during the window. One of active or archived, and
+  // Anthropic may add values. Null when the project is deleted or cannot be
+  // resolved.
+  status string
+  // Product the project's usage bills under
+  //
+  // Set when the project is created, for example claude_code or
+  // chat_cowork_unified. Null when the product is not known.
+  product string
+  // Project creation timestamp
+  //
+  // Null when no creation was recorded.
+  createdAt time
+  // Organization member who created the project
+  //
+  // Null when no creation was recorded or the creator is no longer a member
+  // of the organization.
+  createdBy() claude.organization.member
+  // RBAC group the activity is attributed to
+  //
+  // Set on entries read through an RBAC group.
+  rbacGroup() claude.organization.rbacGroup
+  // Messages users sent in the project
+  messageCount int
+  // Sessions that made at least one request to Claude
+  //
+  // A session is the project chat or one of its threads. Null when the
+  // count is not available.
+  sessionCount int
+  // Users with activity in the project
+  //
+  // A user has activity if they sent a message, or if a session or routine
+  // they started made a request to Claude. Null when the count is not
+  // available.
+  userCount int
+  // Estimated overage spend attributed to the project
+  //
+  // Decimal string in fractional minor units of `currency`, for example
+  // cents for USD. Each member's metered overage spend after discounts and
+  // before credits, divided across their projects by list price. An
+  // estimate, not a billing figure. Null when spend reporting is not enabled
+  // for the organization or spend data is unavailable.
+  estimatedOverageSpend string
+  // Value of the project's requests at list price, before discounts
+  //
+  // Decimal string in fractional minor units of `currency`. Does not match
+  // billed spend. Null under the same conditions as estimatedOverageSpend.
+  listAmount string
+  // Currency code
+  //
+  // Null when both estimatedOverageSpend and listAmount are null.
+  currency string
+}
+
+// Claude organization member activity
+//
+// Activity of one organization member over one window: the last day with
+// activity (`lastActivityAt`), web searches, requests run under a tag, and
+// files uploaded or downloaded through connectors. Read through
+// `claude.organization.analyticsUsers`.
+claude.organization.analyticsUserEntry @defaults("emailAddress lastActivityAt") {
+  // Window start timestamp
+  startingAt time
+  // Window end timestamp
+  endingAt time
+  // Organization member the entry describes
+  //
+  // Null when the user is no longer a member of the organization.
+  member() claude.organization.member
+  // Email address of the user
+  emailAddress string
+  // Last UTC day in the window with counted activity
+  //
+  // Null when the user had no counted activity in the window, or when
+  // last-activity reporting is not enabled for the organization.
+  lastActivityAt time
+  // Web searches the user performed
+  webSearchCount int
+  // Requests to Claude models that ran under a tag
+  //
+  // A request in a project counts if the project has a tag, any other
+  // request if its chat or session has one. Null when tags are not
+  // available to the organization or the count cannot be read.
+  taggedRequestCount int
+  // Files the user uploaded through connectors
+  //
+  // Completed uploads from any product. File content a connector takes
+  // inside a tool call does not count, which leaves out the Google Drive,
+  // Gmail, and Microsoft 365 connectors. Counted from 2026-12-14. Null when
+  // the organization has a customer-managed encryption key, or when the
+  // count cannot be read.
+  connectorFileUploadCount int
+  // Files the user downloaded through connectors
+  //
+  // Completed downloads into any product, counted the same way as
+  // connectorFileUploadCount. Null under the same conditions.
+  connectorFileDownloadCount int
+}
+
+// Claude organization plugin activity
+//
+// Activity of one plugin in one product over one window: distinct users
+// who installed it (`installCount`), invocations, and users. The
+// organization's own plugins link to `plugin`; plugins from other
+// marketplaces carry their `qualifiedName`. Read through
+// `claude.organization.analyticsPlugins`.
+claude.organization.analyticsPluginEntry @defaults("qualifiedName product invocationCount userCount") {
+  // Window start timestamp
+  startingAt time
+  // Window end timestamp
+  endingAt time
+  // The organization's own plugin the entry describes
+  //
+  // Null for plugins the organization does not own, and when the plugin is
+  // not known.
+  plugin() claude.organization.plugin
+  // Plugin name
+  name string
+  // Plugin and marketplace name
+  //
+  // For example `serena@claude-plugins-official`. Null when it is not
+  // known.
+  qualifiedName string
+  // Product the activity happened in
+  //
+  // One of claude_code, cowork, or chat_cowork_unified, and Anthropic may
+  // add values.
+  product string
+  // Distinct users who installed the plugin in the window
+  installCount int
+  // Plugin invocations in the window
+  invocationCount int
+  // Distinct users who installed or invoked the plugin in the window
+  userCount int
+}
+
+// Claude organization connector activity
+//
+// Activity of one connector in one product over one window: tool calls
+// split into read, write, and unclassified calls, and the users who ran it
+// on their own credential or on an organization-managed one. Read through
+// `claude.organization.analyticsConnectors`.
+claude.organization.analyticsConnectorEntry @defaults("name product writeCallCount userCount") {
+  // Window start timestamp
+  startingAt time
+  // Window end timestamp
+  endingAt time
+  // Connector name
+  //
+  // Some entries carry an opaque connector identifier here; displayName
+  // then holds the readable name.
+  name string
+  // Readable connector name for entries whose name is an identifier
+  //
+  // Null when name is already readable or cannot be resolved. Display
+  // names are not unique.
+  displayName string
+  // Product the activity happened in
+  //
+  // For example chat, claude_code, cowork, office_agent, or
+  // chat_cowork_unified.
+  product string
+  // Tool calls the connector marked read-only
+  //
+  // Null when the read and write split is not enabled for the
+  // organization.
+  readCallCount int
+  // Tool calls the connector marked as not read-only
+  //
+  // Null under the same conditions as readCallCount.
+  writeCallCount int
+  // Tool calls without a read-only annotation
+  //
+  // The annotation is optional and is discarded when connector access
+  // controls are active, so these calls are common. Null under the same
+  // conditions as readCallCount.
+  unclassifiedCallCount int
+  // Distinct users of the connector in the window
+  userCount int
+  // Distinct users who ran the connector on their own credential
+  individualAuthUserCount int
+  // Distinct users who ran the connector on an organization-managed credential
+  //
+  // A credential provisioned through the organization's identity provider
+  // (Enterprise Managed Auth). Null when managed-auth reporting is not
+  // enabled for the organization or no credentialed use was observed.
+  managedAuthUserCount int
+}
+
+// Claude organization skill activity
+//
+// Activity of one skill over one window: invocations, users, its
+// `shareStatus` in claude.ai, the plugin it came from, and the spend
+// attributed to it. Read through `claude.organization.analyticsSkills`.
+claude.organization.analyticsSkillEntry @defaults("name shareStatus invocationCount userCount") {
+  // Window start timestamp
+  startingAt time
+  // Window end timestamp
+  endingAt time
+  // Skill name
+  //
+  // An opaque identifier for skills whose names usage reports withhold;
+  // displayName then holds the readable name where it can be shown.
+  name string
+  // Readable skill name for entries whose name is an identifier
+  //
+  // Null for a member's own skills, Anthropic-provided plugin skills, and
+  // skills whose name cannot be resolved.
+  displayName string
+  // Who the skill is shared with in claude.ai
+  //
+  // One of private, organization, or public. Null for skills used only in
+  // Claude Code or Office, and when share-status reporting is not available
+  // for the organization.
+  shareStatus string
+  // Plugin the skill came from
+  //
+  // Null for Anthropic's plugins, skills not delivered by a plugin, and
+  // when the plugin is not known.
+  plugin() claude.organization.plugin
+  // Skill invocations in the window
+  //
+  // Null when invocation reporting is not enabled for the organization.
+  invocationCount int
+  // Distinct users who invoked the skill in the window
+  userCount int
+  // Estimated overage spend attributed to the skill
+  //
+  // Decimal string in fractional minor units of `currency`. An estimate,
+  // not a billing figure. Null when spend reporting is not enabled for the
+  // organization.
+  estimatedOverageSpend string
+  // Value of the requests that involved the skill at list price
+  //
+  // Decimal string in fractional minor units of `currency`. Covers Claude
+  // Code, Cowork, and Office Agent requests only.
+  listAmount string
+  // Currency code
+  //
+  // Null when both estimatedOverageSpend and listAmount are null.
+  currency string
 }
 
 // Claude compliance review case
@@ -1743,18 +2285,28 @@ claude.organization.slackWorkspace.channel @defaults("slackChannelId enabled rep
 // Claude organization webhook endpoint
 //
 // Webhook endpoint that belongs to the organization rather than to one of
-// its workspaces: the HTTPS `url` deliveries go to, the `enabledEvents`
-// delivered there, whether deliveries are sent (`state`), and why Anthropic
-// disabled it automatically (`disabledReason`).
-claude.organization.webhook @defaults("id name url state") {
+// its workspaces: the host deliveries go to (`urlHost`, `urlScheme`), the
+// `enabledEvents` delivered there, whether deliveries are sent (`state`),
+// and why Anthropic disabled it automatically (`disabledReason`).
+claude.organization.webhook @defaults("id name urlHost state") {
   // Webhook endpoint identifier
   id string
   // Short label for the endpoint
   name string
   // Notes about the endpoint
   description string
-  // HTTPS URL that deliveries are sent to
-  url string
+  // Destination of deliveries, reduced to scheme and host
+  //
+  // Deprecated in favor of urlHost and urlScheme. Returns only the scheme
+  // and host, for example `https://hooks.example.com`, since a full URL can
+  // carry a credential in its path or query.
+  url @maturity("deprecated") string
+  // Host name deliveries are sent to
+  urlHost string
+  // Scheme of the delivery URL
+  //
+  // Always https for an endpoint the API accepts.
+  urlScheme string
   // Event types delivered to the endpoint
   //
   // For example user_profile.enforcement_action_opened and
@@ -1806,10 +2358,11 @@ claude.organization.workspace @defaults("id name") {
   humanReviewEnabled() bool
   // Where safeguards data retained for the workspace is stored
   //
-  // One of internal or external. External sends the data Anthropic's
+  // One of internal, external, or none. External sends the data Anthropic's
   // safeguards systems retain to an External Storage bucket the
   // organization owns. Internal sends it to Anthropic's storage or, on a
-  // cloud provider's platform, to that provider's storage. A recent change
+  // cloud provider's platform, to that provider's storage. None means the
+  // organization's zero data retention applies. A recent change
   // may not have taken effect yet. Null when the organization is not
   // enabled for this setting.
   safeguardsStorageType() string
@@ -1887,6 +2440,16 @@ claude.organization.workspace.serviceAccountMember @defaults("workspaceRole impl
   // Prefixed user_ for an organization member or svac_ for a service
   // account.
   createdByActorId string
+  // Organization member that created the membership
+  //
+  // Null when the actor is a service account, or when the member has left the
+  // organization.
+  createdBy() claude.organization.member
+  // Service account that created the membership
+  //
+  // Null when the actor is an organization member, or when the service
+  // account is archived.
+  createdByServiceAccount() claude.organization.serviceAccount
 }
 
 // Claude organization workspace member
@@ -1976,9 +2539,10 @@ claude.organization.invite @defaults("id email role status") {
 
 // Claude organization API key
 //
-// API key in the Claude organization, including its status, associated
-// workspace, and creation metadata. The `status` field is one of
-// active, inactive, archived, or expired.
+// API key in the Claude organization, including Admin API keys, with its
+// status, kind, associated workspace, and creation metadata. The `status`
+// field is one of active, inactive, archived, or expired, and `keyType`
+// tells an Admin API key (legacy_admin) apart from the others.
 claude.organization.apiKey @defaults("id name status") {
   // API key identifier
   id string
@@ -1988,6 +2552,12 @@ claude.organization.apiKey @defaults("id name status") {
   //
   // One of active, inactive, archived, or expired.
   status string
+  // Kind of API key
+  //
+  // One of user, service_account, legacy_workspace, or legacy_admin.
+  // Anthropic may add values. A legacy_admin key is an Admin API key, which
+  // can manage the whole organization.
+  keyType string
   // Timestamp when the key was created
   createdAt time
   // Timestamp when the key expires, if applicable
@@ -2162,7 +2732,8 @@ claude.organization.costEntry @defaults("startingAt costType") {
   tokenType string
   // API service tier of the token cost
   //
-  // One of standard or batch. Empty for costs that are not token costs.
+  // For example standard, batch, or priority. Empty for costs that are not
+  // token costs.
   serviceTier string
   // Context window class of the token cost
   //
@@ -2210,15 +2781,45 @@ claude.organization.serviceAccount @defaults("id name organizationRole") {
   // service account, so an account created by another account is
   // visible as such.
   createdByActorId string
+  // Organization member that created the account
+  //
+  // Null when the actor is a service account, or when the member has left the
+  // organization.
+  createdBy() claude.organization.member
+  // Service account that created the account
+  //
+  // Null when the actor is an organization member, or when the service
+  // account is archived.
+  createdByServiceAccount() claude.organization.serviceAccount
   // Tagged identifier of the actor that last updated the account
   //
   // Prefixed user_ or svac_. Null when the account has not been updated
   // since it was created.
   updatedByActorId string
+  // Organization member that last updated the account
+  //
+  // Null when the actor is a service account, or when the member has left the
+  // organization.
+  updatedBy() claude.organization.member
+  // Service account that last updated the account
+  //
+  // Null when the actor is an organization member, or when the service
+  // account is archived.
+  updatedByServiceAccount() claude.organization.serviceAccount
   // Tagged identifier of the actor that archived the account
   //
   // Prefixed user_ or svac_. Null while the account is active.
   archivedByActorId string
+  // Organization member that archived the account
+  //
+  // Null when the actor is a service account, or when the member has left the
+  // organization.
+  archivedBy() claude.organization.member
+  // Service account that archived the account
+  //
+  // Null when the actor is an organization member, or when the service
+  // account is archived.
+  archivedByServiceAccount() claude.organization.serviceAccount
   // Workspaces this service account can reach, with its role in each
   workspaceMemberships() []claude.organization.workspace.serviceAccountMember
   // Usage report entries for requests this service account made
@@ -2226,6 +2827,11 @@ claude.organization.serviceAccount @defaults("id name organizationRole") {
   // Covers the same window as the organization's usageReport. Requests made
   // with an API key bound to the account are attributed to that key.
   usageReport() []claude.organization.usageEntry
+  // Token usage attributed to this service account
+  //
+  // Entries since midnight UTC 30 days ago, including the managed agent
+  // deployments the usage came from.
+  analyticsActorUsage() []claude.organization.analyticsActorUsageEntry
 }
 
 // Claude workload identity federation issuer
@@ -2262,8 +2868,10 @@ claude.organization.federationIssuer @defaults("id name issuerUrl") {
   jwksPollingDisabledAt time
   // Result of the most recent attempt to fetch the issuer's keys
   //
-  // Keys include `status` and the timestamps of the last attempt, so a
-  // trust anchor whose key fetch has been failing is visible here.
+  // Keys are `consecutive_failures` (fetch failures since the last success),
+  // `last_fetched_at` (when the last successful fetch completed) and
+  // `next_poll_at` (when the next fetch is scheduled, null while polling is
+  // paused), so a trust anchor whose key fetch has been failing is visible here.
   pollStatus dict
   // Key material configuration for the issuer
   //
@@ -2283,17 +2891,101 @@ claude.organization.federationIssuer @defaults("id name issuerUrl") {
   //
   // Prefixed user_ or svac_.
   createdByActorId string
+  // Organization member that registered the issuer
+  //
+  // Null when the actor is a service account, or when the member has left the
+  // organization.
+  createdBy() claude.organization.member
+  // Service account that registered the issuer
+  //
+  // Null when the actor is an organization member, or when the service
+  // account is archived.
+  createdByServiceAccount() claude.organization.serviceAccount
   // Tagged identifier of the actor that last updated the issuer
   //
   // Prefixed user_ or svac_. Null when the issuer has not been updated
   // since it was registered.
   updatedByActorId string
+  // Organization member that last updated the issuer
+  //
+  // Null when the actor is a service account, or when the member has left the
+  // organization.
+  updatedBy() claude.organization.member
+  // Service account that last updated the issuer
+  //
+  // Null when the actor is an organization member, or when the service
+  // account is archived.
+  updatedByServiceAccount() claude.organization.serviceAccount
   // Tagged identifier of the actor that archived the issuer
   //
   // Prefixed user_ or svac_. Null while the issuer is trusted.
   archivedByActorId string
+  // Organization member that archived the issuer
+  //
+  // Null when the actor is a service account, or when the member has left the
+  // organization.
+  archivedBy() claude.organization.member
+  // Service account that archived the issuer
+  //
+  // Null when the actor is an organization member, or when the service
+  // account is archived.
+  archivedByServiceAccount() claude.organization.serviceAccount
   // Rules that accept tokens from this issuer
   rules() []claude.organization.federationRule
+  // Custom CA certificates trusted for the JWKS fetch
+  //
+  // Parsed from the PEM the issuer configures to verify the TLS connection
+  // to its discovery document or JWKS endpoint, with each certificate's
+  // signature algorithm, public key algorithm and size, and expiry. Empty
+  // when the fetch relies on the default trust store or the keys are
+  // supplied inline.
+  jwksCaCertificates() []network.certificate
+  // Signing keys supplied inline
+  //
+  // Empty when the issuer's keys are fetched from a discovery document or a
+  // JWKS endpoint.
+  jwksKeys() []claude.organization.federationIssuer.jwk
+  // Consecutive JWKS fetch failures since the last successful fetch
+  //
+  // Null when the API returned no poll status.
+  pollConsecutiveFailures int
+  // Timestamp when the most recent successful JWKS fetch completed
+  pollLastFetchedAt time
+  // Timestamp when the next JWKS fetch is scheduled
+  //
+  // Null while polling is paused.
+  pollNextAt time
+}
+
+// Signing key supplied inline for a federation issuer
+private claude.organization.federationIssuer.jwk @defaults("keyId keyType algorithm") {
+  // Key identifier (kid)
+  keyId string
+  // Key type (kty)
+  //
+  // RSA, EC, or OKP for the asymmetric keys that verify token signatures.
+  keyType string
+  // Algorithm the key is meant for (alg), such as RS256, ES256, or EdDSA
+  //
+  // Null when the key does not name one.
+  algorithm string
+  // Intended use of the key (use)
+  //
+  // sig for a signing key. Null when the key does not say.
+  publicKeyUse string
+  // Curve of an EC or OKP key (crv), such as P-256 or Ed25519
+  //
+  // Null for RSA keys.
+  curve string
+  // Key size in bits
+  //
+  // The modulus length of an RSA key, or the size of the named curve of an EC
+  // or OKP key. Null when the size cannot be determined.
+  keySize int
+  // Certificates from the key's x5c chain, leaf first
+  //
+  // Empty when the key carries no certificate chain.
+  certificates() []network.certificate
 }
 
 // Claude workload identity federation rule
@@ -2364,15 +3056,45 @@ claude.organization.federationRule @defaults("id name") {
   //
   // Prefixed user_ or svac_.
   createdByActorId string
+  // Organization member that created the rule
+  //
+  // Null when the actor is a service account, or when the member has left the
+  // organization.
+  createdBy() claude.organization.member
+  // Service account that created the rule
+  //
+  // Null when the actor is an organization member, or when the service
+  // account is archived.
+  createdByServiceAccount() claude.organization.serviceAccount
   // Tagged identifier of the actor that last updated the rule
   //
   // Prefixed user_ or svac_. Null when the rule has not been updated since
   // it was created.
   updatedByActorId string
+  // Organization member that last updated the rule
+  //
+  // Null when the actor is a service account, or when the member has left the
+  // organization.
+  updatedBy() claude.organization.member
+  // Service account that last updated the rule
+  //
+  // Null when the actor is an organization member, or when the service
+  // account is archived.
+  updatedByServiceAccount() claude.organization.serviceAccount
   // Tagged identifier of the actor that archived the rule
   //
   // Prefixed user_ or svac_. Null while the rule is in force.
   archivedByActorId string
+  // Organization member that archived the rule
+  //
+  // Null when the actor is a service account, or when the member has left the
+  // organization.
+  archivedBy() claude.organization.member
+  // Service account that archived the rule
+  //
+  // Null when the actor is an organization member, or when the service
+  // account is archived.
+  archivedByServiceAccount() claude.organization.serviceAccount
 }
 
 // Claude organization compliance activity
@@ -2565,6 +3287,11 @@ claude.organization.rbacGroup @defaults("id name sourceType") {
   //
   // Same window and breakdown as the organization's analyticsCost.
   analyticsCost() []claude.organization.analyticsCostEntry
+  // Activity of the group's members in Claude projects
+  //
+  // Same window as the organization's analyticsProjects, for activity by
+  // members who belonged to the group on the day it occurred.
+  analyticsProjects() []claude.organization.analyticsProjectEntry
   // Timestamp when the group was created
   createdAt time
   // Timestamp when the group was last updated
@@ -2717,6 +3444,28 @@ claude.organization.effectiveSpendLimit @defaults("actorEmail period amount peri
   // Null when the entry resolves to no configured limit, or the limit is
   // no longer listed.
   spendLimit() claude.organization.spendLimit
+  // Timestamp an automatic raise of the limit expires
+  //
+  // The start of the limit's next period. Null unless the entry resolves
+  // to the member's own limit and an approved increase request raised it
+  // automatically. The raised amount stays until Anthropic reverts it some
+  // time later, so this can be in the past.
+  autoRaiseExpiresAt time
+  // What the limit returns to when an automatic raise is reverted
+  //
+  // One of amount, when the member's earlier limit is restored, or
+  // inherited, when the member's own limit is removed and an inherited one
+  // applies again. Null unless the limit was raised automatically.
+  autoRaiseRevertsTo string
+  // Limit the member had before an automatic raise, in the minor unit of currency
+  //
+  // Null unless autoRaiseRevertsTo is amount.
+  autoRaiseRevertsToAmount int
+  // Increase request whose automatic approval raised the limit
+  //
+  // Null unless the limit was raised automatically, or when the request is
+  // no longer listed.
+  autoRaiseIncreaseRequest() claude.organization.spendLimitIncreaseRequest
 }
 
 // Claude organization spend limit
@@ -2776,13 +3525,37 @@ claude.organization.spendLimit @defaults("scopeType period amount currency") {
   createdAt time
   // Timestamp when the limit was last modified
   updatedAt time
+  // Timestamp an automatic raise of the limit expires
+  //
+  // The start of the limit's next period. Null unless an approved increase
+  // request raised this per-member limit automatically. The raised amount
+  // stays until Anthropic reverts it some time later, so this can be in the
+  // past.
+  autoRaiseExpiresAt time
+  // What the limit returns to when an automatic raise is reverted
+  //
+  // One of amount, when the member's earlier limit is restored, or
+  // inherited, when this limit is removed and an inherited one applies
+  // again. Null unless the limit was raised automatically.
+  autoRaiseRevertsTo string
+  // Limit the member had before an automatic raise, in the minor unit of currency
+  //
+  // Null unless autoRaiseRevertsTo is amount.
+  autoRaiseRevertsToAmount int
+  // Increase request whose automatic approval raised the limit
+  //
+  // Null unless the limit was raised automatically, or when the request is
+  // no longer listed.
+  autoRaiseIncreaseRequest() claude.organization.spendLimitIncreaseRequest
 }
 
 // Claude organization spend limit increase request
 //
 // Request a member made to raise their spend limit, with whether an admin
-// approved or denied it, who resolved it and when, and the member's limit
-// and spend for the period when the request was made.
+// approved or denied it or it was approved automatically, who resolved it
+// and when, and the member's limit and spend for the period when the request
+// was made. The `resolutionType` field is auto_approval for a request the
+// organization's auto-approval setting approved.
 claude.organization.spendLimitIncreaseRequest @defaults("status period") {
   // Request identifier
   id string
@@ -2817,6 +3590,21 @@ claude.organization.spendLimitIncreaseRequest @defaults("status period") {
   //
   // Null while the request is pending.
   resolvedAt time
+  // How the request was resolved
+  //
+  // One of auto_approval, when the organization's auto-approval setting
+  // approved it, or decision for every other resolution: an approve or deny
+  // through the API, an admin's action in claude.ai, or an action by
+  // Anthropic. Null while the request is pending.
+  resolutionType string
+  // Per-member limit an automatic approval set, in the minor unit of currency
+  //
+  // Null unless resolutionType is auto_approval.
+  autoApprovedAmount int
+  // Amount an automatic approval added to the limit, in the minor unit of currency
+  //
+  // Null unless resolutionType is auto_approval.
+  autoApprovedIncreaseAmount int
   // Effective limit of the requester for the period, in the minor unit of currency
   //
   // Null when no limit applied.
@@ -2964,7 +3752,7 @@ claude.organization.plugin @defaults("name displayName reach installationPrefere
   contentScanAssessment string
   // Main mechanism behind a warn or fail verdict
   //
-  // For example credential-exposure or guardrail-tampering. Null on a
+  // For example credential_exposure or guardrail_tampering. Null on a
   // pass and when no mechanism is reported.
   contentScanReason string
   // Components the served version contains
@@ -3104,7 +3892,7 @@ claude.organization.plugin.version @defaults("id manifestVersion reach contentSc
   contentScanAssessment string
   // Main mechanism behind a warn or fail verdict
   //
-  // For example credential-exposure or guardrail-tampering. Null on a pass
+  // For example credential_exposure or guardrail_tampering. Null on a pass
   // and when no mechanism is reported.
   contentScanReason string
   // Kind of actor that uploaded the version
@@ -3122,6 +3910,185 @@ claude.organization.plugin.version @defaults("id manifestVersion reach contentSc
   components() []claude.organization.plugin.component
   // Timestamp the version was uploaded
   createdAt time
+}
+
+// Claude organization connector
+//
+// Remote MCP server the organization has added for its members: where it runs
+// (`urlHost`), who added it and who last changed it, whether it is `enabled`,
+// and the most that members may allow each of its tools to do
+// (`toolPolicies`). The `installationSource` field is one of directory or
+// custom.
+claude.organization.connector @defaults("name urlHost enabled installationSource") {
+  // Connector identifier
+  id string
+  // Display name
+  //
+  // Null when the name cannot currently be read.
+  name string
+  // Whether the connector is switched on for the organization
+  enabled bool
+  // How the connector was added
+  //
+  // One of directory, from the connector directory, or custom, by URL.
+  installationSource string
+  // Identifier of the directory listing the connector was added from
+  //
+  // Null for a custom connector.
+  directoryConnectorId string
+  // Whether sign-in through the organization's identity provider is on
+  managedAuthEnabled bool
+  // Host name of the MCP server
+  //
+  // Null when the stored URL has no origin that can be reported.
+  urlHost string
+  // Scheme of the MCP server URL
+  //
+  // Null when the stored URL has no origin that can be reported.
+  urlScheme string
+  // Most that members may allow for each tool
+  //
+  // Maps a tool name to allow (runs without asking), ask (the member approves
+  // each call), or blocked. The key `*` is the default for tools without an
+  // entry. A tool with neither is unrestricted.
+  toolPolicies map[string]string
+  // Timestamp when the connector was added
+  createdAt time
+  // Timestamp when the name, URL, or other settings last changed
+  //
+  // Changing only a tool policy does not update it.
+  updatedAt time
+  // Kind of actor that added the connector
+  //
+  // One of user_actor, api_actor, or system_actor, for an automated Anthropic
+  // process. Null when it is not known who added it.
+  createdByType string
+  // Tagged identifier of the actor that added the connector
+  //
+  // Prefixed user_ or apikey_. Stays set after the person has left the
+  // organization. Null for an Anthropic process.
+  createdByActorId string
+  // Member who added the connector
+  //
+  // Null when a member did not add it, or when the member has left the
+  // organization.
+  createdBy() claude.organization.member
+  // API key the connector was added with
+  createdByApiKey() claude.organization.apiKey
+  // Anthropic process that added the connector
+  //
+  // For example default-connectors or connector-migration. Null unless
+  // `createdByType` is system_actor.
+  createdByService string
+  // Kind of actor that last changed the connector's settings
+  //
+  // One of user_actor or api_actor. Null until someone has changed them, and
+  // when Anthropic made the last change.
+  updatedByType string
+  // Tagged identifier of the actor that last changed the connector's settings
+  //
+  // Prefixed user_ or apikey_. Null in the same cases as `updatedByType`.
+  updatedByActorId string
+  // Member who last changed the connector's settings
+  //
+  // Null when a member did not change them, or when the member has left the
+  // organization.
+  updatedBy() claude.organization.member
+  // API key the connector's settings were last changed with
+  updatedByApiKey() claude.organization.apiKey
+}
+
+// Claude organization connector request
+//
+// Requests that current members made for one connector of the connector
+// directory: who asked (`requesters`), who decided (`resolvedBy`,
+// `resolvedByApiKey`), and the `connector` the organization has for it. The
+// `status` field is one of pending, approved, or denied.
+claude.organization.connectorRequest @defaults("directoryConnectorName status latestRequestedAt") {
+  // Identifier of the directory listing the members asked for
+  directoryConnectorId string
+  // Name of the directory listing the members asked for
+  //
+  // Null when the directory no longer lists the connector and its last name
+  // is not known.
+  directoryConnectorName string
+  // Host name of the requested MCP server
+  //
+  // Null when the listing has no fixed URL or was removed from the directory.
+  urlHost string
+  // Scheme of the requested MCP server's URL
+  //
+  // Null when the listing has no fixed URL or was removed from the directory.
+  urlScheme string
+  // Whether members are blocked from asking for the connector
+  blocked bool
+  // Status of the request
+  //
+  // Reads pending while any member waits for a decision, otherwise the most
+  // recent decision: approved or denied. It does not say whether the
+  // connector is enabled now.
+  status string
+  // Connector the organization has for the listing
+  //
+  // Null while the organization has none.
+  connector() claude.organization.connector
+  // Timestamp when the earliest of the current requesters asked
+  createdAt time
+  // Timestamp when a member most recently asked
+  latestRequestedAt time
+  // Timestamp of the decision on the request
+  //
+  // Null while the request is pending.
+  resolvedAt time
+  // Kind of actor that decided the request
+  //
+  // One of user_actor, for an owner in claude.ai, or api_actor, for an Admin
+  // API key. Null while the request is pending, when the owner who decided has
+  // left the organization, and when Anthropic enabled the connector.
+  resolvedByType string
+  // Tagged identifier of the actor that decided the request
+  //
+  // Prefixed user_ or apikey_. Null in the same cases as `resolvedByType`.
+  resolvedByActorId string
+  // Member who approved or denied the request
+  resolvedBy() claude.organization.member
+  // API key the request was approved or denied with
+  resolvedByApiKey() claude.organization.apiKey
+  // Members who asked for the connector
+  //
+  // One entry each time a member asked. Members who have left the
+  // organization are not listed.
+  requesters() []claude.organization.connectorRequest.requester
+}
+
+// Request of one Claude organization member for a connector
+claude.organization.connectorRequest.requester @defaults("status createdAt") {
+  // Member who asked for the connector
+  member() claude.organization.member
+  // Timestamp when the member asked
+  createdAt time
+  // Status of the member's request
+  //
+  // One of pending, approved, or denied.
+  status string
+  // Timestamp of the decision on the request
+  //
+  // Null while the request is pending.
+  resolvedAt time
+  // Kind of actor that decided the request
+  //
+  // One of user_actor, for an owner in claude.ai, or api_actor, for an Admin
+  // API key. Null while the request is pending, when the owner who decided has
+  // left the organization, and when Anthropic enabled the connector.
+  resolvedByType string
+  // Tagged identifier of the actor that decided the request
+  //
+  // Prefixed user_ or apikey_. Null in the same cases as `resolvedByType`.
+  resolvedByActorId string
+  // Member who approved or denied the request
+  resolvedBy() claude.organization.member
+  // API key the request was approved or denied with
+  resolvedByApiKey() claude.organization.apiKey
 }
 
 // Claude Enterprise plugin marketplace

@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -38,14 +38,15 @@ func initUrl(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]
 			args["password"] = llx.StringData(pass)
 		}
 
-		host := strings.SplitN(u.Host, ":", 2)
-		if host[0] != "" || args["host"] == nil {
-			args["host"] = llx.StringData(host[0])
+		// Hostname and Port take an IPv6 literal such as [::1]:8443 apart.
+		host := u.Hostname()
+		if host != "" || args["host"] == nil {
+			args["host"] = llx.StringData(host)
 		}
 
 		var port int
-		if len(host) != 1 {
-			port, err = strconv.Atoi(host[1])
+		if rawPort := u.Port(); rawPort != "" {
+			port, err = strconv.Atoi(rawPort)
 			if err != nil {
 				return nil, nil, errors.New("invalid port for url: " + s)
 			}
@@ -89,6 +90,20 @@ func initUrl(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]
 		if rawFragment != "" || args["rawFragment"] == nil {
 			args["rawFragment"] = llx.StringData(rawFragment)
 		}
+
+		// path holds the decoded path, which loses escapes that matter: /a%2Fb
+		// is one segment and /a/b is two. Go sets RawPath for exactly those
+		// paths. Render the URL here, where the original path is still known,
+		// so that a request goes to the path that was given.
+		if u.RawPath != "" {
+			parsed := &mqlUrl{}
+			if err := SetAllData(parsed, args); err != nil {
+				return nil, nil, err
+			}
+			full := parsed.goURL()
+			full.RawPath = u.RawPath
+			args["string"] = llx.StringData(full.String())
+		}
 	}
 	return args, nil, nil
 }
@@ -99,6 +114,12 @@ func (x *mqlUrl) id() (string, error) {
 }
 
 func (x *mqlUrl) string() (string, error) {
+	u := x.goURL()
+	return u.String(), nil
+}
+
+// goURL assembles the URL from its fields.
+func (x *mqlUrl) goURL() url.URL {
 	var user *url.Userinfo
 	if x.Password.Data != "" {
 		user = url.UserPassword(x.User.Data, x.Password.Data)
@@ -107,6 +128,9 @@ func (x *mqlUrl) string() (string, error) {
 	}
 
 	host := x.Host.Data
+	if strings.Contains(host, ":") {
+		host = "[" + host + "]" // an IPv6 address
+	}
 	isStandardPort := x.Port.Data == 80 && x.Scheme.Data == "http" || x.Port.Data == 443 && x.Scheme.Data == "https"
 	if x.Port.Data != 0 && !isStandardPort {
 		host += ":" + strconv.Itoa(int(x.Port.Data))
@@ -122,7 +146,7 @@ func (x *mqlUrl) string() (string, error) {
 		fragment = x.RawFragment.Data
 	}
 
-	u := url.URL{
+	return url.URL{
 		Scheme:      x.Scheme.Data,
 		User:        user,
 		Host:        host,
@@ -131,5 +155,4 @@ func (x *mqlUrl) string() (string, error) {
 		Fragment:    fragment,
 		RawFragment: x.RawFragment.Data,
 	}
-	return u.String(), nil
 }

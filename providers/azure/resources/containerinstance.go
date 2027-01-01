@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -8,7 +8,7 @@ import (
 	"errors"
 
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore/arm"
-	aci "github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/containerinstance/armcontainerinstance/v3"
+	aci "github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/containerinstance/armcontainerinstance/v4"
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
@@ -147,6 +147,35 @@ func redactedVolumes(volumes []*aci.Volume) []*aci.Volume {
 	return out
 }
 
+// Volume keys for the client id of the managed identity that reaches an Azure
+// File share. Azure corrected the property name in API version 2026-07-01 from
+// userAssignedIdentityClientId to userManagedIdentityClientId, and the SDK
+// followed. Queries written against the old key keep reading the same value.
+const (
+	azureFileIdentityClientIdKey       = "userManagedIdentityClientId"
+	legacyAzureFileIdentityClientIdKey = "userAssignedIdentityClientId"
+)
+
+// withLegacyAzureFileIdentityKey copies each volume's azureFile
+// userManagedIdentityClientId to userAssignedIdentityClientId, so both keys
+// carry the value. A volume without the new key is left unchanged.
+func withLegacyAzureFileIdentityKey(volumes []any) []any {
+	for _, v := range volumes {
+		vol, ok := v.(map[string]any)
+		if !ok {
+			continue
+		}
+		file, ok := vol["azureFile"].(map[string]any)
+		if !ok {
+			continue
+		}
+		if id, ok := file[azureFileIdentityClientIdKey]; ok {
+			file[legacyAzureFileIdentityClientIdKey] = id
+		}
+	}
+	return volumes
+}
+
 // redactedEnvironmentVariables copies a container's environment with the secure
 // values removed.
 //
@@ -279,7 +308,7 @@ func aciContainerGroupToMQL(runtime *plugin.Runtime, entry *aci.ContainerGroup) 
 			if err != nil {
 				return nil, err
 			}
-			volumes = d
+			volumes = withLegacyAzureFileIdentityKey(d)
 			for _, v := range props.Volumes {
 				if v != nil && v.Secret != nil {
 					hasSecretVolume = true
@@ -297,22 +326,7 @@ func aciContainerGroupToMQL(runtime *plugin.Runtime, entry *aci.ContainerGroup) 
 			encryption = d
 		}
 		containerSpecs = props.Containers
-		for _, ic := range props.InitContainers {
-			if ic == nil || ic.Properties == nil {
-				continue
-			}
-			c := &aci.Container{
-				Name: ic.Name,
-				Properties: &aci.ContainerProperties{
-					Image:                ic.Properties.Image,
-					Command:              ic.Properties.Command,
-					EnvironmentVariables: ic.Properties.EnvironmentVariables,
-					VolumeMounts:         ic.Properties.VolumeMounts,
-					SecurityContext:      ic.Properties.SecurityContext,
-				},
-			}
-			initContainerSpecs = append(initContainerSpecs, c)
-		}
+		initContainerSpecs = aciInitContainerSpecs(props.InitContainers)
 	}
 
 	groupArgs := map[string]*llx.RawData{
@@ -343,6 +357,22 @@ func aciContainerGroupToMQL(runtime *plugin.Runtime, entry *aci.ContainerGroup) 
 		"priority":                 llx.StringData(priority),
 		"zones":                    llx.ArrayData(zones, types.String),
 	}
+	groupProps := orZero(props)
+	profileReference := orZero(groupProps.ContainerGroupProfile)
+	groupArgs["profileRevision"] = llx.IntDataPtr(profileReference.Revision)
+	groupArgs["createdFromStandbyPool"] = llx.BoolDataPtr(groupProps.IsCreatedFromStandbyPool)
+	groupArgs["standbyPoolId"] = llx.StringDataPtr(orZero(groupProps.StandbyPoolProfile).ID)
+	groupArgs["identityDefaultAccess"] = llx.StringDataPtr(stringEnumPtr(orZero(groupProps.IdentityACLs).DefaultAccess))
+	identityRules, err := aciIdentityAccessRulesToMql(runtime, convert.ToValue(entry.ID), orZero(groupProps.IdentityACLs).ACLs)
+	if err != nil {
+		return nil, err
+	}
+	groupArgs["identityAccessRules"] = llx.ArrayData(identityRules, types.Resource(ResourceAzureSubscriptionContainerInstanceServiceContainerGroupIdentityAccessRule))
+	secretReferences, err := aciSecretReferencesToMql(runtime, convert.ToValue(entry.ID), groupProps.SecretReferences)
+	if err != nil {
+		return nil, err
+	}
+	groupArgs["secretReferences"] = llx.ArrayData(secretReferences, types.Resource(ResourceAzureSubscriptionContainerInstanceServiceContainerGroupSecretReference))
 	groupIdentity := orZero(entry.Identity)
 	if err := setResourceIdentity(runtime, groupArgs, sortedUserAssignedIdentityIDs(groupIdentity.UserAssignedIdentities),
 		identityType(groupIdentity.Type), identityPrincipalId(groupIdentity.PrincipalID), identityTenantId(groupIdentity.TenantID)); err != nil {
@@ -355,6 +385,11 @@ func aciContainerGroupToMQL(runtime *plugin.Runtime, entry *aci.ContainerGroup) 
 	}
 
 	groupRes := mqlGroup.(*mqlAzureSubscriptionContainerInstanceServiceContainerGroup)
+	groupRes.cacheProfileID = convert.ToValue(profileReference.ID)
+	groupRes.cacheSystemData, err = convert.JsonToDict(entry.SystemData)
+	if err != nil {
+		return nil, err
+	}
 
 	containers, err := aciContainersToMQL(runtime, groupRes.Id.Data, containerSpecs, "containers")
 	if err != nil {
@@ -371,6 +406,8 @@ func aciContainerGroupToMQL(runtime *plugin.Runtime, entry *aci.ContainerGroup) 
 }
 
 type mqlAzureSubscriptionContainerInstanceServiceContainerGroupInternal struct {
+	cacheProfileID  string
+	cacheSystemData any
 }
 
 func aciContainersToMQL(runtime *plugin.Runtime, parentId string, specs []*aci.Container, segment string) ([]any, error) {
@@ -519,6 +556,7 @@ func aciContainersToMQL(runtime *plugin.Runtime, parentId string, specs []*aci.C
 				"droppedCapabilities":      llx.ArrayData(droppedCapabilities, types.String),
 				"currentState":             llx.DictData(currentState),
 				"restartCount":             llx.IntDataDefault(restartCount, 0),
+				"configMap":                llx.MapData(convert.PtrMapStrToInterface(orZero(c.Properties.ConfigMap).KeyValuePairs), types.String),
 			})
 		if err != nil {
 			return nil, err

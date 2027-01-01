@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package purl
@@ -93,7 +93,7 @@ func NewPackageURL(pf *inventory.Platform, t Type, name, version string, modifie
 			purlNamespace = "opensuse"
 		case "opensuse-tumbleweed":
 			purlNamespace = "opensuse"
-		case "opensuse-microos":
+		case "opensuse-microos", "opensuse-leap-micro":
 			purlNamespace = "opensuse"
 		case "sles", "suse-microos":
 			purlNamespace = "suse"

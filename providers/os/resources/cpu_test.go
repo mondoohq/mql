@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -8,9 +8,13 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/os/connection/mock"
+	"go.mondoo.com/mql/providers/os/connection/shared"
 	"go.mondoo.com/mql/providers/os/resources/powershell"
+	"go.mondoo.com/mql/utils/syncx"
 )
 
 func TestGetCpuInfoLinuxX64(t *testing.T) {
@@ -131,6 +135,9 @@ func TestGetCpuInfoFreeBSD(t *testing.T) {
 				Stdout: "Intel(R) Xeon(R) CPU E3-1220 v5 @ 3.00GHz\n4\n",
 			},
 		},
+		Files: map[string]*mock.MockFileData{
+			"/var/run/dmesg.boot": {Content: "FreeBSD/SMP: 1 package(s) x 4 core(s)\n"},
+		},
 	}))
 	require.NoError(t, err)
 
@@ -141,6 +148,20 @@ func TestGetCpuInfoFreeBSD(t *testing.T) {
 	assert.Equal(t, "Intel(R) Xeon(R) CPU E3-1220 v5 @ 3.00GHz", info.Model)
 	assert.Equal(t, int64(1), info.ProcessorCount)
 	assert.Equal(t, int64(4), info.Cores)
+}
+
+func TestParseFreeBSDPackageCount(t *testing.T) {
+	// Measured: FreeBSD 14.5 amd64 in QEMU with two sockets, 2026-12-31.
+	assert.Equal(t, int64(2), parseFreeBSDPackageCount(`CPU: QEMU Virtual CPU version 2.5+ (1000.10-MHz K8-class CPU)
+FreeBSD/SMP: Multiprocessor System Detected: 4 CPUs
+FreeBSD/SMP: 2 package(s) x 2 core(s)
+`))
+	// Measured: the same system with one CPU.
+	assert.Equal(t, int64(1), parseFreeBSDPackageCount("CPU: QEMU Virtual CPU version 2.5+ (1000.09-MHz K8-class CPU)\n"))
+	// Measured: FreeBSD 15.2 arm64 with four CPUs, 2026-12-31.
+	assert.Equal(t, int64(0), parseFreeBSDPackageCount("FreeBSD/SMP: Multiprocessor System Detected: 4 CPUs\n"))
+	// Synthetic: an empty file; no target showed this.
+	assert.Equal(t, int64(0), parseFreeBSDPackageCount(""))
 }
 
 func TestGetCpuInfoAIX(t *testing.T) {
@@ -176,10 +197,61 @@ func TestGetCpuInfoAIX(t *testing.T) {
 
 	assert.Equal(t, "IBM", info.Manufacturer)
 	assert.Equal(t, "PowerPC_POWER9", info.Model)
-	assert.Equal(t, int64(1), info.ProcessorCount)
+	assert.Zero(t, info.ProcessorCount, "the socket count is unknown")
 	// 12 physical cores from lsdev, not 48 logical from prtconf
 	assert.Equal(t, int64(12), info.Cores)
 	assert.Equal(t, int64(3800), info.MaxClockSpeed)
+}
+
+// A partition does not report the sockets of its server, whether its
+// processors are dedicated or shared, so the field is null rather than 1.
+func TestMachineCpuAIXSocketsAreNull(t *testing.T) {
+	for name, tc := range map[string]struct {
+		prtconf string
+		lsdev   string
+		cores   int64
+	}{
+		// Synthetic: the 12 dedicated processors of TestGetCpuInfoAIX cut to
+		// two; no target showed this.
+		"dedicated processors": {
+			prtconf: "System Model: IBM,9009-42A\nProcessor Type: PowerPC_POWER9\nNumber Of Processors: 2\nProcessor Clock Speed: 3800 MHz\n",
+			lsdev:   "proc0  Available  00-00  Processor\nproc8  Available  00-08  Processor\n",
+			cores:   2,
+		},
+		// The prtconf lines are those of smbios/testdata/aix.toml, a partition
+		// with one processor. The lsdev line is synthetic.
+		"one virtual processor": {
+			prtconf: "Processor Type: PowerPC_POWER9\nProcessor Implementation Mode: POWER 9\nProcessor Version: PV_9_Compat\nNumber Of Processors: 1\nProcessor Clock Speed: 2500 MHz\n",
+			lsdev:   "proc0 Available 00-00 Processor\n",
+			cores:   1,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			runtime := newAixRuntime(t, aixPlatform, nil, map[string]*mock.Command{
+				"prtconf":             {Stdout: tc.prtconf},
+				"lsdev -Cc processor": {Stdout: tc.lsdev},
+			})
+			res, err := NewResource(runtime, "machine.cpu", map[string]*llx.RawData{})
+			require.NoError(t, err)
+			cpu := res.(*mqlMachineCpu)
+
+			sockets := cpu.GetProcessorCount()
+			require.NoError(t, sockets.Error)
+			assert.True(t, sockets.IsNull())
+			assert.Equal(t, tc.cores, cpu.GetCoreCount().Data)
+			assert.Equal(t, "PowerPC_POWER9", cpu.GetModel().Data)
+		})
+	}
+}
+
+// A command that fails is an error, not an unknown socket count.
+func TestMachineCpuAIXCommandFails(t *testing.T) {
+	// Synthetic: no target showed this.
+	runtime := newAixRuntime(t, aixPlatform, nil, map[string]*mock.Command{
+		"prtconf": {ExitStatus: 1, Stderr: "The file access permissions do not allow the specified action."},
+	})
+	_, err := NewResource(runtime, "machine.cpu", map[string]*llx.RawData{})
+	require.ErrorContains(t, err, "prtconf failed")
 }
 
 func TestGetCpuInfoSolaris(t *testing.T) {
@@ -419,4 +491,39 @@ func TestGetCpuInfoLinuxArmNoLscpu(t *testing.T) {
 	assert.Equal(t, int64(1), info.ProcessorCount)
 	// ARM: no CPUCores info, falls back to processor count for cores
 	assert.Equal(t, int64(2), info.Cores)
+}
+
+// commandCounter counts the commands a connection runs.
+type commandCounter struct {
+	shared.Connection
+	runs int
+}
+
+func (c *commandCounter) RunCommand(command string) (*shared.Command, error) {
+	c.runs++
+	return c.Connection.RunCommand(command)
+}
+
+// machine.cpu's init runs for every query that reads the resource, so without
+// reuse machine.cpu.coreCount and machine.cpu.processorCount each read the CPU.
+func TestMachineCpuIsReadOnce(t *testing.T) {
+	// Synthetic: a minimal answer of cpuWindowsScript; no target showed this.
+	mockConn, err := mock.New(0, &inventory.Asset{Platform: windowsPlatform}, mock.WithData(&mock.TomlData{
+		Commands: map[string]*mock.Command{
+			powershell.Encode(cpuWindowsScript): {
+				Stdout: `{"Name":"cpu","Manufacturer":"GenuineIntel","MaxClockSpeed":2400,"NumberOfCores":4,"ProcessorCount":1}`,
+			},
+		},
+	}))
+	require.NoError(t, err)
+	conn := &commandCounter{Connection: mockConn}
+	runtime := &plugin.Runtime{Connection: conn, Resources: &syncx.Map[plugin.Resource]{}}
+
+	for range 2 {
+		res, err := NewResource(runtime, "machine.cpu", map[string]*llx.RawData{})
+		require.NoError(t, err)
+		assert.Equal(t, int64(4), res.(*mqlMachineCpu).GetCoreCount().Data)
+		assert.Equal(t, int64(1), res.(*mqlMachineCpu).GetProcessorCount().Data)
+	}
+	assert.Equal(t, 1, conn.runs)
 }

@@ -1,0 +1,91 @@
+[
+  {
+    "request": "/api/json?tree=jobs%5Bname%2CfullName%2Curl%2C_class%2Cbuildable%2Cdisabled%2Cdescription%2ClastBuild%5Bnumber%2CbuiltOn%5D%2ClastSuccessfulBuild%5Bnumber%5D%2ClastFailedBuild%5Bnumber%5D%2Cjobs%5Bname%2CfullName%2Curl%2C_class%2Cbuildable%2Cdisabled%2Cdescription%2ClastBuild%5Bnumber%2CbuiltOn%5D%2ClastSuccessfulBuild%5Bnumber%5D%2ClastFailedBuild%5Bnumber%5D%2Cjobs%5Bname%2CfullName%2Curl%2C_class%2Cbuildable%2Cdisabled%2Cdescription%2ClastBuild%5Bnumber%2CbuiltOn%5D%2ClastSuccessfulBuild%5Bnumber%5D%2ClastFailedBuild%5Bnumber%5D%2Cjobs%5Bname%2CfullName%2Curl%2C_class%2Cbuildable%2Cdisabled%2Cdescription%2ClastBuild%5Bnumber%2CbuiltOn%5D%2ClastSuccessfulBuild%5Bnumber%5D%2ClastFailedBuild%5Bnumber%5D%2Cjobs%5Bname%2CfullName%2Curl%2C_class%2Cbuildable%2Cdisabled%2Cdescription%2ClastBuild%5Bnumber%2CbuiltOn%5D%2ClastSuccessfulBuild%5Bnumber%5D%2ClastFailedBuild%5Bnumber%5D%2Cjobs%5Bname%2CfullName%2Curl%2C_class%2Cbuildable%2Cdisabled%2Cdescription%2ClastBuild%5Bnumber%2CbuiltOn%5D%2ClastSuccessfulBuild%5Bnumber%5D%2ClastFailedBuild%5Bnumber%5D%2Cjobs%5Bname%2CfullName%2Curl%2C_class%2Cbuildable%2Cdisabled%2Cdescription%2ClastBuild%5Bnumber%2CbuiltOn%5D%2ClastSuccessfulBuild%5Bnumber%5D%2ClastFailedBuild%5Bnumber%5D%2Cjobs%5Bname%2CfullName%2Curl%2C_class%2Cbuildable%2Cdisabled%2Cdescription%2ClastBuild%5Bnumber%2CbuiltOn%5D%2ClastSuccessfulBuild%5Bnumber%5D%2ClastFailedBuild%5Bnumber%5D%2Cjobs%5Bname%2CfullName%2Curl%2C_class%2Cbuildable%2Cdisabled%2Cdescription%2ClastBuild%5Bnumber%2CbuiltOn%5D%2ClastSuccessfulBuild%5Bnumber%5D%2ClastFailedBuild%5Bnumber%5D%2Cjobs%5Bname%2CfullName%2Curl%2C_class%2Cbuildable%2Cdisabled%2Cdescription%2ClastBuild%5Bnumber%2CbuiltOn%5D%2ClastSuccessfulBuild%5Bnumber%5D%2ClastFailedBuild%5Bnumber%5D%2Cjobs%5Bname%2CfullName%2Curl%2C_class%2Cbuildable%2Cdisabled%2Cdescription%2ClastBuild%5Bnumber%2CbuiltOn%5D%2ClastSuccessfulBuild%5Bnumber%5D%2ClastFailedBuild%5Bnumber%5D%5D%5D%5D%5D%5D%5D%5D%5D%5D%5D%5D",
+    "response": {
+      "status": 200,
+      "xJenkins": "2.580.3",
+      "body": {
+        "_class": "hudson.model.Hudson",
+        "jobs": []
+      }
+    }
+  },
+  {
+    "request": "/api/json?tree=mode%2CquietingDown",
+    "response": {
+      "status": 200,
+      "xJenkins": "2.580.3",
+      "body": {
+        "_class": "hudson.model.Hudson",
+        "mode": "NORMAL",
+        "quietingDown": false
+      }
+    }
+  },
+  {
+    "request": "/api/json?tree=useSecurity%2CuseCrumbs%2CslaveAgentPort",
+    "response": {
+      "status": 200,
+      "xJenkins": "2.580.3",
+      "body": {
+        "_class": "hudson.model.Hudson",
+        "slaveAgentPort": 50000,
+        "useCrumbs": true,
+        "useSecurity": false
+      }
+    }
+  },
+  {
+    "request": "/computer/api/json?tree=computer%5B_class%2CdisplayName%2Cdescription%2Coffline%2CtemporarilyOffline%2CofflineCauseReason%2CnumExecutors%2CassignedLabels%5Bname%5D%5D",
+    "response": {
+      "status": 200,
+      "xJenkins": "2.580.3",
+      "body": {
+        "_class": "hudson.model.ComputerSet",
+        "computer": [
+          {
+            "_class": "hudson.model.Hudson$MasterComputer",
+            "assignedLabels": [
+              {
+                "name": "built-in"
+              }
+            ],
+            "description": "the Jenkins controller's built-in node",
+            "displayName": "Built-In Node",
+            "numExecutors": 2,
+            "offline": false,
+            "offlineCauseReason": "",
+            "temporarilyOffline": false
+          }
+        ]
+      }
+    }
+  },
+  {
+    "request": "/credentials/api/json?tree=_class",
+    "response": {
+      "status": 404,
+      "xJenkins": "2.580.3",
+      "text": "\u003chtml\u003enon-JSON body elided\u003c/html\u003e"
+    }
+  },
+  {
+    "request": "/credentials/store/system/domain/_/api/json?tree=credentials%5Bid%2CtypeName%2Cdescription%5D",
+    "response": {
+      "status": 404,
+      "xJenkins": "2.580.3",
+      "text": "\u003chtml\u003enon-JSON body elided\u003c/html\u003e"
+    }
+  },
+  {
+    "request": "/pluginManager/api/json?tree=plugins%5BshortName%2ClongName%2Cversion%2Cenabled%2Cactive%2ChasUpdate%2Curl%2CrequiredCoreVersion%5D",
+    "response": {
+      "status": 200,
+      "xJenkins": "2.580.3",
+      "body": {
+        "_class": "hudson.LocalPluginManager",
+        "plugins": []
+      }
+    }
+  }
+]

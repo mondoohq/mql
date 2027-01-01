@@ -1,4 +1,4 @@
-# Copyright Mondoo, Inc. 2024, 2026
+# Copyright Mondoo, Inc. 2024, 2027
 # SPDX-License-Identifier: BUSL-1.1
 
 mikrotik 13.0.0
@@ -16,6 +16,7 @@ mikrotik.certificate.hasPrivateKey 13.0.11
 mikrotik.certificate.invalidAfter 13.0.11
 mikrotik.certificate.invalidBefore 13.0.11
 mikrotik.certificate.issuer 13.0.11
+mikrotik.certificate.keyCurve 14.3.3
 mikrotik.certificate.keySize 13.0.11
 mikrotik.certificate.keyType 13.0.11
 mikrotik.certificate.keyUsage 13.0.11
@@ -105,6 +106,19 @@ mikrotik.interface.l2tpServer.useIpsec 13.0.11
 mikrotik.interface.lastLinkDownTime 13.0.0
 mikrotik.interface.lastLinkUpTime 13.0.0
 mikrotik.interface.linkDowns 13.0.0
+mikrotik.interface.list 14.4.5
+mikrotik.interface.list.builtin 14.4.5
+mikrotik.interface.list.comment 14.4.5
+mikrotik.interface.list.dynamic 14.4.5
+mikrotik.interface.list.excludedLists 14.4.5
+mikrotik.interface.list.includedLists 14.4.5
+mikrotik.interface.list.member 14.4.5
+mikrotik.interface.list.member.comment 14.4.5
+mikrotik.interface.list.member.disabled 14.4.5
+mikrotik.interface.list.member.dynamic 14.4.5
+mikrotik.interface.list.member.interface 14.4.5
+mikrotik.interface.list.members 14.4.5
+mikrotik.interface.list.name 14.4.5
 mikrotik.interface.macAddress 13.0.0
 mikrotik.interface.maxL2mtu 13.0.0
 mikrotik.interface.mtu 13.0.0
@@ -181,12 +195,39 @@ mikrotik.interface.wifi.channelWidth 13.0.0
 mikrotik.interface.wifi.comment 13.0.0
 mikrotik.interface.wifi.defaultName 13.0.0
 mikrotik.interface.wifi.disabled 13.0.0
+mikrotik.interface.wifi.encryption 14.3.3
+mikrotik.interface.wifi.groupEncryption 14.3.3
 mikrotik.interface.wifi.macAddress 13.0.0
+mikrotik.interface.wifi.managementEncryption 14.3.3
+mikrotik.interface.wifi.managementProtection 14.3.3
 mikrotik.interface.wifi.masterInterface 13.0.0
 mikrotik.interface.wifi.mode 13.0.0
 mikrotik.interface.wifi.name 13.0.0
 mikrotik.interface.wifi.running 13.0.0
 mikrotik.interface.wifi.ssid 13.0.0
+mikrotik.interface.wireguard 14.4.1
+mikrotik.interface.wireguard.comment 14.4.1
+mikrotik.interface.wireguard.disabled 14.4.1
+mikrotik.interface.wireguard.listenPort 14.4.1
+mikrotik.interface.wireguard.mtu 14.4.1
+mikrotik.interface.wireguard.name 14.4.1
+mikrotik.interface.wireguard.peer 14.4.1
+mikrotik.interface.wireguard.peer.allowedAddress 14.4.1
+mikrotik.interface.wireguard.peer.comment 14.4.1
+mikrotik.interface.wireguard.peer.disabled 14.4.1
+mikrotik.interface.wireguard.peer.dynamic 14.4.1
+mikrotik.interface.wireguard.peer.endpointAddress 14.4.1
+mikrotik.interface.wireguard.peer.endpointPort 14.4.1
+mikrotik.interface.wireguard.peer.hasPresharedKey 14.4.1
+mikrotik.interface.wireguard.peer.hasPrivateKey 14.4.1
+mikrotik.interface.wireguard.peer.interface 14.4.1
+mikrotik.interface.wireguard.peer.name 14.4.1
+mikrotik.interface.wireguard.peer.persistentKeepalive 14.4.1
+mikrotik.interface.wireguard.peer.publicKey 14.4.1
+mikrotik.interface.wireguard.peers 14.4.1
+mikrotik.interface.wireguard.publicKey 14.4.1
+mikrotik.interface.wireguard.running 14.4.1
+mikrotik.interfaceLists 14.4.5
 mikrotik.interfaces 13.0.0
 mikrotik.ip.address 13.0.0
 mikrotik.ip.address.actualInterface 13.0.0
@@ -633,6 +674,7 @@ mikrotik.ssh.forwardingEnabled 13.0.11
 mikrotik.ssh.hostKeySize 13.0.11
 mikrotik.ssh.hostKeyType 13.0.11
 mikrotik.ssh.passwordAuthentication 14.0.13
+mikrotik.ssh.publickeyAuthenticationOptions 14.3.3
 mikrotik.ssh.strongCrypto 13.0.11
 mikrotik.sstpServer 13.0.11
 mikrotik.system 13.0.0
@@ -788,6 +830,13 @@ mikrotik.user.name 13.0.0
 mikrotik.user.settings 14.1.1
 mikrotik.user.settings.minimumCategories 14.1.1
 mikrotik.user.settings.minimumPasswordLength 14.1.1
+mikrotik.user.sshKey 14.4.1
+mikrotik.user.sshKey.bits 14.4.1
+mikrotik.user.sshKey.fingerprint 14.4.1
+mikrotik.user.sshKey.keyOwner 14.4.1
+mikrotik.user.sshKey.keyType 14.4.1
+mikrotik.user.sshKey.user 14.4.1
+mikrotik.user.sshKeys 14.4.1
 mikrotik.user.userGroup 13.0.0
 mikrotik.userAaa 13.0.11
 mikrotik.userGroup 14.0.0
@@ -797,7 +846,10 @@ mikrotik.userGroup.policy 14.0.0
 mikrotik.userGroup.skin 14.0.0
 mikrotik.userGroups 13.0.0
 mikrotik.userSettings 14.1.1
+mikrotik.userSshKeys 14.4.1
 mikrotik.users 13.0.0
 mikrotik.vlans 13.0.0
 mikrotik.webProxy 14.1.1
 mikrotik.wifiInterfaces 13.0.0
+mikrotik.wireguardInterfaces 14.4.1
+mikrotik.wireguardPeers 14.4.1

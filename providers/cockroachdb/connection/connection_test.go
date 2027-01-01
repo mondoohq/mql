@@ -1,12 +1,15 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package connection
 
 import (
 	"net/url"
+	"os"
+	"path/filepath"
 	"testing"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/vault"
 )
@@ -38,6 +41,20 @@ func TestDefaults(t *testing.T) {
 	}
 }
 
+// Synthetic: CockroachDB 26.4.2 refuses crdb_internal and system reads with
+// SQLSTATE 42501 unless the session sets allow_unsafe_internals; pgx must send
+// the option as a startup parameter.
+func TestConnStringAllowsUnsafeInternals(t *testing.T) {
+	conn := newTestConn(t, nil, "")
+	cfg, err := pgxpool.ParseConfig(conn.connString())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := cfg.ConnConfig.RuntimeParams["options"]; got != "-c allow_unsafe_internals=on" {
+		t.Errorf("options startup parameter = %q, want -c allow_unsafe_internals=on", got)
+	}
+}
+
 func TestCertsDir(t *testing.T) {
 	conn := newTestConn(t, map[string]string{OptionCertsDir: "/certs"}, "auditor")
 	q, _ := url.Parse(conn.connString())
@@ -50,6 +67,36 @@ func TestCertsDir(t *testing.T) {
 		if got := q.Query().Get(key); got != want {
 			t.Errorf("%s = %q, want %q", key, got, want)
 		}
+	}
+}
+
+func TestCertsDirPasswordUserWithoutCertificate(t *testing.T) {
+	dir := t.TempDir()
+	conf := &inventory.Config{
+		Type: "cockroachdb", Host: "h", Options: map[string]string{OptionCertsDir: dir},
+		Credentials: []*vault.Credential{vault.NewPasswordCredential("auditor", "secret")},
+	}
+	connect := func() url.Values {
+		conn, err := NewCockroachdbConnection(1, &inventory.Asset{Connections: []*inventory.Config{conf}}, conf)
+		if err != nil {
+			t.Fatal(err)
+		}
+		u, err := url.Parse(conn.connString())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return u.Query()
+	}
+	q := connect()
+	if q.Has("sslcert") || q.Has("sslkey") || q.Get("sslmode") != "verify-full" || q.Get("sslrootcert") != filepath.Join(dir, "ca.crt") {
+		t.Errorf("connection options = %v, want the CA and verify-full without a client certificate", q)
+	}
+	cert := filepath.Join(dir, "client.auditor.crt")
+	if err := os.WriteFile(cert, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := connect().Get("sslcert"); got != cert {
+		t.Errorf("sslcert = %q, want %q", got, cert)
 	}
 }
 

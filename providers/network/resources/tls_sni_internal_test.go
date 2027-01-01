@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -40,8 +40,9 @@ func tlsCert(t *testing.T, commonName string, serial int64) tls.Certificate {
 // A server that presents one certificate for SNI "localhost" and another to
 // clients without SNI: nonSniCertificates is the second (#11130).
 func TestGatherTlsCertificatesWithoutSNI(t *testing.T) {
+	// Both have serial number 1, as certificates of two private CAs often do.
 	sni := tlsCert(t, "sni.example", 1)
-	def := tlsCert(t, "default.example", 2)
+	def := tlsCert(t, "default.example", 1)
 	ln, err := tls.Listen("tcp", "127.0.0.1:0", &tls.Config{
 		GetCertificate: func(hello *tls.ClientHelloInfo) (*tls.Certificate, error) {
 			if hello.ServerName == "localhost" {
@@ -70,7 +71,7 @@ func TestGatherTlsCertificatesWithoutSNI(t *testing.T) {
 
 	// The host is a name, as in a scan of https://localhost:<port>: a dial
 	// that derives ServerName from it sends SNI in both handshakes.
-	certs, nonSni, nonSniErr, err := gatherTlsCertificates("tcp", "localhost", port, "localhost")
+	certs, nonSni, nonSniErr, err := gatherTlsCertificates("tcp", "localhost", port, "localhost", nil)
 	require.NoError(t, err)
 	require.NoError(t, nonSniErr)
 	require.Len(t, certs, 1)
@@ -118,7 +119,7 @@ func TestGatherTlsCertificatesServerRefusesNoSNI(t *testing.T) {
 		},
 	})
 
-	certs, nonSni, nonSniErr, err := gatherTlsCertificates("tcp", "localhost", port, "localhost")
+	certs, nonSni, nonSniErr, err := gatherTlsCertificates("tcp", "localhost", port, "localhost", nil)
 	require.NoError(t, err)
 	require.NoError(t, nonSniErr)
 	require.Len(t, certs, 1)
@@ -141,7 +142,7 @@ func TestGatherTlsCertificatesNoSNIHandshakeFails(t *testing.T) {
 		Certificates: []tls.Certificate{sni},
 	})
 
-	certs, nonSni, nonSniErr, err := gatherTlsCertificates("tcp", "localhost", port, "localhost")
+	certs, nonSni, nonSniErr, err := gatherTlsCertificates("tcp", "localhost", port, "localhost", nil)
 	require.NoError(t, err)
 	require.Error(t, nonSniErr)
 	require.Len(t, certs, 1)

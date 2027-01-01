@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -11,6 +11,7 @@ import (
 	"path"
 	"sort"
 	"strings"
+	"sync"
 
 	"github.com/spf13/afero"
 	"go.mondoo.com/mql/llx"
@@ -19,6 +20,7 @@ import (
 	"go.mondoo.com/mql/providers/os/resources/cassandraconf"
 	"go.mondoo.com/mql/providers/os/resources/haproxy"
 	"go.mondoo.com/mql/providers/os/resources/yamlconf"
+	"go.mondoo.com/mql/types"
 )
 
 // cassandraConfDirs lists the directories a Cassandra installation keeps its
@@ -934,4 +936,174 @@ func fromAnyMap(m map[string]any) map[string]string {
 		}
 	}
 	return out
+}
+
+// keystores
+
+func (c *mqlCassandraConf) clientEncryptionJavaKeystore(params any) (*mqlJavaKeystore, error) {
+	return c.javaStore(params, &c.ClientEncryptionJavaKeystore, "client_encryption_options", "keystore")
+}
+
+func (c *mqlCassandraConf) clientEncryptionJavaTruststore(params any) (*mqlJavaKeystore, error) {
+	return c.javaStore(params, &c.ClientEncryptionJavaTruststore, "client_encryption_options", "truststore")
+}
+
+func (c *mqlCassandraConf) serverEncryptionJavaKeystore(params any) (*mqlJavaKeystore, error) {
+	return c.javaStore(params, &c.ServerEncryptionJavaKeystore, "server_encryption_options", "keystore")
+}
+
+func (c *mqlCassandraConf) serverEncryptionJavaOutboundKeystore(params any) (*mqlJavaKeystore, error) {
+	return c.javaStore(params, &c.ServerEncryptionJavaOutboundKeystore, "server_encryption_options", "outbound_keystore")
+}
+
+func (c *mqlCassandraConf) serverEncryptionJavaTruststore(params any) (*mqlJavaKeystore, error) {
+	return c.javaStore(params, &c.ServerEncryptionJavaTruststore, "server_encryption_options", "truststore")
+}
+
+// javaStore resolves the keystore an encryption option names to a
+// java.keystore, or marks field null when there is none to read.
+func (c *mqlCassandraConf) javaStore(params any, field *plugin.TValue[*mqlJavaKeystore], section, key string) (*mqlJavaKeystore, error) {
+	p := cassandraconf.StorePath(cassandraParams(params), section, key)
+	if p == "" {
+		field.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	ks, err := NewResource(c.MqlRuntime, "java.keystore", map[string]*llx.RawData{
+		"path": llx.StringData(p),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return ks.(*mqlJavaKeystore), nil
+}
+
+// ---------------------------------------------------------------------------
+// cassandra.logback
+// ---------------------------------------------------------------------------
+
+type mqlCassandraLogbackInternal struct {
+	lock   sync.Mutex
+	loaded bool
+	cfg    *cassandraconf.Logback
+	err    error
+}
+
+func initCassandraLogback(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
+	return resolveCassandraPathArg(runtime, args, "cassandra.logback")
+}
+
+func (c *mqlCassandraLogback) id() (string, error) {
+	file := c.GetFile()
+	if file.Error != nil || file.Data == nil {
+		return "logback.xml", nil
+	}
+	return file.Data.Path.Data, nil
+}
+
+func (c *mqlCassandraLogback) file() (*mqlFile, error) {
+	return probeCassandraFile(c.MqlRuntime, c, &c.File, "logback.xml")
+}
+
+// load parses the configuration once. It returns nil without an error when
+// there is nothing to read (no file located, or an empty one), after marking
+// every field null.
+func (c *mqlCassandraLogback) load() (*cassandraconf.Logback, error) {
+	c.lock.Lock()
+	defer c.lock.Unlock()
+	if c.loaded {
+		return c.cfg, c.err
+	}
+	c.loaded = true
+
+	file := c.GetFile()
+	if file.Error != nil {
+		c.err = file.Error
+		return nil, c.err
+	}
+	content, err := readCassandraFile(c, file.Data)
+	if err != nil {
+		c.err = err
+		return nil, err
+	}
+	if strings.TrimSpace(content) == "" {
+		markUnsetFieldsNull(c)
+		return nil, nil
+	}
+	cfg, err := cassandraconf.ParseLogback(content)
+	if err != nil {
+		c.err = llx.MalformedData(fmt.Errorf("could not parse %s: %w", file.Data.Path.Data, err))
+		return nil, c.err
+	}
+	c.cfg = cfg
+	return cfg, nil
+}
+
+func (c *mqlCassandraLogback) rootLevel() (string, error) {
+	cfg, err := c.load()
+	if err != nil || cfg == nil {
+		return "", err
+	}
+	return cfg.RootLevel, nil
+}
+
+func (c *mqlCassandraLogback) rootAppenders() ([]any, error) {
+	cfg, err := c.load()
+	if err != nil || cfg == nil {
+		return nil, err
+	}
+	return stringsToAny(cfg.RootAppenders), nil
+}
+
+func (c *mqlCassandraLogback) loggers() ([]any, error) {
+	cfg, err := c.load()
+	if err != nil || cfg == nil {
+		return nil, err
+	}
+	base, _ := c.id()
+	res := make([]any, 0, len(cfg.Loggers))
+	for _, l := range cfg.Loggers {
+		level := llx.StringData(l.Level)
+		if l.Level == "" {
+			level = llx.NilData
+		}
+		r, err := CreateResource(c.MqlRuntime, "cassandra.logback.logger", map[string]*llx.RawData{
+			"__id":       llx.StringData(base + "/logger/" + l.Name),
+			"name":       llx.StringData(l.Name),
+			"level":      level,
+			"additivity": llx.BoolData(l.Additivity),
+			"appenders":  llx.ArrayData(stringsToAny(l.Appenders), types.String),
+		})
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, r)
+	}
+	return res, nil
+}
+
+func (c *mqlCassandraLogback) appenders() ([]any, error) {
+	cfg, err := c.load()
+	if err != nil || cfg == nil {
+		return nil, err
+	}
+	base, _ := c.id()
+	res := make([]any, 0, len(cfg.Appenders))
+	for _, a := range cfg.Appenders {
+		file := llx.StringData(a.File)
+		if a.File == "" {
+			file = llx.NilData
+		}
+		r, err := CreateResource(c.MqlRuntime, "cassandra.logback.appender", map[string]*llx.RawData{
+			"__id":      llx.StringData(base + "/appender/" + a.Name),
+			"name":      llx.StringData(a.Name),
+			"class":     llx.StringData(a.Class),
+			"file":      file,
+			"appenders": llx.ArrayData(stringsToAny(a.Appenders), types.String),
+		})
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, r)
+	}
+	return res, nil
 }

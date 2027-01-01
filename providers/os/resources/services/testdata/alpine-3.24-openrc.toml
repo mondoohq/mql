@@ -1,0 +1,222 @@
+# Measured: Alpine 3.24.4, OpenRC 0.63.2, 2026-12-05. rc-status -s and the
+# runlevel membership are copied from the host; the init scripts are cut down
+# to the lines that matter, with each description= line as found on the host.
+
+[commands."uname -s"]
+stdout = "Linux"
+
+[commands."uname -m"]
+stdout = "x86_64"
+
+[files."/etc/os-release"]
+content = """
+NAME="Alpine Linux"
+ID=alpine
+VERSION_ID=3.24.4
+PRETTY_NAME="Alpine Linux v3.24"
+"""
+
+[commands."which rc-status"]
+stdout = "/bin/rc-status"
+
+[commands."rc-status -s"]
+stdout = """
+ sysfs                                                             [  started  ]
+ dmesg                                                             [  started  ]
+ modules                                                           [  started  ]
+ devfs                                                             [  started  ]
+ mdev                                                              [  started  ]
+ hwclock                                                           [  started  ]
+ hwdrivers                                                         [  started  ]
+ fsck                                                              [  started  ]
+ root                                                              [  started  ]
+ swap                                                              [  started  ]
+ localmount                                                        [  started  ]
+ hostname                                                          [  started  ]
+ sysctl                                                            [  started  ]
+ bootmisc                                                          [  started  ]
+ cloud-init-local                                                  [  started  ]
+ networking                                                        [  started  ]
+ net-online                                                        [  stopped  ]
+ mount-ro                                                          [  stopped  ]
+ binfmt                                                            [  stopped  ]
+ termencoding                                                      [  stopped  ]
+ save-keymaps                                                      [  stopped  ]
+ cgroups                                                           [  stopped  ]
+ modloop                                                           [  stopped  ]
+ g04crash                                                          [  crashed  ]
+ inetd                                                             [  started  ]
+ rdate                                                             [  stopped  ]
+ save-termencoding                                                 [  stopped  ]
+ cloud-init-hotplugd                                               [  started  ]
+ cloud-init                                                        [  started  ]
+ cloud-config                                                      [  started  ]
+ cloud-final                                                       [  started  ]
+ syslog                                                            [  started  ]
+ machine-id                                                        [  stopped  ]
+ procfs                                                            [  stopped  ]
+ runsvdir                                                          [  stopped  ]
+ cloud-init-hotplug                                                [  stopped  ]
+ watchdog                                                          [  stopped  ]
+ ntpd                                                              [  stopped  ]
+ klogd                                                             [  stopped  ]
+ loadkmap                                                          [  stopped  ]
+ swclock                                                           [  stopped  ]
+ loopback                                                          [  stopped  ]
+ netmount                                                          [  stopped  ]
+ dnsd                                                              [  stopped  ]
+ numlock                                                           [  stopped  ]
+ osclock                                                           [  stopped  ]
+ acpid                                                             [  started  ]
+ g04shut                                                           [  stopped  ]
+ firstboot                                                         [  stopped  ]
+ udhcpd                                                            [  stopped  ]
+ cloud-init-ds-identify                                            [  stopped  ]
+ crond                                                             [  stopped  ]
+ dhcpcd                                                            [  stopped  ]
+ savecache                                                         [  stopped  ]
+ killprocs                                                         [  stopped  ]
+ g04sup                                                [  started 00:00:05 (0) ]
+ chronyd                                                           [  started  ]
+ mtab                                                              [  stopped  ]
+ cloud-getty                                                       [  started  ]
+ sshd                                                              [  started  ]
+ s6-svscan                                                         [  stopped  ]
+ g04.dot                                                           [  started  ]
+ g04_under                                                         [  started  ]
+ local                                                             [  stopped  ]
+ user                                                              [  stopped  ]
+ seedrng                                                           [  stopped  ]
+ g04plain                                                          [  stopped  ]
+ staticroute                                                       [  stopped  ]
+ sysfsconf                                                         [  stopped  ]
+ consolefont                                                       [  stopped  ]
+ httpd                                                             [  stopped  ]
+"""
+
+[commands."grep -H '^[[:space:]]*description=' /etc/init.d/*"]
+stdout = '''
+/etc/init.d/devfs:description="Set up the /dev directory"
+/etc/init.d/g04.dot:description="g04 dotted"
+/etc/init.d/g04_under:description="g04 underscore"
+/etc/init.d/g04crash:description="g04 crash fixture"
+/etc/init.d/g04sup:description="g04 supervised fixture"
+/etc/init.d/killprocs:description="Kill all processes so we can unmount disks cleanly."
+/etc/init.d/local:description="Executes user programs in ${local_d_dir}"
+/etc/init.d/sshd:description="OpenBSD Secure Shell server"
+'''
+
+[files."/etc/init.d"]
+  [files."/etc/init.d".stat]
+  isdir = true
+
+[files."/etc/init.d/sshd"]
+content = '''
+#!/sbin/openrc-run
+
+description="OpenBSD Secure Shell server"
+description_checkconfig="Verify configuration file"
+description_reload="Reload configuration"
+'''
+
+[files."/etc/init.d/g04sup"]
+content = '''
+#!/sbin/openrc-run
+description="g04 supervised fixture"
+supervisor=supervise-daemon
+'''
+
+[files."/etc/init.d/g04_under"]
+content = '''
+#!/sbin/openrc-run
+description="g04 underscore"
+'''
+
+[files."/etc/init.d/g04.dot"]
+content = '''
+#!/sbin/openrc-run
+description="g04 dotted"
+'''
+
+[files."/etc/init.d/g04crash"]
+content = '''
+#!/sbin/openrc-run
+description="g04 crash fixture"
+'''
+
+[files."/etc/init.d/killprocs"]
+content = '''
+#!/sbin/openrc-run
+
+description="Kill all processes so we can unmount disks cleanly."
+'''
+
+[files."/etc/init.d/local"]
+content = '''
+#!/sbin/openrc-run
+local_d_dir="${RC_SERVICE%/*/*}/local.d"
+
+description="Executes user programs in ${local_d_dir}"
+'''
+
+[files."/etc/init.d/acpid"]
+content = '''
+#!/sbin/openrc-run
+
+name="busybox acpid"
+'''
+
+[files."/etc/init.d/devfs"]
+content = '''
+#!/sbin/openrc-run
+
+description="Set up the /dev directory"
+'''
+
+[files."/etc/runlevels/"]
+  [files."/etc/runlevels/".stat]
+  isdir = true
+
+[files."/etc/runlevels/boot"]
+  [files."/etc/runlevels/boot".stat]
+  isdir = true
+
+[files."/etc/runlevels/boot/acpid"]
+content = "symlink to /etc/init.d/acpid"
+
+[files."/etc/runlevels/sysinit"]
+  [files."/etc/runlevels/sysinit".stat]
+  isdir = true
+
+[files."/etc/runlevels/sysinit/devfs"]
+content = "symlink to /etc/init.d/devfs"
+
+[files."/etc/runlevels/default"]
+  [files."/etc/runlevels/default".stat]
+  isdir = true
+
+[files."/etc/runlevels/default/sshd"]
+content = "symlink to /etc/init.d/sshd"
+
+[files."/etc/runlevels/default/g04sup"]
+content = "symlink to /etc/init.d/g04sup"
+
+[files."/etc/runlevels/default/g04_under"]
+content = "symlink to /etc/init.d/g04_under"
+
+[files."/etc/runlevels/default/g04.dot"]
+content = "symlink to /etc/init.d/g04.dot"
+
+[files."/etc/runlevels/default/g04crash"]
+content = "symlink to /etc/init.d/g04crash"
+
+[files."/etc/runlevels/shutdown"]
+  [files."/etc/runlevels/shutdown".stat]
+  isdir = true
+
+[files."/etc/runlevels/shutdown/killprocs"]
+content = "symlink to /etc/init.d/killprocs"
+
+[files."/etc/runlevels/nonetwork"]
+  [files."/etc/runlevels/nonetwork".stat]
+  isdir = true

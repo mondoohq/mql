@@ -1,12 +1,14 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
 
 import (
+	"net/http"
 	"sort"
 	"time"
 
+	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/portainer/connection"
 )
@@ -20,6 +22,48 @@ func unixTimePtr(sec int64) *time.Time {
 	}
 	t := time.Unix(sec, 0).UTC()
 	return &t
+}
+
+// refusalError classifies a failed Portainer API read (ADR 046). A 403 means
+// the token may not make the call, which says nothing about what the instance
+// holds, so it is Forbidden, not an empty list or a null. A 401 means the
+// server did not accept the token at all, which is Unauthenticated. Portainer
+// gates these calls on the administrator role rather than on a named
+// permission, so none is attached. Anything else is returned as it came.
+func refusalError(err error) error {
+	code, ok := connection.StatusCode(err)
+	switch {
+	case !ok:
+		return err
+	case code == http.StatusForbidden:
+		return llx.Forbidden(err)
+	case code == http.StatusUnauthorized:
+		return llx.Unauthenticated(err)
+	default:
+		return err
+	}
+}
+
+// edgeError classifies a failed read of an Edge Compute endpoint. Portainer
+// answers these with 503 when Edge Compute is switched off on the instance,
+// which is NotApplicable rather than "there are none". A refusal is classified
+// as by refusalError.
+func edgeError(err error) error {
+	if connection.IsFeatureDisabled(err) {
+		return llx.NotApplicable(err)
+	}
+	return refusalError(err)
+}
+
+// licensesError classifies a failed read of the instance's licenses. Licensing
+// is a Business Edition feature: Community Edition has no such route and
+// answers 404, which is NotApplicable rather than "there are no licenses". A
+// refusal is classified as by refusalError.
+func licensesError(err error) error {
+	if code, ok := connection.StatusCode(err); ok && code == http.StatusNotFound {
+		return llx.NotApplicable(err)
+	}
+	return refusalError(err)
 }
 
 func (r *mqlPortainer) id() (string, error) {
@@ -88,4 +132,30 @@ func grantedAuthorizations(auths map[string]bool) ([]any, bool) {
 		res = append(res, name)
 	}
 	return res, true
+}
+
+func (r *mqlPortainer) address() (string, error) {
+	return r.MqlRuntime.Connection.(*connection.PortainerConnection).Address(), nil
+}
+
+func (r *mqlPortainer) edition() (string, error) {
+	return r.versionString(&r.Edition, func(v *connection.VersionInfo) string { return v.Edition })
+}
+
+func (r *mqlPortainer) releaseLine() (string, error) {
+	return r.versionString(&r.ReleaseLine, func(v *connection.VersionInfo) string { return v.Support })
+}
+
+// versionString reads one value of the version details. A value the server
+// left out is null.
+func (r *mqlPortainer) versionString(field *plugin.TValue[string], read func(*connection.VersionInfo) string) (string, error) {
+	info, err := r.MqlRuntime.Connection.(*connection.PortainerConnection).VersionInfo()
+	if err != nil {
+		return "", refusalError(err)
+	}
+	v := read(info)
+	if v == "" {
+		field.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return v, nil
 }

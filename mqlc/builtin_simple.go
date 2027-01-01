@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package mqlc
@@ -62,6 +62,9 @@ func compileStringContains(c *compiler, typ types.Type, ref uint64, id string, c
 
 	valType, err := c.dereferenceType(val)
 	if err != nil {
+		return types.Nil, err
+	}
+	if err := c.checkFieldValues(ref, val); err != nil {
 		return types.Nil, err
 	}
 
@@ -173,6 +176,9 @@ func compileStringInOrNotIn(c *compiler, typ types.Type, ref uint64, id string, 
 
 	arr, err := callArgTypeIs(c, call, id, "list", 0, types.Array(types.String), types.Array(types.Unset))
 	if err != nil {
+		return types.Nil, err
+	}
+	if err := c.checkFieldValues(ref, arr); err != nil {
 		return types.Nil, err
 	}
 

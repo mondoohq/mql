@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -12,7 +12,7 @@ import (
 
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore"
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore/arm"
-	clusters "github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/containerservice/armcontainerservice/v9"
+	clusters "github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/containerservice/armcontainerservice/v10"
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
@@ -72,6 +72,12 @@ func initAzureSubscriptionAksServiceCluster(runtime *plugin.Runtime, args map[st
 
 func (a *mqlAzureSubscriptionAksServiceCluster) id() (string, error) {
 	return a.Id.Data, nil
+}
+
+// roleAssignments lists the role assignments ARM reports for the cluster scope.
+// See roleAssignmentsForScope for what that covers.
+func (a *mqlAzureSubscriptionAksServiceCluster) roleAssignments() ([]any, error) {
+	return roleAssignmentsForScope(a.MqlRuntime, a.Id.Data, &a.RoleAssignments)
 }
 
 func (a *mqlAzureSubscriptionAksServiceClusterAadProfile) id() (string, error) {
@@ -213,7 +219,7 @@ func (a *mqlAzureSubscriptionAksService) clusters() ([]any, error) {
 		if err != nil {
 			if isAzureNotConfigured(err) {
 				log.Warn().Err(err).Msg("could not list azure clusters, returning partial results")
-				return keepTagMatches(a.MqlRuntime, res), nil
+				return res, nil
 			}
 			return nil, err
 		}
@@ -412,12 +418,15 @@ func (a *mqlAzureSubscriptionAksService) clusters() ([]any, error) {
 					"serviceMeshMode":                   llx.StringDataPtr(serviceMeshMode),
 					"supportPlan":                       llx.StringDataPtr((*string)(entry.Properties.SupportPlan)),
 					"controlPlaneMetricsEnabled":        llx.BoolData(convert.ToValue(controlPlaneMetricsEnabled)),
+					"managedPrometheusEnabled":          llx.BoolData(aksManagedPrometheusEnabled(entry.Properties)),
+					"controlPlaneScalingSize":           llx.StringDataPtr(stringEnumPtr(orZero(entry.Properties.ControlPlaneScalingProfile).ScalingSize)),
 					"identity":                          llx.DictData(identityDict),
 					"resourceIdentity":                  resourceIdentity,
 					"principalId":                       llx.StringDataPtr(clusterIdentity.PrincipalID),
 					"servicePrincipalClientId":          llx.StringData(servicePrincipalClientId),
 					"linuxAdminUsername":                llx.StringData(linuxAdminUsername),
 					"linuxSshPublicKeys":                llx.ArrayData(linuxSshPublicKeys, types.String),
+					"linuxSshKeys":                      llx.ArrayData(aksLinuxSSHKeys(linuxSshPublicKeys), types.Dict),
 					"windowsAdminUsername":              llx.StringData(windowsAdminUsername),
 
 					"kubernetesResourceObjectEncryption": llx.StringDataPtr(aksKubernetesResourceObjectEncryption(entry.Properties.SecurityProfile)),
@@ -444,7 +453,7 @@ func (a *mqlAzureSubscriptionAksService) clusters() ([]any, error) {
 			res = append(res, mqlCluster)
 		}
 	}
-	return keepTagMatches(a.MqlRuntime, res), nil
+	return res, nil
 }
 
 func (a *mqlAzureSubscriptionAksServiceCluster) azureKeyVaultKmsKey() (*mqlAzureSubscriptionKeyVaultServiceKey, error) {
@@ -606,6 +615,8 @@ func (a *mqlAzureSubscriptionAksServiceCluster) nodePools() ([]any, error) {
 					"provisioningState":                llx.StringDataPtr(props.ProvisioningState),
 					"powerState":                       llx.StringDataPtr(powerState),
 					"workloadRuntime":                  llx.StringDataPtr((*string)(props.WorkloadRuntime)),
+					"gpuDriver":                        llx.StringDataPtr(stringEnumPtr(orZero(props.GpuProfile).Driver)),
+					"gpuManagementMode":                llx.StringDataPtr(stringEnumPtr(orZero(orZero(props.GpuProfile).Nvidia).ManagementMode)),
 					"nodeLabels":                       llx.MapData(convert.PtrMapStrToInterface(props.NodeLabels), types.String),
 					"nodeTaints":                       llx.ArrayData(taints, types.String),
 					"tags":                             llx.MapData(convert.PtrMapStrToInterface(props.Tags), types.String),
@@ -904,4 +915,14 @@ func (a *mqlAzureSubscriptionAksServiceClusterNodePool) nodePublicIpPrefix() (*m
 		return nil, err
 	}
 	return res.(*mqlAzureSubscriptionNetworkServicePublicIpPrefix), nil
+}
+
+// aksManagedPrometheusEnabled reports whether the Azure Monitor managed
+// service for Prometheus collects the cluster's metrics. ARM omits the profile
+// from a cluster that never had it, which is the off state.
+func aksManagedPrometheusEnabled(p *clusters.ManagedClusterProperties) bool {
+	if p == nil || p.AzureMonitorProfile == nil || p.AzureMonitorProfile.Metrics == nil {
+		return false
+	}
+	return convert.ToValue(p.AzureMonitorProfile.Metrics.Enabled)
 }

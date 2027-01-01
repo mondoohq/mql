@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -87,12 +87,26 @@ func (r *mqlMikrotikIpv6Address) compute_interface() (*mqlMikrotikInterface, err
 
 // --- ip.route ---
 
+// routeBlackhole reports whether a route discards the traffic it matches.
+// RouterOS 7 reports it as an attribute without a value, present only on a
+// blackhole route.
+func routeBlackhole(row map[string]string) *llx.RawData {
+	if v, ok := row["blackhole"]; ok && v == "" {
+		return llx.BoolData(true)
+	}
+	return flagField(row, "blackhole")
+}
+
 func newMikrotikRoute(runtime *plugin.Runtime, row map[string]string) (plugin.Resource, error) {
+	return CreateResource(runtime, "mikrotik.ip.route", routeArgs(row))
+}
+
+func routeArgs(row map[string]string) map[string]*llx.RawData {
 	id := row[".id"]
 	if id == "" {
 		id = row["dst-address"] + "/" + row["gateway"]
 	}
-	return CreateResource(runtime, "mikrotik.ip.route", map[string]*llx.RawData{
+	return map[string]*llx.RawData{
 		"__id":         llx.StringData("mikrotik.ip.route/" + id),
 		"dstAddress":   llx.StringData(row["dst-address"]),
 		"gateway":      llx.StringData(row["gateway"]),
@@ -103,15 +117,15 @@ func newMikrotikRoute(runtime *plugin.Runtime, row map[string]string) (plugin.Re
 		"routingTable": llx.StringData(row["routing-table"]),
 		"prefSrc":      llx.StringData(row["pref-src"]),
 		"vrfInterface": llx.StringData(row["vrf-interface"]),
-		"blackhole":    boolField(row, "blackhole"),
-		"active":       boolField(row, "active"),
-		"dynamic":      boolField(row, "dynamic"),
-		"static":       boolField(row, "static"),
-		"connect":      boolField(row, "connect"),
-		"ecmp":         boolField(row, "ecmp"),
-		"disabled":     boolField(row, "disabled"),
+		"blackhole":    routeBlackhole(row),
+		"active":       flagField(row, "active"),
+		"dynamic":      flagField(row, "dynamic"),
+		"static":       flagField(row, "static"),
+		"connect":      flagField(row, "connect"),
+		"ecmp":         flagField(row, "ecmp"),
+		"disabled":     flagField(row, "disabled"),
 		"comment":      llx.StringData(row["comment"]),
-	})
+	}
 }
 
 // --- ip.pool ---
@@ -234,7 +248,7 @@ func newMikrotikDhcpServer(runtime *plugin.Runtime, row map[string]string) (plug
 		"name":          llx.StringData(row["name"]),
 		"leaseTime":     llx.StringData(row["lease-time"]),
 		"authoritative": llx.StringData(row["authoritative"]),
-		"addArp":        boolField(row, "add-arp"),
+		"addArp":        flagField(row, "add-arp"),
 		"dynamic":       boolField(row, "dynamic"),
 		"disabled":      boolField(row, "disabled"),
 		"invalid":       boolField(row, "invalid"),
@@ -448,6 +462,85 @@ func (r *mqlMikrotikUser) userGroup() (*mqlMikrotikUserGroup, error) {
 		return nil, err
 	}
 	return res.(*mqlMikrotikUserGroup), nil
+}
+
+// --- user.sshKey ---
+
+type mqlMikrotikUserSshKeyInternal struct {
+	cacheUser string
+}
+
+// userSshKeyArgs maps a `/user/ssh-keys` row. RouterOS 7.24 reports the key's
+// comment as `info`; earlier releases call the same column `key-owner`.
+func userSshKeyArgs(row map[string]string) map[string]*llx.RawData {
+	owner, ok := row["info"]
+	if !ok {
+		owner = row["key-owner"]
+	}
+	return map[string]*llx.RawData{
+		"__id":        llx.StringData(rowID("mikrotik.user.sshKey/", row, row["user"], row["fingerprint"], row["bits"], owner)),
+		"keyType":     stringField(row, "key-type"),
+		"bits":        intField(row, "bits"),
+		"keyOwner":    llx.StringData(owner),
+		"fingerprint": stringField(row, "fingerprint"),
+	}
+}
+
+func newMikrotikUserSshKey(runtime *plugin.Runtime, row map[string]string) (plugin.Resource, error) {
+	res, err := CreateResource(runtime, "mikrotik.user.sshKey", userSshKeyArgs(row))
+	if err != nil {
+		return nil, err
+	}
+	res.(*mqlMikrotikUserSshKey).cacheUser = row["user"]
+	return res, nil
+}
+
+// userSshKeyRows returns the `/user/ssh-keys` rows that belong to user.
+func userSshKeyRows(rows []map[string]string, user string) []map[string]string {
+	out := []map[string]string{}
+	for _, row := range rows {
+		if row["user"] == user {
+			out = append(out, row)
+		}
+	}
+	return out
+}
+
+func (r *mqlMikrotik) userSshKeys() ([]any, error) {
+	rows, err := mikrotikConn(r.MqlRuntime).Print("/user/ssh-keys")
+	if err != nil {
+		return nil, err
+	}
+	return buildList(r.MqlRuntime, rows, newMikrotikUserSshKey)
+}
+
+func (r *mqlMikrotikUser) sshKeys() ([]any, error) {
+	rows, err := mikrotikConn(r.MqlRuntime).Print("/user/ssh-keys")
+	if err != nil {
+		return nil, err
+	}
+	return buildList(r.MqlRuntime, userSshKeyRows(rows, r.Name.Data), newMikrotikUserSshKey)
+}
+
+// user resolves the key's owner in the cached `/user` list.
+func (r *mqlMikrotikUserSshKey) user() (*mqlMikrotikUser, error) {
+	if r.cacheUser != "" {
+		rows, err := mikrotikConn(r.MqlRuntime).Print("/user")
+		if err != nil {
+			return nil, err
+		}
+		for _, row := range rows {
+			if row["name"] == r.cacheUser {
+				res, err := newMikrotikUser(r.MqlRuntime, row)
+				if err != nil {
+					return nil, err
+				}
+				return res.(*mqlMikrotikUser), nil
+			}
+		}
+	}
+	r.User.State = plugin.StateIsSet | plugin.StateIsNull
+	return nil, nil
 }
 
 // --- user.group ---

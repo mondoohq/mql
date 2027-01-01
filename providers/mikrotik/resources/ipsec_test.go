@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -144,6 +144,17 @@ func TestIpsecIdentityArgsAbsentAttributes(t *testing.T) {
 	assert.Nil(t, args["hasSecret"].Value)
 	assert.Nil(t, args["disabled"].Value)
 	assert.Equal(t, "", args["generatePolicy"].Value)
+}
+
+func TestIpsecIDType(t *testing.T) {
+	// Measured: RouterOS 7.25.3 CHR, 2026-12-23, my-id and remote-id columns.
+	assert.Equal(t, "fqdn", ipsecIDType("", "fqdn:me.test"))
+	assert.Equal(t, "address", ipsecIDType("", "address:192.0.2.9"))
+	assert.Equal(t, "ignore", ipsecIDType("", "ignore"))
+	// An identity left at its defaults has neither column.
+	assert.Equal(t, "", ipsecIDType("", ""))
+	// Synthetic: a release that has the column; no target showed this.
+	assert.Equal(t, "key-id", ipsecIDType("key-id", "fqdn:me.test"))
 }
 
 func TestIpsecIdentityCacheRefs(t *testing.T) {

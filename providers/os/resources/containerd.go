@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -438,4 +438,25 @@ func resolveContainerdContainer(listed []any, id string, namespace string) (map[
 			match.Id.Data, strings.Join(namespaces, ", "))
 	}
 	return nil, match, nil
+}
+
+func (c *mqlContainerd) socket() (*mqlFile, error) {
+	addr := c.GetGrpcAddress()
+	if addr.Error != nil {
+		return nil, addr.Error
+	}
+	// On Windows containerd listens on a named pipe, which is not a file.
+	if addr.IsNull() || addr.Data == "" || runtimeOSFamily(c.MqlRuntime) == "windows" {
+		c.Socket.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	f, err := singleSocketFile(c.MqlRuntime, strings.TrimPrefix(addr.Data, "unix://"))
+	if err != nil {
+		return nil, err
+	}
+	if f == nil {
+		c.Socket.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return f, nil
 }

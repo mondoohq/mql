@@ -24,6 +24,10 @@ export DIGITALOCEAN_SPACES_SECRET="<spaces-secret>"
 # Optional — restrict Spaces bucket listing to a single region; otherwise
 # the provider iterates the known Spaces regions:
 export DIGITALOCEAN_SPACES_REGION="nyc3"
+# Optional — only needed to list the functions in a Functions namespace.
+# Namespace access keys as <key-id>:<secret>, comma-separated for several
+# namespaces:
+export DIGITALOCEAN_FUNCTIONS_ACCESS_KEYS="<key-id>:<secret>"
 ```
 
 ### CLI flag
@@ -38,20 +42,52 @@ If `DIGITALOCEAN_TOKEN` is set, you can omit the flag:
 cnspec shell digitalocean
 ```
 
+### doctl
+
+If you use the [doctl](https://docs.digitalocean.com/reference/doctl/) CLI, the provider reuses its login. Once `doctl auth init` has run, no token flag or variable is needed:
+
+```bash
+doctl auth init
+cnspec shell digitalocean
+```
+
+To use a doctl auth context other than the current one, pass `--context` or set `DIGITALOCEAN_CONTEXT`, as you would for doctl:
+
+```bash
+doctl auth init --context staging
+cnspec shell digitalocean --context staging
+```
+
+The provider reads doctl's `config.yaml` from the OS config directory (`~/Library/Application Support/doctl` on macOS, `$XDG_CONFIG_HOME/doctl` or `~/.config/doctl` on Linux, `%AppData%\doctl` on Windows), falling back to `~/.config/doctl`.
+
+### Token precedence
+
+The first source that has a token is used:
+
+1. `--token`
+2. `DIGITALOCEAN_TOKEN`
+3. `DIGITALOCEAN_ACCESS_TOKEN` (the variable doctl reads)
+4. The doctl auth context named by `--context`, else `DIGITALOCEAN_CONTEXT`, else doctl's current context
+
+A context named with `--context` or `DIGITALOCEAN_CONTEXT` that has no token in the doctl config is an error, so a scan never falls back to another account.
+
 ## Discovery
 
 The provider connects to the account as a single asset and can expand it into child assets. Pass discovery targets with `--discover`:
 
 | Target | Expands into |
 |---|---|
-| `auto` (default) | The account asset |
-| `all` | Everything below |
+| `auto` (default) | The account asset and everything below except MicroDroplets |
+| `all` | The account asset and everything below |
 | `databases` | Managed database clusters |
 | `kubernetes` | DOKS clusters |
 | `loadbalancers` | Load balancers |
 | `firewalls` | Cloud firewalls |
 | `spaces-buckets` | Spaces buckets (requires Spaces credentials) |
 | `gradientai-agents` | GradientAI agents |
+| `apps` | App Platform apps |
+| `functions` | Functions namespaces |
+| `micro-droplets` | MicroDroplets (not included in `auto`) |
 
 ```bash
 cnspec shell digitalocean --discover all
@@ -69,6 +105,8 @@ resources.
 | `exclude:regions=ams3` | Drops resources in the listed regions |
 | `tags=production,web` | Only resources carrying at least one of the listed tags |
 | `exclude:tags=temporary` | Drops resources carrying any of the listed tags |
+| `projects=web,<project-id>` | Only resources assigned to the listed projects, by name or ID |
+| `exclude:projects=sandbox` | Drops resources assigned to the listed projects |
 
 ```bash
 cnspec scan digitalocean --discover all --filters tags=production --filters exclude:regions=ams3
@@ -81,6 +119,17 @@ take a list of tag names. Two consequences are worth knowing:
   never drops them — a global firewall applies in every selected region.
 - **Spaces buckets cannot be tagged**, so an include-tag filter (`tags=...`)
   excludes every bucket.
+
+Project filters match a project's name or ID, ignoring case. An exclusion beats
+an inclusion, as it does for regions and tags. Two things are worth knowing:
+
+- **Cloud firewalls, functions namespaces, and MicroDroplets cannot be assigned to a project**,
+  so an include-project filter (`projects=...`) excludes them. An exclude filter
+  leaves them alone.
+- **A project filter costs a few API calls**: one listing of the account's
+  projects, and one listing of the assigned resources for each project the
+  filter names. A scan without a project filter makes none of them. A value that
+  matches no project is logged as a warning.
 
 ## Examples
 
@@ -194,5 +243,5 @@ cnspec scan digitalocean
 ## Notes
 
 - **Spaces** resources return an empty list unless `DIGITALOCEAN_SPACES_KEY` and `DIGITALOCEAN_SPACES_SECRET` are set.
-- **Functions** are backed by Apache OpenWhisk. Listing the functions (actions) deployed in a namespace reaches the namespace's Functions API host using credentials retrieved from the DigitalOcean API.
+- **Functions** are backed by Apache OpenWhisk. Listing the functions (actions) deployed in a namespace calls the namespace's Functions API host, which accepts only a namespace access key. DigitalOcean shows a key's secret only when the key is created, so `functions()` (and `isPublic`) returns an error unless `DIGITALOCEAN_FUNCTIONS_ACCESS_KEYS` holds a key for that namespace. The provider matches a configured key to its namespace by key ID. Namespaces, triggers and access key metadata need only the API token.
 - Resources the token cannot read (for example, a scoped token) are handled gracefully where possible.

@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package connection
@@ -18,6 +18,7 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/vault"
 	"go.mondoo.com/ranger-rpc/codes"
 	"go.mondoo.com/ranger-rpc/status"
+	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
@@ -45,6 +46,17 @@ type MongoConnection struct {
 	clientOnce sync.Once
 	client     *mongo.Client
 	clientErr  error
+
+	versionOnce sync.Once
+	version     string
+	versionErr  error
+
+	// tlsProbeConfig is a copy of the TLS configuration given to the driver,
+	// or nil when the connection does not use TLS.
+	tlsProbeConfig *tls.Config
+	tlsProbeOnce   sync.Once
+	tlsProbe       TLSSession
+	tlsProbeErr    error
 }
 
 func NewMongoConnection(id uint32, asset *inventory.Asset, conf *inventory.Config) (*MongoConnection, error) {
@@ -212,6 +224,11 @@ func (c *MongoConnection) clientOptions() (*options.ClientOptions, error) {
 	if tlsCfg != nil {
 		opts.SetTLSConfig(tlsCfg)
 	}
+	// TLS can also come from the connection string (tls=true, or a
+	// mongodb+srv record), in which case ApplyURI built the configuration.
+	if opts.TLSConfig != nil {
+		c.tlsProbeConfig = opts.TLSConfig.Clone()
+	}
 	return opts, nil
 }
 
@@ -231,6 +248,19 @@ func (c *MongoConnection) Client() (*mongo.Client, error) {
 		c.client = client
 	})
 	return c.client, c.clientErr
+}
+
+// Version returns the server version, read once per connection. It is empty
+// when the server does not report one.
+func (c *MongoConnection) Version() (string, error) {
+	c.versionOnce.Do(func() {
+		var buildInfo struct {
+			Version string `bson:"version"`
+		}
+		c.versionErr = c.RunAdminCommand(bson.D{{Key: "buildInfo", Value: 1}}, &buildInfo)
+		c.version = buildInfo.Version
+	})
+	return c.version, c.versionErr
 }
 
 // Close disconnects the shared client.

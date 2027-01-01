@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package sudoers_test
@@ -340,26 +340,6 @@ func TestSplitCommands_WithQuotedComma(t *testing.T) {
 	}, result)
 }
 
-func TestSplitAndTrim_BasicSplit(t *testing.T) {
-	result := sudoers.SplitAndTrim("john, jane, bob", ",")
-	assert.Equal(t, []string{"john", "jane", "bob"}, result)
-}
-
-func TestSplitAndTrim_WithExtraSpaces(t *testing.T) {
-	result := sudoers.SplitAndTrim("  john  ,  jane  ,  bob  ", ",")
-	assert.Equal(t, []string{"john", "jane", "bob"}, result)
-}
-
-func TestSplitAndTrim_EmptyString(t *testing.T) {
-	result := sudoers.SplitAndTrim("", ",")
-	assert.Empty(t, result)
-}
-
-func TestSplitAndTrim_SingleItem(t *testing.T) {
-	result := sudoers.SplitAndTrim("john", ",")
-	assert.Equal(t, []string{"john"}, result)
-}
-
 func TestIncludeRegex_AtInclude(t *testing.T) {
 	tests := []struct {
 		line     string
@@ -530,6 +510,58 @@ func TestParseUserSpecs_LineContinuation(t *testing.T) {
 	assert.Equal(t, 1, specs[0].LineNumber)
 	assert.Equal(t, []string{"john"}, specs[0].Users)
 	assert.Len(t, specs[0].Commands, 2)
+}
+
+// visudo -c on each of these reports the line after the comment as its own
+// entry: sudo ends a comment at the newline, whatever it ends with.
+func TestParse_CommentEndingInBackslash(t *testing.T) {
+	t.Run("a comment line does not swallow the next rule", func(t *testing.T) {
+		specs := sudoers.ParseUserSpecs("/etc/sudoers", "# legacy path C:\\tools\\\nalice ALL=(ALL) NOPASSWD: ALL\nbob ALL=(ALL) ALL\n")
+		require.Len(t, specs, 2)
+		assert.Equal(t, []string{"alice"}, specs[0].Users)
+		assert.Equal(t, []string{"NOPASSWD"}, specs[0].Tags)
+		assert.Equal(t, 2, specs[0].LineNumber)
+		assert.Equal(t, []string{"bob"}, specs[1].Users)
+	})
+
+	t.Run("a comment after a rule does not swallow the next rule", func(t *testing.T) {
+		specs := sudoers.ParseUserSpecs("/etc/sudoers", "alice ALL=(ALL) ALL # note \\\nbob ALL=(ALL) NOPASSWD: ALL\n")
+		require.Len(t, specs, 2)
+		assert.Equal(t, []string{"ALL"}, specs[0].Commands)
+		assert.Equal(t, []string{"bob"}, specs[1].Users)
+		assert.Equal(t, 2, specs[1].LineNumber)
+	})
+
+	t.Run("a comment ends a continued rule", func(t *testing.T) {
+		specs := sudoers.ParseUserSpecs("/etc/sudoers", "alice ALL=(ALL) /bin/ls, \\\n  /bin/df # note \\\nbob ALL=(ALL) NOPASSWD: ALL\n")
+		require.Len(t, specs, 2)
+		assert.Equal(t, []string{"/bin/ls", "/bin/df"}, specs[0].Commands)
+		assert.Equal(t, 1, specs[0].LineNumber)
+		assert.Equal(t, []string{"bob"}, specs[1].Users)
+	})
+
+	t.Run("a numeric uid or a quoted # still continues", func(t *testing.T) {
+		specs := sudoers.ParseUserSpecs("/etc/sudoers", "#1000 ALL=(ALL) \\\n  NOPASSWD: ALL\n")
+		require.Len(t, specs, 1)
+		assert.Equal(t, []string{"#1000"}, specs[0].Users)
+		assert.Equal(t, []string{"NOPASSWD"}, specs[0].Tags)
+
+		defaults := sudoers.ParseDefaults("/etc/sudoers", "Defaults passprompt=\"pw # for %u\", \\\n  !authenticate\n")
+		require.Len(t, defaults, 2)
+		assert.Equal(t, "authenticate", defaults[1].Parameter)
+	})
+
+	t.Run("defaults and aliases", func(t *testing.T) {
+		defaults := sudoers.ParseDefaults("/etc/sudoers", "# note \\\nDefaults !authenticate\n")
+		require.Len(t, defaults, 1)
+		assert.Equal(t, "authenticate", defaults[0].Parameter)
+		assert.Equal(t, 2, defaults[0].LineNumber)
+
+		aliases := sudoers.ParseAliases("/etc/sudoers", "# note \\\nUser_Alias ADMINS = alice\n")
+		require.Len(t, aliases, 1)
+		assert.Equal(t, "ADMINS", aliases[0].Name)
+		assert.Equal(t, 2, aliases[0].LineNumber)
+	})
 }
 
 // Tests with realistic sudoers content
@@ -966,4 +998,102 @@ func readSudoersFixture(t *testing.T, path string) string {
 	require.NoError(t, err)
 	require.Contains(t, string(raw), "\t", "fixture lost its tabs")
 	return string(raw)
+}
+
+// A ':' separates host specs of a user specification and aliases of an alias
+// line. Each becomes its own entry.
+func TestParseColonSeparatedEntries(t *testing.T) {
+	// Measured: Debian 13 (sudo 1.9.16p2), 2026-12-04. visudo -c -f accepts
+	// this file, and cvtsudoers -f json reports the aliases and user specs
+	// expected below.
+	content := `User_Alias ADMINS = alice, bob : OPS = carol
+Cmnd_Alias C1 = /bin/a, /bin/b:C2 = /bin/c
+ADMINS ALL = (root) NOPASSWD: /usr/bin/psql : web1 = (root) /bin/ls
+dave ALL = (root:adm) /bin/x : h2 = SETENV : /bin/y : h3=sha256:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU= /bin/z
+`
+	assert.Equal(t, []sudoers.Alias{
+		{File: "f", LineNumber: 1, Index: 0, Type: "user", Name: "ADMINS", Members: []string{"alice", "bob"}},
+		{File: "f", LineNumber: 1, Index: 1, Type: "user", Name: "OPS", Members: []string{"carol"}},
+		{File: "f", LineNumber: 2, Index: 0, Type: "cmnd", Name: "C1", Members: []string{"/bin/a", "/bin/b"}},
+		{File: "f", LineNumber: 2, Index: 1, Type: "cmnd", Name: "C2", Members: []string{"/bin/c"}},
+	}, sudoers.ParseAliases("f", content))
+
+	type spec struct {
+		line, index int
+		users       []string
+		hosts       []string
+		runasUsers  []string
+		runasGroups []string
+		tags        []string
+		commands    []string
+	}
+	var got []spec
+	for _, u := range sudoers.ParseUserSpecs("f", content) {
+		got = append(got, spec{u.LineNumber, u.Index, u.Users, u.Hosts, u.RunasUsers, u.RunasGroups, u.Tags, u.Commands})
+	}
+	assert.Equal(t, []spec{
+		{3, 0, []string{"ADMINS"}, []string{"ALL"}, []string{"root"}, nil, []string{"NOPASSWD"}, []string{"/usr/bin/psql"}},
+		{3, 1, []string{"ADMINS"}, []string{"web1"}, []string{"root"}, nil, nil, []string{"/bin/ls"}},
+		{4, 0, []string{"dave"}, []string{"ALL"}, []string{"root"}, []string{"adm"}, nil, []string{"/bin/x"}},
+		// runas specs and tags do not carry over a ':'
+		{4, 1, []string{"dave"}, []string{"h2"}, nil, nil, []string{"SETENV"}, []string{"/bin/y"}},
+		// the ':' of a digest does not end the host spec, and the digest is
+		// not part of the command
+		{4, 2, []string{"dave"}, []string{"h3"}, nil, nil, nil, []string{"/bin/z"}},
+	}, got)
+
+	// Synthetic: colons that do not separate entries. visudo -c accepts the
+	// line on Debian 13 and cvtsudoers reads these users, hosts and runas specs.
+	specs := sudoers.ParseUserSpecs("f", `%:admins fe80::1, 2001:db8::/32 = (root : wheel) NOPASSWD : /bin/echo a\:b
+`)
+	require.Len(t, specs, 1)
+	assert.Equal(t, []string{"%:admins"}, specs[0].Users)
+	assert.Equal(t, []string{"fe80::1", "2001:db8::/32"}, specs[0].Hosts)
+	assert.Equal(t, []string{"root"}, specs[0].RunasUsers)
+	assert.Equal(t, []string{"wheel"}, specs[0].RunasGroups)
+	assert.Equal(t, []string{"NOPASSWD"}, specs[0].Tags)
+	assert.Equal(t, []string{`/bin/echo a\:b`}, specs[0].Commands)
+
+	// Measured: Debian 13 (sudo 1.9.16p2). In a quoted word `\"` is an
+	// escaped quote (toke.l STRBODY), so the ':' after the word separates and
+	// the ones inside do not. cvtsudoers reports the user `%dom users:x"y`
+	// with the hosts ALL and h2.
+	specs = sudoers.ParseUserSpecs("f", `"%dom users:x\"y" ALL = /bin/a : h2 = /bin/b`+"\n")
+	require.Len(t, specs, 2)
+	assert.Equal(t, []string{`%dom users:x"y`}, specs[0].Users)
+	assert.Equal(t, []string{"ALL"}, specs[0].Hosts)
+	assert.Equal(t, []string{"/bin/a"}, specs[0].Commands)
+	assert.Equal(t, []string{"h2"}, specs[1].Hosts)
+	assert.Equal(t, []string{"/bin/b"}, specs[1].Commands)
+}
+
+// Measured: cvtsudoers of sudo 1.9 (sudo.ws) on Ubuntu 26.04.1 arm64,
+// 2026-12-23. `cvtsudoers -f json` on these lines lists the names expected
+// here; it reports the type prefix (`%`, `%:`, `!`) as a separate attribute.
+// Cmnd_Alias members and commands stay as written in the file.
+func TestQuotedAndEscapedNames(t *testing.T) {
+	const content = `User_Alias UA = "a b", dom\ y, "c,d", e\,f, !"g h", "q\"r", "w\x"
+Runas_Alias RA = "r a", op\ x
+Host_Alias HA = "h 1", h2
+Cmnd_Alias CA = /bin/ls a\,b, /bin/cat\ z
+"%domain admins", %dom\ x, "%:non unix", \x41bc, "u,v" ALL = ("run as", o\ p : "g r") NOPASSWD: /bin/ls a\,b, CA
+`
+	members := map[string][]string{}
+	for _, a := range sudoers.ParseAliases("/etc/sudoers", content) {
+		members[a.Name] = a.Members
+	}
+	assert.Equal(t, map[string][]string{
+		"UA": {"a b", "dom y", "c,d", "e,f", "!g h", `q"r`, `w\x`},
+		"RA": {"r a", "op x"},
+		"HA": {"h 1", "h2"},
+		"CA": {`/bin/ls a\,b`, `/bin/cat\ z`},
+	}, members)
+
+	specs := sudoers.ParseUserSpecs("/etc/sudoers", content)
+	require.Len(t, specs, 1)
+	assert.Equal(t, []string{"%domain admins", "%dom x", "%:non unix", "Abc", "u,v"}, specs[0].Users)
+	assert.Equal(t, []string{"ALL"}, specs[0].Hosts)
+	assert.Equal(t, []string{"run as", "o p"}, specs[0].RunasUsers)
+	assert.Equal(t, []string{"g r"}, specs[0].RunasGroups)
+	assert.Equal(t, []string{`/bin/ls a\,b`, "CA"}, specs[0].Commands)
 }

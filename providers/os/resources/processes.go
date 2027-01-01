@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -6,19 +6,32 @@ package resources
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"strconv"
 	"sync"
 
 	"github.com/rs/zerolog/log"
+	"github.com/spf13/afero"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/os/connection/shared"
 	"go.mondoo.com/mql/providers/os/resources/processes"
 )
 
+// resolveProcessManager is processes.ResolveManager, a variable so that tests
+// can count the lookups a query makes.
+var resolveProcessManager = processes.ResolveManager
+
 type mqlProcessInternal struct {
 	processInfoError error
 	lock             sync.Mutex
+	// fromListing marks a process created from its pid alone as part of a
+	// list (runningBinaries). Its details come from the processes listing,
+	// one read for all of them, instead of one lookup per process.
+	fromListing bool
+	// uid is the effective user ID the process manager read, nil when it
+	// reads none
+	uid *int64
 }
 
 func initProcess(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
@@ -37,7 +50,7 @@ func initProcess(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[str
 
 		// lets do minimal IO in initialize
 		conn := runtime.Connection.(shared.Connection)
-		opm, err := processes.ResolveManager(conn)
+		opm, err := resolveProcessManager(conn)
 		if err != nil {
 			return nil, nil, errors.New("cannot find process manager")
 		}
@@ -107,14 +120,25 @@ type ProcessCallbackTrigger func()
 
 func (p *mqlProcess) gatherProcessInfo() error {
 	p.lock.Lock()
+	fromListing := p.fromListing
+	p.lock.Unlock()
+	if fromListing {
+		// processes.list fills in this process if the pid is still running
+		p.readListing()
+	}
+
+	p.lock.Lock()
 	defer p.lock.Unlock()
 
 	if p.processInfoError != nil {
 		return p.processInfoError
 	}
+	if p.State.IsSet() && p.Executable.IsSet() && p.Command.IsSet() {
+		return nil
+	}
 
 	conn := p.MqlRuntime.Connection.(shared.Connection)
-	opm, err := processes.ResolveManager(conn)
+	opm, err := resolveProcessManager(conn)
 	if err != nil {
 		p.processInfoError = fmt.Errorf("cannot find process manager: %w", err)
 		return p.processInfoError
@@ -136,8 +160,65 @@ func (p *mqlProcess) gatherProcessInfo() error {
 	p.State = plugin.TValue[string]{Data: process.State, State: plugin.StateIsSet}
 	p.Executable = plugin.TValue[string]{Data: process.Executable, State: plugin.StateIsSet}
 	p.Command = plugin.TValue[string]{Data: process.Command, State: plugin.StateIsSet}
+	p.uid = process.Uid
 
 	return nil
+}
+
+// user resolves the process's user ID in the list of users, which is read
+// once for all processes.
+func (p *mqlProcess) user() (*mqlUser, error) {
+	if err := p.gatherProcessInfo(); err != nil {
+		return nil, err
+	}
+	p.lock.Lock()
+	uid := p.uid
+	p.lock.Unlock()
+	if uid != nil {
+		users, err := indexedUsers(p.MqlRuntime)
+		if err != nil {
+			return nil, err
+		}
+		if user := users.usersByID[*uid]; user != nil {
+			return user, nil
+		}
+	}
+	p.User.State = plugin.StateIsSet | plugin.StateIsNull
+	return nil, nil
+}
+
+// readListing reads the processes listing, which fills in every process
+// created before it. A listing that fails leaves the process to be looked up
+// on its own.
+func (p *mqlProcess) readListing() {
+	raw, err := CreateResource(p.MqlRuntime, "processes", map[string]*llx.RawData{})
+	if err != nil {
+		log.Debug().Err(err).Msg("mql[processes]> could not create processes")
+		return
+	}
+	if list := raw.(*mqlProcesses).GetList(); list.Error != nil {
+		log.Debug().Err(list.Error).Msg("mql[processes]> could not list processes, looking up the process on its own")
+	}
+}
+
+// setListed sets the fields the listing read, unless they are already set.
+// A process created from its pid before the listing ran is the cached
+// resource the listing gets back from CreateResource.
+func (p *mqlProcess) setListed(proc *processes.OSProcess) {
+	p.lock.Lock()
+	defer p.lock.Unlock()
+	if p.uid == nil {
+		p.uid = proc.Uid
+	}
+	if !p.State.IsSet() {
+		p.State = plugin.TValue[string]{Data: proc.State, State: plugin.StateIsSet}
+	}
+	if !p.Executable.IsSet() {
+		p.Executable = plugin.TValue[string]{Data: proc.Executable, State: plugin.StateIsSet}
+	}
+	if !p.Command.IsSet() {
+		p.Command = plugin.TValue[string]{Data: proc.Command, State: plugin.StateIsSet}
+	}
 }
 
 type mqlProcessesInternal struct {
@@ -150,7 +231,10 @@ type mqlProcessesInternal struct {
 
 func (p *mqlProcesses) list() ([]any, error) {
 	conn := p.MqlRuntime.Connection.(shared.Connection)
-	opm, err := processes.ResolveManager(conn)
+	if hasNoRunningSystem(conn) {
+		return nil, llx.NotApplicable(errors.New("processes need a running system, and this asset is a filesystem without one"))
+	}
+	opm, err := resolveProcessManager(conn)
 	if opm == nil || err != nil {
 		log.Debug().Err(err).Msg("mql[processes]> could not retrieve process resolver")
 		return nil, errors.New("cannot find process manager")
@@ -178,6 +262,7 @@ func (p *mqlProcesses) list() ([]any, error) {
 		if err != nil {
 			return nil, err
 		}
+		o.(*mqlProcess).setListed(proc)
 
 		result[i] = o
 	}
@@ -230,7 +315,7 @@ func (p *mqlProcesses) readSockets() (map[int64]*mqlProcess, error) {
 	}
 
 	conn := p.MqlRuntime.Connection.(shared.Connection)
-	opm, err := processes.ResolveManager(conn)
+	opm, err := resolveProcessManager(conn)
 	if opm == nil || err != nil {
 		log.Debug().Err(err).Msg("mql[processes]> could not retrieve process resolver")
 		return nil, errors.New("cannot find process manager")
@@ -255,4 +340,44 @@ func indexSockets(list []any, inodesByPid map[int64]plugin.TValue[[]int64]) map[
 		}
 	}
 	return res
+}
+
+// selinuxContext reads the security context of the process from
+// /proc/<pid>/attr/current. The file also exists under AppArmor and other
+// security modules, where it holds their label, so the context is read only
+// while SELinux is enabled in the running kernel.
+func (p *mqlProcess) selinuxContext() (*mqlSelinuxContext, error) {
+	conn := p.MqlRuntime.Connection.(shared.Connection)
+	pf := conn.Asset().GetPlatform()
+	if pf == nil || !pf.IsFamily("linux") {
+		p.SelinuxContext.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+
+	raw, err := CreateResource(p.MqlRuntime, "selinux", map[string]*llx.RawData{})
+	if err != nil {
+		return nil, err
+	}
+	enabled, err := raw.(*mqlSelinux).kernelEnabled()
+	if err != nil {
+		return nil, err
+	}
+	if !enabled {
+		p.SelinuxContext.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+
+	path := "/proc/" + strconv.FormatInt(p.Pid.Data, 10) + "/attr/current"
+	data, err := afero.ReadFile(conn.FileSystem(), path)
+	if err != nil {
+		if errors.Is(err, fs.ErrPermission) {
+			return nil, llx.Forbidden(fmt.Errorf("cannot read the SELinux context of process %d: %w", p.Pid.Data, err))
+		}
+		return nil, fmt.Errorf("cannot read the SELinux context of process %d: %w", p.Pid.Data, err)
+	}
+	ctx, err := parseSelinuxContext(string(data))
+	if err != nil {
+		return nil, err
+	}
+	return newSelinuxContext(p.MqlRuntime, ctx)
 }

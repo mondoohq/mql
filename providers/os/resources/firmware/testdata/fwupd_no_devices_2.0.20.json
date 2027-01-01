@@ -1,0 +1,7 @@
+{
+  "Error" : {
+    "Domain" : "FwupdError",
+    "Code" : 9,
+    "Message" : "No detected devices"
+  }
+}

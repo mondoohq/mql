@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -28,10 +28,64 @@ type mqlAzureSubscriptionServiceBusServiceNamespaceInternal struct {
 	networkRuleSetLock              sync.Mutex
 	cacheSystemData                 any
 	cachePrivateEndpointConnections []*armservicebus.PrivateEndpointConnection
+	cacheEncryptionKeyURIs          []string
 }
 
 func (a *mqlAzureSubscriptionServiceBusServiceNamespace) privateEndpointConnections() ([]any, error) {
 	return azurePrivateEndpointConnectionsToMql(a.MqlRuntime, a.cachePrivateEndpointConnections)
+}
+
+// networkSecurityPerimeterConfigurations lists the network security perimeter
+// associations of the namespace through the shared configuration resource.
+func (a *mqlAzureSubscriptionServiceBusServiceNamespace) networkSecurityPerimeterConfigurations() ([]any, error) {
+	conn, err := azureConn(a.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	resourceID, err := ParseResourceID(a.Id.Data)
+	if err != nil {
+		return nil, err
+	}
+	namespace, err := resourceID.Component("namespaces")
+	if err != nil {
+		return nil, err
+	}
+	client, err := armservicebus.NewNetworkSecurityPerimeterConfigurationClient(resourceID.SubscriptionID, conn.Token(), &arm.ClientOptions{
+		ClientOptions: conn.ClientOptions(),
+	})
+	if err != nil {
+		return nil, err
+	}
+	pager := client.NewListPager(resourceID.ResourceGroup, namespace, nil)
+	res := []any{}
+	for pager.More() {
+		page, err := pager.NextPage(context.Background())
+		if err != nil {
+			return nspConfigurationsFailure(err, "service bus namespace",
+				"Microsoft.ServiceBus/namespaces/networkSecurityPerimeterConfigurations/read")
+		}
+		items, err := nspConfigurationsToMql(a.MqlRuntime, page.Value)
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, items...)
+	}
+	return res, nil
+}
+
+func (a *mqlAzureSubscriptionServiceBusServiceNamespace) encryptionKeys() ([]any, error) {
+	return keyVaultKeyResources(a.MqlRuntime, a.cacheEncryptionKeyURIs)
+}
+
+// serviceBusNamespaceEncryptionKeyURIs returns the key identifiers of the
+// namespace's customer-managed keys.
+func serviceBusNamespaceEncryptionKeyURIs(props *armservicebus.SBNamespaceProperties) []string {
+	if props == nil || props.Encryption == nil {
+		return []string{}
+	}
+	return keyVaultKeyURIs(props.Encryption.KeyVaultProperties, func(kv *armservicebus.KeyVaultProperties) (*string, *string, *string) {
+		return kv.KeyVaultURI, kv.KeyName, kv.KeyVersion
+	})
 }
 
 type mqlAzureSubscriptionServiceBusServiceNamespaceQueueInternal struct {
@@ -182,6 +236,7 @@ func (a *mqlAzureSubscriptionServiceBusService) namespaces() ([]any, error) {
 			}
 			mqlNsRes := mqlNs.(*mqlAzureSubscriptionServiceBusServiceNamespace)
 			mqlNsRes.cacheSystemData = sysData
+			mqlNsRes.cacheEncryptionKeyURIs = serviceBusNamespaceEncryptionKeyURIs(ns.Properties)
 			if ns.Properties != nil {
 				mqlNsRes.cachePrivateEndpointConnections = ns.Properties.PrivateEndpointConnections
 			}
@@ -788,6 +843,28 @@ func createServiceBusNamespaceRawData(runtime *plugin.Runtime, ns *armservicebus
 		"metricId":                        llx.StringDataPtr(metricId),
 		"updatedAt":                       llx.TimeDataPtr(updatedAt),
 	}
+	nsProps := orZero(ns.Properties)
+	geo := orZero(nsProps.GeoDataReplication)
+	replicas := []any{}
+	for _, l := range geo.Locations {
+		if l == nil {
+			continue
+		}
+		replica, err := CreateResource(runtime, ResourceAzureSubscriptionServiceBusServiceNamespaceReplicaLocation, map[string]*llx.RawData{
+			"__id":     llx.StringData(subResourceCacheID(nil, convert.ToValue(ns.ID), "replicaLocations", convert.ToValue(l.LocationName))),
+			"location": llx.StringDataPtr(l.LocationName),
+			"role":     llx.StringDataPtr(stringEnumPtr(l.RoleType)),
+		})
+		if err != nil {
+			return nil, err
+		}
+		replicas = append(replicas, replica)
+	}
+	args["geoReplicaLocations"] = llx.ArrayData(replicas, types.Resource(ResourceAzureSubscriptionServiceBusServiceNamespaceReplicaLocation))
+	args["geoReplicationMaxLagSeconds"] = llx.IntDataPtr(geo.MaxReplicationLagDurationInSeconds)
+	args["confidentialComputeEnabled"] = llx.BoolDataPtr(enabledStatePtr(orZero(orZero(nsProps.PlatformCapabilities).ConfidentialCompute).Mode))
+	args["messagingPartitionCount"] = llx.IntDataPtr(nsProps.PremiumMessagingPartitions)
+	args["ipAddressType"] = llx.StringDataPtr(stringEnumPtr(nsProps.IPAddressType))
 	nsSku := orZero(ns.SKU)
 	if err := setSkuData(runtime, args, skuName(nsSku.Name), skuTier(nsSku.Tier), skuCapacity(nsSku.Capacity)); err != nil {
 		return nil, err

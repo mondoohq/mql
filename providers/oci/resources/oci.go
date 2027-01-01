@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -90,7 +90,7 @@ func ociCompartmentArgs(compartment identity.Compartment) map[string]*llx.RawDat
 		created = &compartment.TimeCreated.Time
 	}
 
-	return map[string]*llx.RawData{
+	args := map[string]*llx.RawData{
 		"id":          llx.StringDataPtr(compartment.Id),
 		"name":        llx.StringDataPtr(compartment.Name),
 		"description": llx.StringDataPtr(compartment.Description),
@@ -98,14 +98,17 @@ func ociCompartmentArgs(compartment identity.Compartment) map[string]*llx.RawDat
 		"state":       llx.StringData(string(compartment.LifecycleState)),
 		// Set only while the compartment is INACTIVE.
 		"inactiveStatus": llx.IntDataPtr(compartment.InactiveStatus),
-		// Absent means the record was never asked the question, which is the
-		// case for the tenancy root: it is read with GetCompartment rather
-		// than as part of the subtree listing. A default false there would
-		// report the root as walled off from its own owner, so it stays null.
-		"isAccessible": llx.BoolDataPtr(compartment.IsAccessible),
-		"freeformTags": llx.MapData(strMapToAny(compartment.FreeformTags), types.String),
-		"definedTags":  llx.MapData(definedTagsToAny(compartment.DefinedTags), types.Any),
+		"freeformTags":   llx.MapData(strMapToAny(compartment.FreeformTags), types.String),
+		"definedTags":    llx.MapData(definedTagsToAny(compartment.DefinedTags), types.Any),
 	}
+	// The subtree listing never carries the flag, so a record without it says
+	// nothing: the field stays unset and the isAccessible accessor answers it
+	// from the accessible listing. A null set here would keep the accessor
+	// from ever running.
+	if compartment.IsAccessible != nil {
+		args["isAccessible"] = llx.BoolData(*compartment.IsAccessible)
+	}
+	return args
 }
 
 // ociCompartmentUnreadable marks every field except id explicitly null, for a
@@ -120,6 +123,8 @@ func ociCompartmentUnreadable(args map[string]*llx.RawData) {
 		}
 		args[name] = llx.NilData
 	}
+	// Not in the args of an empty record, see ociCompartmentArgs.
+	args["isAccessible"] = llx.NilData
 }
 
 func (o *mqlOciCompartment) id() (string, error) {
@@ -365,4 +370,43 @@ func (o *mqlOciTenancy) homeRegion() (*mqlOciRegion, error) {
 		return nil, err
 	}
 	return resolveOciRegionByKey(o.MqlRuntime, stringValue(tenancy.HomeRegionKey), &o.HomeRegion)
+}
+
+// rootCompartment resolves the compartment whose OCID is the tenancy OCID.
+func (o *mqlOciTenancy) rootCompartment() (*mqlOciCompartment, error) {
+	if o.Id.Data == "" {
+		o.RootCompartment.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	res, err := NewResource(o.MqlRuntime, "oci.compartment", map[string]*llx.RawData{
+		"id": llx.StringData(o.Id.Data),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlOciCompartment), nil
+}
+
+// created reads the root compartment's creation time. The tenancy record has
+// no timestamp of its own, and OCI creates the root compartment with the
+// tenancy. The compartment is read directly rather than through
+// rootCompartment so that a refused read surfaces as an error instead of a
+// null.
+func (o *mqlOciTenancy) created() (*time.Time, error) {
+	conn := o.MqlRuntime.Connection.(*connection.OciConnection)
+	client, err := conn.IdentityClient()
+	if err != nil {
+		return nil, err
+	}
+	resp, err := client.GetCompartment(context.Background(), identity.GetCompartmentRequest{
+		CompartmentId: new(o.Id.Data),
+	})
+	if err != nil {
+		return nil, err
+	}
+	if resp.TimeCreated == nil {
+		o.Created.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return &resp.TimeCreated.Time, nil
 }

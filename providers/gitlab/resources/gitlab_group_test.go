@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -78,10 +78,10 @@ func TestGetGroupDetailReadsRequireShaForMerge(t *testing.T) {
 		fmt.Fprint(w, `{"id": 42, "require_sha_for_merge": true, "lock_require_sha_for_merge": true}`)
 	}))
 
-	grp, err := getGroupDetail(client, 42)
+	grp, policy, err := getGroupDetailWithPolicy(client, 42)
 	require.NoError(t, err)
 	args := map[string]*llx.RawData{}
-	populateGroupDetailArgs(args, grp)
+	populateGroupDetailArgs(args, grp, policy)
 	assert.Equal(t, true, args["requireShaForMerge"].Value)
 	assert.Equal(t, true, args["lockRequireShaForMerge"].Value)
 }
@@ -94,10 +94,10 @@ func TestGetGroupDetailWithoutRequireShaForMerge(t *testing.T) {
 		fmt.Fprint(w, `{"id": 42, "membership_lock": true}`)
 	}))
 
-	grp, err := getGroupDetail(client, 42)
+	grp, policy, err := getGroupDetailWithPolicy(client, 42)
 	require.NoError(t, err)
 	args := map[string]*llx.RawData{}
-	populateGroupDetailArgs(args, grp)
+	populateGroupDetailArgs(args, grp, policy)
 	assert.Equal(t, false, args["requireShaForMerge"].Value)
 	assert.Equal(t, false, args["lockRequireShaForMerge"].Value)
 }
@@ -229,10 +229,10 @@ func TestPopulateGroupDetailArgsSetsDetailOnlyFields(t *testing.T) {
 			"ip_restriction_ranges": "10.0.0.0/8", "allowed_email_domains_list": "example.com",
 			"shared_with_groups": [{"group_id": 9, "group_access_level": 30}]}`)
 	}))
-	grp, err := getGroupDetail(client, 42)
+	grp, policy, err := getGroupDetailWithPolicy(client, 42)
 	require.NoError(t, err)
 	args := map[string]*llx.RawData{}
-	populateGroupDetailArgs(args, grp)
+	populateGroupDetailArgs(args, grp, policy)
 	assert.Equal(t, true, args["membershipLock"].Value)
 	assert.Equal(t, true, args["preventForkingOutsideGroup"].Value)
 	assert.Equal(t, "10.0.0.0/8", args["ipRestrictionRanges"].Value)
@@ -313,4 +313,126 @@ func TestSamlIdentityData(t *testing.T) {
 	data := samlIdentityData(&gitlab.GroupMemberSAMLIdentity{ExternUID: "okta|00u1", Provider: "group_saml", SAMLProviderID: 3})
 	assert.Equal(t, map[string]any{"externUid": "okta|00u1", "provider": "group_saml"}, data.Value)
 	assert.Nil(t, samlIdentityData(nil).Value, "a member without a SAML identity must read null")
+}
+
+func TestGroupGatedListingsClassifyRefusals(t *testing.T) {
+	// Synthetic: GitLab answers 404 on a tier without the feature and 403 for
+	// a caller below the required role; no target showed these.
+	newGroup := func(t *testing.T, status int) *mqlGitlabGroup {
+		t.Helper()
+		runtime := newTestGroupRuntime(t, statusHandler(status))
+		res, err := CreateResource(runtime, "gitlab.group", map[string]*llx.RawData{"id": llx.IntData(7), "name": llx.StringData("api"), "path": llx.StringData("api")})
+		require.NoError(t, err)
+		return res.(*mqlGitlabGroup)
+	}
+
+	t.Run("memberRoles", func(t *testing.T) {
+		assertGatedRead(t, func(t *testing.T, status int) (bool, error) { return gatedResult(newGroup(t, status).GetMemberRoles()) })
+	})
+	t.Run("samlGroupLinks", func(t *testing.T) {
+		assertGatedRead(t, func(t *testing.T, status int) (bool, error) {
+			return gatedResult(newGroup(t, status).GetSamlGroupLinks())
+		})
+	})
+	t.Run("auditEvents", func(t *testing.T) {
+		assertGatedRead(t, func(t *testing.T, status int) (bool, error) { return gatedResult(newGroup(t, status).GetAuditEvents()) })
+	})
+	t.Run("parentGroup", func(t *testing.T) {
+		assertGatedRead(t, func(t *testing.T, status int) (bool, error) { return gatedResult(newGroup(t, status).GetParentGroup()) })
+	})
+}
+
+func TestGroupSettingsTheEditionLacksAreNull(t *testing.T) {
+	// Synthetic payloads, shaped after GitLab's group entities.
+	fields := func(t *testing.T, grp *mqlGitlabGroup) map[string]any {
+		t.Helper()
+		out := map[string]any{}
+		addBool := func(name string, v *plugin.TValue[bool]) {
+			require.NoError(t, v.Error)
+			if v.State&plugin.StateIsNull != 0 {
+				out[name] = nil
+				return
+			}
+			out[name] = v.Data
+		}
+		addString := func(name string, v *plugin.TValue[string]) {
+			require.NoError(t, v.Error)
+			if v.State&plugin.StateIsNull != 0 {
+				out[name] = nil
+				return
+			}
+			out[name] = v.Data
+		}
+		addBool("ancestor2fa", grp.GetRequireTwoFactorAuthenticationFromAncestor())
+		addBool("membershipLock", grp.GetMembershipLock())
+		addBool("preventForking", grp.GetPreventForkingOutsideGroup())
+		addString("ipRanges", grp.GetIpRestrictionRanges())
+		addString("emailDomains", grp.GetAllowedEmailDomainsList())
+		return out
+	}
+
+	for _, tc := range []struct {
+		name string
+		body string
+		want map[string]any
+	}{
+		{
+			name: "Community Edition before 19.6 reports none of them",
+			body: `{"id": 7, "name": "api", "path": "api"}`,
+			want: map[string]any{"ancestor2fa": nil, "membershipLock": nil, "preventForking": nil, "ipRanges": nil, "emailDomains": nil},
+		},
+		{
+			name: "licensed but never set",
+			body: `{"id": 7, "name": "api", "path": "api", "require_two_factor_authentication_from_ancestor": false,
+				"membership_lock": false, "prevent_forking_outside_group": null,
+				"ip_restriction_ranges": null, "allowed_email_domains_list": null}`,
+			want: map[string]any{"ancestor2fa": false, "membershipLock": false, "preventForking": false, "ipRanges": "", "emailDomains": ""},
+		},
+		{
+			name: "licensed and set",
+			body: `{"id": 7, "name": "api", "path": "api", "require_two_factor_authentication_from_ancestor": true,
+				"membership_lock": true, "prevent_forking_outside_group": true,
+				"ip_restriction_ranges": "203.0.113.0/24", "allowed_email_domains_list": "example.com"}`,
+			want: map[string]any{"ancestor2fa": true, "membershipLock": true, "preventForking": true, "ipRanges": "203.0.113.0/24", "emailDomains": "example.com"},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			calls := 0
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				calls++
+				w.Header().Set("Content-Type", "application/json")
+				fmt.Fprint(w, tc.body)
+			}))
+			t.Cleanup(server.Close)
+			conn, err := connection.NewGitLabConnection(1, &inventory.Asset{}, &inventory.Config{
+				Options: map[string]string{"token": "test-token", "url": server.URL, "group": "acme/api"},
+			})
+			require.NoError(t, err)
+			runtime := &plugin.Runtime{Connection: conn, Resources: &syncx.Map[plugin.Resource]{}}
+
+			// The group of the connection.
+			res, err := NewResource(runtime, "gitlab.group", map[string]*llx.RawData{})
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, fields(t, res.(*mqlGitlabGroup)))
+			assert.Equal(t, 1, calls, "the settings come from the response that is read anyway")
+
+			// A group from a listing, which resolves them on demand.
+			listed, err := CreateResource(&plugin.Runtime{Connection: conn, Resources: &syncx.Map[plugin.Resource]{}}, "gitlab.group",
+				map[string]*llx.RawData{"id": llx.IntData(7), "name": llx.StringData("api"), "path": llx.StringData("api")})
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, fields(t, listed.(*mqlGitlabGroup)))
+			assert.Equal(t, 2, calls)
+		})
+	}
+}
+
+func TestGroupPushRulesRefusal(t *testing.T) {
+	// Synthetic: 404 for no rules or no license, 403 for a refused token.
+	assertTierMissing(t, func(t *testing.T, status int) (bool, error) {
+		runtime := newTestGroupRuntime(t, statusHandler(status))
+		res, err := CreateResource(runtime, "gitlab.group", map[string]*llx.RawData{"id": llx.IntData(7), "name": llx.StringData("api"), "path": llx.StringData("api")})
+		require.NoError(t, err)
+		v := res.(*mqlGitlabGroup).GetPushRules()
+		return v.State&plugin.StateIsNull != 0, v.Error
+	})
 }

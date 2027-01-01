@@ -1,14 +1,16 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package packages
 
 import (
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/cockroachdb/errors"
 	"go.mondoo.com/mql/providers/os/connection/shared"
+	"go.mondoo.com/mql/providers/os/detector"
 )
 
 type PkgFilesAvailable int
@@ -258,7 +260,12 @@ func ResolveSystemPkgManagers(conn shared.Connection) ([]OperatingSystemPkgManag
 	case asset.Platform.IsFamily("redhat") ||
 		asset.Platform.IsFamily("euler") ||
 		asset.Platform.Name == "mageia": // rhel/euler/mageia based systems
-		pms = append(pms, &RpmPkgManager{conn: conn, platform: asset.Platform})
+		rpmPm := &RpmPkgManager{conn: conn, platform: asset.Platform}
+		if asset.Platform.Name == "bottlerocket" {
+			// inside a host container the rpm database is the container's own
+			rpmPm.purlPlatform = detector.BottlerocketHostContainerPlatform(conn)
+		}
+		pms = append(pms, rpmPm)
 		if asset.Platform.Name == "fedora" {
 			// https: // snapcraft.io/docs/distro-support
 			pms = append(pms, &SnapPkgManager{conn: conn})
@@ -285,6 +292,8 @@ func ResolveSystemPkgManagers(conn shared.Connection) ([]OperatingSystemPkgManag
 		if hasGooGet(conn.FileSystem()) {
 			pms = append(pms, &GooGetPkgManager{conn: conn})
 		}
+		// Scoop apps have no Uninstall entry or AppX registration either.
+		pms = append(pms, &ScoopPkgManager{conn: conn, platform: asset.Platform})
 	// Flatcar Container Linux is the continuation of CoreOS Container Linux
 	// and keeps its design: /usr is immutable and the image ships no package
 	// manager and no package database at all (verified on a live
@@ -313,15 +322,15 @@ func ResolveSystemPkgManagers(conn shared.Connection) ([]OperatingSystemPkgManag
 		}
 		pms = append(pms, pm)
 	case asset.Platform.Name == "solaris":
-		pms = append(pms, &SolarisPkgManager{conn: conn})
+		pms = append(pms, &SolarisPkgManager{conn: conn, platform: asset.Platform})
 	case asset.Platform.Name == "cos":
 		pms = append(pms, &CosPkgManager{conn: conn, platform: asset.Platform})
 	case asset.Platform.Name == "freebsd" || asset.Platform.Name == "dragonflybsd": // both use pkg cli
 		pms = append(pms, &FreeBSDPkgManager{conn: conn, platform: asset.Platform})
 	case asset.Platform.Name == "netbsd":
-		pms = append(pms, &NetBSDPkgManager{conn: conn})
+		pms = append(pms, &NetBSDPkgManager{conn: conn, platform: asset.Platform})
 	case asset.Platform.Name == "openbsd":
-		pms = append(pms, &OpenBSDPkgManager{conn: conn})
+		pms = append(pms, &OpenBSDPkgManager{conn: conn, platform: asset.Platform})
 	case asset.Platform.Name == "aix":
 		pms = append(pms, &AixPkgManager{conn: conn, platform: asset.Platform})
 		// lslpp lists installp filesets only. The AIX Toolbox installs open
@@ -395,6 +404,14 @@ func ResolveSystemPkgManagers(conn shared.Connection) ([]OperatingSystemPkgManag
 	// of oraInst.loc/oratab on Unix and a registry read on Windows (see
 	// oracle_packages.go).
 	if pm := resolveOraclePkgManager(conn, asset.Platform); pm != nil {
+		pms = append(pms, pm)
+	}
+
+	// Zabbix built from source (the official Zabbix container images, a
+	// `make install`) is in no package database either. The probe is a Stat
+	// of the component paths; the managers resolved so far are the ones it
+	// asks whether a package owns a Zabbix file (see zabbix_packages.go).
+	if pm := resolveZabbixPkgManager(conn, asset.Platform, slices.Clone(pms)); pm != nil {
 		pms = append(pms, pm)
 	}
 

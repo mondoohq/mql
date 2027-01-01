@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 //
 // Note for unit tests: We are currently using `mql_test.go` in core tests
@@ -47,7 +47,9 @@ func StringifyValue(value any, typHint types.Type) string {
 			return "Never"
 		}
 
-		if v.Unix() > 0 {
+		// Durations fall before the Unix epoch (DurationToTime). The epoch itself
+		// is a time.
+		if v.Unix() >= 0 {
 			return v.String()
 		}
 

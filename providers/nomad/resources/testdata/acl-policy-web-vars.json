@@ -1,0 +1,4 @@
+{"Name": "web-vars", "Description": "Workload identity of the web job",
+ "Rules": "namespace \"prod\" {\n  variables {\n    path \"web/*\" {\n      capabilities = [\"read\"]\n    }\n  }\n}\n",
+ "JobACL": {"Namespace": "prod", "JobID": "web", "Group": "frontend", "Task": ""},
+ "CreateIndex": 30, "ModifyIndex": 31}

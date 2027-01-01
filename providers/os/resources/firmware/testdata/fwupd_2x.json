@@ -1,0 +1,29 @@
+{
+  "Devices" : [
+    {
+      "Name" : "UEFI Device Firmware",
+      "DeviceId" : "a45df35ac0e948ee180fe216a5f703f32dda163f",
+      "Guid" : [
+        "ddc0ee61-e7f0-4e7d-acc5-c070a398838e"
+      ],
+      "Summary" : "UEFI ESRT device",
+      "Plugin" : "uefi_capsule",
+      "Protocols" : [
+        "org.uefi.capsule"
+      ],
+      "Flags" : [
+        "internal",
+        "updatable",
+        "require-ac",
+        "supported"
+      ],
+      "Vendor" : "Example Vendor",
+      "VendorIds" : [
+        "DMI:Example Vendor",
+        "PCI:0x8086"
+      ],
+      "Version" : "184.65.3590",
+      "VersionFormat" : "triplet"
+    }
+  ]
+}

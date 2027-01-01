@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -92,7 +92,7 @@ func TestModelArmorTemplateConfigOf(t *testing.T) {
 		assert.True(t, c.piAndJailbreakEnabled)
 		assert.Equal(t, "MEDIUM_AND_ABOVE", c.piAndJailbreakConfidence)
 		assert.True(t, c.maliciousUriEnabled)
-		assert.True(t, c.csamEnabled)
+		assert.Equal(t, new(true), c.csamEnabled)
 		assert.Equal(t, []modelArmorRaiFilter{
 			{filterType: "HATE_SPEECH", confidenceLevel: "HIGH"},
 			{filterType: "DANGEROUS"},
@@ -109,12 +109,14 @@ func TestModelArmorTemplateConfigOf(t *testing.T) {
 				}},
 				PiAndJailbreakFilterSettings: &modelarmorpb.PiAndJailbreakFilterSettings{FilterEnforcement: modelarmorpb.PiAndJailbreakFilterSettings_DISABLED},
 				MaliciousUriFilterSettings:   &modelarmorpb.MaliciousUriFilterSettings{FilterEnforcement: modelarmorpb.MaliciousUriFilterSettings_DISABLED},
+				CsamFilterSettings:           &modelarmorpb.CsamFilterSettings{FilterEnforcement: modelarmorpb.CsamFilterSettings_DISABLED},
 			},
 		})
 		assert.True(t, c.sdpBasicEnabled)
 		assert.Empty(t, c.inspectTemplate)
 		assert.False(t, c.piAndJailbreakEnabled)
 		assert.False(t, c.maliciousUriEnabled)
+		assert.Equal(t, new(false), c.csamEnabled)
 	})
 
 	t.Run("empty template", func(t *testing.T) {
@@ -122,7 +124,7 @@ func TestModelArmorTemplateConfigOf(t *testing.T) {
 		c := modelArmorTemplateConfigOf(&modelarmorpb.Template{})
 		assert.False(t, c.sdpBasicEnabled)
 		assert.False(t, c.piAndJailbreakEnabled)
-		assert.False(t, c.csamEnabled)
+		assert.Nil(t, c.csamEnabled, "Google decides when the template does not set it")
 		assert.Empty(t, c.piAndJailbreakConfidence)
 		assert.Empty(t, c.enforcementType)
 		assert.Equal(t, []modelArmorRaiFilter{}, c.raiFilters)
@@ -132,9 +134,28 @@ func TestModelArmorTemplateConfigOf(t *testing.T) {
 func TestModelArmorLocations(t *testing.T) {
 	// Synthetic: the global location serves floor settings only.
 	assert.Equal(t, []string{"us", "europe-west4"}, modelArmorTemplateLocations([]string{"global", "us", "europe-west4", "us", ""}))
-	assert.Equal(t, "modelarmor.us.rep.googleapis.com:443", modelArmorEndpoint("us"))
 	assert.Equal(t, "us-central1", modelArmorLocationFromName("projects/p/locations/us-central1/templates/t"))
 	assert.Empty(t, modelArmorLocationFromName("t"))
+}
+
+func TestModelArmorEndpoint(t *testing.T) {
+	// Synthetic: a multi-region and a region.
+	ep, err := modelArmorEndpoint("us")
+	require.NoError(t, err)
+	assert.Equal(t, "modelarmor.us.rep.googleapis.com:443", ep)
+	ep, err = modelArmorEndpoint("europe-west4")
+	require.NoError(t, err)
+	assert.Equal(t, "modelarmor.europe-west4.rep.googleapis.com:443", ep)
+
+	// Synthetic: a location parsed from a crafted template name must never
+	// reach the host name.
+	for _, l := range []string{"", "evil.com/x", "US", "us.attacker", "us:8443"} {
+		ep, err := modelArmorEndpoint(l)
+		assert.Error(t, err, l)
+		assert.Empty(t, ep, l)
+	}
+	_, err = modelArmorEndpoint(modelArmorLocationFromName("projects/p/locations/evil.com/x/templates/t"))
+	assert.Error(t, err)
 }
 
 func TestListAcrossModelArmorLocations(t *testing.T) {

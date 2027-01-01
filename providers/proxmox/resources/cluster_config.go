@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -457,4 +457,48 @@ func deviceMappingsToResources(runtime *plugin.Runtime, resource string, mapping
 		list[i] = res
 	}
 	return list, nil
+}
+
+// totemString reads a corosync totem option for a string field, marking the
+// field null when the option is unset or the node is not clustered.
+func (r *mqlProxmoxCorosync) totemString(field *plugin.TValue[string], key string) (string, error) {
+	cfg, err := corosyncConn(r).GetCorosyncConfig()
+	if err != nil {
+		return "", err
+	}
+	v, ok := cfg.TotemValue(key)
+	if !ok {
+		field.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return v, nil
+}
+
+func (r *mqlProxmoxCorosync) transport() (string, error) {
+	return r.totemString(&r.Transport, "transport")
+}
+
+func (r *mqlProxmoxCorosync) cryptoCipher() (string, error) {
+	return r.totemString(&r.CryptoCipher, "crypto_cipher")
+}
+
+func (r *mqlProxmoxCorosync) cryptoHash() (string, error) {
+	return r.totemString(&r.CryptoHash, "crypto_hash")
+}
+
+func (r *mqlProxmoxCorosync) cryptoModel() (string, error) {
+	return r.totemString(&r.CryptoModel, "crypto_model")
+}
+
+func (r *mqlProxmoxCorosync) secureAuthentication() (bool, error) {
+	cfg, err := corosyncConn(r).GetCorosyncConfig()
+	if err != nil {
+		return false, err
+	}
+	on, ok := cfg.SecureAuthentication()
+	if !ok {
+		r.SecureAuthentication.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	return on, nil
 }

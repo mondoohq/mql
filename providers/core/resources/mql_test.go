@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources_test
@@ -472,6 +472,19 @@ func TestString_Methods(t *testing.T) {
 			Expectation: []any{"hello", "world"},
 		},
 		{
+			Code:        "'he\r\nll\r\no'.lines",
+			Expectation: []any{"he", "ll", "o"},
+		},
+		{
+			// only a carriage return that ends a line is part of the line break
+			Code:        "'a\rb\r\n\r\nc\r'.lines",
+			Expectation: []any{"a\rb", "", "c\r"},
+		},
+		{
+			Code:        "parse.json(content: '{\"a\": \"he\\r\\nll\"}').params['a'].lines",
+			Expectation: []any{"he", "ll"},
+		},
+		{
 			Code:        "'he\nll\no'.lines",
 			Expectation: []any{"he", "ll", "o"},
 		},
@@ -509,6 +522,10 @@ func TestScore_Methods(t *testing.T) {
 			Code:        "score(\"CVSS:3.1/AV:P/AC:H/PR:L/UI:N/S:U/C:H/I:L/A:H\")",
 			Expectation: []byte{0x01, 0x03, 0x01, 0x04, 0x00, 0x00, 0x00, 0x01, 0x00},
 		},
+		{
+			Code:        "score(null)",
+			Expectation: nil,
+		},
 	})
 }
 
@@ -537,6 +554,10 @@ func TestTypeof_Methods(t *testing.T) {
 func TestArray_Access(t *testing.T) {
 	x := testutils.InitTester(testutils.LinuxMock())
 	x.TestSimpleErrors(t, []testutils.SimpleTest{
+		{
+			Code:        "'NaN'.inRange(1, 3)",
+			ResultIndex: 0, Expectation: "can only check `inRange` on numbers",
+		},
 		{
 			Code:        "[0,1,2][100000]",
 			Expectation: "array index out of bound (trying to access element 100000, max: 2)",
@@ -719,6 +740,57 @@ func TestArray(t *testing.T) {
 		{
 			Code:        "a = [1,2]; [1,2,3].containsAll(a); [1,2,4].containsAll(a)",
 			ResultIndex: 2, Expectation: []any(nil),
+		},
+		// Regression: a value repeated in the argument is satisfied by a single
+		// occurrence in the receiver, and a missing value is listed once.
+		{
+			Code:        "[80,443].containsAll([80,80,443])",
+			ResultIndex: 0, Expectation: []any(nil),
+		},
+		{
+			Code:        "[80,443].containsAll([80,80,443])",
+			ResultIndex: 1, Expectation: true,
+		},
+		{
+			Code:        "[80].containsAll([22,80,22,443,22])",
+			Expectation: []any{int64(22), int64(443)},
+		},
+		{
+			Code:        "[{a: 1}].containsAll([{a: 1}, {a: 1}])",
+			ResultIndex: 1, Expectation: true,
+		},
+		{
+			Code:        "parse.json(content: '[\"a\",\"b\"]').params.containsAll(['a','a','b'])",
+			ResultIndex: 1, Expectation: true,
+		},
+		// Synthetic: numbers in JSON data are floats, the arguments are ints.
+		{
+			Code:        "parse.json(content: '[1, 2]').params.containsAll([1])",
+			ResultIndex: 1, Expectation: true,
+		},
+		{
+			Code:        "parse.json(content: '[1, 2]').params.containsAll([3])",
+			Expectation: []any{int64(3)},
+		},
+		{
+			Code:        "parse.json(content: '[1, 2]').params.containsOnly([1, 2])",
+			ResultIndex: 1, Expectation: true,
+		},
+		{
+			Code:        "parse.json(content: '[1, 2]').params.containsOnly([1])",
+			Expectation: []any{float64(2)},
+		},
+		{
+			Code:        "parse.json(content: '[{\"a\": 1}]').params.containsOnly(parse.json(content: '[{\"a\": 1}]').params)",
+			ResultIndex: 1, Expectation: true,
+		},
+		{
+			Code:        "parse.json(content: '[\"a\"]').params.containsAll(['b','a','b'])",
+			Expectation: []any{"b"},
+		},
+		{
+			Code:        "[1].containsNone([1,1])",
+			Expectation: []any{int64(1)},
 		},
 		{
 			Code:        "[2,1,2,2].containsNone([1])",
@@ -983,6 +1055,16 @@ func TestMap(t *testing.T) {
 			ResultIndex: 0, Expectation: true,
 		},
 		{
+			// string bounds
+			Code:        "1.5.inRange('2', '3')",
+			ResultIndex: 0, Expectation: false,
+		},
+		{
+			// JSON numbers are floats
+			Code:        "parse.json(content: '[1, 2]').params.containsNone([1])",
+			ResultIndex: 1, Expectation: false,
+		},
+		{
 			// works with nil value
 			Code:        m + ".d.inRange(0,3)",
 			ResultIndex: 0, Expectation: false,
@@ -1067,6 +1149,14 @@ func TestTime(t *testing.T) {
 		{
 			Code:        "time.now.inRange(time.tomorrow, time.tomorrow)",
 			ResultIndex: 1, Expectation: false,
+		},
+		{
+			Code:        "time.now.inRange(time.today, Never)",
+			ResultIndex: 1, Expectation: true,
+		},
+		{
+			Code:        "Never.inRange(time.today, Never)",
+			ResultIndex: 1, Expectation: true,
 		},
 	})
 }
@@ -1515,8 +1605,11 @@ func TestIP(t *testing.T) {
 			{Code: "ip('192.2.3.4').inRange('192.2.3.128/30')", Expectation: false},
 			{Code: "ip('192.2.3.4').inRange(ip('192.2.3.0/24'))", Expectation: true},
 			{Code: "ip('192.2.3.4').inRange('192.2.3.255/24')", Expectation: true},
-			{Code: "ip('192.2.3.4').inRange('192.2.3.0/16')", Expectation: false},
+			{Code: "ip('192.2.3.4').inRange('192.2.3.0/16')", Expectation: true},
+			{Code: "ip('10.200.1.5').inRange('10.0.0.0/24')", Expectation: false},
+			{Code: "ip('8.8.8.8').inRange('0.0.0.0/0')", Expectation: true},
 			{Code: "ip('10.0.0.5').inRange(167772160)", Expectation: true},
+			{Code: "ip('10.0.0.0/8').inRange('10.0.0.0/16')", Expectation: false},
 		})
 	})
 

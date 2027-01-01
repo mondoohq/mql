@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -120,6 +120,27 @@ func (c *mqlMssqlServer) regReadInt(key, valueName string) (int64, bool) {
 		return 0, false
 	}
 	return v.Int64, true
+}
+
+// regReadString reads a string registry value through xp_instance_regread,
+// with the same ok semantics as regReadInt.
+func (c *mqlMssqlServer) regReadString(key, valueName string) (string, bool) {
+	client, err := mssqlClient(c.MqlRuntime)
+	if err != nil {
+		return "", false
+	}
+	const q = `DECLARE @v NVARCHAR(512);
+		EXEC master.dbo.xp_instance_regread N'HKEY_LOCAL_MACHINE', @p1, @p2, @v OUTPUT;
+		SELECT @v`
+	var v sql.NullString
+	if err := client.QueryRowContext(mssqlContext(), q,
+		sql.Named("p1", key), sql.Named("p2", valueName)).Scan(&v); err != nil {
+		return "", false
+	}
+	if !v.Valid {
+		return "", false
+	}
+	return v.String, true
 }
 
 const superSocketNetLib = `Software\Microsoft\MSSQLServer\MSSQLServer\SuperSocketNetLib`
@@ -292,7 +313,7 @@ func (c *mqlMssqlServer) logins() ([]any, error) {
 		LEFT JOIN sys.sql_logins sl ON p.principal_id = sl.principal_id
 		WHERE p.type IN ('S','U','G','C','K')
 		ORDER BY p.principal_id`
-	rows, err := client.QueryContext(mssqlContext(), q)
+	rows, err := client.QueryContext(mssqlContext(), localTimes(c.MqlRuntime, client, q))
 	if err != nil {
 		return nil, err
 	}
@@ -318,9 +339,9 @@ func (c *mqlMssqlServer) roles() ([]any, error) {
 		return nil, err
 	}
 	const q = `SELECT principal_id, name, is_fixed_role, ISNULL(owning_principal_id, 0),
-		create_date, modify_date
+		{utc:create_date}, {utc:modify_date}
 		FROM sys.server_principals WHERE type = 'R' ORDER BY principal_id`
-	rows, err := client.QueryContext(mssqlContext(), q)
+	rows, err := client.QueryContext(mssqlContext(), localTimes(c.MqlRuntime, client, q))
 	if err != nil {
 		return nil, err
 	}
@@ -363,11 +384,11 @@ func (c *mqlMssqlServer) databases() ([]any, error) {
 	const q = `SELECT d.database_id, d.name,
 		d.owner_sid, ISNULL(SUSER_SNAME(d.owner_sid), ''),
 		(SELECT sp.principal_id FROM sys.server_principals sp WHERE sp.sid = d.owner_sid),
-		d.create_date, d.compatibility_level, ISNULL(d.collation_name, ''),
+		{utc:d.create_date}, d.compatibility_level, ISNULL(d.collation_name, ''),
 		d.is_read_only, d.is_trustworthy_on, d.is_encrypted, d.is_auto_close_on,
-		d.containment_desc, d.state_desc, d.is_broker_enabled
+		d.containment_desc, d.state_desc, d.is_broker_enabled, d.recovery_model_desc
 		FROM sys.databases d ORDER BY d.database_id`
-	rows, err := client.QueryContext(mssqlContext(), q)
+	rows, err := client.QueryContext(mssqlContext(), localTimes(c.MqlRuntime, client, q))
 	if err != nil {
 		return nil, err
 	}
@@ -378,13 +399,14 @@ func (c *mqlMssqlServer) databases() ([]any, error) {
 	for rows.Next() {
 		var databaseID, compatLevel int64
 		var name, ownerName, collation, containment, stateDesc string
+		var recoveryModel sql.NullString
 		var ownerSid []byte
 		var ownerPrincipalID sql.NullInt64
 		var createDate sql.NullTime
 		var isReadOnly, isTrustworthy, isEncrypted, isAutoClose, isBroker bool
 		if err := rows.Scan(&databaseID, &name, &ownerSid, &ownerName, &ownerPrincipalID, &createDate,
 			&compatLevel, &collation, &isReadOnly, &isTrustworthy, &isEncrypted,
-			&isAutoClose, &containment, &stateDesc, &isBroker); err != nil {
+			&isAutoClose, &containment, &stateDesc, &isBroker, &recoveryModel); err != nil {
 			return nil, err
 		}
 		res, err := CreateResource(c.MqlRuntime, "mssql.database", map[string]*llx.RawData{
@@ -404,6 +426,7 @@ func (c *mqlMssqlServer) databases() ([]any, error) {
 			"containment":        llx.StringData(containment),
 			"stateDesc":          llx.StringData(stateDesc),
 			"isBrokerEnabled":    llx.BoolData(isBroker),
+			"recoveryModel":      nullString(recoveryModel),
 		})
 		if err != nil {
 			return nil, err
@@ -421,9 +444,9 @@ func (c *mqlMssqlServer) credentials() ([]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	const q = `SELECT name, ISNULL(credential_identity, ''), create_date, modify_date
+	const q = `SELECT name, ISNULL(credential_identity, ''), {utc:create_date}, {utc:modify_date}
 		FROM sys.credentials ORDER BY credential_id`
-	rows, err := client.QueryContext(mssqlContext(), q)
+	rows, err := client.QueryContext(mssqlContext(), localTimes(c.MqlRuntime, client, q))
 	if err != nil {
 		return nil, err
 	}
@@ -671,6 +694,8 @@ func (c *mqlMssqlServer) serverAuditSpecifications() ([]any, error) {
 		if err != nil {
 			return nil, err
 		}
+	} else if err := auditDetailsError(err, permViewAnyDefinition); err != nil {
+		return nil, err
 	}
 
 	const q = `SELECT s.server_specification_id, s.name, s.is_state_enabled, ISNULL(a.name, '')

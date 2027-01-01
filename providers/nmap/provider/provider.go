@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package provider
@@ -56,6 +56,9 @@ func (s *Service) ParseCLI(req *plugin.ParseCLIReq) (*plugin.ParseCLIRes, error)
 	// nmap also supports the following sub-commands, those are optional
 	name := ""
 	if len(req.Args) > 0 {
+		if (req.Args[0] == "host" || req.Args[0] == "domain") && len(req.Args) < 2 {
+			return nil, errors.New("missing target, use: nmap " + req.Args[0] + " <target>")
+		}
 		switch req.Args[0] {
 		case "host":
 			conf.Host = req.Args[1]

@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -22,4 +22,28 @@ func TestAppstreamAgentActions(t *testing.T) {
 		"COMPUTER_INPUT":  "DISABLED",
 	}, got)
 	assert.Empty(t, appstreamAgentActions(nil))
+}
+
+// Synthetic: stack and image settings as DescribeStacks and DescribeImages document them.
+func TestAppstreamNetworkOptimizerEnabled(t *testing.T) {
+	assert.Nil(t, appstreamNetworkOptimizerEnabled(nil))
+	assert.Nil(t, appstreamNetworkOptimizerEnabled(&appstreamtypes.NetworkOptimizerConfiguration{}))
+	on := appstreamNetworkOptimizerEnabled(&appstreamtypes.NetworkOptimizerConfiguration{Status: appstreamtypes.NetworkOptimizerStatusEnabled})
+	if assert.NotNil(t, on) {
+		assert.True(t, *on)
+	}
+	off := appstreamNetworkOptimizerEnabled(&appstreamtypes.NetworkOptimizerConfiguration{Status: appstreamtypes.NetworkOptimizerStatusDisabled})
+	if assert.NotNil(t, off) {
+		assert.False(t, *off)
+	}
+}
+
+func TestAppstreamRootVolumeSizeInGb(t *testing.T) {
+	assert.Nil(t, appstreamRootVolumeSizeInGb(nil))
+	assert.Nil(t, appstreamRootVolumeSizeInGb(&appstreamtypes.VolumeConfig{}))
+	size := int32(200)
+	got := appstreamRootVolumeSizeInGb(&appstreamtypes.VolumeConfig{VolumeSizeInGb: &size})
+	if assert.NotNil(t, got) {
+		assert.Equal(t, int32(200), *got)
+	}
 }

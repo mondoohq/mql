@@ -1,17 +1,20 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	nethttp "net/http"
 	"testing"
 	"time"
 
+	"github.com/aws/aws-sdk-go-v2/aws"
 	awshttp "github.com/aws/aws-sdk-go-v2/aws/transport/http"
+	"github.com/aws/aws-sdk-go-v2/service/ecr"
 	ecrtypes "github.com/aws/aws-sdk-go-v2/service/ecr/types"
 	ecrpublic_types "github.com/aws/aws-sdk-go-v2/service/ecrpublic/types"
 	smithyhttp "github.com/aws/smithy-go/transport/http"
@@ -421,4 +424,166 @@ func TestEcrReplicationConfigurationDeleteReplication(t *testing.T) {
 	assert.Equal(t, true, rules[0].(map[string]any)["deleteReplicationEnabled"])
 	// AWS documents an absent setting as not replicating deletions.
 	assert.Equal(t, false, rules[1].(map[string]any)["deleteReplicationEnabled"])
+}
+
+type fakeEcrBatchGetImager struct {
+	manifests map[string]string
+	err       error
+	calls     int
+}
+
+func (f *fakeEcrBatchGetImager) BatchGetImage(_ context.Context, in *ecr.BatchGetImageInput, _ ...func(*ecr.Options)) (*ecr.BatchGetImageOutput, error) {
+	f.calls++
+	if f.err != nil {
+		return nil, f.err
+	}
+	out := &ecr.BatchGetImageOutput{}
+	for _, id := range in.ImageIds {
+		if m, ok := f.manifests[*id.ImageDigest]; ok {
+			out.Images = append(out.Images, ecrtypes.Image{ImageId: &id, ImageManifest: aws.String(m)})
+		}
+	}
+	return out, nil
+}
+
+func fakeEcrImage(digest, mediaType string) *mqlAwsEcrImage {
+	return &mqlAwsEcrImage{
+		Arn:        plugin.TValue[string]{Data: ecrImageArn(ImageInfo{Region: "us-east-1", RegistryId: "123456789012", RepoName: "app", Digest: digest}), State: plugin.StateIsSet},
+		Digest:     plugin.TValue[string]{Data: digest, State: plugin.StateIsSet},
+		MediaType:  plugin.TValue[string]{Data: mediaType, State: plugin.StateIsSet},
+		Region:     plugin.TValue[string]{Data: "us-east-1", State: plugin.StateIsSet},
+		RegistryId: plugin.TValue[string]{Data: "123456789012", State: plugin.StateIsSet},
+		RepoName:   plugin.TValue[string]{Data: "app", State: plugin.StateIsSet},
+	}
+}
+
+// docker buildx pushes a multi-platform image as an index plus one untagged
+// image per platform and per attestation. Only the index is an asset.
+func TestEcrIndexChildArns(t *testing.T) {
+	const (
+		ociIndex    = "application/vnd.oci.image.index.v1+json"
+		ociManifest = "application/vnd.oci.image.manifest.v1+json"
+	)
+	index := fakeEcrImage("sha256:index", ociIndex)
+	amd64 := fakeEcrImage("sha256:amd64", ociManifest)
+	attestation := fakeEcrImage("sha256:attestation", ociManifest)
+	standalone := fakeEcrImage("sha256:standalone", ociManifest)
+	images := []*mqlAwsEcrImage{index, amd64, attestation, standalone}
+
+	fake := &fakeEcrBatchGetImager{manifests: map[string]string{
+		"sha256:index": `{"schemaVersion":2,"mediaType":"application/vnd.oci.image.index.v1+json","manifests":[` +
+			`{"mediaType":"application/vnd.oci.image.manifest.v1+json","digest":"sha256:amd64","platform":{"os":"linux","architecture":"amd64"}},` +
+			`{"mediaType":"application/vnd.oci.image.manifest.v1+json","digest":"sha256:attestation","platform":{"os":"unknown","architecture":"unknown"},"annotations":{"vnd.docker.reference.type":"attestation-manifest"}}]}`,
+	}}
+	children := ecrIndexChildArns(context.Background(), func(string) ecrBatchGetImager { return fake }, images)
+	assert.Equal(t, map[string]bool{amd64.Arn.Data: true, attestation.Arn.Data: true}, children)
+	assert.Equal(t, 1, fake.calls)
+
+	t.Run("no index, no call", func(t *testing.T) {
+		fake := &fakeEcrBatchGetImager{}
+		children := ecrIndexChildArns(context.Background(), func(string) ecrBatchGetImager { return fake }, []*mqlAwsEcrImage{standalone})
+		assert.Empty(t, children)
+		assert.Equal(t, 0, fake.calls)
+	})
+
+	t.Run("unreadable index keeps every image", func(t *testing.T) {
+		fake := &fakeEcrBatchGetImager{err: errors.New("access denied")}
+		children := ecrIndexChildArns(context.Background(), func(string) ecrBatchGetImager { return fake }, images)
+		assert.Empty(t, children)
+	})
+}
+
+// Only an untagged image referenced by a discovered index is skipped. A media
+// type is set by whoever pushes the image, so it alone never hides one.
+func TestEcrSkipAsIndexChild(t *testing.T) {
+	child := fakeEcrImage("sha256:child", "application/vnd.oci.image.manifest.v1+json")
+	attestationOnly := fakeEcrImage("sha256:attestation", "application/vnd.oci.image.manifest.v1+json")
+	attestationOnly.ArtifactMediaType = plugin.TValue[string]{Data: "application/vnd.docker.attestation.manifest.v1+json", State: plugin.StateIsSet}
+	taggedChild := fakeEcrImage("sha256:tagged", "application/vnd.oci.image.manifest.v1+json")
+	taggedChild.Tags = plugin.TValue[[]any]{Data: []any{"v1"}, State: plugin.StateIsSet}
+	children := map[string]bool{child.Arn.Data: true, taggedChild.Arn.Data: true}
+
+	assert.True(t, ecrSkipAsIndexChild(child, children))
+	assert.False(t, ecrSkipAsIndexChild(attestationOnly, children), "attestation media type but not referenced by an index")
+	assert.False(t, ecrSkipAsIndexChild(taggedChild, children), "tagged images are always discovered")
+}
+
+func TestEcrImageScanTimes(t *testing.T) {
+	completed := time.Date(2026, 5, 4, 3, 2, 1, 0, time.UTC)
+	updated := time.Date(2026, 5, 3, 0, 0, 0, 0, time.UTC)
+	image := func(rt *plugin.Runtime) *mqlAwsEcrImage {
+		return &mqlAwsEcrImage{MqlRuntime: rt, Region: setString("us-east-1"), RepoName: setString("app"), Digest: setString("sha256:abc")}
+	}
+	read := func(answer func(params any) (any, error)) *mqlAwsEcrImage {
+		rt := testRuntime()
+		rt.Connection = stubAwsConn(t, answer)
+		return image(rt)
+	}
+
+	// Synthetic: findings on two pages, the times only on the first.
+	img := read(func(params any) (any, error) {
+		if params.(*ecr.DescribeImageScanFindingsInput).NextToken != nil {
+			return &ecr.DescribeImageScanFindingsOutput{ImageScanFindings: &ecrtypes.ImageScanFindings{}}, nil
+		}
+		return &ecr.DescribeImageScanFindingsOutput{
+			NextToken: aws.String("2"),
+			ImageScanFindings: &ecrtypes.ImageScanFindings{
+				ImageScanCompletedAt: &completed, VulnerabilitySourceUpdatedAt: &updated,
+			},
+		}, nil
+	})
+	require.NoError(t, img.GetScanCompletedAt().Error)
+	assert.Equal(t, &completed, img.GetScanCompletedAt().Data)
+	assert.Equal(t, &updated, img.GetVulnerabilitySourceUpdatedAt().Data)
+
+	// Synthetic: the image was never scanned.
+	img = read(func(any) (any, error) { return nil, &ecrtypes.ScanNotFoundException{} })
+	require.NoError(t, img.GetScanCompletedAt().Error)
+	assert.Nil(t, img.GetScanCompletedAt().Data)
+	assert.Nil(t, img.GetVulnerabilitySourceUpdatedAt().Data)
+
+	// Synthetic: the scan findings are refused.
+	testRefusedRead(t, "ecr:DescribeImageScanFindings", refuseAll, func(rt *plugin.Runtime) *plugin.TValue[*time.Time] {
+		return image(rt).GetScanCompletedAt()
+	})
+	testRefusedRead(t, "ecr:DescribeImageScanFindings", refuseAll, func(rt *plugin.Runtime) *plugin.TValue[*time.Time] {
+		return image(rt).GetVulnerabilitySourceUpdatedAt()
+	})
+}
+
+func TestEcrRepositoryExternalAccountPrincipals(t *testing.T) {
+	// Synthetic: no target showed these policies; the cases are in
+	// checkExternalAccountPrincipals.
+	checkExternalAccountPrincipals(t, func(doc, account string) externalAccountsSubject {
+		r := &mqlAwsEcrRepository{
+			MqlRuntime: testRuntime(),
+			Arn:        setString("arn:aws:ecr:us-east-1:" + account + ":repository/app"),
+		}
+		// The policy field holds the parsed document, and is null for a
+		// repository without one.
+		if doc == "" {
+			r.Policy = plugin.TValue[any]{State: plugin.StateIsSet | plugin.StateIsNull}
+		} else {
+			var parsed any
+			require.NoError(t, json.Unmarshal([]byte(doc), &parsed))
+			r.Policy = setDict(parsed)
+		}
+		return externalAccountsSubject{r.externalAccountPrincipals, &r.ExternalAccountPrincipals, &r.PolicyStatements}
+	})
+}
+
+func TestEcrRepositoryExternalAccountPrincipalsUnreadPolicy(t *testing.T) {
+	// Synthetic: a repository whose GetRepositoryPolicy was refused, as
+	// markPolicyUnreadable leaves it; no target showed this. Nothing is known
+	// about what the policy grants, so the answer is null and not empty.
+	repo := &mqlAwsEcrRepository{
+		MqlRuntime: testRuntime(),
+		Arn:        setString("arn:aws:ecr:us-east-1:111122223333:repository/app"),
+	}
+	_, err := repo.markPolicyUnreadable()
+	require.NoError(t, err)
+	got, err := repo.externalAccountPrincipals()
+	require.NoError(t, err)
+	assert.Nil(t, got)
+	assert.True(t, repo.ExternalAccountPrincipals.IsNull())
 }

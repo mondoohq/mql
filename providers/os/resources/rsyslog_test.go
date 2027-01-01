@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -335,6 +335,20 @@ func TestRsyslogConfParams(t *testing.T) {
 		"DirCreateMode":  "0755",
 		"FileGroup":      "adm",
 	}, got)
+}
+
+func TestRsyslogConfParamsMultilineIf(t *testing.T) {
+	// Measured: the shape of /etc/rsyslog.d/45-frr.conf from the frr package of
+	// Ubuntu 26.04.1, 2026-12-23. The second and third line are part of the
+	// expression, not `$programname` directives.
+	got, err := (&mqlRsyslogConf{}).params(`$outchannel frr_log,/var/log/frr/frr.log
+if  $programname == 'babeld' or
+    $programname == 'bgpd' or
+    $programname == 'zebra'
+    then :omfile:$frr_log
+`)
+	assert.NoError(t, err)
+	assert.Equal(t, map[string]any{"outchannel": "frr_log,/var/log/frr/frr.log"}, got)
 }
 
 func TestParseRsyslogIncludes(t *testing.T) {
@@ -904,4 +918,34 @@ func TestRsyslogConf_UnreadableFileIsRefused(t *testing.T) {
 	files := conf.GetFiles()
 	require.NoError(t, files.Error)
 	assert.Len(t, files.Data, 4)
+}
+
+// A ruleset, rule, action or input queried on its own (`rsyslog.ruleset.inputs`)
+// has no parsed configuration behind it. Its fields are null, not a panic.
+// Measured: AIX 7.1, 7.2, 7.3 and macOS 27, 2026-12-05: each of these panicked
+// the os provider with a nil pointer dereference.
+func TestRsyslogBareResourcesAreNull(t *testing.T) {
+	ruleset := &mqlRsyslogRuleset{}
+	actions, err := ruleset.actions()
+	require.NoError(t, err)
+	assert.Nil(t, actions)
+	inputs, err := ruleset.inputs()
+	require.NoError(t, err)
+	assert.Nil(t, inputs)
+
+	rules, err := (&mqlRsyslogAction{}).rules()
+	require.NoError(t, err)
+	assert.Nil(t, rules)
+
+	rule := &mqlRsyslogRule{}
+	action, err := rule.action()
+	require.NoError(t, err)
+	assert.Nil(t, action)
+	assert.True(t, rule.Action.IsNull())
+
+	input := &mqlRsyslogInput{}
+	bound, err := input.boundRuleset()
+	require.NoError(t, err)
+	assert.Nil(t, bound)
+	assert.True(t, input.BoundRuleset.IsNull())
 }

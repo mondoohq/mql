@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -37,7 +37,7 @@ func (k *mqlK8s) pods() ([]any, error) {
 		ts := obj.GetCreationTimestamp()
 
 		r, err := CreateResource(k.MqlRuntime, "k8s.pod", map[string]*llx.RawData{
-			"id":              llx.StringData(objIdFromK8sObj(obj, objT)),
+			"id":              llx.StringData(objIdFromK8sObj(k.MqlRuntime, obj, objT)),
 			"uid":             llx.StringData(string(obj.GetUID())),
 			"resourceVersion": llx.StringData(obj.GetResourceVersion()),
 			"name":            llx.StringData(obj.GetName()),
@@ -391,6 +391,15 @@ func (k *mqlK8sPod) automountServiceAccountToken() (bool, error) {
 	if err != nil {
 		return false, err
 	}
+	pod, err := k.getPod()
+	if err != nil {
+		return false, err
+	}
+	if _, mirror := pod.Annotations[corev1.MirrorPodAnnotationKey]; mirror {
+		// The mirror of a static pod. The kubelet runs static pods without the
+		// API server, which leaves mirror pods as they are and mounts no token.
+		return false, nil
+	}
 	return effectiveAutomountServiceAccountToken(k.MqlRuntime, spec, k.Namespace.Data), nil
 }
 
@@ -410,6 +419,17 @@ func (k *mqlK8sPod) hostNetwork() (bool, error) {
 		return false, err
 	}
 	return spec.HostNetwork, nil
+}
+
+func (k *mqlK8sPod) podNetwork() (string, error) {
+	spec, err := k.podSpecTyped()
+	if err != nil {
+		return "", err
+	}
+	if spec.PodNetwork == nil {
+		return "", nil
+	}
+	return string(*spec.PodNetwork), nil
 }
 
 func (k *mqlK8sPod) hostPID() (bool, error) {
@@ -641,6 +661,22 @@ func (k *mqlK8sPod) conditions() ([]any, error) {
 		return nil, err
 	}
 	return convert.JsonToDictSlice(pod.Status.Conditions)
+}
+
+func (k *mqlK8sPod) extraNodeAllocatableResources() ([]any, error) {
+	pod, err := k.getPod()
+	if err != nil {
+		return nil, err
+	}
+	return convert.JsonToDictSlice(pod.Status.ExtraNodeAllocatableResources)
+}
+
+func (k *mqlK8sPod) volumeStatuses() ([]any, error) {
+	pod, err := k.getPod()
+	if err != nil {
+		return nil, err
+	}
+	return convert.JsonToDictSlice(pod.Status.VolumeStatuses)
 }
 
 func (k *mqlK8sPod) reason() (string, error) {

@@ -1,0 +1,21 @@
+{
+  "connectors": [
+    {
+      "name": "planetscale",
+      "flags": [
+        {
+          "long": "organization",
+          "type": "String"
+        },
+        {
+          "long": "token",
+          "type": "String"
+        },
+        {
+          "long": "token-id",
+          "type": "String"
+        }
+      ]
+    }
+  ]
+}

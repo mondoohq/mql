@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package mqlc
@@ -292,6 +292,9 @@ func compileDictContainsEq(c *compiler, typ types.Type, ref uint64, id string, c
 		if err != nil {
 			return types.Nil, errors.New("called '" + id + "' with wrong type; either provide a type " + typ.Label() + " value or write it as an expression (e.g. \"_ == 123\")")
 		}
+	}
+	if method == "containsAll" {
+		warnRepeatedLiterals(method, val)
 	}
 
 	// .containsNone

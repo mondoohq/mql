@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -67,30 +67,70 @@ func (k *mqlK8sPod) exposures() ([]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	exps := cluster.GetNetworkExposures()
+	exps, byPod, err := cluster.exposurePositionsByPod()
+	if err != nil {
+		return nil, err
+	}
+	positions := byPod[k.MqlID()]
+	out := make([]any, 0, len(positions))
+	for _, i := range positions {
+		out = append(out, exps[i])
+	}
+	return out, nil
+}
+
+// exposurePositionsByPod returns the cluster's network exposures and, for
+// each pod id, the positions in that list of the exposures that route to the
+// pod, in ascending order. It is built once per cluster: pod.exposures and
+// the workload exposures accessors run for every pod and workload, and
+// resolving every exposure's pods for each of them would cost
+// O(pods x exposures) resolutions over a scan.
+func (k *mqlK8s) exposurePositionsByPod() ([]any, map[string][]int, error) {
+	exps := k.GetNetworkExposures()
 	if exps.Error != nil {
-		return nil, exps.Error
+		return nil, nil, exps.Error
 	}
 
-	podID := k.MqlID()
-	out := []any{}
+	k.lock.Lock()
+	cached := k.podExposures
+	k.lock.Unlock()
+	if cached != nil {
+		return exps.Data, cached, nil
+	}
+
+	index := map[string][]int{}
 	for i := range exps.Data {
 		exp, ok := exps.Data[i].(*mqlK8sNetworkExposure)
 		if !ok {
 			continue
 		}
-		pods, err := exp.pods()
-		if err != nil {
-			return nil, err
+		pods := exp.GetPods()
+		if pods.Error != nil {
+			return nil, nil, pods.Error
 		}
-		for _, p := range pods {
-			if mp, ok := p.(*mqlK8sPod); ok && mp.MqlID() == podID {
-				out = append(out, exp)
-				break
+		for _, p := range pods.Data {
+			mp, ok := p.(*mqlK8sPod)
+			if !ok {
+				continue
 			}
+			id := mp.MqlID()
+			// an exposure lists each pod once, but stay safe if it doesn't
+			if n := len(index[id]); n > 0 && index[id][n-1] == i {
+				continue
+			}
+			index[id] = append(index[id], i)
 		}
 	}
-	return out, nil
+
+	// another caller may have built the index while this one did; keep the
+	// first so every caller shares one map
+	k.lock.Lock()
+	if k.podExposures == nil {
+		k.podExposures = index
+	}
+	index = k.podExposures
+	k.lock.Unlock()
+	return exps.Data, index, nil
 }
 
 // exposuresForPods returns the network exposures that route to any of the
@@ -112,28 +152,21 @@ func exposuresForPods(runtime *plugin.Runtime, pods []any) ([]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	exps := cluster.GetNetworkExposures()
-	if exps.Error != nil {
-		return nil, exps.Error
+	exps, byPod, err := cluster.exposurePositionsByPod()
+	if err != nil {
+		return nil, err
 	}
 
+	hit := make([]bool, len(exps))
+	for id := range want {
+		for _, i := range byPod[id] {
+			hit[i] = true
+		}
+	}
 	out := []any{}
-	for i := range exps.Data {
-		exp, ok := exps.Data[i].(*mqlK8sNetworkExposure)
-		if !ok {
-			continue
-		}
-		expPods, err := exp.pods()
-		if err != nil {
-			return nil, err
-		}
-		for _, p := range expPods {
-			if mp, ok := p.(*mqlK8sPod); ok {
-				if _, hit := want[mp.MqlID()]; hit {
-					out = append(out, exp)
-					break
-				}
-			}
+	for i := range exps {
+		if hit[i] {
+			out = append(out, exps[i])
 		}
 	}
 	return out, nil
@@ -185,6 +218,12 @@ func exposuresForWorkload(runtime *plugin.Runtime, pods *plugin.TValue[[]any], s
 			return nil, err
 		}
 		for _, i := range byService[serviceKey{svc.Namespace, svc.Name}] {
+			// The exposure of a Service of the same name in another manifest
+			// file is not this Service's.
+			exp := exps.Data[i].(*mqlK8sNetworkExposure)
+			if exp.SourceKind.Data == "Service" && idSuffix(exp.MqlID()) != idSuffix(s.MqlID()) {
+				continue
+			}
 			hit[i] = true
 		}
 	}
@@ -274,7 +313,7 @@ func exposureBackingServiceKeys(cluster *mqlK8s, exp *mqlK8sNetworkExposure) (ma
 			return nil, err
 		}
 	case "HTTPRoute", "GRPCRoute", "TLSRoute", "TCPRoute", "UDPRoute":
-		if err := gatewayRouteBackendServiceKeys(cluster, exp.SourceKind.Data, ns, name, keys); err != nil {
+		if err := gatewayRouteBackendServiceKeys(cluster, exp.SourceKind.Data, ns, name, exp.MqlID(), keys); err != nil {
 			return nil, err
 		}
 	}
@@ -444,42 +483,30 @@ func (k *mqlK8sNetworkExposure) pods() ([]any, error) {
 		if svcs.Error != nil {
 			return nil, svcs.Error
 		}
-		for i := range svcs.Data {
-			s, ok := svcs.Data[i].(*mqlK8sService)
-			if !ok {
-				continue
-			}
-			if s.Namespace.Data == ns && s.Name.Data == name {
-				return s.pods()
-			}
+		named := itemsNamed(svcs.Data, func(r *mqlK8sService) bool { return r.Namespace.Data == ns && r.Name.Data == name })
+		if s, ok := derivedFrom(k.MqlID(), named); ok {
+			pods := s.GetPods()
+			return pods.Data, pods.Error
 		}
 	case "Ingress":
 		ingresses := cluster.GetIngresses()
 		if ingresses.Error != nil {
 			return nil, ingresses.Error
 		}
-		for i := range ingresses.Data {
-			ing, ok := ingresses.Data[i].(*mqlK8sIngress)
-			if !ok {
-				continue
-			}
-			if ing.Namespace.Data == ns && ing.Name.Data == name {
-				return ing.pods()
-			}
+		named := itemsNamed(ingresses.Data, func(r *mqlK8sIngress) bool { return r.Namespace.Data == ns && r.Name.Data == name })
+		if ing, ok := derivedFrom(k.MqlID(), named); ok {
+			pods := ing.GetPods()
+			return pods.Data, pods.Error
 		}
 	case "Gateway":
 		gateways := cluster.GetGateways()
 		if gateways.Error != nil {
 			return nil, gateways.Error
 		}
-		for i := range gateways.Data {
-			gw, ok := gateways.Data[i].(*mqlK8sGateway)
-			if !ok {
-				continue
-			}
-			if gw.Namespace.Data == ns && gw.Name.Data == name {
-				return gw.pods()
-			}
+		named := itemsNamed(gateways.Data, func(r *mqlK8sGateway) bool { return r.Namespace.Data == ns && r.Name.Data == name })
+		if gw, ok := derivedFrom(k.MqlID(), named); ok {
+			pods := gw.GetPods()
+			return pods.Data, pods.Error
 		}
 	case "Pod":
 		// Host-network and hostPort exposures are sourced from the pod itself.
@@ -487,14 +514,9 @@ func (k *mqlK8sNetworkExposure) pods() ([]any, error) {
 		if k8sPods.Error != nil {
 			return nil, k8sPods.Error
 		}
-		for i := range k8sPods.Data {
-			p, ok := k8sPods.Data[i].(*mqlK8sPod)
-			if !ok {
-				continue
-			}
-			if p.Namespace.Data == ns && p.Name.Data == name {
-				return []any{p}, nil
-			}
+		named := itemsNamed(k8sPods.Data, func(r *mqlK8sPod) bool { return r.Namespace.Data == ns && r.Name.Data == name })
+		if p, ok := derivedFrom(k.MqlID(), named); ok {
+			return []any{p}, nil
 		}
 	case "HTTPRoute", "GRPCRoute", "TLSRoute", "TCPRoute", "UDPRoute":
 		// A route may send traffic to a Service in another namespace that a
@@ -503,7 +525,7 @@ func (k *mqlK8sNetworkExposure) pods() ([]any, error) {
 		if err != nil {
 			return nil, err
 		}
-		return gatewayRouteExposurePods(all, k.SourceKind.Data, ns, name)
+		return gatewayRouteExposurePods(all, k.SourceKind.Data, ns, name, k.MqlID())
 	}
 
 	// HBN and other non-Kubernetes sources have no in-cluster workload to
@@ -533,14 +555,12 @@ func exposureSource[T plugin.Resource](
 		if items.Error != nil {
 			return none, items.Error
 		}
-		for _, item := range items.Data {
-			r, ok := item.(T)
-			if !ok {
-				continue
-			}
-			if ns, name := key(r); ns == k.Namespace.Data && name == k.Name.Data {
-				return r, nil
-			}
+		named := itemsNamed(items.Data, func(r T) bool {
+			ns, name := key(r)
+			return ns == k.Namespace.Data && name == k.Name.Data
+		})
+		if r, ok := derivedFrom(k.MqlID(), named); ok {
+			return r, nil
 		}
 	}
 	field.State = plugin.StateIsSet | plugin.StateIsNull

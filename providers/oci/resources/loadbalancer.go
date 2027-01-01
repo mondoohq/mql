@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -6,7 +6,6 @@ package resources
 import (
 	"context"
 	"errors"
-	"strings"
 	"time"
 
 	"github.com/oracle/oci-go-sdk/v65/loadbalancer"
@@ -56,10 +55,6 @@ func (o *mqlOciLoadBalancer) loadBalancers() ([]any, error) {
 			var res []any
 			for i := range lbs {
 				lb := lbs[i]
-
-				if conn.Filters.IsFilteredOutByTags(lb.FreeformTags, lb.DefinedTags) {
-					continue
-				}
 
 				var created *time.Time
 				if lb.TimeCreated != nil {
@@ -115,6 +110,14 @@ func (o *mqlOciLoadBalancer) loadBalancers() ([]any, error) {
 					maxBandwidth = lb.ShapeDetails.MaximumBandwidthInMbps
 				}
 
+				var icmpResponseBasedOn *string
+				var icmpBackendSetNames []string
+				if lb.IcmpConfig != nil {
+					v := string(lb.IcmpConfig.IcmpResponseBasedOn)
+					icmpResponseBasedOn = &v
+					icmpBackendSetNames = lb.IcmpConfig.IcmpBackendSetNames
+				}
+
 				hostnames := make(map[string]any, len(lb.Hostnames))
 				for name, h := range lb.Hostnames {
 					hostnames[name] = stringValue(h.Hostname)
@@ -130,6 +133,7 @@ func (o *mqlOciLoadBalancer) loadBalancers() ([]any, error) {
 					"ipMode":                    llx.StringData(string(lb.IpMode)),
 					"isRequestIdEnabled":        llx.BoolDataPtr(lb.IsRequestIdEnabled),
 					"requestIdHeader":           llx.StringDataPtr(lb.RequestIdHeader),
+					"icmpResponseBasedOn":       llx.StringDataPtr(icmpResponseBasedOn),
 					"hostnames":                 llx.MapData(hostnames, types.String),
 					"ipAddresses":               llx.ArrayData(ipAddresses, types.Dict),
 					"addresses":                 llx.ArrayData(addresses, types.Resource("oci.loadBalancer.ipAddress")),
@@ -148,6 +152,7 @@ func (o *mqlOciLoadBalancer) loadBalancers() ([]any, error) {
 				mqlLb.cacheNsgIDs = convert.SliceAnyToInterface(lb.NetworkSecurityGroupIds)
 				mqlLb.cacheListeners = lb.Listeners
 				mqlLb.cacheBackendSets = lb.BackendSets
+				mqlLb.cacheIcmpBackendSetNames = icmpBackendSetNames
 				mqlLb.cacheRegion = region
 				mqlLb.cacheSubnetIDs = lb.SubnetIds
 				mqlLb.cacheCipherSuites = lb.SslCipherSuites
@@ -170,6 +175,8 @@ type mqlOciLoadBalancerLoadBalancerInternal struct {
 	cacheCipherSuites map[string]loadbalancer.SslCipherSuite
 	cacheCertificates map[string]loadbalancer.Certificate
 	cacheRuleSets     map[string]loadbalancer.RuleSet
+
+	cacheIcmpBackendSetNames []string
 }
 
 func initOciLoadBalancerLoadBalancer(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
@@ -400,6 +407,35 @@ func (o *mqlOciLoadBalancerListener) trustedCaBundles() ([]any, error) {
 	return resolveOciCertRefsByType(o.MqlRuntime, o.cacheTrustedCaIDs, "cabundle", "oci.certificates.caBundle")
 }
 
+func (o *mqlOciLoadBalancerLoadBalancer) icmpBackendSets() ([]any, error) {
+	if len(o.cacheIcmpBackendSetNames) == 0 {
+		return []any{}, nil
+	}
+	all := o.GetBackendSets()
+	if all.Error != nil {
+		return nil, all.Error
+	}
+	return backendSetsByName(all.Data, o.cacheIcmpBackendSetNames), nil
+}
+
+// backendSetsByName returns the backend sets whose name is in names, in the
+// order of names. A name with no matching backend set is skipped.
+func backendSetsByName(all []any, names []string) []any {
+	byName := make(map[string]any, len(all))
+	for _, r := range all {
+		if bs, ok := r.(*mqlOciLoadBalancerBackendSet); ok {
+			byName[bs.Name.Data] = bs
+		}
+	}
+	res := make([]any, 0, len(names))
+	for _, n := range names {
+		if bs, ok := byName[n]; ok {
+			res = append(res, bs)
+		}
+	}
+	return res
+}
+
 func (o *mqlOciLoadBalancerLoadBalancer) backendSets() ([]any, error) {
 	res := []any{}
 	for name, bs := range o.cacheBackendSets {
@@ -601,27 +637,7 @@ func (o *mqlOciLoadBalancerCertificateBundle) id() (string, error) {
 // leaf and the chain are parsed as one bundle so the chain is queryable
 // alongside the certificate it issued.
 func (o *mqlOciLoadBalancerCertificateBundle) certificates() ([]any, error) {
-	pem := o.PublicCertificate.Data + "\n" + o.CaCertificate.Data
-	if strings.TrimSpace(pem) == "" {
-		return []any{}, nil
-	}
-
-	certs, err := o.MqlRuntime.CreateSharedResource("certificates", map[string]*llx.RawData{
-		"pem": llx.StringData(pem),
-	})
-	if err != nil {
-		return nil, err
-	}
-
-	list, err := o.MqlRuntime.GetSharedData("certificates", certs.MqlID(), "list")
-	if err != nil {
-		return nil, err
-	}
-	items, ok := list.Value.([]any)
-	if !ok {
-		return []any{}, nil
-	}
-	return items, nil
+	return ociNetworkCertificates(o.MqlRuntime, o.PublicCertificate.Data+"\n"+o.CaCertificate.Data)
 }
 
 func (o *mqlOciLoadBalancerLoadBalancer) ruleSets() ([]any, error) {
@@ -736,4 +752,9 @@ func (o *mqlOciLoadBalancerIpAddress) reservedIp() (*mqlOciNetworkPublicIp, erro
 
 func (o *mqlOciLoadBalancerLoadBalancer) region() (*mqlOciRegion, error) {
 	return resolveOciRegionByKey(o.MqlRuntime, o.cacheRegion, &o.Region)
+}
+
+// createdBy reports the principal the Oracle-Tags.CreatedBy tag recorded.
+func (o *mqlOciLoadBalancerLoadBalancer) createdBy() (string, error) {
+	return ociCreatedByFromTags(o.GetDefinedTags(), &o.CreatedBy)
 }

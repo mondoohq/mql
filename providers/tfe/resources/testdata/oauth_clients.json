@@ -1,0 +1,27 @@
+{
+  "data": [
+    {
+      "id": "oc-XKFwG6ggfA9n7t1K",
+      "type": "oauth-clients",
+      "attributes": {
+        "created-at": "2018-04-16T20:42:53.771Z",
+        "callback-url": "https://app.terraform.io/auth/35936d44-842c-4ddd-b4d4-7c741383dc3a/callback",
+        "connect-path": "/auth/35936d44-842c-4ddd-b4d4-7c741383dc3a?organization_id=1",
+        "service-provider": "github",
+        "service-provider-display-name": "GitHub",
+        "name": null,
+        "http-url": "https://github.com",
+        "api-url": "https://api.github.com",
+        "key": null,
+        "rsa-public-key": null,
+        "organization-scoped": false
+      },
+      "relationships": {
+        "organization": { "data": { "id": "hashicorp", "type": "organizations" } },
+        "projects": { "data": [ { "id": "prj-AwfuCJTkdai4xj9w", "type": "projects" } ] },
+        "oauth-tokens": { "data": [ { "id": "ot-hmAyP66qk2AMVdbJ", "type": "oauth-tokens" } ] },
+        "agent-pool": { "data": { "id": "apool-VsmjEMcYkShrckpK", "type": "agent-pools" } }
+      }
+    }
+  ]
+}

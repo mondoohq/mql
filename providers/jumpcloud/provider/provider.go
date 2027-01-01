@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package provider
@@ -49,6 +49,21 @@ func (s *Service) ParseCLI(req *plugin.ParseCLIReq) (*plugin.ParseCLIRes, error)
 
 	if orgID := flagOrEnv(flags, "org-id", "JUMPCLOUD_ORG_ID"); orgID != "" {
 		conf.Options["org-id"] = orgID
+	}
+
+	// --api-url overrides the region. Both are checked here so a typo fails
+	// before the scan starts instead of at the first API call.
+	if apiURL := flagOrEnv(flags, "api-url", "JUMPCLOUD_API_URL"); apiURL != "" {
+		u, err := connection.NormalizeBaseURL(apiURL)
+		if err != nil {
+			return nil, err
+		}
+		conf.Options["url"] = u
+	} else if region := flagOrEnv(flags, "region", "JUMPCLOUD_REGION"); region != "" {
+		if _, err := connection.BaseURLForRegion(region); err != nil {
+			return nil, err
+		}
+		conf.Options["region"] = strings.ToLower(region)
 	}
 
 	asset := inventory.Asset{

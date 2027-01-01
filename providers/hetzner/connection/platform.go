@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package connection
@@ -9,14 +9,31 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 )
 
-// Discovery targets. "auto" and "all" both expand to every specific
-// child-asset type the provider can split a project into.
+// Discovery targets. "all" expands to every specific child-asset type the
+// provider can split a project into; "auto", the default, to all of them but
+// servers.
 const (
 	DiscoveryAuto          = "auto"
 	DiscoveryAll           = "all"
 	DiscoveryFirewalls     = "firewalls"
 	DiscoveryLoadBalancers = "loadbalancers"
+	DiscoveryStorageBoxes  = "storageboxes"
+	DiscoveryServers       = "servers"
 )
+
+// DiscoveryAutoTargets returns the targets "auto" expands to.
+func DiscoveryAutoTargets() []string {
+	return []string{
+		DiscoveryFirewalls,
+		DiscoveryLoadBalancers,
+		DiscoveryStorageBoxes,
+	}
+}
+
+// DiscoveryAllTargets returns the targets "all" expands to.
+func DiscoveryAllTargets() []string {
+	return append([]string{DiscoveryServers}, DiscoveryAutoTargets()...)
+}
 
 // Connection options that scope a connection to a single discovered
 // sub-asset. When set, the connection represents that specific resource
@@ -26,6 +43,8 @@ const (
 const (
 	OptionFirewall     = "firewall"
 	OptionLoadBalancer = "loadbalancer"
+	OptionStorageBox   = "storagebox"
+	OptionServer       = "server"
 )
 
 func childPlatform(name, segment string) *inventory.Platform {
@@ -46,6 +65,16 @@ func LoadBalancerPlatform() *inventory.Platform {
 	return childPlatform("hetzner-loadbalancer", "loadbalancer")
 }
 
+// StorageBoxPlatform is a single Hetzner Storage Box.
+func StorageBoxPlatform() *inventory.Platform {
+	return childPlatform("hetzner-storagebox", "storagebox")
+}
+
+// ServerPlatform is a single Hetzner Cloud server.
+func ServerPlatform() *inventory.Platform {
+	return childPlatform("hetzner-server", "server")
+}
+
 // NewFirewallIdentifier builds the platform id for a firewall, anchored
 // on the project identifier so it stays stable and unique per project.
 func (c *HetznerConnection) NewFirewallIdentifier(id string) string {
@@ -58,16 +87,36 @@ func (c *HetznerConnection) NewLoadBalancerIdentifier(id string) string {
 	return c.Identifier() + "/loadbalancer/" + id
 }
 
+// NewStorageBoxIdentifier builds the platform id for a Storage Box,
+// anchored on the project identifier.
+func (c *HetznerConnection) NewStorageBoxIdentifier(id string) string {
+	return c.Identifier() + "/storagebox/" + id
+}
+
+// NewServerIdentifier builds the platform id for a server, anchored on the
+// project identifier.
+func (c *HetznerConnection) NewServerIdentifier(id string) string {
+	return c.Identifier() + "/server/" + id
+}
+
 // SubAssetPlatform reports the specific platform, platform id, and asset
 // name when this connection is scoped to a single discovered sub-asset.
-// It returns (nil, "", "") for a plain project connection.
+// Discovery names the asset after the resource; here only the id is known,
+// so the id is the name. The platform already says what kind of resource it
+// is. It returns (nil, "", "") for a plain project connection.
 func (c *HetznerConnection) SubAssetPlatform() (*inventory.Platform, string, string) {
 	opts := c.Conf.Options
 	if id := opts[OptionFirewall]; id != "" {
-		return FirewallPlatform(), c.NewFirewallIdentifier(id), "Hetzner Firewall " + id
+		return FirewallPlatform(), c.NewFirewallIdentifier(id), id
 	}
 	if id := opts[OptionLoadBalancer]; id != "" {
-		return LoadBalancerPlatform(), c.NewLoadBalancerIdentifier(id), "Hetzner Load Balancer " + id
+		return LoadBalancerPlatform(), c.NewLoadBalancerIdentifier(id), id
+	}
+	if id := opts[OptionStorageBox]; id != "" {
+		return StorageBoxPlatform(), c.NewStorageBoxIdentifier(id), id
+	}
+	if id := opts[OptionServer]; id != "" {
+		return ServerPlatform(), c.NewServerIdentifier(id), id
 	}
 	return nil, "", ""
 }

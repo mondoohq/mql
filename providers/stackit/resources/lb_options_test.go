@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -140,6 +140,13 @@ func TestPoolHealthCheckTls(t *testing.T) {
 		enabled, skip := poolHealthCheckTls(decode(`{"name": "p", "activeHealthCheck": {"interval": "10s"}}`))
 		assertBoolPtr(t, "healthCheckTlsEnabled", enabled, nil)
 		assertBoolPtr(t, "healthCheckSkipCertificateValidation", skip, nil)
+	})
+	t.Run("connection reuse", func(t *testing.T) {
+		assertBoolPtr(t, "healthCheckConnectionReuseDisabled", poolHealthCheckConnectionReuseDisabled(decode(`{"name": "p", "activeHealthCheck": {"httpHealthChecks": {"path": "/healthz", "disableConnectionReuse": true}}}`)), new(true))
+		assertBoolPtr(t, "healthCheckConnectionReuseDisabled false", poolHealthCheckConnectionReuseDisabled(decode(`{"name": "p", "activeHealthCheck": {"httpHealthChecks": {"path": "/healthz", "disableConnectionReuse": false}}}`)), new(false))
+		assertBoolPtr(t, "healthCheckConnectionReuseDisabled omitted", poolHealthCheckConnectionReuseDisabled(decode(`{"name": "p", "activeHealthCheck": {"httpHealthChecks": {"path": "/healthz"}}}`)), nil)
+		assertBoolPtr(t, "healthCheckConnectionReuseDisabled no http check", poolHealthCheckConnectionReuseDisabled(decode(`{"name": "p", "activeHealthCheck": {"interval": "10s"}}`)), nil)
+		assertBoolPtr(t, "healthCheckConnectionReuseDisabled nil pool", poolHealthCheckConnectionReuseDisabled(nil), nil)
 	})
 	t.Run("session persistence", func(t *testing.T) {
 		assertBoolPtr(t, "sessionPersistenceSourceIp", poolSessionPersistenceSourceIp(decode(`{"name": "p", "sessionPersistence": {"useSourceIpAddress": true}}`)), new(true))

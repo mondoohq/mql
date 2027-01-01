@@ -1,13 +1,17 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
 
 import (
+	"context"
+	"encoding/json"
 	"errors"
+	"net/http"
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/databricks/databricks-sdk-go/service/compute"
 	"github.com/databricks/databricks-sdk-go/service/iam"
@@ -615,4 +619,138 @@ func TestUpstreamJobsPartition(t *testing.T) {
 	assert.Equal(t, []string{"100", "200"}, upstreamWorkspaceIdsOf(monitored))
 	assert.Empty(t, upstreamWorkspaceIdsOf(nil))
 	assert.Empty(t, upstreamWorkspaceIdsOf([]jobs.JobCompletionTriggerConfigurationMonitoredJob{{JobId: "1"}}))
+}
+
+// Synthetic: SQL condition configurations decoded from the API's JSON shape; no
+// workspace was scanned.
+func TestSqlConditionFileOf(t *testing.T) {
+	tests := []struct {
+		name       string
+		body       string
+		wantPath   string
+		wantSource string
+	}{
+		{
+			name:       "file with explicit source",
+			body:       `{"warehouse_id":"w1","file":{"path":"/Workspace/Users/a@example.com/ready.sql","source":"WORKSPACE"}}`,
+			wantPath:   "/Workspace/Users/a@example.com/ready.sql",
+			wantSource: "WORKSPACE",
+		},
+		{
+			name:       "file without source reads as workspace",
+			body:       `{"warehouse_id":"w1","file":{"path":"/Workspace/Shared/ready.sql"}}`,
+			wantPath:   "/Workspace/Shared/ready.sql",
+			wantSource: "WORKSPACE",
+		},
+		{
+			name: "saved query has no file",
+			body: `{"warehouse_id":"w1","sql_query_id":"q1"}`,
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			var c jobs.SqlConditionConfiguration
+			if err := json.Unmarshal([]byte(tc.body), &c); err != nil {
+				t.Fatal(err)
+			}
+			path, source := sqlConditionFileOf(c)
+			if path != tc.wantPath || source != tc.wantSource {
+				t.Fatalf("sqlConditionFileOf() = (%q, %q), want (%q, %q)", path, source, tc.wantPath, tc.wantSource)
+			}
+		})
+	}
+}
+
+func TestEffectiveRunAsOf(t *testing.T) {
+	noDetail := func() (*jobs.Job, error) {
+		t.Error("an explicit identity needs no job detail")
+		return nil, nil
+	}
+	// Synthetic: each member of the run_as union.
+	for _, tc := range []struct {
+		runAs jobs.JobRunAs
+		want  string
+	}{
+		{jobs.JobRunAs{UserName: "ada@example.com"}, "ada@example.com"},
+		{jobs.JobRunAs{ServicePrincipalName: testApplicationID}, testApplicationID},
+		{jobs.JobRunAs{GroupName: "data-eng"}, ""},
+	} {
+		got, err := effectiveRunAsOf(&tc.runAs, noDetail)
+		assert.NoError(t, err)
+		assert.Equal(t, tc.want, got)
+	}
+
+	// Synthetic: with no explicit identity the owner in the detail is the
+	// answer, not the creator, who may have handed the job over.
+	got, err := effectiveRunAsOf(nil, func() (*jobs.Job, error) {
+		return &jobs.Job{CreatorUserName: "ada@example.com", RunAsUserName: "grace@example.com"}, nil
+	})
+	assert.NoError(t, err)
+	assert.Equal(t, "grace@example.com", got)
+
+	want := errors.New("connection reset")
+	_, err = effectiveRunAsOf(nil, func() (*jobs.Job, error) { return nil, want })
+	assert.ErrorIs(t, err, want)
+}
+
+func TestRecentJobRunsIsBounded(t *testing.T) {
+	// Synthetic: a job whose run history never ends.
+	calls := 0
+	ws := testWorkspaceClient(t, "/api/2.2/jobs/runs/list", func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		assert.Equal(t, "7", r.URL.Query().Get("job_id"))
+		assert.Equal(t, "25", r.URL.Query().Get("limit"))
+		resp := jobs.ListRunsResponse{NextPageToken: "more"}
+		for i := range 25 {
+			resp.Runs = append(resp.Runs, jobs.BaseRun{RunId: int64(calls*1000 + i)})
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(resp)
+	})
+	runs, err := recentJobRuns(context.Background(), ws, 7)
+	assert.NoError(t, err)
+	assert.Len(t, runs, 100)
+	assert.Equal(t, 4, calls, "no page is requested past the bound")
+}
+
+func TestJobRunFields(t *testing.T) {
+	// Synthetic: the documented response shape of a finished scheduled run.
+	var run jobs.BaseRun
+	err := json.Unmarshal([]byte(`{
+		"run_id": 455644833, "run_name": "nightly", "creator_user_name": "ada@example.com",
+		"trigger": "PERIODIC", "run_type": "JOB_RUN",
+		"start_time": 1700000000000, "end_time": 1700000060000,
+		"job_parameters": [{"name": "token", "value": "do-not-expose"}],
+		"status": {"state": "TERMINATED", "termination_details": {"code": "SUCCESS", "message": "do-not-expose"}}
+	}`), &run)
+	assert.NoError(t, err)
+	fields := jobRunFields(run)
+	assert.Equal(t, int64(455644833), fields["id"].Value)
+	assert.Equal(t, "ada@example.com", fields["creatorUserName"].Value)
+	assert.Equal(t, "PERIODIC", fields["triggerType"].Value)
+	assert.Equal(t, "TERMINATED", fields["state"].Value)
+	assert.Equal(t, "SUCCESS", fields["terminationCode"].Value)
+	assert.Equal(t, int64(1700000000), fields["startedAt"].Value.(*time.Time).Unix())
+	assert.Equal(t, int64(1700000060), fields["endedAt"].Value.(*time.Time).Unix())
+	for name, f := range fields {
+		assert.NotEqual(t, "do-not-expose", f.Value, name)
+	}
+
+	// Synthetic: an active run whose creator was deleted.
+	fields = jobRunFields(jobs.BaseRun{RunId: 1, Status: &jobs.RunStatus{State: jobs.RunLifecycleStateV2StateRunning}})
+	assert.Nil(t, fields["creatorUserName"].Value)
+	assert.Nil(t, fields["terminationCode"].Value)
+	assert.Nil(t, fields["endedAt"].Value)
+}
+
+func TestAcceleratorPoolIdOf(t *testing.T) {
+	// Synthetic: a serverless GPU task and a task without a compute block; no target showed this.
+	var task jobs.Task
+	mustDecode(t, `{"task_key":"train","compute":{"hardware_accelerator":"GPU_1xA10","accelerator_pool_id":"AUTO"}}`, &task)
+	if got := acceleratorPoolIdOf(task); got != "AUTO" {
+		t.Fatalf("acceleratorPoolIdOf() = %q, want AUTO", got)
+	}
+	if got := acceleratorPoolIdOf(jobs.Task{}); got != "" {
+		t.Fatalf("acceleratorPoolIdOf() without compute = %q, want empty", got)
+	}
 }

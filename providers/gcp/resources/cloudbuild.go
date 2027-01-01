@@ -1,11 +1,13 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
 
 import (
 	"context"
+	"encoding/hex"
 	"fmt"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -15,6 +17,7 @@ import (
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers-sdk/v1/util/convert"
 	"go.mondoo.com/mql/providers/gcp/connection"
 	"go.mondoo.com/mql/types"
 	"golang.org/x/sync/errgroup"
@@ -192,7 +195,16 @@ func (g *mqlGcpProjectCloudBuildService) triggers() ([]any, error) {
 		}
 
 		// Build GitHub events config sub-resource
-		github, err := buildTriggerGithubConfig(g.MqlRuntime, trigger.Id, trigger.GetGithub())
+		github, err := buildTriggerGithubConfig(g.MqlRuntime, trigger.Id, projectId, trigger.GetGithub())
+		if err != nil {
+			return nil, err
+		}
+
+		bitbucketServer, err := buildTriggerBitbucketServerConfig(g.MqlRuntime, trigger.Id, projectId, trigger.GetBitbucketServerTriggerConfig())
+		if err != nil {
+			return nil, err
+		}
+		developerConnect, err := buildTriggerDeveloperConnectConfig(g.MqlRuntime, trigger.Id, trigger.GetDeveloperConnectEventConfig())
 		if err != nil {
 			return nil, err
 		}
@@ -216,19 +228,28 @@ func (g *mqlGcpProjectCloudBuildService) triggers() ([]any, error) {
 		}
 
 		args := map[string]*llx.RawData{
-			"projectId":     llx.StringData(projectId),
-			"name":          llx.StringData(trigger.Name),
-			"triggerId":     llx.StringData(trigger.Id),
-			"description":   llx.StringData(trigger.Description),
-			"disabled":      llx.BoolData(trigger.Disabled),
-			"tags":          llx.ArrayData(tags, types.String),
-			"filename":      llx.StringData(trigger.GetFilename()),
-			"filter":        llx.StringData(trigger.Filter),
-			"substitutions": llx.MapData(substitutions, types.String),
-			"createTime":    llx.TimeDataPtr(createTime),
+			"projectId":        llx.StringData(projectId),
+			"name":             llx.StringData(trigger.Name),
+			"triggerId":        llx.StringData(trigger.Id),
+			"description":      llx.StringData(trigger.Description),
+			"disabled":         llx.BoolData(trigger.Disabled),
+			"tags":             llx.ArrayData(tags, types.String),
+			"filename":         llx.StringData(trigger.GetFilename()),
+			"filter":           llx.StringData(trigger.Filter),
+			"substitutions":    llx.MapData(substitutions, types.String),
+			"createTime":       llx.TimeDataPtr(createTime),
+			"includeBuildLogs": llx.StringData(trigger.IncludeBuildLogs.String()),
+			"eventType":        llx.StringData(trigger.EventType.String()),
 		}
+		flattenCloudBuildTriggerDefinition(trigger).addTo(args)
 		if github != nil {
 			args["github"] = llx.ResourceData(github, "gcp.project.cloudBuildService.trigger.githubEventsConfig")
+		}
+		if bitbucketServer != nil {
+			args["bitbucketServer"] = llx.ResourceData(bitbucketServer, "gcp.project.cloudBuildService.trigger.bitbucketServerEventsConfig")
+		}
+		if developerConnect != nil {
+			args["developerConnect"] = llx.ResourceData(developerConnect, "gcp.project.cloudBuildService.trigger.developerConnectEventConfig")
 		}
 		if pubsubConfig != nil {
 			args["pubsubConfig"] = llx.ResourceData(pubsubConfig, "gcp.project.cloudBuildService.trigger.pubsubConfig")
@@ -250,6 +271,12 @@ func (g *mqlGcpProjectCloudBuildService) triggers() ([]any, error) {
 		t.cacheServiceAccount = trigger.ServiceAccount
 		if github == nil {
 			t.Github.State = plugin.StateIsNull | plugin.StateIsSet
+		}
+		if bitbucketServer == nil {
+			t.BitbucketServer.State = plugin.StateIsNull | plugin.StateIsSet
+		}
+		if developerConnect == nil {
+			t.DeveloperConnect.State = plugin.StateIsNull | plugin.StateIsSet
 		}
 		if pubsubConfig == nil {
 			t.PubsubConfig.State = plugin.StateIsNull | plugin.StateIsSet
@@ -281,6 +308,184 @@ func (g *mqlGcpProjectCloudBuildServiceTrigger) id() (string, error) {
 	return fmt.Sprintf("gcp.project/%s/cloudBuildService.trigger/%s", g.ProjectId.Data, g.TriggerId.Data), nil
 }
 
+// cloudBuildTriggerDefinition is what a trigger says about the build it
+// starts: the approval gate, the file filters, where the build configuration
+// comes from, and the structure of an inline build. Fields the trigger does
+// not set stay nil so they read as null.
+//
+// An inline build can carry credentials in step environment values, step
+// arguments, scripts and substitution values. None of those are kept here:
+// only step structure and the names of variables and substitutions.
+type cloudBuildTriggerDefinition struct {
+	approvalRequired          bool
+	includedFiles             []any
+	ignoredFiles              []any
+	buildDefinitionType       *string
+	gitFileSource             map[string]any
+	sourceToBuild             map[string]any
+	inlineBuildSteps          []any
+	inlineBuildSubstitutions  []any
+	inlineBuildUsesSecrets    *bool
+	usesDefaultServiceAccount *bool
+}
+
+func flattenCloudBuildTriggerDefinition(trigger *cloudbuildpb.BuildTrigger) cloudBuildTriggerDefinition {
+	d := cloudBuildTriggerDefinition{
+		// A trigger without an approval configuration starts builds without
+		// approval, so the absent message is a measured false.
+		approvalRequired: trigger.GetApprovalConfig().GetApprovalRequired(),
+		includedFiles:    convert.SliceAnyToInterface(trigger.GetIncludedFiles()),
+		ignoredFiles:     convert.SliceAnyToInterface(trigger.GetIgnoredFiles()),
+	}
+
+	var build *cloudbuildpb.Build
+	switch tmpl := trigger.GetBuildTemplate().(type) {
+	case *cloudbuildpb.BuildTrigger_Build:
+		d.buildDefinitionType = new("INLINE")
+		build = tmpl.Build
+	case *cloudbuildpb.BuildTrigger_Filename:
+		d.buildDefinitionType = new("FILENAME")
+	case *cloudbuildpb.BuildTrigger_GitFileSource:
+		d.buildDefinitionType = new("GIT_FILE_SOURCE")
+		d.gitFileSource = cloudBuildGitFileSourceDict(tmpl.GitFileSource)
+	case *cloudbuildpb.BuildTrigger_Autodetect:
+		d.buildDefinitionType = new("AUTODETECT")
+	}
+	d.sourceToBuild = cloudBuildGitRepoSourceDict(trigger.GetSourceToBuild())
+
+	if build != nil {
+		d.inlineBuildSteps = cloudBuildInlineSteps(build.GetSteps())
+		names := make([]string, 0, len(build.GetSubstitutions()))
+		for k := range build.GetSubstitutions() {
+			names = append(names, k)
+		}
+		sort.Strings(names)
+		d.inlineBuildSubstitutions = convert.SliceAnyToInterface(names)
+		d.inlineBuildUsesSecrets = new(cloudBuildUsesSecrets(build))
+	}
+
+	switch {
+	case trigger.GetServiceAccount() != "":
+		d.usesDefaultServiceAccount = new(false)
+	case build.GetServiceAccount() != "":
+		// The inline build names a service account while the trigger names
+		// none. Which of the two the build runs as is not stated by the
+		// trigger record, so this stays null instead of guessing.
+	default:
+		d.usesDefaultServiceAccount = new(true)
+	}
+	return d
+}
+
+func (d cloudBuildTriggerDefinition) addTo(args map[string]*llx.RawData) {
+	args["approvalRequired"] = llx.BoolData(d.approvalRequired)
+	args["includedFiles"] = llx.ArrayData(d.includedFiles, types.String)
+	args["ignoredFiles"] = llx.ArrayData(d.ignoredFiles, types.String)
+	args["buildDefinitionType"] = llx.StringDataPtr(d.buildDefinitionType)
+	args["usesDefaultServiceAccount"] = llx.BoolDataPtr(d.usesDefaultServiceAccount)
+	args["inlineBuildUsesSecrets"] = llx.BoolDataPtr(d.inlineBuildUsesSecrets)
+	args["gitFileSource"] = cloudBuildDictOrNull(d.gitFileSource)
+	args["sourceToBuild"] = cloudBuildDictOrNull(d.sourceToBuild)
+	args["inlineBuildSteps"] = cloudBuildArrayOrNull(d.inlineBuildSteps, types.Dict)
+	args["inlineBuildSubstitutionNames"] = cloudBuildArrayOrNull(d.inlineBuildSubstitutions, types.String)
+}
+
+func cloudBuildDictOrNull(m map[string]any) *llx.RawData {
+	if m == nil {
+		return &llx.RawData{Type: types.Dict}
+	}
+	return llx.DictData(m)
+}
+
+func cloudBuildArrayOrNull(a []any, typ types.Type) *llx.RawData {
+	if a == nil {
+		return &llx.RawData{Type: types.Array(typ)}
+	}
+	return llx.ArrayData(a, typ)
+}
+
+func cloudBuildGitFileSourceDict(src *cloudbuildpb.GitFileSource) map[string]any {
+	if src == nil {
+		return nil
+	}
+	m := map[string]any{"repoType": src.GetRepoType().String()}
+	setIfNotEmpty(m, "path", src.GetPath())
+	setIfNotEmpty(m, "uri", src.GetUri())
+	setIfNotEmpty(m, "revision", src.GetRevision())
+	setIfNotEmpty(m, "repository", src.GetRepository())
+	setIfNotEmpty(m, "githubEnterpriseConfig", src.GetGithubEnterpriseConfig())
+	setIfNotEmpty(m, "bitbucketServerConfig", src.GetBitbucketServerConfig())
+	return m
+}
+
+func cloudBuildGitRepoSourceDict(src *cloudbuildpb.GitRepoSource) map[string]any {
+	if src == nil {
+		return nil
+	}
+	m := map[string]any{"repoType": src.GetRepoType().String()}
+	setIfNotEmpty(m, "uri", src.GetUri())
+	setIfNotEmpty(m, "ref", src.GetRef())
+	setIfNotEmpty(m, "repository", src.GetRepository())
+	setIfNotEmpty(m, "githubEnterpriseConfig", src.GetGithubEnterpriseConfig())
+	setIfNotEmpty(m, "bitbucketServerConfig", src.GetBitbucketServerConfig())
+	return m
+}
+
+// cloudBuildInlineSteps describes the steps of an inline build without their
+// values: environment entries are reduced to the variable name, and the
+// arguments and the script are reported only as present or not.
+func cloudBuildInlineSteps(steps []*cloudbuildpb.BuildStep) []any {
+	res := make([]any, 0, len(steps))
+	for _, step := range steps {
+		if step == nil {
+			continue
+		}
+		m := map[string]any{
+			"name":         step.GetName(),
+			"envNames":     convert.SliceAnyToInterface(cloudBuildEnvNames(step.GetEnv())),
+			"secretEnv":    convert.SliceAnyToInterface(step.GetSecretEnv()),
+			"waitFor":      convert.SliceAnyToInterface(step.GetWaitFor()),
+			"hasArgs":      len(step.GetArgs()) > 0,
+			"hasScript":    step.GetScript() != "",
+			"allowFailure": step.GetAllowFailure(),
+		}
+		setIfNotEmpty(m, "id", step.GetId())
+		setIfNotEmpty(m, "entrypoint", step.GetEntrypoint())
+		setIfNotEmpty(m, "dir", step.GetDir())
+		res = append(res, m)
+	}
+	return res
+}
+
+// cloudBuildEnvNames returns the variable names of KEY=VALUE entries, never
+// the values.
+func cloudBuildEnvNames(env []string) []string {
+	names := make([]string, 0, len(env))
+	for _, entry := range env {
+		name, _, _ := strings.Cut(entry, "=")
+		names = append(names, name)
+	}
+	return names
+}
+
+// cloudBuildUsesSecrets reports whether an inline build is given secrets:
+// Secret Manager or inline KMS secrets, legacy KMS secrets, or a secret
+// environment variable on a step or on all steps.
+func cloudBuildUsesSecrets(build *cloudbuildpb.Build) bool {
+	if len(build.GetSecrets()) > 0 ||
+		len(build.GetAvailableSecrets().GetSecretManager()) > 0 ||
+		len(build.GetAvailableSecrets().GetInline()) > 0 ||
+		len(build.GetOptions().GetSecretEnv()) > 0 {
+		return true
+	}
+	for _, step := range build.GetSteps() {
+		if len(step.GetSecretEnv()) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
 type mqlGcpProjectCloudBuildServiceTriggerInternal struct {
 	cacheServiceAccount string
 }
@@ -306,7 +511,7 @@ func (g *mqlGcpProjectCloudBuildServiceTrigger) iamServiceAccount() (*mqlGcpProj
 	return res.(*mqlGcpProjectIamServiceServiceAccount), nil
 }
 
-func buildTriggerGithubConfig(runtime *plugin.Runtime, parentName string, cfg *cloudbuildpb.GitHubEventsConfig) (*mqlGcpProjectCloudBuildServiceTriggerGithubEventsConfig, error) {
+func buildTriggerGithubConfig(runtime *plugin.Runtime, parentName string, projectId string, cfg *cloudbuildpb.GitHubEventsConfig) (*mqlGcpProjectCloudBuildServiceTriggerGithubEventsConfig, error) {
 	if cfg == nil {
 		return nil, nil
 	}
@@ -331,7 +536,15 @@ func buildTriggerGithubConfig(runtime *plugin.Runtime, parentName string, cfg *c
 	if err != nil {
 		return nil, err
 	}
-	return res.(*mqlGcpProjectCloudBuildServiceTriggerGithubEventsConfig), nil
+	gc := res.(*mqlGcpProjectCloudBuildServiceTriggerGithubEventsConfig)
+	gc.cacheProjectId = projectId
+	gc.cacheEnterpriseConfigName = cfg.EnterpriseConfigResourceName
+	return gc, nil
+}
+
+type mqlGcpProjectCloudBuildServiceTriggerGithubEventsConfigInternal struct {
+	cacheProjectId            string
+	cacheEnterpriseConfigName string
 }
 
 func (g *mqlGcpProjectCloudBuildServiceTriggerGithubEventsConfig) id() (string, error) {
@@ -339,6 +552,109 @@ func (g *mqlGcpProjectCloudBuildServiceTriggerGithubEventsConfig) id() (string, 
 		return "", g.Id.Error
 	}
 	return g.Id.Data, nil
+}
+
+// cloudBuildEventFilter is the push or pull-request filter of a trigger
+// event source, flattened. Fields of the event kind that is not set stay nil
+// and read as null.
+type cloudBuildEventFilter struct {
+	pushBranch                *string
+	pushTag                   *string
+	pushInvertRegex           *bool
+	pullRequestBranch         *string
+	pullRequestCommentControl *string
+	pullRequestInvertRegex    *bool
+}
+
+// flattenCloudBuildEventFilter flattens the event oneof of a Bitbucket Server
+// or Developer Connect trigger. At most one of push and pullRequest is set.
+func flattenCloudBuildEventFilter(push *cloudbuildpb.PushFilter, pullRequest *cloudbuildpb.PullRequestFilter) cloudBuildEventFilter {
+	var f cloudBuildEventFilter
+	if push != nil {
+		invert := push.GetInvertRegex()
+		f.pushInvertRegex = &invert
+		switch ref := push.GetGitRef().(type) {
+		case *cloudbuildpb.PushFilter_Branch:
+			b := ref.Branch
+			f.pushBranch = &b
+		case *cloudbuildpb.PushFilter_Tag:
+			t := ref.Tag
+			f.pushTag = &t
+		}
+	}
+	if pullRequest != nil {
+		invert := pullRequest.GetInvertRegex()
+		f.pullRequestInvertRegex = &invert
+		cc := pullRequest.GetCommentControl().String()
+		f.pullRequestCommentControl = &cc
+		if ref, ok := pullRequest.GetGitRef().(*cloudbuildpb.PullRequestFilter_Branch); ok {
+			b := ref.Branch
+			f.pullRequestBranch = &b
+		}
+	}
+	return f
+}
+
+// addTo sets the filter fields on the arguments of a trigger event source.
+func (f cloudBuildEventFilter) addTo(args map[string]*llx.RawData) {
+	args["pushBranch"] = llx.StringDataPtr(f.pushBranch)
+	args["pushTag"] = llx.StringDataPtr(f.pushTag)
+	args["pushInvertRegex"] = llx.BoolDataPtr(f.pushInvertRegex)
+	args["pullRequestBranch"] = llx.StringDataPtr(f.pullRequestBranch)
+	args["pullRequestCommentControl"] = llx.StringDataPtr(f.pullRequestCommentControl)
+	args["pullRequestInvertRegex"] = llx.BoolDataPtr(f.pullRequestInvertRegex)
+}
+
+// bitbucketServerTriggerConfigName returns the host connection a Bitbucket
+// Server trigger names, falling back to the name of the connection the API
+// embeds in the response.
+func bitbucketServerTriggerConfigName(cfg *cloudbuildpb.BitbucketServerTriggerConfig) string {
+	if name := cfg.GetBitbucketServerConfigResource(); name != "" {
+		return name
+	}
+	return cfg.GetBitbucketServerConfig().GetName()
+}
+
+func buildTriggerBitbucketServerConfig(runtime *plugin.Runtime, parentName string, projectId string, cfg *cloudbuildpb.BitbucketServerTriggerConfig) (*mqlGcpProjectCloudBuildServiceTriggerBitbucketServerEventsConfig, error) {
+	if cfg == nil {
+		return nil, nil
+	}
+	args := map[string]*llx.RawData{
+		"__id":       llx.StringData(parentName + "/bitbucketServer"),
+		"projectKey": llx.StringData(cfg.GetProjectKey()),
+		"repoSlug":   llx.StringData(cfg.GetRepoSlug()),
+	}
+	flattenCloudBuildEventFilter(cfg.GetPush(), cfg.GetPullRequest()).addTo(args)
+	res, err := CreateResource(runtime, "gcp.project.cloudBuildService.trigger.bitbucketServerEventsConfig", args)
+	if err != nil {
+		return nil, err
+	}
+	bc := res.(*mqlGcpProjectCloudBuildServiceTriggerBitbucketServerEventsConfig)
+	bc.cacheProjectId = projectId
+	bc.cacheConfigName = bitbucketServerTriggerConfigName(cfg)
+	return bc, nil
+}
+
+type mqlGcpProjectCloudBuildServiceTriggerBitbucketServerEventsConfigInternal struct {
+	cacheProjectId  string
+	cacheConfigName string
+}
+
+func buildTriggerDeveloperConnectConfig(runtime *plugin.Runtime, parentName string, cfg *cloudbuildpb.DeveloperConnectEventConfig) (*mqlGcpProjectCloudBuildServiceTriggerDeveloperConnectEventConfig, error) {
+	if cfg == nil {
+		return nil, nil
+	}
+	args := map[string]*llx.RawData{
+		"__id":                  llx.StringData(parentName + "/developerConnect"),
+		"gitRepositoryLink":     llx.StringData(cfg.GetGitRepositoryLink()),
+		"gitRepositoryLinkType": llx.StringData(cfg.GetGitRepositoryLinkType().String()),
+	}
+	flattenCloudBuildEventFilter(cfg.GetPush(), cfg.GetPullRequest()).addTo(args)
+	res, err := CreateResource(runtime, "gcp.project.cloudBuildService.trigger.developerConnectEventConfig", args)
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlGcpProjectCloudBuildServiceTriggerDeveloperConnectEventConfig), nil
 }
 
 func buildTriggerPubsubConfig(runtime *plugin.Runtime, parentName string, projectId string, cfg *cloudbuildpb.PubsubConfig) (*mqlGcpProjectCloudBuildServiceTriggerPubsubConfig, error) {
@@ -594,11 +910,22 @@ func buildWorkerPoolWorkerConfig(runtime *plugin.Runtime, parentName string, cfg
 		"machineType":                llx.StringData(wc.MachineType),
 		"diskSizeGb":                 llx.IntData(wc.DiskSizeGb),
 		"enableNestedVirtualization": llx.BoolDataPtr(wc.EnableNestedVirtualization),
+		"rankedMachineSeries":        llx.ArrayData(machineSeriesNames(wc.RankedMachineSeries), types.String),
 	})
 	if err != nil {
 		return nil, err
 	}
 	return res.(*mqlGcpProjectCloudBuildServiceWorkerPoolWorkerConfig), nil
+}
+
+// machineSeriesNames returns the enum names of a ranked machine series list,
+// keeping its order.
+func machineSeriesNames(series []cloudbuildpb.MachineSeries) []any {
+	res := make([]any, 0, len(series))
+	for _, s := range series {
+		res = append(res, s.String())
+	}
+	return res
 }
 
 func (g *mqlGcpProjectCloudBuildServiceWorkerPoolWorkerConfig) id() (string, error) {
@@ -765,6 +1092,7 @@ func newCloudBuild(runtime *plugin.Runtime, projectId string, b *cloudbuildpb.Bu
 	mqlBuild.cacheProjectId = projectId
 	mqlBuild.cacheBuildTriggerId = b.BuildTriggerId
 	mqlBuild.cacheServiceAccount = b.ServiceAccount
+	mqlBuild.cacheResults = b.GetResults()
 	return mqlBuild, nil
 }
 
@@ -782,6 +1110,131 @@ type mqlGcpProjectCloudBuildServiceBuildInternal struct {
 	cacheProjectId      string
 	cacheBuildTriggerId string
 	cacheServiceAccount string
+	cacheResults        *cloudbuildpb.Results
+}
+
+func (g *mqlGcpProjectCloudBuildServiceBuild) pushedArtifacts() ([]any, error) {
+	id, err := g.id()
+	if err != nil {
+		return nil, err
+	}
+	artifacts := cloudBuildPushedArtifacts(g.cacheResults)
+	res := make([]any, 0, len(artifacts))
+	for i, a := range artifacts {
+		r, err := CreateResource(g.MqlRuntime, "gcp.project.cloudBuildService.build.artifact", map[string]*llx.RawData{
+			"__id":                    llx.StringData(fmt.Sprintf("%s/pushedArtifacts/%d", id, i)),
+			"kind":                    llx.StringData(a.kind),
+			"uri":                     llx.StringData(a.uri),
+			"digest":                  llx.StringDataPtr(a.digest),
+			"artifactRegistryPackage": llx.StringData(a.artifactRegistryPackage),
+			"ociMediaType":            llx.StringDataPtr(a.ociMediaType),
+		})
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, r)
+	}
+	return res, nil
+}
+
+// cloudBuildArtifact is one artifact a build pushed.
+type cloudBuildArtifact struct {
+	kind                    string
+	uri                     string
+	digest                  *string
+	artifactRegistryPackage string
+	ociMediaType            *string
+}
+
+// cloudBuildPushedArtifacts lists the artifacts in a build's results:
+// container images first, then generic, Python, Maven, Go module, and npm
+// artifacts, each in the order the API reports them. Nil entries are skipped.
+func cloudBuildPushedArtifacts(r *cloudbuildpb.Results) []cloudBuildArtifact {
+	res := []cloudBuildArtifact{}
+	if r == nil {
+		return res
+	}
+	for _, img := range r.GetImages() {
+		if img == nil {
+			continue
+		}
+		var digest *string
+		if d := img.GetDigest(); d != "" {
+			digest = &d
+		}
+		mediaType := img.GetOciMediaType().String()
+		res = append(res, cloudBuildArtifact{
+			kind:                    "CONTAINER_IMAGE",
+			uri:                     img.GetName(),
+			digest:                  digest,
+			artifactRegistryPackage: img.GetArtifactRegistryPackage(),
+			ociMediaType:            &mediaType,
+		})
+	}
+	for _, a := range r.GetGenericArtifacts() {
+		if a == nil {
+			continue
+		}
+		res = append(res, cloudBuildArtifact{
+			kind:                    "GENERIC",
+			uri:                     a.GetUri(),
+			digest:                  cloudBuildDigest(a.GetArtifactFingerprint()),
+			artifactRegistryPackage: a.GetArtifactRegistryPackage(),
+		})
+	}
+	appendUploaded := func(kind string, uri string, hashes *cloudbuildpb.FileHashes, pkg string) {
+		res = append(res, cloudBuildArtifact{
+			kind:                    kind,
+			uri:                     uri,
+			digest:                  cloudBuildDigest(hashes),
+			artifactRegistryPackage: pkg,
+		})
+	}
+	for _, a := range r.GetPythonPackages() {
+		if a != nil {
+			appendUploaded("PYTHON_PACKAGE", a.GetUri(), a.GetFileHashes(), a.GetArtifactRegistryPackage())
+		}
+	}
+	for _, a := range r.GetMavenArtifacts() {
+		if a != nil {
+			appendUploaded("MAVEN_ARTIFACT", a.GetUri(), a.GetFileHashes(), a.GetArtifactRegistryPackage())
+		}
+	}
+	for _, a := range r.GetGoModules() {
+		if a != nil {
+			appendUploaded("GO_MODULE", a.GetUri(), a.GetFileHashes(), a.GetArtifactRegistryPackage())
+		}
+	}
+	for _, a := range r.GetNpmPackages() {
+		if a != nil {
+			appendUploaded("NPM_PACKAGE", a.GetUri(), a.GetFileHashes(), a.GetArtifactRegistryPackage())
+		}
+	}
+	return res
+}
+
+// cloudBuildDigest formats the SHA-256 hash of an artifact as sha256:<hex>,
+// or its SHA-512 hash as sha512:<hex> when there is no SHA-256 one. Other
+// hash types (MD5, Go module h1, directory sums) do not identify the pushed
+// content the way a registry digest does and yield nil.
+func cloudBuildDigest(h *cloudbuildpb.FileHashes) *string {
+	var sha512 *string
+	for _, fh := range h.GetFileHash() {
+		if len(fh.GetValue()) == 0 {
+			continue
+		}
+		switch fh.GetType() {
+		case cloudbuildpb.Hash_SHA256:
+			d := "sha256:" + hex.EncodeToString(fh.GetValue())
+			return &d
+		case cloudbuildpb.Hash_SHA512:
+			if sha512 == nil {
+				d := "sha512:" + hex.EncodeToString(fh.GetValue())
+				sha512 = &d
+			}
+		}
+	}
+	return sha512
 }
 
 func (g *mqlGcpProjectCloudBuildServiceBuild) trigger() (*mqlGcpProjectCloudBuildServiceTrigger, error) {

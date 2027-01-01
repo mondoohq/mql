@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package api
@@ -6,6 +6,8 @@ package api
 import (
 	"context"
 	"fmt"
+	"net"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -39,7 +41,7 @@ type Connection struct {
 	config             *rest.Config
 	namespace          string
 	nsFilter           shared.NamespaceFilter
-	clientset          *kubernetes.Clientset
+	clientset          kubernetes.Interface
 	currentClusterName string
 	// kubeconfig is what the kubeconfig says about the cluster, nil in the
 	// cluster
@@ -88,42 +90,48 @@ func NewConnection(id uint32, asset *inventory.Asset, discoveryCache *resources.
 	// read the kubeconfig's cluster entry and credential plugin for the
 	// distribution detection before the helpers below replace the plugin
 	var kubeconfig *distro.Kubeconfig
+	kubelogin := false
+	if len(asset.Connections) > 0 {
+		kubelogin, _ = strconv.ParseBool(asset.Connections[0].Options[shared.OPTION_KUBELOGIN])
+	}
 	if !inCluster {
-		kubelogin, _ := strconv.ParseBool(asset.Connections[0].Options[shared.OPTION_KUBELOGIN])
 		kubeconfig = kubeconfigInfo(kubeConfig, contextName, config, kubelogin)
 	}
 
-	err = attemptKubeloginAuthFlow(asset, config)
-	if err != nil {
-		return nil, err
+	// Identify the cluster and credential before the helpers below replace a
+	// credential plugin with minted tokens, which differ on every mint.
+	proxyURL := ""
+	if !inCluster {
+		proxyURL = clusterProxyURL(kubeConfig, contextName)
 	}
+	cacheKey := resources.CredentialKey(config,
+		"kubelogin="+strconv.FormatBool(kubelogin), "proxy-url="+proxyURL)
 
-	err = attemptGKEAuthFlow(config)
-	if err != nil {
-		return nil, err
-	}
+	// Every asset of the scan connects on its own, but to the same cluster as the
+	// same identity. The first connection authenticates and builds the clients,
+	// the others share them, so a token is minted once per cluster instead of
+	// once per asset.
+	d, err := discoveryCache.Get(cacheKey, func() (*rest.Config, error) {
+		if err := attemptKubeloginAuthFlow(asset, config); err != nil {
+			return nil, err
+		}
+		if err := attemptGKEAuthFlow(config); err != nil {
+			return nil, err
+		}
+		if err := attemptEKSAuthFlow(config); err != nil {
+			return nil, err
+		}
 
-	err = attemptEKSAuthFlow(config)
-	if err != nil {
-		return nil, err
-	}
-
-	// enable-client side throttling
-	// avoids the cli warning: Waited for 1.000907542s due to client-side throttling, not priority and fairness
-	config.QPS = 1000
-	config.Burst = 1000
-
-	// initialize api
-	d, err := discoveryCache.Get(config)
+		// enable-client side throttling
+		// avoids the cli warning: Waited for 1.000907542s due to client-side throttling, not priority and fairness
+		config.QPS = 1000
+		config.Burst = 1000
+		return config, nil
+	})
 	if err != nil {
 		return nil, err
 	}
 	log.Debug().Msg("loaded kubeconfig successfully")
-
-	clientset, err := kubernetes.NewForConfig(config)
-	if err != nil {
-		return nil, errors.Wrap(err, "could not create kubernetes clientset")
-	}
 
 	currentClusterName := ""
 	selectedContext := kubeConfig.CurrentContext
@@ -134,13 +142,9 @@ func NewConnection(id uint32, asset *inventory.Asset, discoveryCache *resources.
 		currentClusterName = ctx.Cluster
 	} else {
 		// right now we use the name of the first node to identify the cluster
-		result, err := clientset.CoreV1().Nodes().List(context.Background(), metav1.ListOptions{})
+		currentClusterName, err = d.FirstNodeName(context.Background())
 		if err != nil {
 			return nil, err
-		}
-
-		if len(result.Items) > 0 {
-			currentClusterName = result.Items[0].GetName()
 		}
 	}
 
@@ -148,8 +152,8 @@ func NewConnection(id uint32, asset *inventory.Asset, discoveryCache *resources.
 		Connection:         plugin.NewConnection(id, asset),
 		asset:              asset,
 		d:                  d,
-		config:             config,
-		clientset:          clientset,
+		config:             d.Config,
+		clientset:          d.Clientset,
 		currentClusterName: currentClusterName,
 		kubeconfig:         kubeconfig,
 		inCluster:          inCluster,
@@ -200,21 +204,34 @@ func (c *Connection) InventoryConfig() *inventory.Config {
 	return c.asset.Connections[0]
 }
 
-func (c *Connection) ClusterName() (string, error) {
-	ctx := context.Background()
+// clusterProxyURL returns the proxy-url of the cluster that contextName, or the
+// current context without one, selects. It is "" when the kubeconfig sets none or
+// does not have the context or its cluster.
+func clusterProxyURL(kubeConfig *clientcmdapi.Config, contextName string) string {
+	if contextName == "" {
+		contextName = kubeConfig.CurrentContext
+	}
+	kubeContext := kubeConfig.Contexts[contextName]
+	if kubeContext == nil {
+		return ""
+	}
+	cluster := kubeConfig.Clusters[kubeContext.Cluster]
+	if cluster == nil {
+		return ""
+	}
+	return cluster.ProxyURL
+}
 
+func (c *Connection) ClusterName() (string, error) {
 	// right now we use the name of the first node to identify the cluster
-	result, err := c.clientset.CoreV1().Nodes().List(ctx, metav1.ListOptions{})
+	name, err := c.d.FirstNodeName(context.Background())
 	if err != nil {
 		return "", err
 	}
-
-	if len(result.Items) > 0 {
-		node := result.Items[0]
-		return node.GetName(), nil
+	if name == "" {
+		return "", fmt.Errorf("cannot determine cluster name")
 	}
-
-	return "", fmt.Errorf("cannot determine cluster name")
+	return name, nil
 }
 
 func (c *Connection) Name() string {
@@ -405,6 +422,20 @@ func (c *Connection) AllNamespacesResources(kind string) (*shared.ResourceResult
 	}, nil
 }
 
+// ListRefusal returns the classified error of the most recent cluster-wide list
+// of the kind when the API server refused it, and nil otherwise.
+func (c *Connection) ListRefusal(kind string) error {
+	resTypes, err := c.d.SupportedResourceTypes()
+	if err != nil {
+		return nil
+	}
+	resType, err := resTypes.Lookup(kind)
+	if err != nil {
+		return nil
+	}
+	return c.d.ListRefusal(*resType)
+}
+
 func (c *Connection) AdmissionReviews() ([]admissionv1.AdmissionReview, error) {
 	return []admissionv1.AdmissionReview{}, nil
 }
@@ -559,4 +590,41 @@ func (c *Connection) Namespaces() ([]v1.Namespace, error) {
 		list.Items[i].SetGroupVersionKind(v1.SchemeGroupVersion.WithKind("Namespace"))
 	}
 	return list.Items, err
+}
+
+// APIServerEndpoint returns the TLS endpoint of the API server.
+func (c *Connection) APIServerEndpoint() (shared.APIServerEndpoint, bool) {
+	return apiServerEndpoint(c.config.Host, c.config.ServerName)
+}
+
+// apiServerEndpoint reads the TLS endpoint from a rest.Config host, which is
+// a URL or a bare host[:port], and the configured TLS server name. A bare host
+// is https, as client-go treats it; https without a port is 443. A plain http
+// host has no TLS endpoint.
+func apiServerEndpoint(host, serverName string) (shared.APIServerEndpoint, bool) {
+	if !strings.Contains(host, "://") {
+		host = "https://" + host
+	}
+	u, err := url.Parse(host)
+	if err != nil || u.Scheme != "https" || u.Hostname() == "" {
+		return shared.APIServerEndpoint{}, false
+	}
+	port := int64(443)
+	if p := u.Port(); p != "" {
+		n, err := strconv.ParseUint(p, 10, 16)
+		if err != nil {
+			return shared.APIServerEndpoint{}, false
+		}
+		port = int64(n)
+	}
+	if serverName == "" && net.ParseIP(u.Hostname()) == nil {
+		serverName = u.Hostname()
+	}
+	return shared.APIServerEndpoint{Host: u.Hostname(), Port: port, ServerName: serverName}, true
+}
+
+// GetRaw reads a path of the API server that is not an API resource, the way
+// `kubectl get --raw` does.
+func (c *Connection) GetRaw(ctx context.Context, path string) ([]byte, error) {
+	return c.clientset.Discovery().RESTClient().Get().AbsPath(path).DoRaw(ctx)
 }

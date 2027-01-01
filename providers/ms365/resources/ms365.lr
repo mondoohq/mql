@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 import core
@@ -96,6 +96,98 @@ microsoft @root {
   // metadata is reported: the recovery key itself is never requested.
   // Requires the BitlockerKey.ReadBasic.All permission.
   bitlockerRecoveryKeys() []microsoft.bitlockerRecoveryKey
+  // Universal Print printers registered in the tenant
+  //
+  // Each entry reports whether the printer is shared, whether it accepts
+  // jobs, and whether the device supports releasing held jobs at the printer.
+  // Requires the Printer.Read.All permission and a Universal Print license.
+  printers() []microsoft.printer
+  // Universal Print printer shares
+  //
+  // Each entry reports who may print to the share and whether jobs sent to it
+  // are held until the user releases them at the printer. Requires the
+  // PrinterShare.Read.All permission and a Universal Print license.
+  printerShares() []microsoft.printerShare
+  // Universal Print pull print printers
+  //
+  // Virtual printers that hold print jobs until the user releases them at one
+  // of the member printers. Requires the Printer.Read.All permission and a
+  // Universal Print license.
+  pullPrintPrinters() []microsoft.pullPrintPrinter
+}
+
+// Universal Print printer
+//
+// A printer registered with Universal Print. isShared reports whether a share
+// publishes it to users, and isPullPrintEnabled with jobReleaseMethods report
+// whether the device itself can release held jobs, for example after a badge
+// tap.
+private microsoft.printer @defaults("displayName isShared") {
+  // Unique identifier of the printer
+  id string
+  // Display name of the printer
+  displayName string
+  // Manufacturer of the printer
+  manufacturer string
+  // Model of the printer
+  model string
+  // Whether a printer share publishes the printer
+  isShared bool
+  // Whether the printer accepts new print jobs
+  isAcceptingJobs bool
+  // Whether the printer is a physical device
+  hasPhysicalDevice bool
+  // When the printer was registered
+  registeredDateTime time
+  // When the printer last contacted Universal Print
+  lastSeenDateTime time
+  // Whether the device supports releasing held jobs at the printer
+  //
+  // Null when the printer does not report its release support.
+  isPullPrintEnabled bool
+  // Methods the device offers to release held jobs
+  //
+  // A combination of none, unknown, badge, biometrics, usernamePassword, and
+  // unknownFutureValue.
+  jobReleaseMethods []string
+}
+
+// Universal Print printer share
+//
+// A share that publishes a printer to users. allowAllUsers reports whether
+// every user in the tenant may print to it, and holdJobsForSecureRelease
+// reports whether jobs wait until the user releases them at the printer.
+private microsoft.printerShare @defaults("displayName holdJobsForSecureRelease") {
+  // Unique identifier of the share
+  id string
+  // Display name of the share
+  displayName string
+  // Whether every user in the tenant may print to the share
+  allowAllUsers bool
+  // Whether jobs sent to the share are held until released at the printer
+  holdJobsForSecureRelease bool
+  // When the share was created
+  createdDateTime time
+  // Printer the share publishes
+  printer() microsoft.printer
+}
+
+// Universal Print pull print printer
+//
+// A virtual printer that holds jobs until the user releases them at a member
+// printer. includeAllPrinters reports whether every printer in the tenant is a
+// member, and printers lists the members.
+private microsoft.pullPrintPrinter @defaults("displayName includeAllPrinters") {
+  // Unique identifier of the pull print printer
+  id string
+  // Display name of the pull print printer
+  displayName string
+  // Whether every printer in the tenant is a member
+  includeAllPrinters bool
+  // When the pull print printer was registered
+  registeredDateTime time
+  // Member printers at which held jobs can be released
+  printers() []microsoft.printer
 }
 
 // Microsoft Entra ID Access Review Definitions
@@ -879,6 +971,15 @@ microsoft.identityAndAccess {
   // lifecycle workflows needs a Microsoft Entra ID Governance license in the
   // tenant.
   lifecycleWorkflows() []microsoft.identityAndAccess.lifecycleWorkflow
+  // Lifecycle policies
+  //
+  // The Microsoft Entra ID Governance policies that keep guest users and
+  // agent identities compliant, for example by disabling and then deleting
+  // guests that stay inactive or lose their sponsors. Each entry reports the
+  // identities in scope, the rules evaluated, the enforcement action, and the
+  // notification schedule. Reading lifecycle policies needs a Microsoft Entra
+  // ID Governance license in the tenant.
+  lifecyclePolicies() []microsoft.identityAndAccess.lifecyclePolicy
   // Custom security attribute definitions
   //
   // The custom security attributes defined in the tenant, used to tag users,
@@ -886,6 +987,22 @@ microsoft.identityAndAccess {
   // Each entry reports its attribute set, data type, status, and whether it
   // only accepts predefined values.
   customSecurityAttributeDefinitions() []microsoft.identityAndAccess.customSecurityAttributeDefinition
+  // Certificate-based authentication PKI configurations
+  //
+  // The public key infrastructures that hold the root and intermediate
+  // certificate authorities Microsoft Entra trusts for certificate-based
+  // sign-in, for example with smart cards. Each entry lists its
+  // `certificateAuthorities` with their parsed certificates. Requires the
+  // PublicKeyInfrastructure.Read.All permission.
+  certificateBasedAuthPkis() []microsoft.identityAndAccess.certificateBasedAuthPki
+  // Certificate authorities in the classic certificate-based authentication store
+  //
+  // The root and intermediate certificate authorities Microsoft Entra trusts
+  // to issue user certificates for certificate-based sign-in, as configured
+  // in the tenant-wide certificate authority store outside of a PKI
+  // configuration. Each entry carries its parsed certificate and CRL
+  // locations. Requires the Organization.Read.All permission.
+  certificateAuthorities() []microsoft.identityAndAccess.certificateAuthority
   // Custom security attribute sets
   //
   // The attribute sets that group custom security attribute definitions and
@@ -980,11 +1097,105 @@ private microsoft.identityAndAccess.identityProvider @defaults("displayName type
   //
   // Base64 encoded. Carries a value for SAML or WS-Fed providers.
   signingCertificate string
+  // X.509 certificate that signs the federation server's tokens
+  //
+  // Parsed from signingCertificate, so its public key algorithm and size,
+  // signature algorithm, subject, issuer, and validity can be audited. Null
+  // when the provider carries no signing certificate.
+  certificate() network.certificate
   // Domains the federation applies to
   //
   // External domain names whose users sign in through this SAML or WS-Fed
   // provider. Empty for other types.
   domains []string
+}
+
+// Certificate-based authentication PKI configuration
+//
+// A public key infrastructure that groups the certificate authorities
+// Microsoft Entra trusts for certificate-based authentication. The `status`
+// field reports the state of the last upload of its authorities, and
+// `certificateAuthorities` lists them with their parsed certificates, for
+// example `certificateBasedAuthPkis { certificateAuthorities { certificate.signingAlgorithm } }`.
+private microsoft.identityAndAccess.certificateBasedAuthPki @defaults("displayName status") {
+  // Unique identifier of the PKI configuration
+  id string
+  // Display name of the PKI configuration
+  displayName string
+  // Status of the last certificate authority upload
+  status string
+  // Details of the last certificate authority upload status
+  statusDetails string
+  // When the PKI configuration was last modified
+  lastModifiedDateTime time
+  // Certificate authorities in the PKI configuration
+  certificateAuthorities []microsoft.identityAndAccess.certificateAuthorityDetail
+}
+
+// Certificate authority of a certificate-based authentication PKI configuration
+//
+// A root or intermediate certificate authority Microsoft Entra trusts for
+// certificate-based sign-in. The `certificate` field carries its parsed X.509
+// certificate, so the public key algorithm and size and the signature
+// algorithm the tenant's certificate trust rests on can be audited, and the
+// CRL fields show where revocation is checked.
+private microsoft.identityAndAccess.certificateAuthorityDetail @defaults("displayName certificateAuthorityType expirationDateTime") {
+  // Unique identifier of the certificate authority
+  id string
+  // Display name of the certificate authority
+  displayName string
+  // Kind of certificate authority
+  //
+  // One of root, intermediate, or unknownFutureValue.
+  certificateAuthorityType string
+  // Issuer of the certificate authority's certificate
+  issuer string
+  // Subject key identifier of the issuer
+  issuerSubjectKeyIdentifier string
+  // Thumbprint of the certificate authority's certificate
+  thumbprint string
+  // When the certificate authority's certificate expires
+  expirationDateTime time
+  // When the certificate authority was added
+  createdDateTime time
+  // Whether the issuer hint is sent to clients
+  //
+  // When true, the authority appears in the list of trusted issuers offered
+  // to users choosing a certificate at sign-in.
+  isIssuerHintEnabled bool
+  // URL of the certificate revocation list
+  certificateRevocationListUrl string
+  // URL of the delta certificate revocation list
+  deltaCertificateRevocationListUrl string
+  // X.509 certificate of the certificate authority
+  //
+  // Null when Microsoft Graph returns no certificate data.
+  certificate() network.certificate
+}
+
+// Certificate authority in the classic certificate-based authentication store
+//
+// A root or intermediate certificate authority Microsoft Entra trusts to
+// issue user certificates for certificate-based sign-in. The `certificate`
+// field carries its parsed X.509 certificate, so its public key algorithm
+// and size, signature algorithm, and validity can be audited.
+private microsoft.identityAndAccess.certificateAuthority @defaults("issuer isRootAuthority") {
+  // Whether the authority is a root certificate authority
+  //
+  // False for an intermediate certificate authority.
+  isRootAuthority bool
+  // Issuer of the certificate authority's certificate
+  issuer string
+  // Subject key identifier of the issuer
+  issuerSki string
+  // URL of the certificate revocation list
+  certificateRevocationListUrl string
+  // URL of the delta certificate revocation list
+  deltaCertificateRevocationListUrl string
+  // X.509 certificate of the certificate authority
+  //
+  // Null when Microsoft Graph returns no certificate data.
+  certificate() network.certificate
 }
 
 // Self-service sign-up user flow
@@ -1221,8 +1432,8 @@ private microsoft.identityAndAccess.externalOriginResourceConnector @defaults("d
   description string
   // External system the connector integrates with
   //
-  // One of sapIag (SAP Cloud Identity Access Governance) or
-  // unknownFutureValue.
+  // One of sapIag (SAP Cloud Identity Access Governance), sapAc (SAP Access
+  // Control), or unknownFutureValue.
   connectorType string
   // Identifier of the user or application that created the connector
   //
@@ -1249,43 +1460,51 @@ private microsoft.identityAndAccess.externalOriginResourceConnector @defaults("d
 // Where the connector reaches the external system and how it authenticates.
 // The kind field reports which connection shape Microsoft Graph returned,
 // which decides which of the remaining fields carry values. For the
-// tokenBasedSapIag shape the credential itself is never reported: only the
-// key vault and secret name that hold it, so an audit can check where the
-// secret lives without reading it.
+// tokenBasedSapIag and sapAc shapes the credential itself is never reported:
+// only the key vault and secret name that hold it, so an audit can check where
+// the secret lives without reading it.
 private microsoft.identityAndAccess.externalOriginResourceConnector.connection @defaults("kind url") {
   // Shape of the connection details
   //
-  // Either tokenBasedSapIag for an SAP Cloud Identity Access Governance
-  // connector, or unknown when Microsoft Graph reports a shape this provider
-  // does not model.
+  // One of tokenBasedSapIag for an SAP Cloud Identity Access Governance
+  // connector, sapAc for an SAP Access Control connector, or unknown when
+  // Microsoft Graph reports a shape this provider does not model.
   kind string
   // Endpoint the connector communicates with
   url string
   // Endpoint the connector requests an access token from
   //
-  // Carries a value for the tokenBasedSapIag shape.
+  // Carries a value for the tokenBasedSapIag and sapAc shapes.
   accessTokenUrl string
   // Client identifier the connector authenticates as
   //
-  // Carries a value for the tokenBasedSapIag shape.
+  // Carries a value for the tokenBasedSapIag and sapAc shapes.
   clientId string
   // Azure subscription holding the key vault
   //
-  // Carries a value for the tokenBasedSapIag shape.
+  // Carries a value for the tokenBasedSapIag and sapAc shapes.
   subscriptionId string
   // Azure resource group holding the key vault
   //
-  // Carries a value for the tokenBasedSapIag shape.
+  // Carries a value for the tokenBasedSapIag and sapAc shapes.
   resourceGroup string
   // Key vault holding the connector secret
   //
-  // Carries a value for the tokenBasedSapIag shape.
+  // Carries a value for the tokenBasedSapIag and sapAc shapes.
   keyVaultName string
   // Name of the key vault secret the connector authenticates with
   //
   // The name only. The secret value is never read or reported. Carries a
-  // value for the tokenBasedSapIag shape.
+  // value for the tokenBasedSapIag and sapAc shapes.
   secretName string
+  // SAP Access Control system the connector connects to
+  //
+  // Carries a value for the sapAc shape.
+  systemId string
+  // User identifier the connector connects to SAP Access Control as
+  //
+  // Carries a value for the sapAc shape.
+  userIdentifier string
 }
 
 // Terms of use agreement
@@ -1371,6 +1590,109 @@ private microsoft.identityAndAccess.lifecycleWorkflow @defaults("displayName cat
   lastModifiedBy() microsoft.user
   // Tasks the workflow runs, in execution order
   tasks() []microsoft.identityAndAccess.lifecycleWorkflow.task
+}
+
+// Lifecycle policy
+//
+// A Microsoft Entra ID Governance policy that evaluates guest users or agent
+// identities against compliance rules, such as inactivity, sponsor presence,
+// invitation redemption, or periodic attestation, and acts on identities that
+// stay non-compliant past gracePeriodInDays. kind reports which identities the
+// policy governs, scope selects them, rules lists the checks, and
+// enforcementAction reports what happens to a non-compliant identity.
+private microsoft.identityAndAccess.lifecyclePolicy @defaults("displayName kind isEnabled") {
+  // Unique identifier of the policy
+  id string
+  // Display name of the policy
+  displayName string
+  // Description of the policy
+  description string
+  // Identities the policy governs
+  //
+  // One of guest, agentIdentity, or unknown when Microsoft Graph reports a
+  // policy type this provider does not model.
+  kind string
+  // Whether the policy is enabled and evaluated
+  isEnabled bool
+  // Days after an identity becomes non-compliant before the enforcement action applies
+  gracePeriodInDays int
+  // Origin of the policy
+  //
+  // One of systemDefault, userCreated, or unknownFutureValue.
+  policySource string
+  // Version number of the policy, incremented on each update
+  versionNumber int
+  // When the policy was created
+  createdDateTime time
+  // When the policy was last modified
+  lastModifiedDateTime time
+  // Subjects the policy applies to
+  //
+  // A dict whose `@odata.type` names the subject set, for example
+  // `#microsoft.graph.identityGovernance.allExcludingGroupsSubjectSet` with
+  // `excludedGroups`, `#microsoft.graph.identityGovernance.allExcludingSpecificObjectsSubjectSet`
+  // with `excludedObjects`, or
+  // `#microsoft.graph.identityGovernance.selectedObjectsSubjectSet` with
+  // `inScopeObjects`.
+  scope dict
+  // Action taken on a non-compliant identity after the grace period
+  //
+  // One of disableOnly, deleteOnly, disableThenDelete, or unknown when
+  // Microsoft Graph reports an action this provider does not model.
+  enforcementAction string
+  // Days between disabling and deleting a non-compliant identity
+  //
+  // Set for the disableThenDelete enforcement action, null otherwise.
+  deletionGracePeriodInDays int
+  // Days after non-compliance at which notifications are sent
+  notificationOffsetsInDays []int
+  // Email addresses notified when no targeted recipient has a valid address
+  notificationFallbackRecipients []string
+  // Position of the policy in the evaluation order for its subject type
+  //
+  // 1 is the highest priority. Null when no priority configuration lists the
+  // policy.
+  priority() int
+  // Number of subjects currently in scope for the policy
+  subjectsInScopeCount() int
+  // State of the latest scope processing
+  //
+  // A dict with keys `currentStatus` (one of notStarted, evaluating,
+  // processing, idle, or unknownFutureValue), `currentStartedDateTime`,
+  // `lastSuccessfulProcessingDateTime`, and `latestAttempt`.
+  scopeProcessing() dict
+  // Compliance rules the policy evaluates, all of which must pass
+  rules() []microsoft.identityAndAccess.lifecyclePolicy.rule
+}
+
+// Compliance rule of a lifecycle policy
+//
+// One check a lifecycle policy evaluates. ruleType names the check, and the
+// threshold field matching it carries its setting: lastActivityThresholdInDays
+// for inactivity, minimumSponsorCount for sponsorPresence,
+// invitationRedemptionThresholdInDays for invitationRedemption, and
+// attestationIntervalInDays for periodicAttestation.
+private microsoft.identityAndAccess.lifecyclePolicy.rule @defaults("ruleType isEnabled") {
+  // Unique identifier of the rule
+  id string
+  // Check the rule performs
+  //
+  // One of inactivity, sponsorPresence, invitationRedemption,
+  // periodicAttestation, accessPackageAssignmentRequired, or unknown when
+  // Microsoft Graph reports a rule this provider does not model.
+  ruleType string
+  // Whether the rule is evaluated
+  isEnabled bool
+  // Days after a violation is detected before the identity counts as non-compliant
+  gracePeriodInDays int
+  // Days an identity may stay inactive before it violates the rule
+  lastActivityThresholdInDays int
+  // Minimum number of sponsors an identity must have
+  minimumSponsorCount int
+  // Days a guest has to redeem the invitation
+  invitationRedemptionThresholdInDays int
+  // Days within which an identity must be attested
+  attestationIntervalInDays int
 }
 
 // Task run by a lifecycle workflow
@@ -1984,6 +2306,10 @@ private microsoft.conditionalAccess.policy.conditions @defaults("id applications
   userRiskLevels []string
   // Users, groups, and roles included in and excluded from the policy. Either users or clientApplications is required.
   users microsoft.conditionalAccess.policy.conditions.users
+  // Device filter the policy applies to or excludes
+  //
+  // Null when the policy sets no device filter.
+  devices microsoft.conditionalAccess.policy.conditions.devices
   // Insider risk levels included in the policy. The possible values are: minor, moderate, elevated, unknownFutureValue.
   insiderRiskLevels string
 }
@@ -2106,6 +2432,49 @@ private microsoft.conditionalAccess.policy.conditions.users @defaults("includeUs
   includeRolesRefs() []microsoft.rolemanagement.roledefinition
   // Roles excluded from scope of policy
   excludeRolesRefs() []microsoft.rolemanagement.roledefinition
+  // Guest and external users in scope of policy
+  //
+  // Null when the policy includes no guest or external user types.
+  includeGuestsOrExternalUsers microsoft.conditionalAccess.policy.conditions.guestsOrExternalUsers
+  // Guest and external users excluded from scope of policy
+  //
+  // Null when the policy excludes no guest or external user types.
+  excludeGuestsOrExternalUsers microsoft.conditionalAccess.policy.conditions.guestsOrExternalUsers
+}
+
+// Guest and external user types included in or excluded from a Conditional Access policy
+//
+// The guestOrExternalUserTypes list holds the user types in scope, for example
+// internalGuest, b2bCollaborationGuest, b2bCollaborationMember, b2bDirectConnectUser,
+// otherExternalUser, or serviceProvider. externalTenantsMembershipKind says whether
+// the condition covers all external tenants or only the ones in externalTenantIds.
+private microsoft.conditionalAccess.policy.conditions.guestsOrExternalUsers @defaults("guestOrExternalUserTypes externalTenantsMembershipKind") {
+  // Guest or external user types in scope
+  //
+  // Possible values are: none, internalGuest, b2bCollaborationGuest, b2bCollaborationMember, b2bDirectConnectUser, otherExternalUser, serviceProvider, unknownFutureValue.
+  guestOrExternalUserTypes []string
+  // Which external tenants the condition covers
+  //
+  // Possible values are: all, enumerated, unknownFutureValue. Null when the policy names no external tenants.
+  externalTenantsMembershipKind string
+  // IDs of the external tenants the condition covers
+  //
+  // Set when externalTenantsMembershipKind is enumerated, empty otherwise.
+  externalTenantIds []string
+}
+
+// Device filter of a Conditional Access policy
+//
+// The deviceFilterRule is a rule expression over device properties, for example
+// `device.trustType -eq "ServerAD"`. deviceFilterMode says whether devices matching
+// the rule are included in or excluded from the policy.
+private microsoft.conditionalAccess.policy.conditions.devices @defaults("deviceFilterMode deviceFilterRule") {
+  // Whether matching devices are included in or excluded from the policy
+  //
+  // Possible values are: include, exclude.
+  deviceFilterMode string
+  // Rule expression that selects the devices
+  deviceFilterRule string
 }
 
 // Locations included in and excluded from a Conditional Access policy
@@ -2272,6 +2641,12 @@ private microsoft.user @defaults("id displayName userPrincipalName") {
   licenseDetails() []microsoft.user.licenseDetail
   // Authentication requirements information
   authenticationRequirements() microsoft.user.authenticationRequirements
+  // Identity lifecycle compliance of the user
+  //
+  // How the user stands against the lifecycle policy that governs it, for
+  // example a guest that has gone inactive or lost its sponsors. Null when no
+  // lifecycle policy evaluates the user.
+  identityLifecycle() microsoft.user.identityLifecycle
   // The employee type (e.g., Employee, Contractor, etc.)
   employeeType string
   // The date and time when the user was hired
@@ -2333,6 +2708,25 @@ private microsoft.user @defaults("id displayName userPrincipalName") {
   // them now. Requires the RoleEligibilitySchedule.Read.Directory
   // permission and Microsoft Entra ID P2.
   directoryRoleEligibilities() []microsoft.identityAndAccess.roleEligibilityScheduleInstance
+  // Agent identity that signs in as this user
+  //
+  // Set only for an agent user, the user account an AI agent works through
+  // when it needs a mailbox, group memberships, or other access that requires
+  // a user. Null for every other user, and when the agent identity no longer
+  // exists. Requires the User.Read.All and Application.Read.All permissions.
+  agentIdentity() microsoft.serviceprincipal
+  // Users responsible for this user's access
+  //
+  // Sponsors answer for the access of a guest or an agent user and keep its
+  // information up to date. Groups that sponsor the user are in
+  // sponsorGroups. Costs one request per user, shared with sponsorGroups.
+  // Requires the User.Read.All permission.
+  sponsors() []microsoft.user
+  // Groups responsible for this user's access
+  //
+  // The groups among the user's sponsors. Requires the User.Read.All
+  // permission, and GroupMember.Read.All to read the groups.
+  sponsorGroups() []microsoft.group
 }
 
 // Microsoft user authentication method states
@@ -2548,6 +2942,29 @@ private microsoft.auditLogs.provisioningEvent @defaults("activityDateTime provis
   targetIdentity dict
 }
 
+// Identity lifecycle compliance of a user
+//
+// The user's standing against its governing lifecycle policy: complianceState,
+// when the user was last attested, the policy that governs it, and the
+// compliance issues that make it non-compliant.
+private microsoft.user.identityLifecycle @defaults("complianceState") {
+  // Compliance state of the user
+  //
+  // One of compliant, warning, warningNotify, nonCompliant, or
+  // unknownFutureValue.
+  complianceState string
+  // When the user was last attested
+  lastAttestationDateTime time
+  // Highest-priority lifecycle policy that governs the user
+  governingPolicy() microsoft.identityAndAccess.lifecyclePolicy
+  // Compliance issues that make the user non-compliant
+  //
+  // Each entry is a dict with keys `issueCode`, `ruleType`, `description`,
+  // `governingPolicyReferenceId`, and `attestationBlockReasons` (set for
+  // attestation issues, null otherwise).
+  complianceIssues []dict
+}
+
 // Microsoft Entra authentication methods
 private microsoft.user.authenticationMethods {
     // Count of authentication methods
@@ -2555,40 +2972,40 @@ private microsoft.user.authenticationMethods {
     // Phone numbers registered to the user
     //
     // Each entry is a dict with keys `id`, `type` (mobile, alternateMobile, or
-    // office), `phoneNumber`, and `ssmSignInState` (whether SMS sign-in is
-    // enabled for the number).
+    // office), `phoneNumber`, `ssmSignInState` (whether SMS sign-in is
+    // enabled for the number), and `lastUsedDateTime`.
     phoneMethods() []dict
     // Email addresses registered for self-service password reset (SSPR)
     //
-    // Each entry is a dict with keys `id` and `emailAddress`.
+    // Each entry is a dict with keys `id`, `emailAddress`, and `lastUsedDateTime`.
     emailMethods() []dict
     // FIDO2 security keys registered to the user
     //
     // Each entry is a dict with keys `id`, `name`, `attestationLevel`, `model`,
-    // and `attestationCertificates`.
+    // `attestationCertificates`, and `lastUsedDateTime`.
     fido2Methods() []dict
     // Software OATH tokens registered to the user
     //
-    // Each entry is a dict with key `id`.
+    // Each entry is a dict with keys `id` and `lastUsedDateTime`.
     softwareMethods() []dict
     // Microsoft Authenticator app registrations for the user
     //
-    // Each entry is a dict with keys `id`, `name`, `phoneAppVersion`, and
-    // `deviceTag`.
+    // Each entry is a dict with keys `id`, `name`, `phoneAppVersion`,
+    // `deviceTag`, and `lastUsedDateTime`.
     microsoftAuthenticator() []dict
     // Password authentication methods for the user
     //
-    // Each entry is a dict with key `id`.
+    // Each entry is a dict with keys `id` and `lastUsedDateTime`.
     passwordMethods() []dict
     // Temporary Access Pass methods registered to the user
     //
-    // Each entry is a dict with keys `id`, `isUsable`, `isUsableOnce`, and
-    // `lifetimeInMinutes`.
+    // Each entry is a dict with keys `id`, `isUsable`, `isUsableOnce`,
+    // `lifetimeInMinutes`, and `lastUsedDateTime`.
     temporaryAccessPassMethods() []dict
     // Windows Hello for Business methods registered to the user
     //
-    // Each entry is a dict with keys `id`, `name`, `deviceId`, and
-    // `keyStrength`.
+    // Each entry is a dict with keys `id`, `name`, `deviceId`, `keyStrength`,
+    // and `lastUsedDateTime`.
     windowsHelloMethods() []dict
     // Retrieves the registration and capability status for a user's authentication methods
     registrationDetails() microsoft.user.authenticationMethods.userRegistrationDetails
@@ -2974,8 +3391,17 @@ private microsoft.domain @defaults("id") {
   // Whether the domain is verified
   isVerified bool
   // Domain password notification window (days)
+  //
+  // How many days before a password expires its user is told. Null when
+  // Microsoft reports no value for the domain, in which case Microsoft
+  // documents a default of 14 days.
   passwordNotificationWindowInDays int
   // Domain password validity period (days)
+  //
+  // How long a password is valid before it must be changed. A value of
+  // 2147483647 means that passwords never expire. Null when Microsoft reports
+  // no value for the domain, in which case Microsoft documents a default of 90
+  // days.
   passwordValidityPeriodInDays int
   // Services the domain is configured to support
   //
@@ -3054,6 +3480,16 @@ private microsoft.domain.federationConfiguration @defaults("displayName federate
   // signingCertificate at the next rotation. Empty when no successor is
   // staged.
   nextSigningCertificate string
+  // Current token-signing X.509 certificate of the federated provider
+  //
+  // Parsed from signingCertificate, so its public key algorithm and size,
+  // signature algorithm, subject, issuer, and validity can be audited. Null
+  // when no signing certificate is configured.
+  certificate() network.certificate
+  // Next token-signing X.509 certificate of the federated provider
+  //
+  // Parsed from nextSigningCertificate. Null when no successor is staged.
+  nextCertificate() network.certificate
   // Outcome of the last automatic signing-certificate rotation
   //
   // One of success, unknownError, internalServerError,
@@ -3247,7 +3683,14 @@ microsoft.application @defaults("id name hasExpiredCredentials") {
   // Service management reference
   serviceManagementReference string
   // Token encryption key ID
-  tokenEncryptionKeyId string
+  //
+  // Deprecated in favor of tokenEncryptionKey.
+  tokenEncryptionKeyId @maturity("deprecated") @replaced_by("microsoft.application.tokenEncryptionKey") string
+  // Certificate credential Microsoft Entra encrypts tokens for this application with
+  //
+  // The entry of `certificates` whose keyId matches the application's token
+  // encryption key ID. Null when token encryption is not configured.
+  tokenEncryptionKey() microsoft.keyCredential
   // SAML metadata URL
   samlMetadataUrl string
   // Default redirect URI
@@ -3297,6 +3740,29 @@ microsoft.application @defaults("id name hasExpiredCredentials") {
   // is `Scope` for a delegated permission or `Role` for an application
   // permission.
   requiredResourceAccess []dict
+  // Whether the application's extended access to Azure AD Graph is blocked
+  //
+  // Null when the application leaves this token issuance behavior unset, so
+  // the service default applies.
+  azureAdGraphAccessBlocked() bool
+  // Whether the email claim is removed from tokens when its domain is unverified
+  //
+  // Null when the application leaves this token issuance behavior unset, so
+  // the service default applies.
+  unverifiedEmailClaimRemoved() bool
+  // Whether client applications need a service principal in the resource tenant
+  //
+  // When true, a multitenant resource application issues access tokens only
+  // to clients that have a service principal in its tenant. Null when the
+  // application leaves this token issuance behavior unset, so the service
+  // default applies.
+  clientServicePrincipalRequired() bool
+  // Whether Cross-Origin-Opener-Policy headers are enforced on sign-in responses
+  //
+  // Applies to browser-based authentication responses for the application.
+  // Null when the application leaves this behavior unset, so the service
+  // default applies.
+  crossOriginOpenerPolicyEnforced() bool
 }
 
 // Microsoft Entra ID app roles are custom roles to assign permissions to users or apps
@@ -3474,6 +3940,44 @@ microsoft.serviceprincipal @defaults("name") {
   homepageUrl string
   // Service principal terms of service URL
   termsOfServiceUrl string
+  // Whether the service principal is the identity of an AI agent
+  //
+  // True for a Microsoft Entra agent identity, the account an AI agent signs
+  // in with. False for an application, for a managed identity, and for the
+  // blueprint principal that agent identities are created from.
+  isAgentIdentity bool
+  // When the agent identity was created
+  //
+  // Null for a service principal that is not an agent identity.
+  agentIdentityCreatedAt() time
+  // Blueprint principal the agent identity was created from
+  //
+  // The service principal of the agent identity blueprint, which holds the
+  // configuration and credentials its agent identities share. Null for a
+  // service principal that is not an agent identity, and when the tenant has
+  // no service principal for the blueprint.
+  agentIdentityBlueprint() microsoft.serviceprincipal
+  // Lifecycle policy compliance state of the agent identity
+  //
+  // One of compliant, warning, warningNotify, nonCompliant, or
+  // unknownFutureValue. Null for a service principal that is not an agent
+  // identity or agent identity blueprint principal.
+  lifecyclePolicyComplianceState() string
+  // Reason for the lifecycle policy compliance state of the agent identity
+  //
+  // Null for a service principal that is not an agent identity or agent
+  // identity blueprint principal.
+  lifecyclePolicyComplianceStateReason() string
+  // When the lifecycle policy compliance state of the agent identity last changed
+  //
+  // Null for a service principal that is not an agent identity or agent
+  // identity blueprint principal.
+  lifecyclePolicyComplianceStateLastModifiedDateTime() time
+  // When the lifecycle policy disables the non-compliant agent identity
+  //
+  // Null for a compliant agent identity and for a service principal that is
+  // not an agent identity or agent identity blueprint principal.
+  lifecyclePolicyNonComplianceDisablementDateTime() time
   // Service principal reply URLs
   replyUrls []string
   // Whether users or other apps must be assigned to this service principal before using it
@@ -3507,6 +4011,21 @@ microsoft.serviceprincipal @defaults("name") {
   signInAudience string
   // Preferred single sign-on mode
   preferredSingleSignOnMode string
+  // Thumbprint of the certificate that signs SAML tokens issued for the application
+  //
+  // Names the token signing certificate Microsoft Entra ID uses when it issues
+  // SAML tokens for this enterprise application. Empty when the application
+  // has no SAML signing certificate selected.
+  preferredTokenSigningKeyThumbprint string
+  // Certificate credential that signs SAML tokens issued for the application
+  //
+  // The entry of `keyCredentials` that holds the public certificate with the
+  // thumbprint in preferredTokenSigningKeyThumbprint, so its public key
+  // algorithm and size, signing algorithm, and validity can be audited
+  // through its `certificate` field, for example
+  // `tokenSigningKey.certificate.publicKeyBits`. Null when no SAML signing
+  // certificate is selected or no key credential carries that thumbprint.
+  tokenSigningKey() microsoft.keyCredential
   // Notification email addresses
   notificationEmailAddresses []string
   // App role assignment required
@@ -4943,8 +5462,8 @@ private microsoft.graph.accessReviewReviewerScope @defaults("query queryType") {
 // users may register and use for sign-in and self-service password reset.
 // The `authenticationMethodConfigurations` list holds the raw per-method
 // configurations, while `fido2`, `microsoftAuthenticator`,
-// `temporaryAccessPass`, `email`, and `voice` expose the individual method
-// policies with their settings and user targeting.
+// `temporaryAccessPass`, `email`, `voice`, and `password` expose the
+// individual method policies with their settings and user targeting.
 private microsoft.authenticationMethodsPolicy @defaults("displayName") {
   // Policy ID
   id string
@@ -4970,6 +5489,8 @@ private microsoft.authenticationMethodsPolicy @defaults("displayName") {
   email() microsoft.authenticationMethodsPolicy.email
   // Voice call authentication method configuration
   voice() microsoft.authenticationMethodsPolicy.voice
+  // Password authentication method configuration
+  password() microsoft.authenticationMethodsPolicy.password
   // Registration campaign that nudges users to set up a stronger method
   registrationCampaign() microsoft.authenticationMethodsPolicy.registrationCampaign
 }
@@ -5169,6 +5690,29 @@ private microsoft.authenticationMethodsPolicy.voice @defaults("state") {
   excludeTargets []dict
   // Whether office phones may be used for voice call authentication
   isOfficePhoneAllowed bool
+}
+
+// Password authentication method configuration
+//
+// Tenant policy for password authentication. Reports whether the method is
+// `state` enabled and whether users registered only for passwordless methods
+// can still change their password in My Sign-ins
+// (`allowPasswordChangeAfterSecureSignIn`). The `excludeTargets` field shows
+// which users the method does not apply to. Null when the tenant's policy has
+// no password configuration.
+private microsoft.authenticationMethodsPolicy.password @defaults("state allowPasswordChangeAfterSecureSignIn") {
+  // Whether password authentication is enabled (enabled, disabled)
+  state string
+  // Users and groups excluded from the method
+  //
+  // Each entry has an `id` (the user or group object ID) and a `targetType`
+  // of `user` or `group`.
+  excludeTargets []dict
+  // Whether passwordless-only users may change their password in My Sign-ins
+  //
+  // Applies to the whole tenant; `excludeTargets` does not scope it. Supported
+  // in workforce tenants only.
+  allowPasswordChangeAfterSecureSignIn bool
 }
 
 // Authentication methods registration campaign
@@ -6044,6 +6588,10 @@ private microsoft.devicemanagement.configurationPolicy @defaults("name platforms
   templateDisplayName string
   // Template family when the policy was created from a template (for example endpointSecurityAntivirus, baseline)
   templateFamily string
+  // Publisher of the template the policy was created from
+  //
+  // Null when the policy was not created from a template.
+  templatePublisher() string
   // Date and time the policy was created
   createdDateTime time
   // Date and time the policy was last modified
@@ -7043,6 +7591,16 @@ ms365.exchangeonline {
   // The rules that turn the Standard and Strict preset security policies on
   // and decide who they cover.
   protectionPolicyRules() []ms365.exchangeonline.protectionPolicyRule
+  // Safe Links rules
+  //
+  // The rules that turn custom Safe Links policies on and decide who they
+  // cover. A custom policy without an enabled rule protects no one.
+  safeLinksRules() []ms365.exchangeonline.safeLinksRule
+  // Safe Attachments rules
+  //
+  // The rules that turn custom Safe Attachments policies on and decide who
+  // they cover. A custom policy without an enabled rule protects no one.
+  safeAttachmentRules() []ms365.exchangeonline.safeAttachmentRule
 }
 
 // Exchange Online preset security policy rule
@@ -7236,6 +7794,11 @@ private ms365.exchangeonline.reportSubmissionPolicy {
   reportChatMessageEnabled bool
   // Whether to report chat messages to a customized address
   reportChatMessageToCustomizedAddressEnabled bool
+  // Addresses to report Teams chat messages
+  //
+  // The reporting mailboxes that receive Teams messages users report, used
+  // when reportChatMessageToCustomizedAddressEnabled is true.
+  reportChatMessageAddresses []string
   // Whether to send reports to Microsoft
   enableReportToMicrosoft bool
   // Whether to show a message before submission
@@ -7542,6 +8105,12 @@ private ms365.teams.clientConfig {
   allowResourceAccountSendMessage bool
   // Whether scoped people search and access is allowed
   allowScopedPeopleSearchandAccess bool
+  // Domains allowed to send email into channels
+  //
+  // The domains from the RestrictedSenderList setting ("Accept channel email
+  // from these SMTP domains" in the Teams admin center). An empty list means
+  // email from any domain is accepted when allowEmailIntoChannel is true.
+  allowedChannelEmailSenderDomains []string
 }
 
 // Microsoft 365 Teams tenant federation configuration
@@ -7740,7 +8309,7 @@ private ms365.teams.channel @defaults("displayName membershipType") {
   displayName string
   // Channel description
   description string
-  // Channel membership type (standard, private, shared, unknownFutureValue)
+  // Channel membership type (standard, private, shared, unTyped, unknownFutureValue)
   membershipType string
   // Email address for sending messages to the channel
   email string
@@ -7894,6 +8463,49 @@ private ms365.exchangeonline.safeLinksPolicyEntry @defaults("name enableSafeLink
   deliverMessageAfterScan bool
   // Whether URL rewriting is disabled
   disableUrlRewrite bool
+  // Rule that turns the policy on and decides who it covers
+  //
+  // Null when no Safe Links rule applies the policy, which is the case for
+  // the built-in and preset policies (see protectionPolicyRules) and for a
+  // custom policy that protects no one.
+  rule() ms365.exchangeonline.safeLinksRule
+}
+
+// Exchange Online Safe Links rule
+//
+// Rule returned by Get-SafeLinksRule, selected by `name`, that turns on one custom
+// Safe Links policy and decides who it covers. `safeLinksPolicy` is the policy the
+// rule applies, `state` reports whether the rule is enabled, `priority`
+// orders the rules, and the recipient conditions (`sentTo`, `sentToMemberOf`,
+// `recipientDomainIs`) and exceptions (`exceptIfSentTo`,
+// `exceptIfSentToMemberOf`, `exceptIfRecipientDomainIs`) report its scope.
+private ms365.exchangeonline.safeLinksRule @defaults("name state priority") {
+  // Rule identity
+  identity string
+  // Rule name
+  name string
+  // Whether the rule is enabled (Enabled, Disabled)
+  state string
+  // Rule priority, where a lower number is evaluated first
+  priority int
+  // Safe Links policy the rule applies
+  safeLinksPolicy() ms365.exchangeonline.safeLinksPolicyEntry
+  // Recipients the rule applies to
+  sentTo []string
+  // Groups whose members the rule applies to
+  sentToMemberOf []string
+  // Recipient domains the rule applies to
+  recipientDomainIs []string
+  // Recipients excluded from the rule
+  exceptIfSentTo []string
+  // Groups whose members are excluded from the rule
+  exceptIfSentToMemberOf []string
+  // Recipient domains excluded from the rule
+  exceptIfRecipientDomainIs []string
+  // Free-form administrator comment on the rule
+  comment string
+  // When the rule was last changed
+  whenChanged time
 }
 
 // Exchange Online Safe Attachments policy
@@ -7918,6 +8530,49 @@ private ms365.exchangeonline.safeAttachmentPolicyEntry @defaults("name enable ac
   redirectAddress string
   // Quarantine policy applied to detected attachments
   quarantineTag string
+  // Rule that turns the policy on and decides who it covers
+  //
+  // Null when no Safe Attachments rule applies the policy, which is the case
+  // for the built-in and preset policies (see protectionPolicyRules) and for
+  // a custom policy that protects no one.
+  rule() ms365.exchangeonline.safeAttachmentRule
+}
+
+// Exchange Online Safe Attachments rule
+//
+// Rule returned by Get-SafeAttachmentRule, selected by `name`, that turns on one custom
+// Safe Attachments policy and decides who it covers. `safeAttachmentPolicy` is the policy the
+// rule applies, `state` reports whether the rule is enabled, `priority`
+// orders the rules, and the recipient conditions (`sentTo`, `sentToMemberOf`,
+// `recipientDomainIs`) and exceptions (`exceptIfSentTo`,
+// `exceptIfSentToMemberOf`, `exceptIfRecipientDomainIs`) report its scope.
+private ms365.exchangeonline.safeAttachmentRule @defaults("name state priority") {
+  // Rule identity
+  identity string
+  // Rule name
+  name string
+  // Whether the rule is enabled (Enabled, Disabled)
+  state string
+  // Rule priority, where a lower number is evaluated first
+  priority int
+  // Safe Attachments policy the rule applies
+  safeAttachmentPolicy() ms365.exchangeonline.safeAttachmentPolicyEntry
+  // Recipients the rule applies to
+  sentTo []string
+  // Groups whose members the rule applies to
+  sentToMemberOf []string
+  // Recipient domains the rule applies to
+  recipientDomainIs []string
+  // Recipients excluded from the rule
+  exceptIfSentTo []string
+  // Groups whose members are excluded from the rule
+  exceptIfSentToMemberOf []string
+  // Recipient domains excluded from the rule
+  exceptIfRecipientDomainIs []string
+  // Free-form administrator comment on the rule
+  comment string
+  // When the rule was last changed
+  whenChanged time
 }
 
 // Exchange Online malware filter policy
@@ -8036,6 +8691,36 @@ private ms365.exchangeonline.dkimSigningConfigEntry @defaults("domain enabled st
   enabled bool
   // The configuration status
   status string
+  // Size in bits of the selector1 signing key
+  selector1KeySize int
+  // Size in bits of the selector2 signing key
+  selector2KeySize int
+  // DNS name the domain's selector1 CNAME record must point to
+  selector1Cname string
+  // DNS name the domain's selector2 CNAME record must point to
+  selector2Cname string
+  // Signing algorithm
+  //
+  // For example RsaSHA256.
+  algorithm string
+  // Body canonicalization
+  //
+  // Either Relaxed or Simple.
+  bodyCanonicalization string
+  // Header canonicalization
+  //
+  // Either Relaxed or Simple.
+  headerCanonicalization string
+  // When the current signing keys were created
+  keyCreationTime time
+  // When the signing selector rotates next
+  rotateOnDate time
+  // Selector used for signing before rotateOnDate
+  selectorBeforeRotateOnDate string
+  // Selector used for signing after rotateOnDate
+  selectorAfterRotateOnDate string
+  // When Exchange Online last checked the domain's DKIM DNS records
+  lastChecked time
 }
 
 // Exchange Online authentication policy

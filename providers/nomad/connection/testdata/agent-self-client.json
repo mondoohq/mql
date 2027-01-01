@@ -1,0 +1,17 @@
+{
+  "config": {
+    "Region": "global",
+    "Datacenter": "dc2",
+    "NodeName": "client-7",
+    "EnableDebug": true,
+    "ACL": {"Enabled": false},
+    "Server": {"Enabled": false},
+    "Client": {"Enabled": true},
+    "Audit": {"Enabled": true},
+    "Version": {"Version": "1.10.5", "VersionPrerelease": "dev", "VersionMetadata": "ent"}
+  },
+  "member": {},
+  "stats": {
+    "client": {"node_id": "f7476465-4d6e-c0de-26d0-e383c49be941", "known_servers": "10.0.0.11:4647"}
+  }
+}

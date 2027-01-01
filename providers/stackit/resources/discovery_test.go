@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -36,5 +36,15 @@ func TestMapToStringString(t *testing.T) {
 	want := map[string]string{"a": "x", "b": "y"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %#v, want %#v", got, want)
+	}
+}
+
+func TestDnsZoneAssetName(t *testing.T) {
+	// Synthetic: the zone list returns both a DNS name and an optional display name.
+	if got := dnsZoneAssetName("prod zone", "example.com"); got != "example.com" {
+		t.Fatalf("got %q, want the DNS name", got)
+	}
+	if got := dnsZoneAssetName("prod zone", ""); got != "prod zone" {
+		t.Fatalf("got %q, want the display name when the DNS name is empty", got)
 	}
 }

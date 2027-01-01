@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package config
@@ -15,7 +15,7 @@ import (
 var Config = plugin.Provider{
 	Name:    "gcp",
 	ID:      "go.mondoo.com/mql/providers/gcp",
-	Version: "14.16.0",
+	Version: "14.25.0",
 	Requires: []plugin.ProviderDep{
 		// Queries read `asset`, which core owns (ADR 042).
 		{ID: "go.mondoo.com/mql/providers/core", Name: "core", MinVersion: "13.0.0"},
@@ -89,9 +89,20 @@ Example for Google Container Registry:
 				resources.DiscoverSpannerInstances,
 				resources.DiscoverFirestoreDatabases,
 				resources.DiscoverBigtableInstances,
+				resources.DiscoverMemorystoreInstances,
+				resources.DiscoverArtifactRegistryRepos,
+				resources.DiscoverMemcacheInstances,
+				resources.DiscoverVertexAIJobs,
 				resources.DiscoverVertexAIEndpoints,
 				resources.DiscoverVertexAIPipelineJobs,
 				resources.DiscoverVertexAINotebookRuntimeTemplates,
+				resources.DiscoverVertexAINotebookRuntimes,
+				resources.DiscoverVertexAIReasoningEngines,
+				resources.DiscoverVertexAIIndexEndpoints,
+				resources.DiscoverWorkbenchInstances,
+				resources.DiscoverDiscoveryEngineDataStores,
+				resources.DiscoverDiscoveryEngineEngines,
+				resources.DiscoverDiscoveryEngineDataConnectors,
 				resources.DiscoverModelArmorTemplates,
 				resources.DiscoverDatastreamProfiles,
 			},

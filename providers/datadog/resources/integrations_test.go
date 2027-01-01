@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -151,5 +151,83 @@ func TestDatabricksDataflows(t *testing.T) {
 	}
 	if v := args["authType"].Value; v != nil {
 		t.Fatalf("expected authType null without authentication, got %v", v)
+	}
+}
+
+func TestOciTenancyArgs(t *testing.T) {
+	// Synthetic: a tenancy with metrics and logs configured, field names from
+	// the SDK's TenancyConfigData; no target showed this.
+	tc := decodeAs[datadogV2.TenancyConfigData](t, `{
+		"id": "ocid1.tenancy.oc1..aaaa", "type": "oci_tenancy",
+		"attributes": {
+			"tenancy_name": "acme", "home_region": "us-ashburn-1", "user_ocid": "ocid1.user.oc1..bbbb",
+			"metrics_config": {"enabled": true, "excluded_services": ["oci_waf"]},
+			"logs_config": {"enabled": false, "enabled_services": []},
+			"regions_config": {"enabled": ["us-ashburn-1"], "disabled": ["eu-frankfurt-1"]},
+			"service_quota_collection_enabled": true,
+			"defined_tags": ["datadog.managed"],
+			"dd_iac_version": "1.2.3"
+		}
+	}`)
+	args := ociTenancyArgs(tc)
+	for field, want := range map[string]any{
+		"tenancyName":                   "acme",
+		"homeRegion":                    "us-ashburn-1",
+		"userOcid":                      "ocid1.user.oc1..bbbb",
+		"metricsEnabled":                true,
+		"logsEnabled":                   false,
+		"serviceQuotaCollectionEnabled": true,
+		"ddIacVersion":                  "1.2.3",
+	} {
+		if got := args[field].Value; got != want {
+			t.Errorf("expected %s %v, got %v", field, want, got)
+		}
+	}
+	if got := args["metricsExcludedServices"].Value.([]any); len(got) != 1 || got[0] != "oci_waf" {
+		t.Fatalf("unexpected metricsExcludedServices %v", got)
+	}
+	if got := args["disabledRegions"].Value.([]any); len(got) != 1 || got[0] != "eu-frankfurt-1" {
+		t.Fatalf("unexpected disabledRegions %v", got)
+	}
+	// Collections the tenancy does not report must read null, not false.
+	for _, field := range []string{"eventsCollectionEnabled", "resourceCollectionEnabled", "costCollectionEnabled"} {
+		if v := args[field].Value; v != nil {
+			t.Errorf("expected %s to be null, got %v", field, v)
+		}
+	}
+}
+
+func TestOciTenancyArgsWithoutRegionsConfig(t *testing.T) {
+	// Synthetic: no regions config, so neither region list is known.
+	args := ociTenancyArgs(decodeAs[datadogV2.TenancyConfigData](t, `{"id":"ocid1.tenancy.oc1..cccc","type":"oci_tenancy","attributes":{}}`))
+	for _, field := range []string{"enabledRegions", "disabledRegions", "metricsEnabled", "logsEnabled"} {
+		if v := args[field].Value; v != nil {
+			t.Errorf("expected %s to be null, got %v", field, v)
+		}
+	}
+}
+
+func TestGcpProjectFilters(t *testing.T) {
+	// Synthetic: both filter types configured, field names from the SDK's
+	// GCPSTSServiceAccountAttributes; no target showed this.
+	attrs := decodeAs[datadogV2.GCPSTSServiceAccountAttributes](t, `{
+		"project_filter_configs": [
+			{"type": "project_id", "filters": ["prod-*", "!prod-sandbox"]},
+			{"type": "project_label", "filters": ["env:prod*"]}
+		]
+	}`)
+	ids, labels := gcpProjectFilters(attrs.ProjectFilterConfigs)
+	if len(ids) != 2 || ids[0] != "prod-*" || ids[1] != "!prod-sandbox" {
+		t.Fatalf("unexpected project ID filters %v", ids)
+	}
+	if len(labels) != 1 || labels[0] != "env:prod*" {
+		t.Fatalf("unexpected project label filters %v", labels)
+	}
+
+	// Synthetic: no filters reads as empty lists, so every accessible project
+	// passes.
+	ids, labels = gcpProjectFilters(nil)
+	if ids == nil || labels == nil || len(ids) != 0 || len(labels) != 0 {
+		t.Fatalf("expected empty filter lists, got %v and %v", ids, labels)
 	}
 }

@@ -1,9 +1,12 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
 
 import (
+	"context"
+	"fmt"
+	"net/http"
 	"strconv"
 	"strings"
 	"sync"
@@ -12,8 +15,10 @@ import (
 
 	"github.com/DataDog/datadog-api-client-go/v2/api/datadogV1"
 	"github.com/DataDog/datadog-api-client-go/v2/api/datadogV2"
+	"github.com/google/uuid"
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/datadog/connection"
 	"go.mondoo.com/mql/types"
 )
@@ -33,36 +38,30 @@ func (r *mqlDatadog) sensitiveDataScannerGroups() ([]any, error) {
 		return nil, err
 	}
 
-	// Groups are in the Included array as SensitiveDataScannerGroup items
-	var all []any
+	// Groups and their rules are both in the Included array.
+	var groups []datadogV2.SensitiveDataScannerGroupIncludedItem
+	var rules []sdsRule
 	for _, item := range resp.GetIncluded() {
-		group := item.SensitiveDataScannerGroupIncludedItem
-		if group == nil {
-			continue
+		if item.SensitiveDataScannerGroupIncludedItem != nil {
+			groups = append(groups, *item.SensitiveDataScannerGroupIncludedItem)
 		}
-		attrs := group.GetAttributes()
-
-		productList := make([]any, 0)
-		for _, p := range attrs.GetProductList() {
-			productList = append(productList, string(p))
+		if item.SensitiveDataScannerRuleIncludedItem != nil {
+			rules = append(rules, sdsRuleFromIncluded(*item.SensitiveDataScannerRuleIncludedItem))
 		}
+	}
+	groupRuleIds := make(map[string][]string, len(groups))
+	for _, g := range groups {
+		groupRuleIds[g.GetId()] = sdsClassicGroupRuleIds(g)
+	}
+	byGroup := sdsRulesByGroup(groupRuleIds, rules)
 
-		filterQuery := ""
-		if f, ok := attrs.GetFilterOk(); ok && f != nil {
-			filterQuery = f.GetQuery()
-		}
-
-		res, err := CreateResource(r.MqlRuntime, "datadog.sensitiveDataScannerGroup", map[string]*llx.RawData{
-			"id":          llx.StringData(group.GetId()),
-			"name":        llx.StringData(attrs.GetName()),
-			"description": llx.StringData(attrs.GetDescription()),
-			"isEnabled":   llx.BoolData(attrs.GetIsEnabled()),
-			"productList": llx.ArrayData(productList, types.String),
-			"filter":      llx.StringData(filterQuery),
-		})
+	var all []any
+	for _, group := range groups {
+		res, err := CreateResource(r.MqlRuntime, "datadog.sensitiveDataScannerGroup", sdsClassicGroupArgs(group))
 		if err != nil {
 			return nil, err
 		}
+		res.(*mqlDatadogSensitiveDataScannerGroup).cacheRules = byGroup[group.GetId()]
 		all = append(all, res)
 	}
 	return all, nil
@@ -236,25 +235,7 @@ func (r *mqlDatadog) logsArchives() ([]any, error) {
 			rehydrationTags = append(rehydrationTags, t)
 		}
 
-		destType := ""
-		dest := map[string]any{}
-		if d := attrs.GetDestination(); d.LogsArchiveDestinationS3 != nil {
-			destType = "s3"
-			s3 := d.LogsArchiveDestinationS3
-			dest["bucket"] = s3.GetBucket()
-			dest["path"] = s3.GetPath()
-		} else if d.LogsArchiveDestinationGCS != nil {
-			destType = "gcs"
-			gcs := d.LogsArchiveDestinationGCS
-			dest["bucket"] = gcs.GetBucket()
-			dest["path"] = gcs.GetPath()
-		} else if d.LogsArchiveDestinationAzure != nil {
-			destType = "azure"
-			az := d.LogsArchiveDestinationAzure
-			dest["container"] = az.GetContainer()
-			dest["storageAccount"] = az.GetStorageAccount()
-			dest["path"] = az.GetPath()
-		}
+		destType, dest := logsArchiveDestination(attrs.GetDestination())
 
 		res, err := CreateResource(r.MqlRuntime, "datadog.logsArchive", map[string]*llx.RawData{
 			"id":                         llx.StringData(a.GetId()),
@@ -273,6 +254,40 @@ func (r *mqlDatadog) logsArchives() ([]any, error) {
 		all = append(all, res)
 	}
 	return all, nil
+}
+
+// logsArchiveDestination reads the destination type and its settings. An
+// S3 destination carries its server-side encryption override under
+// `encryption`, with `type` (NO_OVERRIDE, SSE_S3, SSE_KMS) and, for SSE_KMS,
+// the KMS `key` ARN.
+func logsArchiveDestination(v datadogV2.LogsArchiveDestination) (string, map[string]any) {
+	dest := map[string]any{}
+	switch {
+	case v.LogsArchiveDestinationS3 != nil:
+		s3 := v.LogsArchiveDestinationS3
+		dest["bucket"] = s3.GetBucket()
+		dest["path"] = s3.GetPath()
+		if enc, ok := s3.GetEncryptionOk(); ok && enc != nil {
+			e := map[string]any{"type": string(enc.GetType())}
+			if key, ok := enc.GetKeyOk(); ok {
+				e["key"] = *key
+			}
+			dest["encryption"] = e
+		}
+		return "s3", dest
+	case v.LogsArchiveDestinationGCS != nil:
+		gcs := v.LogsArchiveDestinationGCS
+		dest["bucket"] = gcs.GetBucket()
+		dest["path"] = gcs.GetPath()
+		return "gcs", dest
+	case v.LogsArchiveDestinationAzure != nil:
+		az := v.LogsArchiveDestinationAzure
+		dest["container"] = az.GetContainer()
+		dest["storageAccount"] = az.GetStorageAccount()
+		dest["path"] = az.GetPath()
+		return "azure", dest
+	}
+	return "", dest
 }
 
 func (r *mqlDatadogLogsArchive) id() (string, error) {
@@ -296,29 +311,212 @@ func (r *mqlDatadog) rumApplications() ([]any, error) {
 
 	var all []any
 	for _, app := range resp.GetData() {
-		attrs := app.GetAttributes()
-		res, err := CreateResource(r.MqlRuntime, "datadog.rumApplication", map[string]*llx.RawData{
-			"id":   llx.StringData(app.GetId()),
-			"name": llx.StringData(attrs.GetName()),
-			"type": llx.StringData(attrs.GetType()),
-			// clientToken is not available on the list API response (only the create response)
-			"clientToken": llx.StringData(""),
-			// created_at and updated_at are Unix millisecond timestamps.
-			"createdAt": llx.TimeDataPtr(epochMillisToTimePtr(attrs.GetCreatedAt())),
-			"updatedAt": llx.TimeDataPtr(epochMillisToTimePtr(attrs.GetUpdatedAt())),
-			"orgId":     llx.StringData(strconv.FormatInt(int64(attrs.GetOrgId()), 10)),
-			"isActive":  llx.BoolData(attrs.GetIsActive()),
-		})
+		res, err := CreateResource(r.MqlRuntime, "datadog.rumApplication", rumApplicationArgs(app))
 		if err != nil {
 			return nil, err
 		}
+		res.(*mqlDatadogRumApplication).cacheDisabledByHandle = app.Attributes.GetDisabledByHandle()
 		all = append(all, res)
 	}
 	return all, nil
 }
 
+type mqlDatadogRumApplicationInternal struct {
+	cacheDisabledByHandle string
+
+	geoIPFetched atomic.Bool
+	geoIPLock    sync.Mutex
+	geoIP        *datadogV2.RUMGeoIPProcessingAttributes
+}
+
+// rumGeoIPProcessingFetcher is the part of RUMApi the GeoIP lookup needs.
+type rumGeoIPProcessingFetcher interface {
+	GetRUMGeoIPProcessing(ctx context.Context, appId uuid.UUID) (datadogV2.RUMGeoIPProcessingResponse, *http.Response, error)
+}
+
+// fetchRUMGeoIPProcessing reads the GeoIP processing settings of one
+// application. An application with no settings reads nil, which leaves both
+// fields null.
+func fetchRUMGeoIPProcessing(ctx context.Context, api rumGeoIPProcessingFetcher, appId string) (*datadogV2.RUMGeoIPProcessingAttributes, error) {
+	id, err := uuid.Parse(appId)
+	if err != nil {
+		return nil, fmt.Errorf("datadog> RUM application id %q is not a UUID: %w", appId, err)
+	}
+	resp, httpResp, err := api.GetRUMGeoIPProcessing(ctx, id)
+	if err != nil {
+		switch {
+		case isForbidden(httpResp):
+			return nil, llx.Forbidden(err)
+		case isNotFound(httpResp):
+			return nil, nil
+		}
+		return nil, err
+	}
+	data, ok := resp.GetDataOk()
+	if !ok || data == nil {
+		return nil, nil
+	}
+	attrs, ok := data.GetAttributesOk()
+	if !ok || attrs == nil {
+		return nil, nil
+	}
+	return attrs, nil
+}
+
+func (r *mqlDatadogRumApplication) fetchGeoIP() (*datadogV2.RUMGeoIPProcessingAttributes, error) {
+	if r.geoIPFetched.Load() {
+		return r.geoIP, nil
+	}
+	r.geoIPLock.Lock()
+	defer r.geoIPLock.Unlock()
+	if r.geoIPFetched.Load() {
+		return r.geoIP, nil
+	}
+	conn := r.MqlRuntime.Connection.(*connection.DatadogConnection)
+	attrs, err := fetchRUMGeoIPProcessing(conn.AuthCtx(), datadogV2.NewRUMApi(conn.ApiClient()), r.Id.Data)
+	if err != nil {
+		return nil, err
+	}
+	r.geoIP = attrs
+	r.geoIPFetched.Store(true)
+	return attrs, nil
+}
+
+func (r *mqlDatadogRumApplication) ipRemovalEnabled() (bool, error) {
+	attrs, err := r.fetchGeoIP()
+	if err != nil {
+		return false, err
+	}
+	if attrs == nil {
+		r.IpRemovalEnabled.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	return attrs.RemoveIp, nil
+}
+
+func (r *mqlDatadogRumApplication) geoRemovalEnabled() (bool, error) {
+	attrs, err := r.fetchGeoIP()
+	if err != nil {
+		return false, err
+	}
+	if attrs == nil {
+		r.GeoRemovalEnabled.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	return attrs.RemoveGeo, nil
+}
+
+func rumApplicationArgs(app datadogV2.RUMApplicationList) map[string]*llx.RawData {
+	attrs := app.GetAttributes()
+	var disabledAt *time.Time
+	if attrs.DisabledAt != nil {
+		disabledAt = epochMillisToTimePtr(*attrs.DisabledAt)
+	}
+	return map[string]*llx.RawData{
+		"id":   llx.StringData(app.GetId().String()),
+		"name": llx.StringData(attrs.GetName()),
+		"type": llx.StringData(attrs.GetType()),
+		// clientToken is not available on the list API response (only the create response)
+		"clientToken": llx.StringData(""),
+		// created_at, updated_at and disabled_at are Unix millisecond timestamps.
+		"createdAt":                           llx.TimeDataPtr(epochMillisToTimePtr(attrs.GetCreatedAt())),
+		"updatedAt":                           llx.TimeDataPtr(epochMillisToTimePtr(attrs.GetUpdatedAt())),
+		"orgId":                               llx.StringData(strconv.FormatInt(int64(attrs.GetOrgId()), 10)),
+		"isActive":                            llx.BoolData(attrs.GetIsActive()),
+		"disabledAt":                          llx.TimeDataPtr(disabledAt),
+		"tags":                                llx.ArrayData(toAnyStrings(attrs.Tags), types.String),
+		"externalFeeds":                       llx.ArrayData(toAnyStrings(attrs.ExternalFeeds), types.String),
+		"remoteConfigId":                      llx.StringDataPtr(attrs.RemoteConfigId),
+		"shortName":                           llx.StringDataPtr(attrs.ShortName),
+		"apiKeyId":                            llx.IntDataPtr(attrs.ApiKeyId),
+		"apmFlatSamplingReplayEnabled":        llx.BoolDataPtr(attrs.ApmRumFlatSamplingReplayEnabled),
+		"apmFlatSamplingReplaySampleRate":     llx.FloatDataPtr(attrs.ApmRumFlatSamplingReplaySampleRate),
+		"productAnalyticsReplaySampleRate":    llx.IntDataPtr(attrs.ProductAnalyticsReplaySampleRate),
+		"errorTrackingExclusionFilterEnabled": llx.BoolDataPtr(attrs.ErrorTrackingExclusionFilterEnabled),
+	}
+}
+
+func (r *mqlDatadogRumApplication) disabledBy() (*mqlDatadogUser, error) {
+	return resolveUserRef(r.MqlRuntime, r.cacheDisabledByHandle, &r.DisabledBy)
+}
+
 func (r *mqlDatadogRumApplication) id() (string, error) {
 	return "datadog.rumApplication/" + r.Id.Data, nil
+}
+
+// --- RUM archive configurations ---
+
+const rumArchiveConfigPageSize = int64(100)
+
+// rumArchiveConfigLister is the part of RUMManagedArchivesApi the walk needs.
+type rumArchiveConfigLister interface {
+	ListRUMArchiveConfigs(ctx context.Context, o ...datadogV2.ListRUMArchiveConfigsOptionalParameters) (datadogV2.RUMArchiveConfigListResponse, *http.Response, error)
+}
+
+func listRUMArchiveConfigs(ctx context.Context, api rumArchiveConfigLister) ([]datadogV2.RUMArchiveConfig, *http.Response, error) {
+	return walkPagedList("RUM archive configs", rumArchiveConfigPageSize,
+		func(c datadogV2.RUMArchiveConfig) string { return c.Id.String() },
+		func(page int64) ([]datadogV2.RUMArchiveConfig, int64, *http.Response, error) {
+			resp, httpResp, err := api.ListRUMArchiveConfigs(ctx,
+				*datadogV2.NewListRUMArchiveConfigsOptionalParameters().
+					WithPageNumber(int32(page)).
+					WithPageSize(int32(rumArchiveConfigPageSize)))
+			if err != nil {
+				return nil, 0, httpResp, err
+			}
+			return resp.Data, resp.Meta.Page.TotalFilteredCount, httpResp, nil
+		})
+}
+
+func rumArchiveConfigArgs(c datadogV2.RUMArchiveConfig) map[string]*llx.RawData {
+	return map[string]*llx.RawData{
+		"id":            llx.StringData(c.Id.String()),
+		"enabled":       llx.BoolData(c.Attributes.Enabled),
+		"retentionDays": llx.IntDataPtr(c.Attributes.RetentionDays),
+		"updatedAt":     llx.TimeDataPtr(c.Attributes.UpdatedAt),
+	}
+}
+
+func (r *mqlDatadog) rumArchiveConfigs() ([]any, error) {
+	conn := r.MqlRuntime.Connection.(*connection.DatadogConnection)
+	api := datadogV2.NewRUMManagedArchivesApi(conn.ApiClient())
+
+	items, httpResp, err := listRUMArchiveConfigs(conn.AuthCtx(), api)
+	if err != nil {
+		// This is the one endpoint the provider calls whose API spec lists only
+		// the key pair, not an access token. A refusal in token mode says so,
+		// instead of reading as a missing scope.
+		if conn.UsesAccessToken() && isRefused(httpResp) {
+			return nil, llx.Forbidden(fmt.Errorf("the RUM archive configuration API does not list access tokens among its authentication methods, use an API key and application key to read it: %w", err))
+		}
+		if isForbidden(httpResp) {
+			return nil, llx.Forbidden(err)
+		}
+		return nil, err
+	}
+
+	all := make([]any, 0, len(items))
+	for _, c := range items {
+		res, err := CreateResource(r.MqlRuntime, "datadog.rumArchiveConfig", rumArchiveConfigArgs(c))
+		if err != nil {
+			return nil, err
+		}
+		res.(*mqlDatadogRumArchiveConfig).cacheUpdatedBy = c.Attributes.GetUpdatedBy()
+		all = append(all, res)
+	}
+	return all, nil
+}
+
+type mqlDatadogRumArchiveConfigInternal struct {
+	cacheUpdatedBy string
+}
+
+func (r *mqlDatadogRumArchiveConfig) id() (string, error) {
+	return "datadog.rumArchiveConfig/" + r.Id.Data, nil
+}
+
+func (r *mqlDatadogRumArchiveConfig) updatedBy() (*mqlDatadogUser, error) {
+	return resolveUserRef(r.MqlRuntime, r.cacheUpdatedBy, &r.UpdatedBy)
 }
 
 // --- Synthetics Global Variables ---

@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package provider
@@ -24,6 +24,7 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/upstream"
 	"go.mondoo.com/mql/providers-sdk/v1/vault"
 	"go.mondoo.com/mql/providers/os/connection/container"
+	"go.mondoo.com/mql/providers/os/connection/container/image"
 	"go.mondoo.com/mql/providers/os/connection/device"
 	"go.mondoo.com/mql/providers/os/connection/docker"
 	"go.mondoo.com/mql/providers/os/connection/fs"
@@ -40,6 +41,7 @@ import (
 	"go.mondoo.com/mql/providers/os/resources"
 	"go.mondoo.com/mql/providers/os/resources/discovery/docker_engine"
 	"go.mondoo.com/mql/providers/os/resources/discovery/mcp_servers"
+	"go.mondoo.com/mql/providers/os/resources/discovery/websites"
 	"go.mondoo.com/mql/utils/stringx"
 )
 
@@ -176,6 +178,26 @@ func parseDiscover(flags map[string]*llx.Primitive) *inventory.Discovery {
 	return discovery
 }
 
+// escapeUserinfoBackslash percent-encodes backslashes in the user part of a
+// connection target. A Windows down-level logon name (DOMAIN\user@host) is a
+// valid user for WinRM and SSH, but url.Parse rejects a raw backslash in the
+// userinfo. url.User.Username() decodes the escape back to DOMAIN\user.
+func escapeUserinfoBackslash(target string) string {
+	scheme, rest, ok := strings.Cut(target, "://")
+	if !ok {
+		return target
+	}
+	authority := rest
+	if i := strings.IndexAny(rest, "/?#"); i >= 0 {
+		authority = rest[:i]
+	}
+	at := strings.LastIndex(authority, "@")
+	if at < 0 {
+		return target
+	}
+	return scheme + "://" + strings.ReplaceAll(authority[:at], `\`, "%5C") + rest[at:]
+}
+
 func (s *Service) ParseCLI(req *plugin.ParseCLIReq) (*plugin.ParseCLIRes, error) {
 	flags := req.Flags
 	if flags == nil {
@@ -253,7 +275,7 @@ func (s *Service) ParseCLI(req *plugin.ParseCLIReq) (*plugin.ParseCLIRes, error)
 			target = "ssh://" + target
 		}
 
-		x, err := url.Parse(target)
+		x, err := url.Parse(escapeUserinfoBackslash(target))
 		if err != nil {
 			return nil, errors.New("incorrect format of target, please use user@host:port")
 		}
@@ -320,6 +342,12 @@ func (s *Service) ParseCLI(req *plugin.ParseCLIReq) (*plugin.ParseCLIRes, error)
 		proxyVal := containerProxy.RawData().Value.(string)
 		if proxyVal != "" {
 			conf.Options[shared.ContainerProxyOption] = proxyVal
+		}
+	}
+
+	if platform, ok := flags[shared.ImagePlatformOption]; ok {
+		if err := applyImagePlatform(conf, string(platform.Value)); err != nil {
+			return nil, err
 		}
 	}
 
@@ -421,12 +449,18 @@ func (s *Service) Connect(req *plugin.ConnectReq, callback plugin.ProviderCallba
 		mcpInv, err := s.discoverMCPServers(conn)
 		if err != nil {
 			log.Warn().Err(err).Msg("failed to discover mcp servers")
-		} else if mcpInv != nil {
-			if inv == nil {
-				inv = mcpInv
-			} else {
-				inv.AddAssets(mcpInv.Spec.GetAssets()...)
-			}
+		} else {
+			inv = mergeInventory(inv, mcpInv)
+		}
+	}
+
+	switch connType {
+	case shared.Type_Local.String(), shared.Type_SSH.String(), shared.Type_Winrm.String():
+		siteInv, err := s.discoverWebsites(conn)
+		if err != nil {
+			log.Warn().Err(err).Msg("failed to discover the domains of websites")
+		} else {
+			inv = mergeInventory(inv, siteInv)
 		}
 	}
 
@@ -810,6 +844,76 @@ func (s *Service) discoverMCPServers(conn shared.Connection) (*inventory.Invento
 	inv := &inventory.Inventory{}
 	inv.AddAssets(resolvedAssets...)
 	return inv, nil
+}
+
+// discoverWebsites discovers the domain names of the websites the host serves
+// as domain assets of the network provider. It is opt-in: it runs only when
+// the `websites` target (or `all`) is requested, because scanning the domains
+// connects to them from wherever the scan runs.
+func (s *Service) discoverWebsites(conn shared.Connection) (*inventory.Inventory, error) {
+	conf := conn.Asset().Connections[0]
+	if conf == nil || conf.Discover == nil {
+		return nil, nil
+	}
+	if !stringx.ContainsAnyOf(conf.Discover.Targets, "all", websites.DiscoveryWebsites) {
+		return nil, nil
+	}
+
+	runtime, err := s.GetRuntime(uint32(conn.ID()))
+	if err != nil {
+		return nil, err
+	}
+
+	assets, err := resources.DiscoverWebsiteAssets(runtime, conn.Asset())
+	if err != nil {
+		return nil, err
+	}
+
+	inv := &inventory.Inventory{}
+	inv.AddAssets(assets...)
+	return inv, nil
+}
+
+// mergeInventory adds the assets of more to inv, either of which can be nil.
+func mergeInventory(inv, more *inventory.Inventory) *inventory.Inventory {
+	if more == nil {
+		return inv
+	}
+	if inv == nil {
+		return more
+	}
+	inv.AddAssets(more.Spec.GetAssets()...)
+	return inv
+}
+
+// applyImagePlatform validates a --platform value and stores it on conf.
+// It only applies to images and registries. "all" on a single image turns the
+// scan into a discovery of the image's platforms, one asset each, the same
+// way a registry scan discovers its images.
+func applyImagePlatform(conf *inventory.Config, value string) error {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return nil
+	}
+	if _, err := image.ParsePlatform(value); err != nil {
+		return err
+	}
+	switch conf.Type {
+	case shared.Type_DockerImage.String(), shared.Type_RegistryImage.String(),
+		shared.Type_DockerRegistry.String(), shared.Type_ContainerRegistry.String():
+	default:
+		return errors.New("--platform applies to container images and registries, not to " + conf.Type)
+	}
+	if conf.Options == nil {
+		conf.Options = map[string]string{}
+	}
+	conf.Options[shared.ImagePlatformOption] = value
+	if image.IsAllPlatforms(value) && conf.Type == shared.Type_DockerImage.String() {
+		conf.Type = shared.Type_DockerRegistry.String()
+		conf.DelayDiscovery = true
+		conf.Options[shared.ImageTargetOption] = "true"
+	}
+	return nil
 }
 
 // parseContainerSubcommand translates one of the shared `image|registry|tar|container`

@@ -1,0 +1,8 @@
+{
+  "abilities": [
+    "teams",
+    "read_only_users",
+    "service_support_hours",
+    "urgencies"
+  ]
+}

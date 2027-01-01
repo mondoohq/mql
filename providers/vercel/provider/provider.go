@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package provider
@@ -6,7 +6,6 @@ package provider
 import (
 	"context"
 	"errors"
-	"os"
 
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
@@ -62,14 +61,23 @@ func (s *Service) ParseCLI(req *plugin.ParseCLIReq) (*plugin.ParseCLIRes, error)
 	if x, ok := flags["token"]; ok && len(x.Value) != 0 {
 		token = string(x.Value)
 	}
-	if token == "" {
-		token = os.Getenv("VERCEL_TOKEN")
-	}
-	if token == "" {
-		token = os.Getenv("VERCEL_API_TOKEN")
+	// Resolve here, on the machine that runs the CLI and holds the Vercel
+	// CLI login, so the token travels with the inventory. The connection
+	// never reads the CLI login: an inventory without a credential gets only
+	// the environment's token.
+	token, err := connection.ResolveToken(token)
+	if err != nil {
+		return nil, err
 	}
 	if token != "" {
 		conf.Credentials = append(conf.Credentials, vault.NewPasswordCredential("", token))
+	}
+	// An elevated token is used only for the reads a Vercel integration's
+	// read-only permissions cannot make (the firewall and environment
+	// variables). The connection picks it out by its user.
+	if x, ok := flags["elevated-token"]; ok && len(x.Value) != 0 {
+		conf.Credentials = append(conf.Credentials,
+			vault.NewPasswordCredential(connection.ElevatedTokenUser, string(x.Value)))
 	}
 
 	asset := inventory.Asset{

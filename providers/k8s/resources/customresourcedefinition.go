@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -89,7 +89,7 @@ func (k *mqlK8s) customResourceDefinitions() ([]any, error) {
 
 		ts := obj.GetCreationTimestamp()
 		r, err := CreateResource(k.MqlRuntime, "k8s.customresourcedefinition", map[string]*llx.RawData{
-			"id":                           llx.StringData(objIdFromK8sObj(obj, objT)),
+			"id":                           llx.StringData(objIdFromK8sObj(k.MqlRuntime, obj, objT)),
 			"uid":                          llx.StringData(string(obj.GetUID())),
 			"resourceVersion":              llx.StringData(obj.GetResourceVersion()),
 			"name":                         llx.StringData(obj.GetName()),
@@ -294,4 +294,18 @@ func crdInstances(customResources []any, group, kind string) []any {
 		}
 	}
 	return out
+}
+
+func (k *mqlK8sCustomresourcedefinition) conversionWebhookCaCertificates() ([]any, error) {
+	return certificateList(k.MqlRuntime, crdConversionCABundle(k.obj))
+}
+
+// crdConversionCABundle returns the CA bundle of the definition's conversion
+// webhook, or nil when it has none.
+func crdConversionCABundle(crd *apiextensionsv1.CustomResourceDefinition) []byte {
+	conv := crd.Spec.Conversion
+	if conv == nil || conv.Webhook == nil || conv.Webhook.ClientConfig == nil {
+		return nil
+	}
+	return conv.Webhook.ClientConfig.CABundle
 }

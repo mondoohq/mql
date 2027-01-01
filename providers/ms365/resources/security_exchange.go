@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -24,12 +24,12 @@ import (
 // Note: outlookScope is already defined in ms365_exchange.go
 
 var hostedConnectionFilterPolicyScript = `
-$appId = '%s'
-$organization = '%s'
-$tenantId = '%s'
-$outlookToken = '%s'
+$appId = %s
+$organization = %s
+$tenantId = %s
+$outlookToken = %s
 
-Install-Module -Name ExchangeOnlineManagement -Scope CurrentUser -Force
+if (-not (Get-Module -ListAvailable -Name ExchangeOnlineManagement)) { Install-Module -Name ExchangeOnlineManagement -Scope CurrentUser -Force }
 Import-Module ExchangeOnlineManagement
 Connect-ExchangeOnline -AccessToken $outlookToken -AppID $appId -Organization $organization -ShowBanner:$false -ShowProgress:$false
 
@@ -199,7 +199,7 @@ func (r *mqlMicrosoftSecurityExchange) getHostedConnectionFilterPolicyReport() (
 }
 
 func fetchHostedConnectionFilterPolicyViaPowershell(conn *connection.Ms365Connection, organization string, token string) (*HostedConnectionFilterPolicyReport, error) {
-	fmtScript := fmt.Sprintf(hostedConnectionFilterPolicyScript, conn.ClientId(), organization, conn.TenantId(), token)
+	fmtScript := renderScript(hostedConnectionFilterPolicyScript, conn.ClientId(), organization, conn.TenantId(), token)
 	res, err := conn.CheckAndRunPowershellScript(fmtScript)
 	if err != nil {
 		return nil, err

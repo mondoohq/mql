@@ -1,9 +1,10 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
 
 import (
+	"maps"
 	"strconv"
 	"sync"
 	"sync/atomic"
@@ -11,6 +12,7 @@ import (
 	iaas "github.com/stackitcloud/stackit-sdk-go/services/iaas/v2api"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers-sdk/v1/util/sshutil"
 )
 
 // ------------------------- servers -------------------------
@@ -33,7 +35,7 @@ func (r *mqlStackit) servers() ([]any, error) {
 	items, _ := resp.GetItemsOk()
 	out := make([]any, 0, len(items))
 	for i := range items {
-		res, err := buildServer(r.MqlRuntime, &items[i])
+		res, err := buildServer(r.MqlRuntime, &items[i], c.Region())
 		if err != nil {
 			return nil, err
 		}
@@ -53,6 +55,15 @@ type mqlStackitServerInternal struct {
 	// cacheBootVolumeID is the volume the server boots from, resolved by
 	// bootVolume(). Empty when the server boots straight from an image.
 	cacheBootVolumeID string
+	// cacheAffinityGroupID is the affinity group the server is placed in,
+	// resolved by affinityGroup(). Empty when it is in none.
+	cacheAffinityGroupID string
+}
+
+// affinityGroup resolves the affinity group the server was placed in. Null
+// when the server is in none, or when the group no longer exists.
+func (r *mqlStackitServer) affinityGroup() (*mqlStackitAffinityGroup, error) {
+	return refByKey(r.MqlRuntime, "stackit.affinityGroup", "id", r.cacheAffinityGroupID, &r.AffinityGroup)
 }
 
 // bootVolume resolves the volume that holds the server's root disk, so a
@@ -129,7 +140,7 @@ func serverBootVolumeDeleteOnTermination(s *iaas.Server) *bool {
 	return deleteOnTermination
 }
 
-func buildServer(runtime *plugin.Runtime, s *iaas.Server) (plugin.Resource, error) {
+func buildServer(runtime *plugin.Runtime, s *iaas.Server, region string) (plugin.Resource, error) {
 	nics := []any{}
 	if v, ok := s.GetNicsOk(); ok {
 		for _, n := range v {
@@ -165,6 +176,7 @@ func buildServer(runtime *plugin.Runtime, s *iaas.Server) (plugin.Resource, erro
 		"powerStatus":      llx.StringData(s.GetPowerStatus()),
 		"machineType":      llx.StringData(s.GetMachineType()),
 		"availabilityZone": llx.StringData(s.GetAvailabilityZone()),
+		"region":           llx.StringData(region),
 		"createdAt":        llx.TimeDataPtr(timeOrNil(createdAt, ok1)),
 		"launchedAt":       llx.TimeDataPtr(timeOrNil(launchedAt, ok2)),
 		"updatedAt":        llx.TimeDataPtr(timeOrNil(updatedAt, ok3)),
@@ -192,6 +204,7 @@ func buildServer(runtime *plugin.Runtime, s *iaas.Server) (plugin.Resource, erro
 	}
 	mqlServer.cacheServiceAccountMails = s.GetServiceAccountMails()
 	mqlServer.cacheNics = nics
+	mqlServer.cacheAffinityGroupID = s.GetAffinityGroup()
 	return res, nil
 }
 
@@ -216,7 +229,7 @@ func initStackitServer(runtime *plugin.Runtime, args map[string]*llx.RawData) (m
 	if err != nil {
 		return nil, nil, err
 	}
-	res, err := buildServer(runtime, s)
+	res, err := buildServer(runtime, s, c.Region())
 	if err != nil {
 		return nil, nil, err
 	}
@@ -1259,7 +1272,27 @@ func buildKeyPair(runtime *plugin.Runtime, kp *iaas.Keypair) (plugin.Resource, e
 		"updatedAt":   llx.TimeDataPtr(timeOrNil(updatedAt, ok2)),
 		"labels":      labelData(kp.GetLabels()),
 	}
+	maps.Copy(args, keyPairPublicKeyArgs(kp.GetPublicKey()))
 	return CreateResource(runtime, "stackit.keyPair", args)
+}
+
+// keyPairPublicKeyArgs returns the algorithm, bits and fingerprintSha256
+// fields parsed from a key pair's OpenSSH public key. All three are null when
+// the key cannot be parsed, and bits is null for a key type with no known size.
+func keyPairPublicKeyArgs(publicKey string) map[string]*llx.RawData {
+	var algorithm, fingerprint *string
+	var bits *int64
+	if key, ok := sshutil.ParsePublicKeyLine(publicKey); ok {
+		algorithm, fingerprint = &key.Algorithm, &key.Fingerprint
+		if key.Bits != 0 {
+			bits = &key.Bits
+		}
+	}
+	return map[string]*llx.RawData{
+		"algorithm":         llx.StringDataPtr(algorithm),
+		"bits":              llx.IntDataPtr(bits),
+		"fingerprintSha256": llx.StringDataPtr(fingerprint),
+	}
 }
 
 func (r *mqlStackitKeyPair) id() (string, error) {

@@ -16,37 +16,41 @@ concurrency:
 
 permissions:
   contents: read
-  pull-requests: read
 
 jobs:
   golangci-lint:
     permissions:
       # allow read access to the content for analysis.
       contents: read
-      # allow read access to pull request. Use with `only-new-issues` option.
-      pull-requests: read
       # allow write access to checks to allow the action to annotate code in the PR.
       checks: write
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The PR merged into its base, and that merge's parents: the base is
+          # what the linter compares with.
+          fetch-depth: 2
       - name: Import environment variables from file
-        run: cat ".github/env" >> $GITHUB_ENV
+        run: cat ".github/env" >> "$GITHUB_ENV"
       - name: Install Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: "${{ env.golang-version }}"
-          check-latest: true
-          cache: false
+          cache: true
+          cache-dependency-path: go.sum
       - name: Generate test files
         run: make test/generate
       - name: Run golangci-lint
-        uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
+        uses: golangci/golangci-lint-action@7ea8a6a1a5d2fe712d3dd4b2c555144a110eb5b6 # v10.0.0
         with:
           version: v2.14.0
-          args: --config=.github/.golangci.yaml --timeout=30m
-          only-new-issues: true
-          # The action caches only golangci-lint's analysis results (not the Go
-          # module or build cache), keyed on go.sum, so a later push to the same
-          # PR re-analyzes only the packages that changed.
+          # A separate analysis-cache namespace from the root Code Test lint.
+          working-directory: .
+          # Only report issues that are new since the base of the PR. Not with
+          # the action's only-new-issues: it asks GitHub for the diff, which
+          # GitHub refuses over 300 files, and then reports every old issue.
+          args: --config=.github/.golangci.yaml --timeout=30m --new-from-rev=HEAD^1
+          # setup-go caches Go modules and build outputs; this action separately
+          # caches analysis results, keyed on go.mod with periodic invalidation.

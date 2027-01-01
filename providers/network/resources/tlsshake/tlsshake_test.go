@@ -1,10 +1,11 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package tlsshake
 
 import (
 	"bytes"
+	"crypto/tls"
 	"io"
 	"net"
 	"slices"
@@ -13,7 +14,43 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/providers/network/resources/tlsshake/starttls"
+	"go.mondoo.com/mql/providers/network/resources/tlsshake/starttls/starttlstest"
 )
+
+// The scanner's own probes reach TLS behind an IMAP upgrade: versions and the
+// certificate come from the TLS server that follows the measured Dovecot
+// exchange. Without the upgrade the same server shows no TLS, which is what a
+// scan of port 143 reported before.
+func TestTester_StartTLS_ProbesBehindTheUpgrade(t *testing.T) {
+	conf := &tls.Config{Certificates: []tls.Certificate{starttlstest.Certificate(t, "mail.lab.test")}}
+
+	srv := starttlstest.New(t, starttlstest.DovecotIMAP, conf)
+	tester := New("tcp", "mail.lab.test", "127.0.0.1", srv.Port())
+	upgrade, err := starttls.Upgrade(starttls.IMAP)
+	require.NoError(t, err)
+	tester.StartTLS = upgrade
+	require.NoError(t, tester.Test(DefaultScanConfig()))
+	assert.True(t, tester.Findings.Versions["tls1.2"])
+	assert.True(t, tester.Findings.Versions["tls1.3"])
+	assert.False(t, tester.Findings.Versions["tls1.0"])
+	require.NotEmpty(t, tester.Findings.Certificates)
+	assert.Equal(t, "mail.lab.test", tester.Findings.Certificates[0].Subject.CommonName)
+	// Every probe is a connection of its own and each one ran the exchange.
+	// The bound makes a change that multiplies the connections to a mail
+	// server visible.
+	assert.Positive(t, srv.Upgrades.Load())
+	assert.Less(t, srv.Upgrades.Load(), int64(80))
+
+	plain := starttlstest.New(t, starttlstest.DovecotIMAP, conf)
+	direct := New("tcp", "mail.lab.test", "127.0.0.1", plain.Port())
+	// The greeting is not a TLS record, so the probes fail.
+	assert.Error(t, direct.Test(DefaultScanConfig()))
+	for version, accepted := range direct.Findings.Versions {
+		assert.False(t, accepted, version)
+	}
+	assert.Zero(t, plain.Upgrades.Load())
+}
 
 func TestTlsshake_Tls12_MultipleHandshakes(t *testing.T) {
 	// This is a packet captured with wireshark that contains tls1.2 server response with multiple handshakes
@@ -216,11 +253,17 @@ func helloExtension(handshake []byte, typ string) ([]byte, bool) {
 }
 
 func TestHelloTLSMsg_SignatureAlgorithms(t *testing.T) {
-	// The schemes every version offers, in the order of the probes before
-	// ML-DSA was added; a change here changes what every server sees.
+	// The schemes every version offers; a change here changes what every
+	// server sees. Measured: openssl s_server, OpenSSL 3.5.10 (Homebrew),
+	// 2026-12-09, with only an Ed25519, an Ed448, a P-521 ECDSA or an RSA-PSS
+	// certificate, failed every TLS 1.2 and TLS 1.3 probe until the probes
+	// offered ed25519 (0x0807), ed448 (0x0808), ecdsa_secp521r1_sha512
+	// (0x0603) and rsa_pss_pss_sha256/384/512 (0x0809-0x080b).
 	classic := []byte{
 		0x04, 0x03, 0x08, 0x04, 0x04, 0x01, 0x05, 0x03, 0x08, 0x05,
-		0x05, 0x01, 0x08, 0x06, 0x06, 0x01, 0x02, 0x01,
+		0x05, 0x01, 0x08, 0x06, 0x06, 0x01,
+		0x06, 0x03, 0x08, 0x07, 0x08, 0x08, 0x08, 0x09, 0x08, 0x0a, 0x08, 0x0b,
+		0x02, 0x01,
 	}
 	// Measured: the signature_algorithms extension of an openssl s_client
 	// -tls1_3 ClientHello, OpenSSL 3.5.10 (Alpine 3.22), 2026-12-03, sent
@@ -265,6 +308,39 @@ func TestHelloTLSMsg_SignatureAlgorithms(t *testing.T) {
 		require.NoError(t, err)
 		_, ok := helloExtension(msg[5:], EXTENSION_SignatureAlgorithms)
 		assert.False(t, ok)
+	})
+}
+
+func TestHelloTLSMsg_SupportedGroups(t *testing.T) {
+	hello := func(t *testing.T, version string) []string {
+		s := New("tcp", "example.com", "127.0.0.1", 443)
+		msg, _, err := s.helloTLSMsg(&ScanConfig{
+			version:       version,
+			ciphersFilter: func(string) bool { return true },
+		})
+		require.NoError(t, err)
+		// strip the record header
+		return offeredGroups(msg[5:])
+	}
+
+	t.Run("tls1.2 offers secp521r1", func(t *testing.T) {
+		// Measured: openssl s_server with only a P-521 ECDSA certificate,
+		// OpenSSL 3.5.10 (Homebrew), 2026-12-09, answers a TLS 1.2 s_client
+		// offering x25519:P-256:P-384 with a handshake_failure alert and
+		// completes the handshake once P-521 is offered too.
+		groups := hello(t, "tls1.2")
+		assert.Equal(t, []string{"\xfa\xfa", "\x00\x1d", "\x00\x17", "\x00\x18", "\x00\x19"}, groups)
+	})
+
+	t.Run("tls1.3 offers the pure ML-KEM groups", func(t *testing.T) {
+		// Measured: openssl s_server -tls1_3 -groups MLKEM1024, OpenSSL
+		// 3.5.10 (Homebrew), 2026-12-09, failed the default TLS 1.3 probe
+		// until MLKEM1024 (0x0202) was offered, then answered with a
+		// HelloRetryRequest naming it.
+		groups := hello(t, "tls1.3")
+		for _, g := range []string{"\x02\x00", "\x02\x01", "\x02\x02"} {
+			assert.Contains(t, groups, g, NAMED_GROUPS[g])
+		}
 	})
 }
 
@@ -354,9 +430,9 @@ func TestParseServerHello_HelloRetryRequest(t *testing.T) {
 	t.Run("unknown group keeps its ID", func(t *testing.T) {
 		// Synthetic: a group ID missing from NAMED_GROUPS.
 		s := New("tcp", "", "127.0.0.1", 0)
-		_, err := s.parseServerHello(body(helloRetryRequest("\x02\x00")), "tls1.2", &ScanConfig{version: "tls1.3"})
+		_, err := s.parseServerHello(body(helloRetryRequest("\x0a\x0a")), "tls1.2", &ScanConfig{version: "tls1.3"})
 		require.NoError(t, err)
-		assert.Equal(t, map[string]bool{"0x0200": true}, s.Findings.Groups)
+		assert.Equal(t, map[string]bool{"0x0a0a": true}, s.Findings.Groups)
 	})
 
 	t.Run("without key_share", func(t *testing.T) {
@@ -390,4 +466,86 @@ func TestNew_TargetBracketsIPv6(t *testing.T) {
 			assert.Equal(t, tt.want, New("tcp", "", tt.host, 8443).target)
 		})
 	}
+}
+
+// A listener that accepts and never answers the ClientHello, like a service
+// waiting for its own client protocol, costs probeResponseTimeout and no more.
+// Synthetic: covers the probe deadline; no target was measured.
+func TestTest_SilentListenerCostsTheResponseTimeout(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = ln.Close() })
+	go func() {
+		for {
+			conn, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			go func() {
+				defer conn.Close()
+				_, _ = io.Copy(io.Discard, conn)
+			}()
+		}
+	}()
+
+	start := time.Now()
+	err = New("tcp", "", "127.0.0.1", ln.Addr().(*net.TCPAddr).Port).Test(DefaultScanConfig())
+	elapsed := time.Since(start)
+
+	require.Error(t, err)
+	assert.GreaterOrEqual(t, elapsed, probeResponseTimeout)
+	assert.Less(t, elapsed, probeResponseTimeout+time.Second)
+}
+
+func TestUndialable(t *testing.T) {
+	tests := []struct {
+		host string
+		want bool
+	}{
+		// Measured: ports.listening addresses on a Debian host running Docker
+		// with seven bridge networks, from a cnspec debug log, 2026-12-06.
+		{"239.255.255.250", true},
+		{"fe80::1c90:71ff:fe50:a89e", true},
+		{"127.0.0.1", false},
+		{"127.0.0.53", false},
+		{"172.17.0.1", false},
+		{"::1", false},
+		// Synthetic: other multicast, broadcast and link-local forms; no
+		// target showed these.
+		{"ff02::c", true},
+		{"224.0.0.251", true},
+		{"::ffff:239.255.255.250", true},
+		{"255.255.255.255", true},
+		{"fe80::1%eth0", false},
+		{"169.254.1.1", false},
+		{"example.com", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.host, func(t *testing.T) {
+			assert.Equal(t, tt.want, undialable(New("udp", "", tt.host, 3702).target))
+		})
+	}
+}
+
+// A bound UDP socket that ignores the probe's datagrams, as DNS, mDNS and
+// WS-Discovery listeners do, held every probe for its deadline and failed
+// with a timeout error. Synthetic: covers the protocol check; the listener
+// stands in for those services.
+func TestTest_UDPFailsWithoutProbing(t *testing.T) {
+	ln, err := net.ListenPacket("udp4", "127.0.0.1:0")
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = ln.Close() })
+	go func() {
+		buf := make([]byte, 65535)
+		for {
+			if _, _, err := ln.ReadFrom(buf); err != nil {
+				return
+			}
+		}
+	}()
+
+	start := time.Now()
+	err = New("udp4", "", "127.0.0.1", ln.LocalAddr().(*net.UDPAddr).Port).Test(DefaultScanConfig())
+	assert.ErrorIs(t, err, ErrFailedToConnect)
+	assert.Less(t, time.Since(start), time.Second)
 }

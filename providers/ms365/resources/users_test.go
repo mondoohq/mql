@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -20,6 +20,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers-sdk/v1/util/convert"
 )
 
 // job()/contact() resolve from the bulk user list response (userSelectFields)
@@ -79,6 +80,46 @@ func TestUserAuthMethodsRegistrationDetailsSkipsMethodListing(t *testing.T) {
 	emails, err := authMethods.emailMethods()
 	require.NoError(t, err)
 	assert.Empty(t, emails)
+}
+
+// mfaEnabled reads isMfaRegistered from the registration report that
+// authMethods.registrationDetails also reads, so a scan fetches the report
+// once for both. The runtime here has no connection, so a second fetch (the
+// beta report mfaEnabled used to read) would fail the test.
+func TestUserMfaEnabledReadsRegistrationReport(t *testing.T) {
+	runtime, ms := licenseTestEnv(t, nil, nil, nil)
+	row := func(id string, registered *bool) userRegistrationDetail {
+		d := models.NewUserRegistrationDetails()
+		d.SetId(&id)
+		d.SetIsMfaRegistered(registered)
+		return newUserRegistrationDetail(d)
+	}
+	yes, no := true, false
+	ms.regOnce.Do(func() {
+		ms.regDetails = map[string]userRegistrationDetail{
+			"registered":     row("registered", &yes),
+			"not-registered": row("not-registered", &no),
+			"no-flag":        row("no-flag", nil),
+		}
+	})
+
+	tests := []struct {
+		id   string
+		want bool
+	}{
+		{id: "registered", want: true},
+		{id: "not-registered", want: false},
+		// the report omits users who never registered a method
+		{id: "no-row", want: false},
+		{id: "no-flag", want: false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.id, func(t *testing.T) {
+			got, err := testUser(t, runtime, tc.id).mfaEnabled()
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, got)
+		})
+	}
 }
 
 // The filter and search a count sends to Graph. Every filter string below is
@@ -497,4 +538,89 @@ func TestFetchUserSignInActivityListingRefused(t *testing.T) {
 	_, _, err := fetchUserSignInActivity(context.Background(), f.client(), signInActivityIDs(batchChunkSize+1))
 	assert.Error(t, err, "a refusal is an error, never users that read as 'never signed in'")
 	assert.Zero(t, f.batchCalls)
+}
+
+// Synthetic: lastUsedDateTime on each method entry, set, absent and the
+// year-1 placeholder; no target showed this.
+func TestBuildUserAuthenticationLastUsedDateTime(t *testing.T) {
+	coll := parseGraph(t, `{"value": [
+		{"@odata.type": "#microsoft.graph.fido2AuthenticationMethod", "id": "f1", "displayName": "Key", "lastUsedDateTime": "2026-10-28T15:30:00Z"},
+		{"@odata.type": "#microsoft.graph.passwordAuthenticationMethod", "id": "pw"},
+		{"@odata.type": "#microsoft.graph.emailAuthenticationMethod", "id": "e1", "emailAddress": "a@example.com", "lastUsedDateTime": "0001-01-01T00:00:00Z"}
+	]}`, models.CreateAuthenticationMethodCollectionResponseFromDiscriminatorValue).(models.AuthenticationMethodCollectionResponseable)
+
+	ua := buildUserAuthentication("alice", coll.GetValue())
+	require.Len(t, ua.Fido2Methods, 1)
+	require.Len(t, ua.PasswordMethods, 1)
+	require.Len(t, ua.EmailMethods, 1)
+
+	fido, err := convert.JsonToDictSlice(ua.Fido2Methods)
+	require.NoError(t, err)
+	assert.Equal(t, "2026-10-28T15:30:00Z", fido[0].(map[string]any)["lastUsedDateTime"])
+
+	pw, err := convert.JsonToDictSlice(ua.PasswordMethods)
+	require.NoError(t, err)
+	v, ok := pw[0].(map[string]any)["lastUsedDateTime"]
+	assert.True(t, ok, "the key is present for every entry")
+	assert.Nil(t, v)
+
+	email, err := convert.JsonToDictSlice(ua.EmailMethods)
+	require.NoError(t, err)
+	assert.Nil(t, email[0].(map[string]any)["lastUsedDateTime"], "the year-1 placeholder reads as null")
+}
+
+func TestIsAgentUser(t *testing.T) {
+	// Synthetic: an agent user and a human user as Graph types them through
+	// @odata.type; no target showed this.
+	agent := parseGraph(t, `{"@odata.type": "#microsoft.graph.agentUser", "id": "u-agent"}`, models.CreateUserFromDiscriminatorValue)
+	assert.True(t, isAgentUser(agent.(models.Userable)))
+	// a listing hands over the embedded base user, which must keep the type
+	assert.True(t, isAgentUser(&agent.(*models.AgentUser).User))
+
+	human := parseGraph(t, `{"id": "u-human"}`, models.CreateUserFromDiscriminatorValue)
+	assert.False(t, isAgentUser(human.(models.Userable)))
+}
+
+func TestFetchAgentUserParents(t *testing.T) {
+	// Synthetic: shaped after the agentUser v1.0 reference; no target showed this.
+	f := newFakeGraph(t, map[string]fakeRoute{
+		"/users/u-agent":  {status: http.StatusOK, body: `{"@odata.type": "#microsoft.graph.agentUser", "id": "u-agent", "identityParentId": "sp-agent"}`},
+		"/users/u-orphan": {status: http.StatusOK, body: `{"@odata.type": "#microsoft.graph.agentUser", "id": "u-orphan", "identityParentId": null}`},
+		"/users/u-denied": {status: http.StatusForbidden, body: `{"error":{"code":"Authorization_RequestDenied","message":"denied"}}`},
+		// u-deleted has no route: the fake answers 404
+	})
+	data, errs, err := fetchAgentUserParents(context.Background(), f.client(), []string{"u-agent", "u-orphan", "u-denied", "u-deleted"})
+	require.NoError(t, err)
+	assert.Equal(t, map[string]any{"u-agent": "sp-agent"}, data)
+	require.Len(t, errs, 1, "a deleted user reads null, a refused one is an error")
+	assert.ErrorIs(t, errs["u-denied"], llx.ErrForbidden)
+	for _, step := range f.steps {
+		assert.Contains(t, step, "identityParentId", "Graph returns the property only when it is selected")
+	}
+}
+
+func TestListUserSponsors(t *testing.T) {
+	// Synthetic: a user and a group sponsor over two pages; no target showed this.
+	f := newFakeGraph(t, map[string]fakeRoute{
+		"/users/u-1/sponsors": {status: http.StatusOK, body: `{
+			"value": [{"@odata.type": "#microsoft.graph.user", "id": "u-sponsor", "displayName": "Alex", "accountEnabled": false}],
+			"@odata.nextLink": "{{base}}/page2"}`},
+		"/page2":                   {status: http.StatusOK, body: `{"value": [{"@odata.type": "#microsoft.graph.group", "id": "g-sponsor"}]}`},
+		"/users/u-none/sponsors":   {status: http.StatusOK, body: `{"value": []}`},
+		"/users/u-denied/sponsors": {status: http.StatusForbidden, body: `{"error":{"code":"Authorization_RequestDenied","message":"denied"}}`},
+	})
+	sponsors, err := listUserSponsors(context.Background(), f.client(), "u-1")
+	require.NoError(t, err)
+	sponsorUsers, groupIDs := splitSponsors(sponsors)
+	require.Len(t, sponsorUsers, 1)
+	assert.Equal(t, "u-sponsor", *sponsorUsers[0].GetId())
+	assert.False(t, *sponsorUsers[0].GetAccountEnabled())
+	assert.Equal(t, []string{"g-sponsor"}, groupIDs)
+
+	sponsors, err = listUserSponsors(context.Background(), f.client(), "u-none")
+	require.NoError(t, err)
+	assert.Empty(t, sponsors)
+
+	_, err = listUserSponsors(context.Background(), f.client(), "u-denied")
+	assert.ErrorIs(t, err, llx.ErrForbidden)
 }

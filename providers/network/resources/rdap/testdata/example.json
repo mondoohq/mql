@@ -1,0 +1,177 @@
+{
+    "objectClassName": "domain",
+    "handle": "2336799_DOMAIN_COM-VRSN",
+    "ldhName": "EXAMPLE.COM",
+    "links": [
+        {
+            "value": "https://rdap.verisign.com/com/v1/domain/example.com",
+            "rel": "self",
+            "href": "https://rdap.verisign.com/com/v1/domain/example.com",
+            "type": "application/rdap+json"
+        }
+    ],
+    "status": [
+        "client delete prohibited",
+        "client transfer prohibited",
+        "client update prohibited"
+    ],
+    "entities": [
+        {
+            "objectClassName": "entity",
+            "handle": "376",
+            "roles": [
+                "registrar"
+            ],
+            "publicIds": [
+                {
+                    "type": "IANA Registrar ID",
+                    "identifier": "376"
+                }
+            ],
+            "vcardArray": [
+                "vcard",
+                [
+                    [
+                        "version",
+                        {},
+                        "text",
+                        "4.0"
+                    ],
+                    [
+                        "fn",
+                        {},
+                        "text",
+                        "RESERVED-Internet Assigned Numbers Authority"
+                    ]
+                ]
+            ],
+            "entities": [
+                {
+                    "objectClassName": "entity",
+                    "roles": [
+                        "abuse"
+                    ],
+                    "vcardArray": [
+                        "vcard",
+                        [
+                            [
+                                "version",
+                                {},
+                                "text",
+                                "4.0"
+                            ],
+                            [
+                                "fn",
+                                {},
+                                "text",
+                                ""
+                            ],
+                            [
+                                "tel",
+                                {
+                                    "type": "voice"
+                                },
+                                "uri",
+                                ""
+                            ],
+                            [
+                                "email",
+                                {},
+                                "text",
+                                ""
+                            ]
+                        ]
+                    ]
+                }
+            ]
+        }
+    ],
+    "events": [
+        {
+            "eventAction": "registration",
+            "eventDate": "1995-08-14T04:00:00Z"
+        },
+        {
+            "eventAction": "expiration",
+            "eventDate": "2027-08-13T04:00:00Z"
+        },
+        {
+            "eventAction": "last changed",
+            "eventDate": "2026-08-14T08:01:43Z"
+        },
+        {
+            "eventAction": "last update of RDAP database",
+            "eventDate": "2026-12-18T05:25:00Z"
+        }
+    ],
+    "secureDNS": {
+        "delegationSigned": true,
+        "dsData": [
+            {
+                "keyTag": 2371,
+                "algorithm": 13,
+                "digestType": 2,
+                "digest": "C988EC423E3880EB8DD8A46FE06CA230EE23F35B578D64E78B29C3E1C83D245A"
+            }
+        ]
+    },
+    "nameservers": [
+        {
+            "objectClassName": "nameserver",
+            "ldhName": "ELLIOTT.NS.CLOUDFLARE.COM"
+        },
+        {
+            "objectClassName": "nameserver",
+            "ldhName": "HERA.NS.CLOUDFLARE.COM"
+        }
+    ],
+    "rdapConformance": [
+        "rdap_level_0",
+        "icann_rdap_technical_implementation_guide_1",
+        "icann_rdap_response_profile_1"
+    ],
+    "notices": [
+        {
+            "title": "Terms of Service",
+            "description": [
+                "Service subject to Terms of Use."
+            ],
+            "links": [
+                {
+                    "href": "https://www.verisign.com/domain-names/registration-data-access-protocol/terms-service/index.xhtml",
+                    "type": "text/html",
+                    "value": "https://rdap.verisign.com/com/v1/domain/example.com",
+                    "rel": "terms-of-service"
+                }
+            ]
+        },
+        {
+            "title": "Status Codes",
+            "description": [
+                "For more information on domain status codes, please visit https://icann.org/epp"
+            ],
+            "links": [
+                {
+                    "href": "https://icann.org/epp",
+                    "type": "text/html",
+                    "value": "https://rdap.verisign.com/com/v1/domain/example.com",
+                    "rel": "glossary"
+                }
+            ]
+        },
+        {
+            "title": "RDDS Inaccuracy Complaint Form",
+            "description": [
+                "URL of the ICANN RDDS Inaccuracy Complaint Form: https://icann.org/wicf"
+            ],
+            "links": [
+                {
+                    "href": "https://icann.org/wicf",
+                    "type": "text/html",
+                    "value": "https://rdap.verisign.com/com/v1/domain/example.com",
+                    "rel": "help"
+                }
+            ]
+        }
+    ]
+}

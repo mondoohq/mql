@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -303,6 +303,10 @@ func TestIsClusterScopedResource(t *testing.T) {
 		{"", "namespaces", true},
 		{"storage.k8s.io", "storageclasses", true},
 		{"authorization.k8s.io", "subjectaccessreviews", true},
+		{"", "users", true},
+		{"", "groups", true},
+		{"authentication.k8s.io", "userextras/scopes", true},
+		{"", "serviceaccounts", false},
 		{"", "pods", false},
 		{"", "pods/exec", false},
 		{"", "secrets", false},

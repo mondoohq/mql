@@ -1,10 +1,11 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -117,9 +118,11 @@ func createWebAppResourceFromSite(runtime *plugin.Runtime, resourceType string, 
 	if resourceType == ResourceAzureSubscriptionWebServiceAppsite && site.Properties != nil {
 		args["httpsOnly"] = llx.BoolDataPtr(site.Properties.HTTPSOnly)
 		args["clientCertEnabled"] = llx.BoolDataPtr(site.Properties.ClientCertEnabled)
-		if site.Properties.ClientCertMode != nil {
-			args["clientCertMode"] = llx.StringData(string(*site.Properties.ClientCertMode))
-		}
+		// Set on every path, to null when Azure omits it (a function app hosted
+		// on Azure Container Apps reports no client certificate mode). A field
+		// left out of the args is never set on the resource, and reading it
+		// then returns neither data nor error.
+		args["clientCertMode"] = llx.StringDataPtr(stringEnumPtr(site.Properties.ClientCertMode))
 		args["enabled"] = llx.BoolDataPtr(site.Properties.Enabled)
 		args["state"] = llx.StringDataPtr(site.Properties.State)
 		args["defaultHostName"] = llx.StringDataPtr(site.Properties.DefaultHostName)
@@ -140,12 +143,13 @@ func createWebAppResourceFromSite(runtime *plugin.Runtime, resourceType string, 
 			ovr := site.Properties.OutboundVnetRouting
 			ovrRes, ovrErr := CreateResource(runtime, "azure.subscription.webService.appsite.outboundVnetRouting",
 				map[string]*llx.RawData{
-					"id":                          llx.StringData(*site.ID + "/outboundVnetRouting"),
-					"allTrafficEnabled":           llx.BoolDataPtr(ovr.AllTraffic),
-					"applicationTrafficEnabled":   llx.BoolDataPtr(ovr.ApplicationTraffic),
-					"backupRestoreTrafficEnabled": llx.BoolDataPtr(ovr.BackupRestoreTraffic),
-					"contentShareTrafficEnabled":  llx.BoolDataPtr(ovr.ContentShareTraffic),
-					"imagePullTrafficEnabled":     llx.BoolDataPtr(ovr.ImagePullTraffic),
+					"id":                            llx.StringData(*site.ID + "/outboundVnetRouting"),
+					"allTrafficEnabled":             llx.BoolDataPtr(ovr.AllTraffic),
+					"applicationTrafficEnabled":     llx.BoolDataPtr(ovr.ApplicationTraffic),
+					"backupRestoreTrafficEnabled":   llx.BoolDataPtr(ovr.BackupRestoreTraffic),
+					"contentShareTrafficEnabled":    llx.BoolDataPtr(ovr.ContentShareTraffic),
+					"imagePullTrafficEnabled":       llx.BoolDataPtr(ovr.ImagePullTraffic),
+					"managedIdentityTrafficEnabled": llx.BoolDataPtr(ovr.ManagedIdentityTraffic),
 				})
 			if ovrErr != nil {
 				return nil, ovrErr
@@ -153,6 +157,12 @@ func createWebAppResourceFromSite(runtime *plugin.Runtime, resourceType string, 
 			outboundVnetRoutingData = llx.ResourceData(ovrRes, "azure.subscription.webService.appsite.outboundVnetRouting")
 		}
 		args["outboundVnetRouting"] = outboundVnetRoutingData
+		args["maintenanceEnabled"] = llx.BoolDataPtr(site.Properties.MaintenanceEnabled)
+		args["platformReleaseChannel"] = llx.StringDataPtr(stringEnumPtr(site.Properties.PlatformReleaseChannel))
+		args["siteScopedCertificatesEnabled"] = llx.BoolDataPtr(site.Properties.SiteScopedCertificatesEnabled)
+		for k, v := range aiIntegrationArgs(site.Properties.AiIntegration) {
+			args[k] = v
+		}
 		args["identityType"] = llx.StringDataPtr(stringEnumPtr(siteIdentity.Type))
 		args["principalId"] = llx.StringDataPtr(siteIdentity.PrincipalID)
 		userAssignedIdentityIds = sortedUserAssignedIdentityIDs(siteIdentity.UserAssignedIdentities)
@@ -171,6 +181,9 @@ func createWebAppResourceFromSite(runtime *plugin.Runtime, resourceType string, 
 		mqlAppsite := res.(*mqlAzureSubscriptionWebServiceAppsite)
 		mqlAppsite.cacheSystemData = sysData
 		mqlAppsite.cacheUserAssignedIdentityIds = userAssignedIdentityIds
+		if site.Properties != nil && site.Properties.AiIntegration != nil && site.Properties.AiIntegration.Mcp != nil {
+			mqlAppsite.cacheMcpServers = site.Properties.AiIntegration.Mcp.Servers
+		}
 		if site.Identity != nil && site.Identity.TenantID != nil {
 			mqlAppsite.cacheIdentityTenantId = *site.Identity.TenantID
 		}
@@ -185,6 +198,102 @@ type mqlAzureSubscriptionWebServiceAppsiteInternal struct {
 	cacheSystemData              any
 	cacheUserAssignedIdentityIds []string
 	cacheIdentityTenantId        string
+	cacheMcpServers              []*web.McpServerConfig
+}
+
+// aiIntegrationArgs flattens the AI integration block of a site onto the
+// appsite fields. Every key is set on every path, so an app without AI
+// integration reads null rather than an unset field.
+func aiIntegrationArgs(ai *web.AiIntegration) map[string]*llx.RawData {
+	args := map[string]*llx.RawData{
+		"aiIntegrationApiSpecPath":            llx.NilData,
+		"mcpAuthAudience":                     llx.NilData,
+		"mcpAuthIssuer":                       llx.NilData,
+		"mcpAuthJwksUri":                      llx.NilData,
+		"mcpAuthScopes":                       llx.ArrayData([]any{}, types.String),
+		"mcpAuthWellKnownOpenIdConfiguration": llx.NilData,
+	}
+	if ai == nil {
+		return args
+	}
+	args["aiIntegrationApiSpecPath"] = llx.StringDataPtr(ai.APISpecPath)
+	if auth := ai.SiteAuth; auth != nil {
+		args["mcpAuthAudience"] = llx.StringDataPtr(auth.Audience)
+		args["mcpAuthIssuer"] = llx.StringDataPtr(auth.Issuer)
+		args["mcpAuthJwksUri"] = llx.StringDataPtr(auth.JwksURI)
+		args["mcpAuthScopes"] = llx.ArrayData(strPtrsToAny(auth.Scopes), types.String)
+		args["mcpAuthWellKnownOpenIdConfiguration"] = llx.StringDataPtr(auth.WellKnownOpenIDConfiguration)
+	}
+	return args
+}
+
+// mcpServers builds the MCP servers from the site document the app was
+// listed with. A server is keyed by its name within the app; a server
+// without a name has no stable key and is skipped.
+func (a *mqlAzureSubscriptionWebServiceAppsite) mcpServers() ([]any, error) {
+	return mcpServersToMql(a.MqlRuntime, a.Id.Data, a.cacheMcpServers)
+}
+
+func mcpServersToMql(runtime *plugin.Runtime, siteID string, servers []*web.McpServerConfig) ([]any, error) {
+	res := []any{}
+	for _, srv := range servers {
+		if srv == nil || srv.Name == nil || *srv.Name == "" {
+			continue
+		}
+		r, err := CreateResource(runtime, ResourceAzureSubscriptionWebServiceAppsiteMcpServer,
+			map[string]*llx.RawData{
+				"__id":        llx.StringData(siteID + "/mcpServers/" + *srv.Name),
+				"name":        llx.StringDataPtr(srv.Name),
+				"description": llx.StringDataPtr(srv.Description),
+				"enabled":     llx.BoolDataPtr(srv.Enabled),
+				"endpoint":    llx.StringDataPtr(srv.Endpoint),
+				"tools":       llx.ArrayData(strPtrsToAny(srv.ToolList), types.String),
+			})
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, r)
+	}
+	return res, nil
+}
+
+// networkSecurityPerimeterConfigurations lists the network security perimeter
+// associations of the app through the shared configuration resource.
+func (a *mqlAzureSubscriptionWebServiceAppsite) networkSecurityPerimeterConfigurations() ([]any, error) {
+	conn, ok := a.MqlRuntime.Connection.(*connection.AzureConnection)
+	if !ok {
+		return nil, errors.New("invalid connection provided, it is not an Azure connection")
+	}
+	resourceID, err := ParseResourceID(a.Id.Data)
+	if err != nil {
+		return nil, err
+	}
+	site, err := resourceID.Component("sites")
+	if err != nil {
+		return nil, err
+	}
+	client, err := web.NewSitesClient(resourceID.SubscriptionID, conn.Token(), &arm.ClientOptions{
+		ClientOptions: conn.ClientOptions(),
+	})
+	if err != nil {
+		return nil, err
+	}
+	ctx := context.Background()
+	pager := client.NewListNetworkSecurityPerimeterConfigurationsPager(resourceID.ResourceGroup, site, nil)
+	res := []any{}
+	for pager.More() {
+		page, err := pager.NextPage(ctx)
+		if err != nil {
+			return nspConfigurationsFailure(err, "app service site",
+				"Microsoft.Web/sites/networkSecurityPerimeterConfigurations/read")
+		}
+		items, err := nspConfigurationsToMql(a.MqlRuntime, page.Value)
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, items...)
+	}
+	return res, nil
 }
 
 type mqlAzureSubscriptionWebServiceAppslotInternal struct {
@@ -229,6 +338,48 @@ func (a *mqlAzureSubscriptionWebServiceAppServicePlan) systemMetadata() (*mqlAzu
 
 type mqlAzureSubscriptionWebServiceCertificateInternal struct {
 	cacheSystemData any
+	cacheCerBlob    []byte
+	cacheKeyVaultId string
+}
+
+// certificate parses the raw .cer bytes App Service returns with the
+// certificate.
+func (a *mqlAzureSubscriptionWebServiceCertificate) certificate() (plugin.Resource, error) {
+	return azureCertificateResource(a.MqlRuntime, base64.StdEncoding.EncodeToString(a.cacheCerBlob), &a.Certificate)
+}
+
+func (a *mqlAzureSubscriptionWebServiceCertificate) keyVault() (*mqlAzureSubscriptionKeyVaultServiceVault, error) {
+	return newKeyVaultVaultResource(a.MqlRuntime, a.cacheKeyVaultId, &a.KeyVault)
+}
+
+// keyVaultSecret builds the secret's URI from the vault's URI and the secret
+// name App Service reports, since App Service records the vault by ARM ID.
+func (a *mqlAzureSubscriptionWebServiceCertificate) keyVaultSecret() (*mqlAzureSubscriptionKeyVaultServiceSecret, error) {
+	if a.cacheKeyVaultId == "" || a.KeyVaultSecretName.Data == "" {
+		a.KeyVaultSecret.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	vault, err := newKeyVaultVaultResource(a.MqlRuntime, a.cacheKeyVaultId, &a.KeyVault)
+	if err != nil {
+		return nil, err
+	}
+	vaultURI := vault.GetVaultUri()
+	if vaultURI.Error != nil {
+		return nil, vaultURI.Error
+	}
+	return newKeyVaultSecretResource(a.MqlRuntime, keyVaultSecretURI(vaultURI.Data, a.KeyVaultSecretName.Data))
+}
+
+// keyVaultSecretURI builds the versionless identifier of a Key Vault secret.
+// ARM returns the vault URI with a trailing slash, which is trimmed so the
+// identifier parses.
+func keyVaultSecretURI(vaultURI, secretName string) string {
+	vaultURI = strings.TrimSuffix(strings.TrimSpace(vaultURI), "/")
+	secretName = strings.TrimSpace(secretName)
+	if vaultURI == "" || secretName == "" {
+		return ""
+	}
+	return vaultURI + "/secrets/" + secretName
 }
 
 func (a *mqlAzureSubscriptionWebServiceCertificate) systemMetadata() (*mqlAzureSubscriptionSystemData, error) {
@@ -237,6 +388,40 @@ func (a *mqlAzureSubscriptionWebServiceCertificate) systemMetadata() (*mqlAzureS
 
 type mqlAzureSubscriptionWebServiceAppsiteHostNameBindingInternal struct {
 	cacheSystemData any
+}
+
+// certificate finds the bound certificate by thumbprint among the
+// subscription's App Service certificates, which one list call returns.
+func (a *mqlAzureSubscriptionWebServiceAppsiteHostNameBinding) certificate() (*mqlAzureSubscriptionWebServiceCertificate, error) {
+	thumbprint := a.Thumbprint.Data
+	if thumbprint == "" {
+		a.Certificate.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	svc, err := NewResource(a.MqlRuntime, ResourceAzureSubscriptionWebService, map[string]*llx.RawData{})
+	if err != nil {
+		return nil, err
+	}
+	certs := svc.(*mqlAzureSubscriptionWebService).GetCertificates()
+	if certs.Error != nil {
+		return nil, certs.Error
+	}
+	if cert := certificateByThumbprint(certs.Data, thumbprint); cert != nil {
+		return cert, nil
+	}
+	a.Certificate.State = plugin.StateIsSet | plugin.StateIsNull
+	return nil, nil
+}
+
+// certificateByThumbprint finds a certificate by thumbprint, ignoring case.
+func certificateByThumbprint(certs []any, thumbprint string) *mqlAzureSubscriptionWebServiceCertificate {
+	for _, c := range certs {
+		cert, ok := c.(*mqlAzureSubscriptionWebServiceCertificate)
+		if ok && strings.EqualFold(cert.Thumbprint.Data, thumbprint) {
+			return cert
+		}
+	}
+	return nil
 }
 
 func (a *mqlAzureSubscriptionWebServiceAppsiteHostNameBinding) systemMetadata() (*mqlAzureSubscriptionSystemData, error) {
@@ -504,15 +689,17 @@ func initAzureSubscriptionWebServiceAppsite(runtime *plugin.Runtime, args map[st
 		}
 	}
 
-	if filtered := tagFilteredOut(runtime, ResourceAzureSubscriptionWebServiceAppsite, id); filtered != nil {
-		return args, filtered, nil
-	}
-
 	return nil, nil, errors.New("azure app service app does not exist")
 }
 
 func (a *mqlAzureSubscriptionWebServiceAppsite) id() (string, error) {
 	return a.Id.Data, nil
+}
+
+// roleAssignments lists the role assignments ARM reports for the app scope.
+// See roleAssignmentsForScope for what that covers.
+func (a *mqlAzureSubscriptionWebServiceAppsite) roleAssignments() ([]any, error) {
+	return roleAssignmentsForScope(a.MqlRuntime, a.Id.Data, &a.RoleAssignments)
 }
 
 func (a *mqlAzureSubscriptionWebServiceAppsiteauthsettings) id() (string, error) {
@@ -612,7 +799,7 @@ func (a *mqlAzureSubscriptionWebService) apps() ([]any, error) {
 		}
 	}
 
-	return keepTagMatches(a.MqlRuntime, res), nil
+	return res, nil
 }
 
 // runtimeSettingsForPreferredOs picks the runtime settings matching a stack's
@@ -1243,97 +1430,87 @@ func (a *mqlAzureSubscriptionWebServiceAppsite) metadata() (any, error) {
 }
 
 func (a *mqlAzureSubscriptionWebServiceAppsite) ftp() (*mqlAzureSubscriptionWebServiceAppsiteBasicPublishingCredentialsPolicies, error) {
-	return siteFtpPublishingPolicy(a.MqlRuntime, a.Id.Data)
+	return sitePublishingPolicy(a.MqlRuntime, a.Id.Data, "ftp")
 }
 
-func siteFtpPublishingPolicy(runtime *plugin.Runtime, siteID string) (*mqlAzureSubscriptionWebServiceAppsiteBasicPublishingCredentialsPolicies, error) {
+// sitePublishingPolicy returns the basic authentication policy a site has for one
+// way of publishing, "ftp" or "scm". One list returns both, and both are checked
+// together, so the second one is answered from the resource cache.
+func sitePublishingPolicy(runtime *plugin.Runtime, siteID string, name string) (*mqlAzureSubscriptionWebServiceAppsiteBasicPublishingCredentialsPolicies, error) {
+	policyID := siteID + "/basicPublishingCredentialsPolicies/" + name
+	if cached, ok := cachedResource(runtime, ResourceAzureSubscriptionWebServiceAppsiteBasicPublishingCredentialsPolicies,
+		publishingPolicyCacheID(policyID, name)).(*mqlAzureSubscriptionWebServiceAppsiteBasicPublishingCredentialsPolicies); ok {
+		return cached, nil
+	}
+
 	conn := runtime.Connection.(*connection.AzureConnection)
-	ctx := context.Background()
-	token := conn.Token()
-	id := siteID
-	resourceID, err := ParseResourceID(id)
+	resourceID, err := ParseResourceID(siteID)
 	if err != nil {
 		return nil, err
 	}
-	client, err := web.NewWebAppsClient(resourceID.SubscriptionID, token, &arm.ClientOptions{
+	site, err := resourceID.Component("sites")
+	if err != nil {
+		return nil, err
+	}
+	client, err := web.NewWebAppsClient(resourceID.SubscriptionID, conn.Token(), &arm.ClientOptions{
 		ClientOptions: conn.ClientOptions(),
 	})
 	if err != nil {
 		return nil, err
 	}
 
-	site, err := resourceID.Component("sites")
-	if err != nil {
-		return nil, err
+	var res *mqlAzureSubscriptionWebServiceAppsiteBasicPublishingCredentialsPolicies
+	pager := client.NewListBasicPublishingCredentialsPoliciesPager(resourceID.ResourceGroup, site, nil)
+	for pager.More() {
+		page, err := pager.NextPage(context.Background())
+		if err != nil {
+			return nil, err
+		}
+		for _, policy := range page.Value {
+			if policy == nil {
+				continue
+			}
+			mqlPolicy, err := publishingPolicyToMql(runtime, policy)
+			if err != nil {
+				return nil, err
+			}
+			if strings.EqualFold(convert.ToValue(policy.Name), name) {
+				res = mqlPolicy
+			}
+		}
 	}
-
-	response, err := client.GetFtpAllowed(ctx, resourceID.ResourceGroup, site, nil)
-	if err != nil {
-		return nil, err
+	if res == nil {
+		return nil, fmt.Errorf("%s with id %q not found", ResourceAzureSubscriptionWebServiceAppsiteBasicPublishingCredentialsPolicies, policyID)
 	}
+	return res, nil
+}
 
+func publishingPolicyToMql(runtime *plugin.Runtime, policy *web.CsmPublishingCredentialsPoliciesEntity) (*mqlAzureSubscriptionWebServiceAppsiteBasicPublishingCredentialsPolicies, error) {
 	args := map[string]*llx.RawData{
-		"id":   llx.StringDataPtr(response.ID),
-		"name": llx.StringDataPtr(response.Name),
-		"type": llx.StringDataPtr(response.Type),
+		"id":   llx.StringDataPtr(policy.ID),
+		"name": llx.StringDataPtr(policy.Name),
+		"type": llx.StringDataPtr(policy.Type),
 	}
-	if response.Properties != nil {
-		args["allow"] = llx.BoolDataPtr(response.Properties.Allow)
+	if policy.Properties != nil {
+		args["allow"] = llx.BoolDataPtr(policy.Properties.Allow)
 	}
-	mqlResource, err := CreateResource(runtime, ResourceAzureSubscriptionWebServiceAppsiteBasicPublishingCredentialsPolicies, args)
+	res, err := CreateResource(runtime, ResourceAzureSubscriptionWebServiceAppsiteBasicPublishingCredentialsPolicies, args)
 	if err != nil {
 		return nil, err
 	}
-	return mqlResource.(*mqlAzureSubscriptionWebServiceAppsiteBasicPublishingCredentialsPolicies), nil
+	return res.(*mqlAzureSubscriptionWebServiceAppsiteBasicPublishingCredentialsPolicies), nil
+}
+
+func publishingPolicyCacheID(id, name string) string {
+	return id + "/" + name
 }
 
 func (a *mqlAzureSubscriptionWebServiceAppsiteBasicPublishingCredentialsPolicies) id() (string, error) {
-	return fmt.Sprintf("%s/%s", a.Id.Data, a.Name.Data), nil
+	return publishingPolicyCacheID(a.Id.Data, a.Name.Data), nil
 }
 
 func (a *mqlAzureSubscriptionWebServiceAppsite) scm() (*mqlAzureSubscriptionWebServiceAppsiteBasicPublishingCredentialsPolicies, error) {
-	return siteScmPublishingPolicy(a.MqlRuntime, a.Id.Data)
-}
-
-func siteScmPublishingPolicy(runtime *plugin.Runtime, siteID string) (*mqlAzureSubscriptionWebServiceAppsiteBasicPublishingCredentialsPolicies, error) {
-	conn := runtime.Connection.(*connection.AzureConnection)
-	ctx := context.Background()
-	token := conn.Token()
-	id := siteID
-	resourceID, err := ParseResourceID(id)
-	if err != nil {
-		return nil, err
-	}
-	client, err := web.NewWebAppsClient(resourceID.SubscriptionID, token, &arm.ClientOptions{
-		ClientOptions: conn.ClientOptions(),
-	})
-	if err != nil {
-		return nil, err
-	}
-
-	site, err := resourceID.Component("sites")
-	if err != nil {
-		return nil, err
-	}
-
-	response, err := client.GetScmAllowed(ctx, resourceID.ResourceGroup, site, nil)
-	if err != nil {
-		return nil, err
-	}
-
-	args := map[string]*llx.RawData{
-		"id":   llx.StringDataPtr(response.ID),
-		"name": llx.StringDataPtr(response.Name),
-		"type": llx.StringDataPtr(response.Type),
-	}
-	if response.Properties != nil {
-		args["allow"] = llx.BoolDataPtr(response.Properties.Allow)
-	}
-	mqlResource, err := CreateResource(runtime, ResourceAzureSubscriptionWebServiceAppsiteBasicPublishingCredentialsPolicies, args)
-	if err != nil {
-		return nil, err
-	}
-	return mqlResource.(*mqlAzureSubscriptionWebServiceAppsiteBasicPublishingCredentialsPolicies), nil
+	return sitePublishingPolicy(a.MqlRuntime, a.Id.Data, "scm")
 }
 
 func (a *mqlAzureSubscriptionWebServiceAppsite) functions() ([]any, error) {
@@ -2158,6 +2335,8 @@ func (a *mqlAzureSubscriptionWebService) certificates() ([]any, error) {
 				args["expirationDate"] = llx.TimeDataPtr(cert.Properties.ExpirationDate)
 				args["hostNames"] = llx.ArrayData(strPtrsToAny(cert.Properties.HostNames), types.String)
 				args["valid"] = llx.BoolDataPtr(cert.Properties.Valid)
+				args["keyVaultSecretName"] = llx.StringData(convert.ToValue(cert.Properties.KeyVaultSecretName))
+				args["keyVaultSecretStatus"] = llx.StringData(string(convert.ToValue(cert.Properties.KeyVaultSecretStatus)))
 			} else {
 				args["thumbprint"] = llx.NilData
 				args["subjectName"] = llx.NilData
@@ -2166,6 +2345,8 @@ func (a *mqlAzureSubscriptionWebService) certificates() ([]any, error) {
 				args["expirationDate"] = llx.NilData
 				args["hostNames"] = llx.ArrayData([]any{}, types.String)
 				args["valid"] = llx.NilData
+				args["keyVaultSecretName"] = llx.NilData
+				args["keyVaultSecretStatus"] = llx.NilData
 			}
 
 			mqlResource, err := CreateResource(a.MqlRuntime, ResourceAzureSubscriptionWebServiceCertificate, args)
@@ -2176,7 +2357,12 @@ func (a *mqlAzureSubscriptionWebService) certificates() ([]any, error) {
 			if err != nil {
 				return nil, err
 			}
-			mqlResource.(*mqlAzureSubscriptionWebServiceCertificate).cacheSystemData = sysData
+			mqlCert := mqlResource.(*mqlAzureSubscriptionWebServiceCertificate)
+			mqlCert.cacheSystemData = sysData
+			if cert.Properties != nil {
+				mqlCert.cacheCerBlob = cert.Properties.CerBlob
+				mqlCert.cacheKeyVaultId = convert.ToValue(cert.Properties.KeyVaultID)
+			}
 			res = append(res, mqlResource)
 		}
 	}
@@ -2437,5 +2623,5 @@ func (a *mqlAzureSubscriptionWebService) hostingEnvironments() ([]any, error) {
 		}
 	}
 
-	return keepTagMatches(a.MqlRuntime, res), nil
+	return res, nil
 }

@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -263,7 +263,11 @@ func (r *mqlAlicloudResourceManager) folders() ([]any, error) {
 	}
 
 	rootFolderId, err := r.rootFolderId()
-	if err != nil || rootFolderId == "" {
+	if err != nil && !alicloudNotOffered(err) {
+		return unreadField(err, &r.Folders, "resourcemanager:GetResourceDirectory")
+	}
+	if rootFolderId == "" {
+		// the account is not in a resource directory
 		return []any{}, nil
 	}
 
@@ -290,7 +294,14 @@ func (r *mqlAlicloudResourceManager) folders() ([]any, error) {
 				PageNumber:     new(pageNumber),
 				PageSize:       new(pageSize),
 			})
-			if err != nil || resp == nil || resp.Body == nil || resp.Body.Folders == nil {
+			if err != nil {
+				// an account outside a resource directory has none of these
+				if alicloudNotOffered(err) {
+					break
+				}
+				return unreadField(err, &r.Folders, "resourcemanager:ListFoldersForParent")
+			}
+			if resp == nil || resp.Body == nil || resp.Body.Folders == nil {
 				break
 			}
 			items := resp.Body.Folders.Folder
@@ -332,7 +343,14 @@ func (r *mqlAlicloudResourceManager) controlPolicies() ([]any, error) {
 				PageNumber: new(pageNumber),
 				PageSize:   new(pageSize),
 			})
-			if err != nil || resp == nil || resp.Body == nil || resp.Body.ControlPolicies == nil {
+			if err != nil {
+				// an account outside a resource directory has none of these
+				if alicloudNotOffered(err) {
+					break
+				}
+				return unreadField(err, &r.ControlPolicies, "resourcemanager:ListControlPolicies")
+			}
+			if resp == nil || resp.Body == nil || resp.Body.ControlPolicies == nil {
 				break
 			}
 			items := resp.Body.ControlPolicies.ControlPolicy

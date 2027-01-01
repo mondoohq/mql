@@ -1,0 +1,16 @@
+{
+  "ServerName": "server-1",
+  "ServerRegion": "global",
+  "ServerDC": "dc1",
+  "Members": [
+    {"Name": "server-2.global", "Addr": "10.0.0.12", "Port": 4648, "Status": "alive",
+     "Tags": {"role": "nomad", "region": "global", "dc": "dc1", "build": "1.11.0", "raft_vsn": "3", "expect": "3", "port": "4647"},
+     "ProtocolMin": 1, "ProtocolMax": 5, "ProtocolCur": 2, "DelegateMin": 2, "DelegateMax": 5, "DelegateCur": 4},
+    {"Name": "server-1.global", "Addr": "10.0.0.11", "Port": 4648, "Status": "alive",
+     "Tags": {"role": "nomad", "region": "global", "dc": "dc1", "build": "1.11.0", "raft_vsn": "3", "expect": "3", "port": "4647"},
+     "ProtocolMin": 1, "ProtocolMax": 5, "ProtocolCur": 2, "DelegateMin": 2, "DelegateMax": 5, "DelegateCur": 4},
+    {"Name": "server-1.eu", "Addr": "10.1.0.11", "Port": 4648, "Status": "failed",
+     "Tags": {"role": "nomad", "region": "eu", "dc": "eu-west", "build": "1.10.5", "raft_vsn": "3", "bootstrap": "1"},
+     "ProtocolMin": 1, "ProtocolMax": 5, "ProtocolCur": 2, "DelegateMin": 2, "DelegateMax": 5, "DelegateCur": 4}
+  ]
+}

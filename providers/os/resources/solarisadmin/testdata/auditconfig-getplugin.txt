@@ -1,0 +1,11 @@
+Plugin: audit_binfile (active)
+	Attributes: p_age=7d;p_dir=/var/audit;p_flags=all;p_fsize=1G;p_minfree=1
+
+Plugin: audit_remote (inactive)
+	Attributes: p_flags=all;p_hosts=;p_retries=3;p_timeout=5
+
+Plugin: audit_sstore (active)
+	Attributes: p_flags=sstore
+
+Plugin: audit_syslog (inactive)
+	Attributes: p_cache_ttl=1800;p_event_ts=0;p_flags=all

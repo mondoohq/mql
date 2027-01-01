@@ -1,0 +1,17 @@
+{
+  "connectors": [
+    {
+      "name": "aiven",
+      "flags": [
+        {
+          "long": "api-url",
+          "type": "String"
+        },
+        {
+          "long": "token",
+          "type": "String"
+        }
+      ]
+    }
+  ]
+}

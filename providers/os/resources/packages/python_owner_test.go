@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package packages
@@ -6,6 +6,7 @@ package packages
 import (
 	"bytes"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/spf13/afero"
@@ -100,6 +101,53 @@ func TestParseDpkgPythonOwners_Debian12(t *testing.T) {
 	owner, state = idx.Lookup("/usr/lib/python3/dist-packages/ufw-0.36.2.egg-info")
 	assert.Equal(t, OwnerFound, state, "single-entry egg-info")
 	assert.Equal(t, "ufw", owner)
+}
+
+// Measured: dpkgPythonListsCmd in debian:12 with python3-requests and ufw
+// installed, 2026-12-06, the same image whose dpkg -S output is
+// dpkg-python-owners-debian12.txt (dpkg -S printed that fixture byte for byte
+// again). Every path dpkg -S names must get the same owner from the lists.
+func TestParseDpkgPythonListMatches_Debian12(t *testing.T) {
+	fromLists := ParseDpkgPythonListMatches(readFixture(t, "dpkg-python-lists-debian12.txt"))
+	assert.Equal(t, OwnershipComplete, fromLists.Completeness())
+
+	dpkgOut := readFixture(t, "dpkg-python-owners-debian12.txt")
+	fromDpkg := ParseDpkgPythonOwners(dpkgOut)
+	paths := 0
+	for line := range strings.SplitSeq(dpkgOut, "\n") {
+		_, path, ok := strings.Cut(line, ": /")
+		if !ok {
+			continue
+		}
+		path = "/" + path
+		paths++
+		wantOwner, wantState := fromDpkg.Lookup(path)
+		gotOwner, gotState := fromLists.Lookup(path)
+		assert.Equal(t, wantState, gotState, path)
+		assert.Equal(t, wantOwner, gotOwner, path)
+	}
+	assert.Equal(t, 13, paths)
+
+	_, state := fromLists.Lookup("/usr/lib/python3/dist-packages/unlisted-1.dist-info/METADATA")
+	assert.Equal(t, OwnerNone, state)
+}
+
+// Synthetic: a multi-arch list name, a list with no package name, a list
+// outside the dpkg info directory, and output that is not grep's.
+func TestParseDpkgPythonListMatches_Edge(t *testing.T) {
+	idx := ParseDpkgPythonListMatches("" +
+		"/var/lib/dpkg/info/python3-ma:amd64.list:/usr/lib/python3/dist-packages/ma-1.dist-info/METADATA\r\n" +
+		"grep: /var/lib/dpkg/info/broken.list: Permission denied\n" +
+		"/var/lib/dpkg/info/.list:/usr/lib/python3/dist-packages/empty-1.dist-info/METADATA\n" +
+		"/elsewhere/x.list:/usr/lib/python3/dist-packages/x-1.dist-info/METADATA\n")
+
+	owner, state := idx.Lookup("/usr/lib/python3/dist-packages/ma-1.dist-info/METADATA")
+	assert.Equal(t, OwnerFound, state)
+	assert.Equal(t, "python3-ma", owner)
+	_, state = idx.Lookup("/usr/lib/python3/dist-packages/empty-1.dist-info/METADATA")
+	assert.Equal(t, OwnerNone, state)
+	_, state = idx.Lookup("/usr/lib/python3/dist-packages/x-1.dist-info/METADATA")
+	assert.Equal(t, OwnerNone, state)
 }
 
 // Measured: the same command in ubuntu:24.04, 2026-12-02.
@@ -244,6 +292,79 @@ func TestLookupPaths_ResolvesLinksOncePerDirectory(t *testing.T) {
 	assert.Equal(t, callsAfterTwo, fs.calls, "resolved prefixes are not read again")
 }
 
+// readlinkRunner answers readlink as the scanned system does: the target and
+// exit 0 for a link, exit 1 for anything else.
+type readlinkRunner struct {
+	links    map[string]string
+	noTool   bool
+	commands []string
+}
+
+func (r *readlinkRunner) RunCommand(command string) (*shared.Command, error) {
+	r.commands = append(r.commands, command)
+	if r.noTool {
+		// as sudo reports it
+		return &shared.Command{Command: command, ExitStatus: 1, Stdout: &bytes.Buffer{}, Stderr: bytes.NewBufferString("sudo: readlink: command not found\n")}, nil
+	}
+	name, ok := strings.CutPrefix(command, "readlink ")
+	if t, linked := r.links[name]; ok && linked {
+		return &shared.Command{Command: command, Stdout: bytes.NewBufferString(t + "\n"), Stderr: &bytes.Buffer{}}, nil
+	}
+	return &shared.Command{Command: command, ExitStatus: 1, Stdout: &bytes.Buffer{}, Stderr: &bytes.Buffer{}}, nil
+}
+
+// Measured: SLES 12 SP5, 2026-12-05. /usr/lib64/python is a link to
+// python2.7 (readlink prints "python2.7", exit 0; /usr/lib64 and the
+// site-packages directory exit 1). rpm -ql python-cffi lists the egg-info
+// under python2.7, and the python walk reports it under the link as well.
+// Over SSH the filesystem cannot read links, so the lookup has to run
+// readlink on the host.
+func TestPythonLookupFs_SSHResolvesLinkedSitePackages(t *testing.T) {
+	idx, ok := ParseRpmPythonOwners("python-cffi\t/usr/lib64/python2.7/site-packages/cffi-1.11.5-py2.7.egg-info\n" +
+		"python-cffi\t/usr/lib64/python2.7/site-packages/cffi-1.11.5-py2.7.egg-info/PKG-INFO\n__mql_rpm_rc=0\n")
+	require.True(t, ok)
+	runner := &readlinkRunner{links: map[string]string{"/usr/lib64/python": "python2.7"}}
+	fs := PythonLookupFs(afero.NewMemMapFs(), runner)
+	_, isLinkReader := fs.(afero.LinkReader)
+	require.True(t, isLinkReader)
+
+	for _, path := range []string{
+		"/usr/lib64/python/site-packages/cffi-1.11.5-py2.7.egg-info/PKG-INFO",
+		"/usr/lib64/python/site-packages/cffi-1.11.5-py2.7.egg-info",
+	} {
+		owner, state := idx.Lookup(idx.LookupPaths(fs, path)...)
+		assert.Equal(t, OwnerFound, state, path)
+		assert.Equal(t, "python-cffi", owner, path)
+	}
+	assert.Equal(t, "readlink /", runner.commands[0])
+	assert.Contains(t, runner.commands, "readlink /usr/lib64/python")
+	asked := len(runner.commands)
+	for range 50 {
+		idx.LookupPaths(fs, "/usr/lib64/python/site-packages/cffi-1.11.5-py2.7.egg-info/PKG-INFO")
+	}
+	assert.Equal(t, asked, len(runner.commands), "each directory prefix is read once")
+
+	// the python2.7 path itself is owned without any link
+	owner, state := idx.Lookup(idx.LookupPaths(fs, "/usr/lib64/python2.7/site-packages/cffi-1.11.5-py2.7.egg-info/PKG-INFO")...)
+	assert.Equal(t, OwnerFound, state)
+	assert.Equal(t, "python-cffi", owner)
+}
+
+// Synthetic: a filesystem that reads links is used as it is, and a host
+// without readlink keeps the filesystem, so /lib is still tried under /usr.
+func TestPythonLookupFs_KeepsFilesystem(t *testing.T) {
+	lfs := &linkFS{Fs: afero.NewMemMapFs()}
+	runner := &readlinkRunner{}
+	assert.Same(t, lfs, PythonLookupFs(lfs, runner))
+	assert.Empty(t, runner.commands, "a filesystem that reads links needs no command")
+
+	mem := afero.NewMemMapFs()
+	fs := PythonLookupFs(mem, &readlinkRunner{noTool: true})
+	_, isLinkReader := fs.(afero.LinkReader)
+	assert.False(t, isLinkReader)
+	assert.Contains(t, NewPythonOwnership(OwnershipComplete).LookupPaths(fs, "/lib64/python3/site-packages/a-1.dist-info"), "/usr/lib64/python3/site-packages/a-1.dist-info")
+}
+
 // Synthetic: a dist-info directory whose METADATA is missing is the path the
 // python resource reads from the directory name. dpkg lists the METADATA file
 // of a dist-info but not the directory, so the directory form must look at its
@@ -327,7 +448,9 @@ func TestParseDpkgListPythonPaths(t *testing.T) {
 // (Depends: ... python3:any ...), 2026-12-02, plus a package that depends on
 // neither and a Python library.
 // ownerConn answers the ownership commands with fixed output and has an
-// in-memory filesystem. Without commands it only offers files.
+// in-memory filesystem. Without commands it only offers files. A command
+// listed in cmds gets its own answer; every other one gets out, stderr and
+// exit.
 type ownerConn struct {
 	shared.Connection
 	fs         afero.Fs
@@ -335,7 +458,13 @@ type ownerConn struct {
 	out        string
 	stderr     string
 	exit       int
+	cmds       map[string]ownerCmd
 	ran        []string
+}
+
+type ownerCmd struct {
+	out  string
+	exit int
 }
 
 func (c *ownerConn) FileSystem() afero.Fs { return c.fs }
@@ -348,6 +477,9 @@ func (c *ownerConn) Capabilities() shared.Capabilities {
 
 func (c *ownerConn) RunCommand(command string) (*shared.Command, error) {
 	c.ran = append(c.ran, command)
+	if r, ok := c.cmds[command]; ok {
+		return &shared.Command{Command: command, Stdout: bytes.NewBufferString(r.out), Stderr: &bytes.Buffer{}, ExitStatus: r.exit}, nil
+	}
 	return &shared.Command{Command: command, Stdout: bytes.NewBufferString(c.out), Stderr: bytes.NewBufferString(c.stderr), ExitStatus: c.exit}, nil
 }
 

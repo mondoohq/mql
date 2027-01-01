@@ -1,13 +1,15 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
 
 import (
 	"fmt"
+	"maps"
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgtype"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
@@ -38,10 +40,11 @@ func roleRows(runtime *plugin.Runtime) ([]roleRow, error) {
 		list := []roleRow{}
 		for rows.Next() {
 			var row roleRow
-			if err := rows.Scan(&row.name, &row.canLogin, &row.isAdmin, &row.validUntil, &row.memberOf); err != nil {
+			var validUntil pgtype.Timestamptz
+			if err := rows.Scan(&row.name, &row.canLogin, &row.isAdmin, &validUntil, &row.memberOf); err != nil {
 				return nil, err
 			}
-			row.validUntil = utc(row.validUntil)
+			row.validUntil = roleValidUntil(validUntil)
 			list = append(list, row)
 		}
 		return list, rows.Err()
@@ -50,6 +53,19 @@ func roleRows(runtime *plugin.Runtime) ([]roleRow, error) {
 		return nil, err
 	}
 	return v.([]roleRow), nil
+}
+
+// roleValidUntil returns when a role's password stops being valid, or nil when
+// it never does: the role has no VALID UNTIL option, or VALID UNTIL 'infinity'.
+func roleValidUntil(v pgtype.Timestamptz) *time.Time {
+	if !v.Valid || v.InfinityModifier == pgtype.Infinity {
+		return nil
+	}
+	if v.InfinityModifier == pgtype.NegativeInfinity {
+		never := llx.NeverPastTime
+		return &never
+	}
+	return utc(&v.Time)
 }
 
 func roleArgs(row roleRow) map[string]*llx.RawData {
@@ -148,11 +164,15 @@ func roleOptions(runtime *plugin.Runtime) (map[string][]string, error) {
 		out := map[string][]string{}
 		for rows.Next() {
 			var name string
-			var options []string
+			var options any
 			if err := rows.Scan(&name, &options); err != nil {
 				return nil, err
 			}
-			out[name] = options
+			parsed, err := parseRoleOptions(options)
+			if err != nil {
+				return nil, err
+			}
+			out[name] = parsed
 		}
 		return out, rows.Err()
 	})
@@ -160,6 +180,37 @@ func roleOptions(runtime *plugin.Runtime) (map[string][]string, error) {
 		return nil, refused(err, "admin role (SELECT ON system.users)")
 	}
 	return v.(map[string][]string), nil
+}
+
+// parseRoleOptions reads the options column of SHOW USERS. CockroachDB 25.x
+// and later report a STRING[]; 24.3 reports one STRING, the options joined
+// with ", ", empty when the role has none. Any other shape is an error, never
+// an empty list, so a role is not reported as having no options when its
+// options could not be read.
+func parseRoleOptions(v any) ([]string, error) {
+	switch t := v.(type) {
+	case nil:
+		return []string{}, nil
+	case string:
+		if t == "" {
+			return []string{}, nil
+		}
+		return strings.Split(t, ", "), nil
+	case []string:
+		return t, nil
+	case []any:
+		out := make([]string, 0, len(t))
+		for i, o := range t {
+			s, ok := o.(string)
+			if !ok {
+				return nil, llx.MalformedData(fmt.Errorf("SHOW USERS options element %d is %T, not a string", i, o))
+			}
+			out = append(out, s)
+		}
+		return out, nil
+	default:
+		return nil, llx.MalformedData(fmt.Errorf("SHOW USERS options is %T, not a string or string array", v))
+	}
 }
 
 func (r *mqlCockroachdbRole) options() ([]any, error) {
@@ -287,11 +338,21 @@ func (r *mqlCockroachdbRole) defaultSessionVariables() (map[string]any, error) {
 		return nil, err
 	}
 	out := map[string]any{}
-	for k, v := range defaults[allRoles] {
-		out[k] = v
-	}
-	for k, v := range defaults[r.Name.Data] {
+	for k, v := range effectiveDefaults(defaults, r.Name.Data) {
 		out[k] = v
 	}
 	return out, nil
+}
+
+// effectiveDefaults returns the defaults a role's sessions start with: those
+// set for every role, overridden by its own. CockroachDB applies no defaults
+// to root and the internal node user, not even those of ALTER ROLE ALL.
+func effectiveDefaults(defaults map[string]map[string]string, role string) map[string]string {
+	out := map[string]string{}
+	if role == "root" || role == "node" {
+		return out
+	}
+	maps.Copy(out, defaults[allRoles])
+	maps.Copy(out, defaults[role])
+	return out
 }

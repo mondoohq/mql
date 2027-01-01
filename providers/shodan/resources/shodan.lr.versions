@@ -1,11 +1,23 @@
-# Copyright Mondoo, Inc. 2024, 2026
+# Copyright Mondoo, Inc. 2024, 2027
 # SPDX-License-Identifier: BUSL-1.1
 
 shodan 11.0.0
+shodan.alert 14.1.4
+shodan.alert.createdAt 14.1.4
+shodan.alert.expiresAt 14.1.4
+shodan.alert.id 14.1.4
+shodan.alert.name 14.1.4
+shodan.alert.networks 14.1.4
+shodan.alert.triggers 14.1.4
+shodan.alerts 14.1.4
 shodan.apiPlan 11.0.0
 shodan.apiPlan.monitoredIps 11.0.0
+shodan.apiPlan.monitoredIpsLimit 14.1.4
 shodan.apiPlan.plan 11.0.0
+shodan.apiPlan.queryCredits 14.1.4
+shodan.apiPlan.queryCreditsLimit 14.1.4
 shodan.apiPlan.scanCredits 11.0.0
+shodan.apiPlan.scanCreditsLimit 14.1.4
 shodan.apiPlan.telnet 11.0.0
 shodan.apiPlan.unlocked 11.0.0
 shodan.apiPlan.unlockedLeft 11.0.0
@@ -15,9 +27,11 @@ shodan.domain.name 11.0.0
 shodan.domain.nsrecords 11.0.0
 shodan.domain.subdomains 11.0.0
 shodan.domain.tags 11.0.0
+shodan.domain.truncated 14.1.4
 shodan.host 11.0.0
 shodan.host.asn 11.0.0
 shodan.host.cert 13.0.7
+shodan.host.cert.certificate 14.0.17
 shodan.host.cert.expired 13.0.7
 shodan.host.cert.expires 13.0.7
 shodan.host.cert.fingerprintSha1 13.0.7
@@ -36,7 +50,9 @@ shodan.host.cert.version 13.0.7
 shodan.host.city 11.0.0
 shodan.host.country 11.0.0
 shodan.host.countryCode 13.0.7
+shodan.host.history 14.1.4
 shodan.host.hostnames 11.0.0
+shodan.host.indexed 14.1.4
 shodan.host.ip 11.0.0
 shodan.host.isCdn 13.0.7
 shodan.host.isCloud 13.0.7
@@ -48,6 +64,11 @@ shodan.host.isp 11.0.0
 shodan.host.lastUpdate 13.0.7
 shodan.host.latitude 13.0.7
 shodan.host.longitude 13.0.7
+shodan.host.observation 14.1.4
+shodan.host.observation.observedAt 14.1.4
+shodan.host.observation.port 14.1.4
+shodan.host.observation.product 14.1.4
+shodan.host.observation.transport 14.1.4
 shodan.host.org 11.0.0
 shodan.host.os 11.0.0
 shodan.host.ports 11.0.0
@@ -75,6 +96,8 @@ shodan.host.tags 11.0.0
 shodan.host.tls 13.0.7
 shodan.host.tls.alpn 13.0.7
 shodan.host.tls.cert 13.0.7
+shodan.host.tls.certificates 14.0.17
+shodan.host.tls.chain 14.0.17
 shodan.host.tls.cipherBits 13.0.7
 shodan.host.tls.cipherName 13.0.7
 shodan.host.tls.cipherVersion 13.0.7
