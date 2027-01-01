@@ -51,7 +51,6 @@ var sbomProvider = Provider{
 
 type sbomProviderService struct {
 	initialized bool
-	recording   *recording.Asset
 }
 
 func (s *sbomProviderService) Heartbeat(req *plugin.HeartbeatReq) (*plugin.HeartbeatRes, error) {
@@ -162,15 +161,7 @@ func (s *sbomProviderService) Connect(req *plugin.ConnectReq, callback plugin.Pr
 		}
 	}
 
-	// generate recording from sbom and store it into the provider
-	s.recording, err = newRecording(asset, sbomReport)
-	if err != nil {
-		return nil, err
-	}
-
-	// set the recording
-	ctx := context.Background()
-	urecording, err := recording.NewUpstreamRecording(ctx, s, req.Asset.Mrn)
+	urecording, err := sbomRecording(asset, sbomReport)
 	if err != nil {
 		return nil, err
 	}
@@ -200,6 +191,15 @@ func (s *sbomProviderService) Connect(req *plugin.ConnectReq, callback plugin.Pr
 	addedProvider.Connection = conn
 	err = runtime.SetRecording(urecording)
 	return conn, err
+}
+
+// sbomRecording returns the recording that answers the queries of one asset.
+func sbomRecording(asset *inventory.Asset, report *sbom.Sbom) (*recording.Upstream, error) {
+	rec, err := newRecording(asset, report)
+	if err != nil {
+		return nil, err
+	}
+	return recording.NewUpstreamRecording(context.Background(), &sbomResources{recording: rec}, asset.Mrn)
 }
 
 func (s *sbomProviderService) MockConnect(req *plugin.ConnectReq, callback plugin.ProviderCallback) (*plugin.ConnectRes, error) {
@@ -245,8 +245,14 @@ func (s *sbomProviderService) Init(running *RunningProvider) {
 	// rt.schema.unsafeRefresh()
 }
 
-// implement resource explorer interface
-func (s *sbomProviderService) GetResourcesData(ctx context.Context, req *recording.EntityResourcesReq) (*recording.EntityResourcesRes, error) {
+// sbomResources implements recording.ResourcesExplorer on the resources of one
+// SBOM. The service instance is shared by every asset in the process, so it
+// must not hold them: the last SBOM to connect would answer for all assets.
+type sbomResources struct {
+	recording *recording.Asset
+}
+
+func (s *sbomResources) GetResourcesData(ctx context.Context, req *recording.EntityResourcesReq) (*recording.EntityResourcesRes, error) {
 	list := []*llx.ResourceRecording{}
 	for i := range req.Resources {
 		request := req.Resources[i]
@@ -272,7 +278,7 @@ func (s *sbomProviderService) GetResourcesData(ctx context.Context, req *recordi
 	}, nil
 }
 
-func (s *sbomProviderService) ListResources(ctx context.Context, req *recording.ListResourcesReq) (*recording.ListResourcesRes, error) {
+func (s *sbomResources) ListResources(ctx context.Context, req *recording.ListResourcesReq) (*recording.ListResourcesRes, error) {
 	list := make([]*llx.ResourceRecording, len(s.recording.Resources))
 	for i := range s.recording.Resources {
 		cur := s.recording.Resources[i]
