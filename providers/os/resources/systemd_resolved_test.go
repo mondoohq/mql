@@ -818,3 +818,44 @@ func TestIsSystemdUnitActiveRunsNothingOnWindows(t *testing.T) {
 		assert.Equal(t, []string{"systemctl is-active -- systemd-timesyncd"}, rec.commands)
 	})
 }
+
+// A local scan inside a shell-less image read `systemctl is-active`'s errored
+// exit code as 0 and reported both daemons as running.
+func TestSystemdUnitActive_CommandCannotRun(t *testing.T) {
+	resolved := mustResource(t, failingCommandRuntime(t), "systemd.resolved").(*mqlSystemdResolved)
+	v := resolved.GetActive()
+	require.Error(t, v.Error)
+	assert.False(t, v.Data)
+
+	timesyncd := mustResource(t, failingCommandRuntime(t), "systemd.timesyncd").(*mqlSystemdTimesyncd)
+	v = timesyncd.GetActive()
+	require.Error(t, v.Error)
+	assert.False(t, v.Data)
+	require.Error(t, timesyncd.GetSynchronized().Error)
+}
+
+// Without command execution resolved is never asked over D-Bus, so the
+// settings come from resolved.conf alone, as for a daemon that is not running.
+func TestSystemdResolved_ConfigWithoutCommands(t *testing.T) {
+	rt := noCommandRuntimeWithFiles(t, map[string]string{
+		"/usr/lib/systemd/systemd-resolved": "",
+		"/etc/systemd/resolved.conf":        "[Resolve]\nDNS=192.0.2.53\nDNSSEC=allow-downgrade\nCache=no\n",
+	})
+	r := mustResource(t, rt, "systemd.resolved").(*mqlSystemdResolved)
+
+	cache := r.GetCache()
+	require.NoError(t, cache.Error)
+	assert.False(t, cache.Data)
+
+	dns := r.GetDns()
+	require.NoError(t, dns.Error)
+	assert.Equal(t, []any{"192.0.2.53"}, dns.Data)
+
+	dnssec := r.GetDnssec()
+	require.NoError(t, dnssec.Error)
+	assert.Equal(t, "allow-downgrade", dnssec.Data)
+
+	cur := r.GetCurrentDnsServer()
+	require.NoError(t, cur.Error)
+	assert.Equal(t, "", cur.Data)
+}

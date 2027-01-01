@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/rs/zerolog/log"
 	"github.com/spf13/afero"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/os/connection/shared"
@@ -33,7 +34,10 @@ func systemdRelease(runtime *plugin.Runtime) (int, error) {
 	}
 	stdout, ok, err := runSystemctl(runtime, "systemctl --version")
 	if err != nil {
-		return 0, err
+		// The command could not run, so the filesystem's answer stands, as
+		// for an offline scan.
+		log.Debug().Err(err).Msg("os> cannot ask systemctl for the systemd release")
+		return installed, nil
 	}
 	if v := parseSystemctlRelease(stdout); ok && v > 0 {
 		return v, nil
