@@ -192,8 +192,14 @@ func freebsdListWith(t *testing.T, platform *inventory.Platform, cmds map[string
 
 	conn, err := mock.New(0, &inventory.Asset{Platform: platform}, mock.WithData(&mock.TomlData{Commands: cmds}))
 	require.NoError(t, err)
-	list, err := (&FreeBSDPkgManager{conn: conn, platform: platform}).List()
+	pms, err := ResolveSystemPkgManagers(conn)
 	require.NoError(t, err)
+	var list []Package
+	for _, pm := range pms {
+		pkgs, err := pm.List()
+		require.NoError(t, err)
+		list = append(list, pkgs...)
+	}
 	m := freebsdByName(list)
 	require.Contains(t, m, "jq", "the pkg packages stay listed")
 	return m

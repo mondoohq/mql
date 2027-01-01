@@ -222,10 +222,37 @@ func (f *FreeBSDPkgManager) List() ([]Package, error) {
 	f.arches = arches
 	f.archesLock.Unlock()
 
-	return append(pkgs, f.baseSystem()...), nil
+	return pkgs, nil
 }
 
-// baseSystem reports the FreeBSD base system, which pkg does not manage
+// FreeBSDBasePkgManager reports the base system of a FreeBSD host. It is its own
+// manager because pkg cannot say whether the base system is outdated.
+type FreeBSDBasePkgManager struct {
+	conn     shared.Connection
+	platform *inventory.Platform
+}
+
+func (f *FreeBSDBasePkgManager) Name() string {
+	return "FreeBSD Base System"
+}
+
+func (f *FreeBSDBasePkgManager) Format() string {
+	return FreebsdPkgFormat
+}
+
+// UpdatesUnknown: `pkg version` does not know the base system, and the host
+// learns of a newer patch level only by fetching it with freebsd-update.
+func (f *FreeBSDBasePkgManager) UpdatesUnknown() bool { return true }
+
+func (f *FreeBSDBasePkgManager) Available() (map[string]PackageUpdate, error) {
+	return map[string]PackageUpdate{}, nil
+}
+
+func (f *FreeBSDBasePkgManager) Files(name string, version string, arch string) ([]FileRecord, error) {
+	return nil, nil
+}
+
+// List reports the FreeBSD base system, which pkg does not manage
 // (before pkgbase), as the packages "FreeBSD" (userland) and "FreeBSD-kernel".
 // These are the names and the version format VuXML files base system advisories
 // under, so they stay the same on a pkgbase host, whose own packages
@@ -233,12 +260,7 @@ func (f *FreeBSDPkgManager) List() ([]Package, error) {
 //
 // The kernel is the running one, not the installed one (freebsd-version -k): a
 // patched kernel protects the host only after a reboot.
-func (f *FreeBSDPkgManager) baseSystem() []Package {
-	// DragonFly BSD uses pkg too, but its base system is not FreeBSD's.
-	if f.platform == nil || f.platform.Name != "freebsd" {
-		return nil
-	}
-
+func (f *FreeBSDBasePkgManager) List() ([]Package, error) {
 	var pkgs []Package
 	add := func(name, description, release string, err error) {
 		version := ""
@@ -266,13 +288,13 @@ func (f *FreeBSDPkgManager) baseSystem() []Package {
 	kernel, err := f.commandOutput(freebsdKernelVersionCommand)
 	jailed, release, _ := strings.Cut(kernel, "\n")
 	if err == nil && strings.TrimSpace(jailed) != "0" {
-		return pkgs
+		return pkgs, nil
 	}
 	add("FreeBSD-kernel", "FreeBSD base system kernel", release, err)
-	return pkgs
+	return pkgs, nil
 }
 
-func (f *FreeBSDPkgManager) commandOutput(command string) (string, error) {
+func (f *FreeBSDBasePkgManager) commandOutput(command string) (string, error) {
 	cmd, err := f.conn.RunCommand(command)
 	if err != nil {
 		return "", err

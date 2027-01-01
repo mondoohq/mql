@@ -349,6 +349,9 @@ func TestPackageUpdatesUnknownAreNull(t *testing.T) {
 	for name, pm := range map[string]packages.OperatingSystemPkgManager{
 		"oracle": &packages.OraclePkgManager{},
 		"aix":    &packages.AixPkgManager{},
+		// pkg version says nothing about the base system, and false read as
+		// "patched" on a host with freebsd-update patches pending.
+		"freebsd base": &packages.FreeBSDBasePkgManager{},
 	} {
 		p := &mqlPackage{updates: &pkgUpdates{pm: pm}}
 
