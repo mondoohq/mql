@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -549,5 +549,229 @@ func TestDatabaseKafkaAclsRefused(t *testing.T) {
 	runtime, _ = newTestRuntime(t, routes)
 	acls := topicAcls(t, databaseByID(t, runtime, "db-kafka").GetTopicAcls())
 	user := acls[0].GetUser()
+	require.ErrorIs(t, user.Error, llx.ErrForbidden)
+}
+
+// databasePoolRoutes adds the databases and the connection pools of the
+// PostgreSQL service, a second PostgreSQL service that reuses a pool id, and
+// a MySQL service with one database.
+// Synthetic: from the API schema shipped with ovhcloud-cli v0.17.2 (cloud.json:
+// the cloud.project.database.postgresql.ConnectionPool and
+// cloud.project.database.service.Database models); no target showed this. The
+// schema gives the values of `mode` and `sslMode`; names, ports and ids here
+// are made up.
+func databasePoolRoutes() map[string]apiRoute {
+	r := databaseAccessRoutes()
+	p := "/cloud/project/" + testProject + "/database"
+	r[p+"/service"] = ok(`["db-pg","db-mongo","db-valkey","db-os","db-m3","db-mm","db-pg-2","db-mysql"]`)
+	r[p+"/service/db-pg-2"] = ok(`{"id":"db-pg-2","engine":"postgresql","status":"READY","createdAt":"2024-03-01T00:00:00Z"}`)
+	r[p+"/service/db-mysql"] = ok(`{"id":"db-mysql","engine":"mysql","status":"READY","createdAt":"2024-03-01T00:00:00Z"}`)
+
+	r[p+"/postgresql/db-pg/database"] = ok(`["ldb-default","ldb-orders","ldb-bare","ldb-gone"]`)
+	r[p+"/postgresql/db-pg/database/ldb-default"] = ok(`{"id":"ldb-default","name":"defaultdb","default":true}`)
+	r[p+"/postgresql/db-pg/database/ldb-orders"] = ok(`{"id":"ldb-orders","name":"orders","default":false}`)
+	r[p+"/postgresql/db-pg/database/ldb-bare"] = ok(`{"name":"bare"}`)
+
+	r[p+"/postgresql/db-pg/connectionPool"] = ok(`["pool-1","pool-2","pool-3","pool-gone"]`)
+	r[p+"/postgresql/db-pg/connectionPool/pool-1"] = ok(`{"id":"pool-1","name":"orders-pool","mode":"transaction","port":20185,
+		"size":10,"sslMode":"require","databaseId":"ldb-orders","userId":"u-app",
+		"uri":"postgres://postgresql-1.database.example:20185/orders-pool"}`)
+	r[p+"/postgresql/db-pg/connectionPool/pool-2"] = ok(`{"id":"pool-2","name":"default-pool","mode":"session","port":20186,
+		"size":5,"sslMode":null,"databaseId":"ldb-default","userId":null}`)
+	r[p+"/postgresql/db-pg/connectionPool/pool-3"] = ok(`{"name":"stale-pool","mode":"statement",
+		"databaseId":"ldb-missing","userId":"u-missing"}`)
+
+	r[p+"/postgresql/db-pg-2/database"] = ok(`[]`)
+	r[p+"/postgresql/db-pg-2/connectionPool"] = ok(`["pool-1"]`)
+	r[p+"/postgresql/db-pg-2/connectionPool/pool-1"] = ok(`{"id":"pool-1","name":"other-pool","mode":"session","port":20190,
+		"sslMode":"require","databaseId":"ldb-orders","userId":""}`)
+
+	r[p+"/mysql/db-mysql/database"] = ok(`["ldb-shop"]`)
+	r[p+"/mysql/db-mysql/database/ldb-shop"] = ok(`{"id":"ldb-shop","name":"shop","default":false}`)
+	return r
+}
+
+func connectionPools(t *testing.T, list *plugin.TValue[[]any]) []*mqlOvhcloudCloudProjectDatabaseConnectionPool {
+	t.Helper()
+	require.NoError(t, list.Error)
+	res := make([]*mqlOvhcloudCloudProjectDatabaseConnectionPool, 0, len(list.Data))
+	for _, x := range list.Data {
+		res = append(res, x.(*mqlOvhcloudCloudProjectDatabaseConnectionPool))
+	}
+	return res
+}
+
+func logicalDatabases(t *testing.T, list *plugin.TValue[[]any]) []*mqlOvhcloudCloudProjectDatabaseLogicalDatabase {
+	t.Helper()
+	require.NoError(t, list.Error)
+	res := make([]*mqlOvhcloudCloudProjectDatabaseLogicalDatabase, 0, len(list.Data))
+	for _, x := range list.Data {
+		res = append(res, x.(*mqlOvhcloudCloudProjectDatabaseLogicalDatabase))
+	}
+	return res
+}
+
+func TestDatabaseConnectionPools(t *testing.T) {
+	runtime, api := newTestRuntime(t, databasePoolRoutes())
+	p := "/cloud/project/" + testProject + "/database"
+	pg := databaseByID(t, runtime, "db-pg")
+
+	// Synthetic: three pools; `pool-gone` is listed but answers 404, as a
+	// pool deleted between the two reads would.
+	pools := connectionPools(t, pg.GetConnectionPools())
+	require.Len(t, pools, 3)
+	assert.Equal(t, "pool-1", pools[0].Id.Data)
+	assert.Equal(t, "orders-pool", pools[0].Name.Data)
+	assert.Equal(t, "transaction", pools[0].Mode.Data)
+	assert.Equal(t, int64(20185), pools[0].Port.Data)
+	assert.Equal(t, "require", pools[0].SslMode.Data)
+	assert.False(t, pools[0].AllowsAllUsers.Data)
+
+	// Synthetic: a pool with a null user and a null SSL mode. It allows all
+	// users, its user is null without a read of the user list, and its SSL
+	// mode is null, not an empty string.
+	assert.Equal(t, "session", pools[1].Mode.Data)
+	assert.True(t, pools[1].SslMode.IsNull())
+	assert.True(t, pools[1].AllowsAllUsers.Data)
+	user := pools[1].GetUser()
+	require.NoError(t, user.Error)
+	assert.True(t, pools[1].User.IsNull())
+	assert.Equal(t, 0, api.hitCount(p+"/postgresql/db-pg/user"))
+
+	// Synthetic: the pool resolves its user and its database by identifier
+	// from the lists of the service, each read once for all pools.
+	user = pools[0].GetUser()
+	require.NoError(t, user.Error)
+	require.NotNil(t, user.Data)
+	assert.Equal(t, "orders", user.Data.Username.Data)
+	db := pools[0].GetDatabase()
+	require.NoError(t, db.Error)
+	require.NotNil(t, db.Data)
+	assert.Equal(t, "orders", db.Data.Name.Data)
+	db = pools[1].GetDatabase()
+	require.NoError(t, db.Error)
+	require.NotNil(t, db.Data)
+	assert.Equal(t, "defaultdb", db.Data.Name.Data)
+
+	// Synthetic: a detail record without `id` and `port` that names a
+	// database and a user the service does not list. It keeps the id it was
+	// listed under, its port is null, and both references are null while the
+	// pool still names a user.
+	assert.Equal(t, "pool-3", pools[2].Id.Data)
+	assert.True(t, pools[2].Port.IsNull())
+	assert.True(t, pools[2].SslMode.IsNull())
+	assert.False(t, pools[2].AllowsAllUsers.Data)
+	user = pools[2].GetUser()
+	require.NoError(t, user.Error)
+	assert.True(t, pools[2].User.IsNull())
+	db = pools[2].GetDatabase()
+	require.NoError(t, db.Error)
+	assert.True(t, pools[2].Database.IsNull())
+	assert.Equal(t, 1, api.hitCount(p+"/postgresql/db-pg/user"))
+	assert.Equal(t, 1, api.hitCount(p+"/postgresql/db-pg/database"))
+
+	// Synthetic: the same pool id under two services must not share a cache
+	// entry, so the ids carry the service. The second service lists no
+	// database, and an empty user id names no user.
+	other := connectionPools(t, databaseByID(t, runtime, "db-pg-2").GetConnectionPools())
+	require.Len(t, other, 1)
+	assert.Equal(t, "other-pool", other[0].Name.Data)
+	assert.NotEqual(t, pools[0].MqlID(), other[0].MqlID())
+	assert.True(t, other[0].AllowsAllUsers.Data)
+	db = other[0].GetDatabase()
+	require.NoError(t, db.Error)
+	assert.True(t, other[0].Database.IsNull())
+
+	// Synthetic: engines other than PostgreSQL have no pools and are not asked.
+	assert.Empty(t, connectionPools(t, databaseByID(t, runtime, "db-mysql").GetConnectionPools()))
+	assert.Equal(t, 0, api.hitCount(p+"/mysql/db-mysql/connectionPool"))
+}
+
+func TestDatabaseLogicalDatabases(t *testing.T) {
+	runtime, api := newTestRuntime(t, databasePoolRoutes())
+	p := "/cloud/project/" + testProject + "/database"
+
+	// Synthetic: three databases; `ldb-gone` is listed but answers 404, and
+	// `ldb-bare` answers without `id` and `default`.
+	dbs := logicalDatabases(t, databaseByID(t, runtime, "db-pg").GetLogicalDatabases())
+	require.Len(t, dbs, 3)
+	assert.Equal(t, "ldb-default", dbs[0].Id.Data)
+	assert.Equal(t, "defaultdb", dbs[0].Name.Data)
+	assert.True(t, dbs[0].IsDefault.Data)
+	assert.False(t, dbs[1].IsDefault.Data)
+	assert.False(t, dbs[1].IsDefault.IsNull())
+	assert.Equal(t, "ldb-bare", dbs[2].Id.Data)
+	assert.Equal(t, "bare", dbs[2].Name.Data)
+	assert.True(t, dbs[2].IsDefault.IsNull(), "an absent flag is null, not false")
+
+	// Synthetic: the reverse edge lists the pools that name the database,
+	// from the pool list of the service, read once.
+	ofOrders := connectionPools(t, dbs[1].GetConnectionPools())
+	require.Len(t, ofOrders, 1)
+	assert.Equal(t, "pool-1", ofOrders[0].Id.Data)
+	ofDefault := connectionPools(t, dbs[0].GetConnectionPools())
+	require.Len(t, ofDefault, 1)
+	assert.Equal(t, "pool-2", ofDefault[0].Id.Data)
+	assert.Empty(t, connectionPools(t, dbs[2].GetConnectionPools()))
+	assert.Equal(t, 1, api.hitCount(p+"/postgresql/db-pg/connectionPool"))
+
+	// Synthetic: MySQL has databases and no pools; the pool route is not asked.
+	mysql := logicalDatabases(t, databaseByID(t, runtime, "db-mysql").GetLogicalDatabases())
+	require.Len(t, mysql, 1)
+	assert.Equal(t, "shop", mysql[0].Name.Data)
+	assert.Empty(t, connectionPools(t, mysql[0].GetConnectionPools()))
+	assert.Equal(t, 0, api.hitCount(p+"/mysql/db-mysql/connectionPool"))
+
+	// Synthetic: an engine without a database route is not asked.
+	assert.Empty(t, logicalDatabases(t, databaseByID(t, runtime, "db-mongo").GetLogicalDatabases()))
+	assert.Equal(t, 0, api.hitCount(p+"/mongodb/db-mongo/database"))
+}
+
+func TestDatabaseConnectionPoolsRefused(t *testing.T) {
+	p := "/cloud/project/" + testProject + "/database"
+
+	// Synthetic: a 403 on the pool list fails the field with the IAM action,
+	// for the service and for a database that reads the same list.
+	routes := databasePoolRoutes()
+	routes[p+"/postgresql/db-pg/connectionPool"] = status(403, forbiddenBody)
+	runtime, _ := newTestRuntime(t, routes)
+	pg := databaseByID(t, runtime, "db-pg")
+	pools := pg.GetConnectionPools()
+	require.ErrorIs(t, pools.Error, llx.ErrForbidden)
+	var lerr *llx.Error
+	require.True(t, errors.As(pools.Error, &lerr))
+	assert.Equal(t, []string{"publicCloudProject:apiovh:database/postgresql/connectionPool/get"}, lerr.Permissions)
+	dbs := logicalDatabases(t, pg.GetLogicalDatabases())
+	require.ErrorIs(t, dbs[0].GetConnectionPools().Error, llx.ErrForbidden)
+
+	// Synthetic: one refused pool fails the list, it does not shorten it.
+	routes = databasePoolRoutes()
+	routes[p+"/postgresql/db-pg/connectionPool/pool-2"] = status(403, forbiddenBody)
+	runtime, _ = newTestRuntime(t, routes)
+	require.ErrorIs(t, databaseByID(t, runtime, "db-pg").GetConnectionPools().Error, llx.ErrForbidden)
+
+	// Synthetic: a refused database list fails with the IAM action of the
+	// engine, and fails the database of a pool instead of reading as null.
+	routes = databasePoolRoutes()
+	routes[p+"/postgresql/db-pg/database"] = status(403, forbiddenBody)
+	routes[p+"/mysql/db-mysql/database"] = status(403, forbiddenBody)
+	runtime, _ = newTestRuntime(t, routes)
+	pg = databaseByID(t, runtime, "db-pg")
+	list := pg.GetLogicalDatabases()
+	require.ErrorIs(t, list.Error, llx.ErrForbidden)
+	require.True(t, errors.As(list.Error, &lerr))
+	assert.Equal(t, []string{"publicCloudProject:apiovh:database/postgresql/database/get"}, lerr.Permissions)
+	list = databaseByID(t, runtime, "db-mysql").GetLogicalDatabases()
+	require.True(t, errors.As(list.Error, &lerr))
+	assert.Equal(t, []string{"publicCloudProject:apiovh:database/mysql/database/get"}, lerr.Permissions)
+	db := connectionPools(t, pg.GetConnectionPools())[0].GetDatabase()
+	require.ErrorIs(t, db.Error, llx.ErrForbidden)
+
+	// Synthetic: a refused user list fails the user of a pool that names
+	// one, it does not read as "no such user".
+	routes = databasePoolRoutes()
+	routes[p+"/postgresql/db-pg/user"] = status(403, forbiddenBody)
+	runtime, _ = newTestRuntime(t, routes)
+	user := connectionPools(t, databaseByID(t, runtime, "db-pg").GetConnectionPools())[0].GetUser()
 	require.ErrorIs(t, user.Error, llx.ErrForbidden)
 }

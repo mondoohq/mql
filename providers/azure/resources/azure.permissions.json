@@ -1,7 +1,7 @@
 {
   "provider": "azure",
-  "version": "14.27.2",
-  "generated_at": "2026-12-29T14:37:23-05:00",
+  "version": "14.28.1",
+  "generated_at": "2026-12-30T18:29:42-05:00",
   "permissions": [
     "Microsoft.Advisor/recommendations/read",
     "Microsoft.ApiManagement/service/apis/policies/read",
@@ -73,6 +73,7 @@
     "Microsoft.CognitiveServices/accounts/raiToolLabels/read",
     "Microsoft.CognitiveServices/accounts/raitopics/read",
     "Microsoft.CognitiveServices/accounts/read",
+    "Microsoft.CognitiveServices/managedComputeCapacities/read",
     "Microsoft.CognitiveServices/raiExternalSafetyProviders/read",
     "Microsoft.Compute/diskAccesses/read",
     "Microsoft.Compute/diskEncryptionSets/read",
@@ -90,7 +91,9 @@
     "Microsoft.Compute/virtualMachineScaleSets/virtualMachines/read",
     "Microsoft.Compute/virtualMachines/read",
     "Microsoft.Compute/virtualMachines/runCommands/read",
+    "Microsoft.ContainerInstance/containerGroupProfiles/read",
     "Microsoft.ContainerInstance/containerGroups/read",
+    "Microsoft.ContainerInstance/ngroups/read",
     "Microsoft.ContainerRegistry/registries/cacheRules/read",
     "Microsoft.ContainerRegistry/registries/connectedRegistries/read",
     "Microsoft.ContainerRegistry/registries/credentialSets/read",
@@ -119,6 +122,8 @@
     "Microsoft.DBforPostgreSQL/flexibleServers/configurations/read",
     "Microsoft.DBforPostgreSQL/flexibleServers/databases/read",
     "Microsoft.DBforPostgreSQL/flexibleServers/firewallRules/read",
+    "Microsoft.DBforPostgreSQL/flexibleServers/maintenanceEvents/GetMaintenanceEvent/read",
+    "Microsoft.DBforPostgreSQL/flexibleServers/majorVersionUpgradePrecheck/read",
     "Microsoft.DBforPostgreSQL/flexibleServers/privateEndpointConnections/read",
     "Microsoft.DBforPostgreSQL/flexibleServers/read",
     "Microsoft.DataBox/jobs/read",
@@ -161,6 +166,7 @@
     "Microsoft.EventHub/namespaces/eventhubs/read",
     "Microsoft.EventHub/namespaces/read",
     "Microsoft.FileShares/fileShares/read",
+    "Microsoft.HybridCompute/machines/applications/read",
     "Microsoft.HybridCompute/machines/extensions/read",
     "Microsoft.HybridCompute/machines/read",
     "Microsoft.Insights/actionGroups/read",
@@ -193,6 +199,7 @@
     "Microsoft.MachineLearningServices/workspaces/datastores/read",
     "Microsoft.MachineLearningServices/workspaces/jobs/read",
     "Microsoft.MachineLearningServices/workspaces/models/read",
+    "Microsoft.MachineLearningServices/workspaces/models/versions/read",
     "Microsoft.MachineLearningServices/workspaces/onlineEndpoints/deployments/read",
     "Microsoft.MachineLearningServices/workspaces/onlineEndpoints/read",
     "Microsoft.MachineLearningServices/workspaces/read",
@@ -327,6 +334,7 @@
     "Microsoft.SecurityInsights/incidents/read",
     "Microsoft.SecurityInsights/watchlists/read",
     "Microsoft.ServiceBus/namespaces/AuthorizationRules/read",
+    "Microsoft.ServiceBus/namespaces/networkSecurityPerimeterConfigurations/read",
     "Microsoft.ServiceBus/namespaces/queues/authorizationRules/read",
     "Microsoft.ServiceBus/namespaces/queues/read",
     "Microsoft.ServiceBus/namespaces/read",
@@ -372,6 +380,9 @@
     "Microsoft.Sql/servers/securityAlertPolicies/read",
     "Microsoft.Sql/servers/virtualNetworkRules/read",
     "Microsoft.Sql/servers/vulnerabilityAssessments/read",
+    "Microsoft.SqlVirtualMachine/sqlVirtualMachineGroups/availabilityGroupListeners/read",
+    "Microsoft.SqlVirtualMachine/sqlVirtualMachineGroups/read",
+    "Microsoft.SqlVirtualMachine/sqlVirtualMachines/read",
     "Microsoft.Storage/storageAccounts/blobServices/containers/read",
     "Microsoft.Storage/storageAccounts/encryptionScopes/read",
     "Microsoft.Storage/storageAccounts/fileServices/shares/read",
@@ -836,6 +847,12 @@
       "source_file": "cognitiveservices.go"
     },
     {
+      "permission": "Microsoft.CognitiveServices/managedComputeCapacities/read",
+      "service": "Microsoft.CognitiveServices",
+      "action": "NewListPager",
+      "source_file": "cognitiveservices_catalog.go"
+    },
+    {
       "permission": "Microsoft.CognitiveServices/raiExternalSafetyProviders/read",
       "service": "Microsoft.CognitiveServices",
       "action": "NewListPager",
@@ -938,10 +955,22 @@
       "source_file": "compute_runcommands.go"
     },
     {
+      "permission": "Microsoft.ContainerInstance/containerGroupProfiles/read",
+      "service": "Microsoft.ContainerInstance",
+      "action": "NewListBySubscriptionPager",
+      "source_file": "containerinstance_groups.go"
+    },
+    {
       "permission": "Microsoft.ContainerInstance/containerGroups/read",
       "service": "Microsoft.ContainerInstance",
       "action": "NewListPager",
       "source_file": "containerinstance.go"
+    },
+    {
+      "permission": "Microsoft.ContainerInstance/ngroups/read",
+      "service": "Microsoft.ContainerInstance",
+      "action": "NewListPager",
+      "source_file": "containerinstance_groups.go"
     },
     {
       "permission": "Microsoft.ContainerRegistry/registries/cacheRules/read",
@@ -1109,6 +1138,18 @@
       "permission": "Microsoft.DBforPostgreSQL/flexibleServers/firewallRules/read",
       "service": "Microsoft.DBforPostgreSQL",
       "action": "NewListByServerPager",
+      "source_file": "postgresql.go"
+    },
+    {
+      "permission": "Microsoft.DBforPostgreSQL/flexibleServers/maintenanceEvents/GetMaintenanceEvent/read",
+      "service": "Microsoft.DBforPostgreSQL",
+      "action": "NewListPager",
+      "source_file": "postgresql.go"
+    },
+    {
+      "permission": "Microsoft.DBforPostgreSQL/flexibleServers/majorVersionUpgradePrecheck/read",
+      "service": "Microsoft.DBforPostgreSQL",
+      "action": "NewListPager",
       "source_file": "postgresql.go"
     },
     {
@@ -1364,6 +1405,12 @@
       "source_file": "fileshares.go"
     },
     {
+      "permission": "Microsoft.HybridCompute/machines/applications/read",
+      "service": "Microsoft.HybridCompute",
+      "action": "NewListPager",
+      "source_file": "hybridcompute.go"
+    },
+    {
       "permission": "Microsoft.HybridCompute/machines/extensions/read",
       "service": "Microsoft.HybridCompute",
       "action": "NewListPager",
@@ -1528,7 +1575,7 @@
     {
       "permission": "Microsoft.MachineLearningServices/workspaces/computes/read",
       "service": "Microsoft.MachineLearningServices",
-      "action": "NewListPager",
+      "action": "Get",
       "source_file": "machinelearning.go"
     },
     {
@@ -1556,6 +1603,12 @@
       "source_file": "machinelearning.go"
     },
     {
+      "permission": "Microsoft.MachineLearningServices/workspaces/models/versions/read",
+      "service": "Microsoft.MachineLearningServices",
+      "action": "NewListPager",
+      "source_file": "machinelearning_data.go"
+    },
+    {
       "permission": "Microsoft.MachineLearningServices/workspaces/onlineEndpoints/deployments/read",
       "service": "Microsoft.MachineLearningServices",
       "action": "NewListPager",
@@ -1570,7 +1623,7 @@
     {
       "permission": "Microsoft.MachineLearningServices/workspaces/read",
       "service": "Microsoft.MachineLearningServices",
-      "action": "NewListBySubscriptionPager",
+      "action": "Get",
       "source_file": "machinelearning.go"
     },
     {
@@ -2414,6 +2467,12 @@
       "source_file": "servicebus.go"
     },
     {
+      "permission": "Microsoft.ServiceBus/namespaces/networkSecurityPerimeterConfigurations/read",
+      "service": "Microsoft.ServiceBus",
+      "action": "NewListPager",
+      "source_file": "servicebus.go"
+    },
+    {
       "permission": "Microsoft.ServiceBus/namespaces/queues/authorizationRules/read",
       "service": "Microsoft.ServiceBus",
       "action": "NewListAuthorizationRulesPager",
@@ -2682,6 +2741,24 @@
       "service": "Microsoft.Sql",
       "action": "Get",
       "source_file": "sql.go"
+    },
+    {
+      "permission": "Microsoft.SqlVirtualMachine/sqlVirtualMachineGroups/availabilityGroupListeners/read",
+      "service": "Microsoft.SqlVirtualMachine",
+      "action": "Get",
+      "source_file": "sqlvirtualmachine.go"
+    },
+    {
+      "permission": "Microsoft.SqlVirtualMachine/sqlVirtualMachineGroups/read",
+      "service": "Microsoft.SqlVirtualMachine",
+      "action": "NewListPager",
+      "source_file": "sqlvirtualmachine.go"
+    },
+    {
+      "permission": "Microsoft.SqlVirtualMachine/sqlVirtualMachines/read",
+      "service": "Microsoft.SqlVirtualMachine",
+      "action": "Get",
+      "source_file": "sqlvirtualmachine.go"
     },
     {
       "permission": "Microsoft.Storage/storageAccounts/blobServices/containers/read",

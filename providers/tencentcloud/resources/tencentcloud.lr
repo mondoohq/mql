@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 import core
@@ -1494,8 +1494,9 @@ tencentcloud.cos {
 // A Cloud Object Storage bucket. The `name` field selects the bucket, with or
 // without the account's appId suffix, for example
 // `tencentcloud.cos.bucket(name: "logs-1250000000")`. Exposes the ACL grants
-// and the canned ACL they amount to, the bucket policy and whether it grants
-// anonymous access, versioning, default server-side encryption and its KMS key,
+// and the canned ACL they amount to, the bucket policy, its statements, whether
+// it grants access to every caller and which other accounts it names,
+// versioning, default server-side encryption and its KMS key,
 // access logging, CORS rules, static website hosting, hotlink protection,
 // replication, and lifecycle rules.
 tencentcloud.cos.bucket @defaults("name region") {
@@ -1523,6 +1524,37 @@ tencentcloud.cos.bucket @defaults("name region") {
   // (qcs::cam::anyone:anyone or *) and carries no condition. A condition,
   // such as a source IP restriction, is not judged and counts as not public.
   policyAllowsPublicAccess() bool
+  // Statements of the bucket policy
+  //
+  // One entry per statement of the bucket policy, with every value in one
+  // shape. Each entry has `effect` (allow or deny), `actions`, `resources`,
+  // `qcsPrincipals`, `servicePrincipals`, and `federatedPrincipals` (lists of
+  // strings, empty when the statement has none), and `condition` (a dict, or
+  // null without a condition). Empty for a policy without statements. Null
+  // when the bucket has no policy. An error when a statement does not have
+  // this structure.
+  policyStatements() []dict
+  // Whether the bucket policy grants access to every caller
+  //
+  // True when a statement with the effect allow names `*` or
+  // `qcs::cam::anyone:anyone` as a principal and its condition does not limit
+  // the address of the caller. One condition is read as such a limit: the
+  // `ip_equal` operator on the `qcs:ip` key, when every value is an address
+  // or a CIDR range with a prefix length above zero. A statement with any
+  // other condition, such as `ip_not_equal`, or with `0.0.0.0/0` as a value,
+  // counts as granting access to every caller. Actions and resources are not
+  // judged, and deny statements are not applied. Null when the bucket has no
+  // policy.
+  hasWildcardPolicy() bool
+  // Account UINs outside the scanned account that the bucket policy names as principals
+  //
+  // The accounts read from the qcs principals of the allow statements that
+  // have the form `qcs::cam::uin/<account>:...`, without the scanned account
+  // (ownerUin of tencentcloud), each once and sorted. Conditions and deny
+  // statements are not applied. The principal that stands for every caller
+  // names no account and is reported by hasWildcardPolicy. Service and
+  // federated principals are not read. Null when the bucket has no policy.
+  externalAccountPrincipals() []string
   // Versioning status: Enabled, Suspended, or empty when never enabled
   versioningStatus() string
   // Whether versioning is enabled

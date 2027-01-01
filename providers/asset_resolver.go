@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package providers
@@ -170,6 +170,9 @@ func (r *Runtime) connectedRuntime(key string, label string, find func() (*inven
 
 	sub.mu.Lock()
 	sub.resolveChain = append(append([]string{}, chain...), label)
+	if sub.resolvedFrom == nil && sub != r {
+		sub.resolvedFrom = r
+	}
 	sub.mu.Unlock()
 
 	r.mu.Lock()

@@ -1,4 +1,4 @@
-# Copyright Mondoo, Inc. 2024, 2026
+# Copyright Mondoo, Inc. 2024, 2027
 # SPDX-License-Identifier: BUSL-1.1
 
 terraform 9.0.0
@@ -91,7 +91,7 @@ terraform.plan.deferredChange.resourceChange 14.0.20
 terraform.plan.deferredChanges 14.0.20
 terraform.plan.errored 11.1.0
 terraform.plan.formatVersion 9.0.0
-terraform.plan.hclRootModule 14.3.1
+terraform.plan.hclRootModule 14.4.1
 terraform.plan.hclSource 14.2.2
 terraform.plan.outputChange 14.0.20
 terraform.plan.outputChange.actions 14.0.20
@@ -144,7 +144,9 @@ terraform.rootModule.block.rootModule 14.2.2
 terraform.rootModule.blocks 14.2.2
 terraform.rootModule.dir 14.2.2
 terraform.rootModule.moduleCalls 14.2.2
+terraform.rootModule.plans 14.4.1
 terraform.rootModule.settings 14.2.2
+terraform.rootModule.states 14.4.1
 terraform.rootModules 14.2.2
 terraform.settings 9.0.0
 terraform.settings.backend 9.0.5
@@ -157,7 +159,7 @@ terraform.settings.requiredProvider.version 11.1.92
 terraform.settings.requiredProviders 9.0.0
 terraform.state 9.0.0
 terraform.state.formatVersion 9.0.0
-terraform.state.hclRootModule 14.3.1
+terraform.state.hclRootModule 14.4.1
 terraform.state.hclSource 14.2.2
 terraform.state.lineage 14.2.2
 terraform.state.module 9.0.0
@@ -175,8 +177,8 @@ terraform.state.resource 9.0.0
 terraform.state.resource.address 9.0.0
 terraform.state.resource.dependsOn 9.0.0
 terraform.state.resource.deposedKey 9.0.0
-terraform.state.resource.identity 14.3.1
-terraform.state.resource.identitySchemaVersion 14.3.1
+terraform.state.resource.identity 14.4.0
+terraform.state.resource.identitySchemaVersion 14.4.0
 terraform.state.resource.mode 9.0.0
 terraform.state.resource.name 9.0.0
 terraform.state.resource.providerName 9.0.0

@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 import network
@@ -15526,6 +15526,68 @@ private gcp.project.composerService.environment @defaults("name state imageVersi
   privateEnvironmentEnabled bool
   // IP ranges (CIDR) allowed to access the Airflow web server (empty means open to all)
   webServerAllowedIpRanges []string
+  // Email of the service account used by the environment's node VMs
+  //
+  // Null when the API reports no service account for the environment.
+  serviceAccountEmail string
+  // Service account used by the environment's node VMs
+  //
+  // Resolved for a user-managed account of the environment's project and for
+  // a Compute Engine default service account. Null when the API reports no
+  // service account or the account belongs to another project;
+  // `serviceAccountEmail` still names it.
+  serviceAccount() gcp.project.iamService.serviceAccount
+  // Compute Engine network used for machine communications
+  //
+  // Null when the API reports no network for the environment.
+  network() gcp.project.computeService.network
+  // Compute Engine subnetwork used for machine communications
+  //
+  // Null when the API reports no subnetwork for the environment.
+  subnetwork() gcp.project.computeService.subnetwork
+  // Cloud Storage bucket used by the environment
+  //
+  // The bucket named in the environment's storage configuration, otherwise
+  // the bucket of the DAG prefix (`dagGcsPrefix` in `config`). Null when the
+  // API reports neither, or when the bucket is not among the buckets of the
+  // environment's project.
+  bucket() gcp.project.storageService.bucket
+  // Whether access to the public endpoint of the environment's GKE cluster is denied
+  //
+  // Null when the environment has no private cluster configuration.
+  privateEndpointEnabled bool
+  // Whether master authorized networks is enabled for the environment's GKE cluster
+  //
+  // Null when the API reports no master authorized networks configuration
+  // for the environment.
+  masterAuthorizedNetworksEnabled bool
+  // CIDR blocks of the external networks that can reach the GKE cluster's control plane
+  //
+  // The blocks listed in the master authorized networks configuration. Null
+  // when the API reports no such configuration for the environment.
+  masterAuthorizedNetworksCidrs []string
+  // Names of the additional environment variables of the Airflow processes
+  //
+  // Sorted variable names only. This field never carries the values, which
+  // can hold credentials.
+  environmentVariableNames []string
+  // Names of the overridden Apache Airflow configuration properties
+  //
+  // Sorted property names only, each made of the section and the property
+  // name separated by a hyphen, for example
+  // `core-dags_are_paused_at_creation`. This field never carries the values,
+  // which can hold credentials.
+  airflowConfigOverrideNames []string
+  // Custom PyPI packages installed in the environment
+  //
+  // Keys are the package names, values the extras and version specifier. An
+  // empty value means the package is not pinned to a version specifier.
+  pypiPackages map[string]string
+  // Whether the web server uses custom plugins
+  //
+  // Values include WEB_SERVER_PLUGINS_MODE_UNSPECIFIED, PLUGINS_DISABLED, and
+  // PLUGINS_ENABLED. Null when the API reports no mode.
+  webServerPluginsMode string
 }
 
 // Google Cloud (GCP) Cloud Healthcare API

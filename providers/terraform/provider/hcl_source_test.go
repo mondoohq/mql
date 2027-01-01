@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package provider
@@ -366,6 +366,17 @@ func TestHclSource_StateAndPlanScans(t *testing.T) {
 					require.NoError(t, err)
 					require.Empty(t, calls.Error)
 					assert.Len(t, calls.Data.Array, 1, "the root module as the configuration scan builds it, with its module call")
+					// The states of the root module are on the state assets;
+					// the configuration's provider holds none of them and
+					// asks the runtime for the ones whose relationship points
+					// here. A runtime that predates that reads null.
+					for field, source := range map[string]string{"states": connection.StateResourceType, "plans": connection.PlanResourceType} {
+						inverse, err := hclSrv.GetData(&plugin.DataReq{Connection: hcl.Id, Resource: rm.MqlName(), ResourceId: rm.MqlID(), Field: field})
+						require.NoError(t, err)
+						require.Empty(t, inverse.Error)
+						assert.Equal(t, source, inverse.RelatedSources, field)
+						assert.Nil(t, inverse.Data.RawData().Value, field)
+					}
 
 					require.Len(t, res.Asset.Relationships, 1)
 					rel := res.Asset.Relationships[0]

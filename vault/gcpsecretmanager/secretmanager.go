@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package gcpsecretmanager
@@ -78,10 +78,16 @@ func (v *Vault) Get(ctx context.Context, id *vault.SecretID) (*vault.Secret, err
 		return nil, vault.NotFoundError
 	}
 
+	return newSecret(id.Key, result.Payload.GetData()), nil
+}
+
+func newSecret(key string, data []byte) *vault.Secret {
 	return &vault.Secret{
-		Key:  id.Key,
-		Data: result.Payload.Data,
-	}, nil
+		Key:  key,
+		Data: data,
+		// we do not know the encoding here, but the default is binary
+		Encoding: vault.SecretEncoding_encoding_binary,
+	}
 }
 
 func (v *Vault) Set(ctx context.Context, cred *vault.Secret) (*vault.SecretID, error) {

@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -79,6 +79,10 @@ type mqlOvhcloudCloudProjectDatabaseInternal struct {
 	engineSettings *databaseEngineRecord
 	// userIndex maps the users of the service by username.
 	userIndex lazyIndex[any]
+	// userIDIndex maps the users of the service by identifier.
+	userIDIndex lazyIndex[any]
+	// logicalDatabaseIndex maps the databases of the service by identifier.
+	logicalDatabaseIndex lazyIndex[any]
 }
 
 func (r *mqlOvhcloudCloudProject) databases() ([]any, error) {
@@ -316,6 +320,7 @@ type databaseEngineRecord struct {
 const (
 	databaseEngineKafka      = "kafka"
 	databaseEngineOpensearch = "opensearch"
+	databaseEnginePostgresql = "postgresql"
 )
 
 // engineRecord reads the engine route of the service once. Several fields
@@ -543,4 +548,224 @@ func (r *mqlOvhcloudCloudProjectDatabaseUser) schemaRegistryAcls() ([]any, error
 	return aclsNaming(r.database.GetSchemaRegistryAcls(), r.Username.Data, func(x any) string {
 		return x.(*mqlOvhcloudCloudProjectDatabaseSchemaRegistryAcl).Username.Data
 	})
+}
+
+// These engines have a `database` route, which lists the databases created
+// in the engine.
+var databaseEnginesWithLogicalDatabases = map[string]bool{
+	"clickhouse":             true,
+	"mysql":                  true,
+	databaseEnginePostgresql: true,
+}
+
+// logicalDatabaseRecord is cloud.project.database.service.Database, GET
+// /cloud/project/{serviceName}/database/{engine}/{clusterId}/database/{databaseId}.
+type logicalDatabaseRecord struct {
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+	Default *bool  `json:"default"`
+}
+
+// connectionPoolRecord is cloud.project.database.postgresql.ConnectionPool, GET
+// /cloud/project/{serviceName}/database/postgresql/{clusterId}/connectionPool/{connectionPoolId}.
+// The `uri` the API also returns is left out: a connection URI can embed a
+// credential. `size` is left out as well: the schema gives it no unit.
+type connectionPoolRecord struct {
+	ID         string  `json:"id"`
+	Name       string  `json:"name"`
+	Mode       string  `json:"mode"`
+	Port       *int64  `json:"port"`
+	SSLMode    *string `json:"sslMode"`
+	DatabaseID string  `json:"databaseId"`
+	UserID     *string `json:"userId"`
+}
+
+// userID is the identifier of the user the pool names, or "" when it names
+// none.
+func (rec *connectionPoolRecord) userID() string {
+	if rec.UserID == nil {
+		return ""
+	}
+	return *rec.UserID
+}
+
+// The databases and the connection pools hold the service they belong to,
+// whose cached lists answer their references.
+type mqlOvhcloudCloudProjectDatabaseLogicalDatabaseInternal struct {
+	service *mqlOvhcloudCloudProjectDatabase
+}
+
+type mqlOvhcloudCloudProjectDatabaseConnectionPoolInternal struct {
+	service    *mqlOvhcloudCloudProjectDatabase
+	databaseID string
+	userID     string
+}
+
+// engineList reads one list route below the engine route of the service: the
+// identifiers, then each element. A detail record that leaves its identifier
+// out gets the one it was listed under.
+func (r *mqlOvhcloudCloudProjectDatabase) engineList(route string, fetch func(runtime *plugin.Runtime, path, action, id string) (plugin.Resource, error)) ([]any, error) {
+	base, action := r.enginePath()
+	base += "/" + route
+	action += "/" + route + "/get"
+
+	var ids []string
+	if err := apiGet(r.MqlRuntime, base, action, &ids); err != nil {
+		return nil, err
+	}
+	return fetchEach(r.MqlRuntime, ids, func(runtime *plugin.Runtime, id string) (plugin.Resource, error) {
+		return fetch(runtime, base+"/"+esc(id), action, id)
+	})
+}
+
+func (r *mqlOvhcloudCloudProjectDatabase) logicalDatabases() ([]any, error) {
+	if !databaseEnginesWithLogicalDatabases[r.Engine.Data] {
+		return []any{}, nil
+	}
+	return r.engineList("database", func(runtime *plugin.Runtime, path, action, id string) (plugin.Resource, error) {
+		var rec logicalDatabaseRecord
+		if err := apiGet(runtime, path, action, &rec); err != nil {
+			return nil, err
+		}
+		if rec.ID == "" {
+			rec.ID = id
+		}
+		d, err := newResource[*mqlOvhcloudCloudProjectDatabaseLogicalDatabase](runtime, ResourceOvhcloudCloudProjectDatabaseLogicalDatabase, map[string]*llx.RawData{
+			"__id":      llx.StringData(r.__id + "/logicalDatabase/" + rec.ID),
+			"id":        llx.StringData(rec.ID),
+			"name":      llx.StringData(rec.Name),
+			"isDefault": llx.BoolDataPtr(rec.Default),
+		})
+		if err != nil {
+			return nil, err
+		}
+		d.service = r
+		return d, nil
+	})
+}
+
+func (r *mqlOvhcloudCloudProjectDatabase) connectionPools() ([]any, error) {
+	if r.Engine.Data != databaseEnginePostgresql {
+		return []any{}, nil
+	}
+	return r.engineList("connectionPool", func(runtime *plugin.Runtime, path, action, id string) (plugin.Resource, error) {
+		var rec connectionPoolRecord
+		if err := apiGet(runtime, path, action, &rec); err != nil {
+			return nil, err
+		}
+		if rec.ID == "" {
+			rec.ID = id
+		}
+		pool, err := newResource[*mqlOvhcloudCloudProjectDatabaseConnectionPool](runtime, ResourceOvhcloudCloudProjectDatabaseConnectionPool, map[string]*llx.RawData{
+			"__id":           llx.StringData(r.__id + "/connectionPool/" + rec.ID),
+			"id":             llx.StringData(rec.ID),
+			"name":           llx.StringData(rec.Name),
+			"mode":           llx.StringData(rec.Mode),
+			"port":           llx.IntDataPtr(rec.Port),
+			"sslMode":        llx.StringDataPtr(rec.SSLMode),
+			"allowsAllUsers": llx.BoolData(rec.userID() == ""),
+		})
+		if err != nil {
+			return nil, err
+		}
+		pool.service = r
+		pool.databaseID = rec.DatabaseID
+		pool.userID = rec.userID()
+		return pool, nil
+	})
+}
+
+// logicalDatabaseByID is the database of the service with the given
+// identifier, from the cached database list, or nil when the identifier is
+// empty or no database has it.
+func (r *mqlOvhcloudCloudProjectDatabase) logicalDatabaseByID(id string) (*mqlOvhcloudCloudProjectDatabaseLogicalDatabase, error) {
+	if id == "" {
+		return nil, nil
+	}
+	index, err := r.logicalDatabaseIndex.get(func() (map[string]any, error) {
+		dbs := r.GetLogicalDatabases()
+		if dbs.Error != nil {
+			return nil, dbs.Error
+		}
+		return indexBy(dbs.Data, func(x any) string { return x.(*mqlOvhcloudCloudProjectDatabaseLogicalDatabase).Id.Data }), nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	if d, ok := index[id]; ok {
+		return d.(*mqlOvhcloudCloudProjectDatabaseLogicalDatabase), nil
+	}
+	return nil, nil
+}
+
+// userByID is the user of the service with the given identifier, from the
+// cached user list, or nil when the identifier is empty or no user has it.
+func (r *mqlOvhcloudCloudProjectDatabase) userByID(id string) (*mqlOvhcloudCloudProjectDatabaseUser, error) {
+	if id == "" {
+		return nil, nil
+	}
+	index, err := r.userIDIndex.get(func() (map[string]any, error) {
+		users := r.GetUsers()
+		if users.Error != nil {
+			return nil, users.Error
+		}
+		return indexBy(users.Data, func(x any) string { return x.(*mqlOvhcloudCloudProjectDatabaseUser).Id.Data }), nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	if u, ok := index[id]; ok {
+		return u.(*mqlOvhcloudCloudProjectDatabaseUser), nil
+	}
+	return nil, nil
+}
+
+func (r *mqlOvhcloudCloudProjectDatabaseConnectionPool) database() (*mqlOvhcloudCloudProjectDatabaseLogicalDatabase, error) {
+	if r.service == nil {
+		setNull(&r.Database)
+		return nil, nil
+	}
+	d, err := r.service.logicalDatabaseByID(r.databaseID)
+	if err != nil {
+		return nil, err
+	}
+	if d == nil {
+		setNull(&r.Database)
+	}
+	return d, nil
+}
+
+func (r *mqlOvhcloudCloudProjectDatabaseConnectionPool) user() (*mqlOvhcloudCloudProjectDatabaseUser, error) {
+	if r.service == nil {
+		setNull(&r.User)
+		return nil, nil
+	}
+	u, err := r.service.userByID(r.userID)
+	if err != nil {
+		return nil, err
+	}
+	if u == nil {
+		setNull(&r.User)
+	}
+	return u, nil
+}
+
+func (r *mqlOvhcloudCloudProjectDatabaseLogicalDatabase) connectionPools() ([]any, error) {
+	if r.service == nil {
+		return nil, errors.New("ovhcloud: database " + r.Id.Data + " has no service to read its connection pools from")
+	}
+	pools := r.service.GetConnectionPools()
+	if pools.Error != nil {
+		return nil, pools.Error
+	}
+	res := []any{}
+	if r.Id.Data == "" {
+		return res, nil
+	}
+	for _, x := range pools.Data {
+		if x.(*mqlOvhcloudCloudProjectDatabaseConnectionPool).databaseID == r.Id.Data {
+			res = append(res, x)
+		}
+	}
+	return res, nil
 }

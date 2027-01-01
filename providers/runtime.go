@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package providers
@@ -74,6 +74,10 @@ type Runtime struct {
 	resolvedAssets map[string]*Runtime
 	subRuntimes    []*Runtime
 	resolveChain   []string
+	// resolvedFrom is the runtime that first reached this one through another
+	// asset, nil for a runtime that was connected directly. A relationship
+	// stored on that asset can be read from this end (related_resource.go).
+	resolvedFrom *Runtime
 	// assetReachTimeoutOverride bounds each step of reaching another asset when
 	// the default does not fit. Zero means the default.
 	assetReachTimeoutOverride time.Duration
@@ -768,7 +772,13 @@ func (r *Runtime) WatchAndUpdate(resource llx.Resource, field string, watcherUID
 }
 
 func (r *Runtime) watchAndUpdateCallback(ctx context.Context, resource llx.Resource, field string, watcherUID string, callback func(res any, err error)) error {
-	raw, err := r.watchAndUpdateContext(ctx, resource.MqlName(), resource.MqlID(), field, watcherUID)
+	raw, related, err := r.fieldContext(ctx, resource.MqlName(), resource.MqlID(), field, watcherUID)
+	if related != "" {
+		// The provider asked for the relationships other assets store that
+		// point at this resource, which only the runtime can see.
+		callback(r.relatedSources(ctx, resource, related), nil)
+		return nil
+	}
 	if raw != nil {
 		fieldErr := raw.Error
 		if fieldErr == nil && len(raw.CoverageGaps) != 0 {
@@ -796,28 +806,45 @@ func (r *Runtime) watchAndUpdate(resource string, resourceID string, field strin
 	return r.watchAndUpdateContext(context.Background(), resource, resourceID, field, watcherUID)
 }
 
+// watchAndUpdateContext reads a field. A field its provider answers with the
+// relationships other assets store (plugin.RelatedSources) is null here: only
+// watchAndUpdateCallback, which answers the query, can bind those resources to
+// their assets.
 func (r *Runtime) watchAndUpdateContext(ctx context.Context, resource string, resourceID string, field string, watcherUID string) (*llx.RawData, error) {
+	raw, related, err := r.fieldContext(ctx, resource, resourceID, field, watcherUID)
+	if related != "" {
+		return &llx.RawData{Type: types.Nil}, nil
+	}
+	return raw, err
+}
+
+// fieldContext reads a field. When the provider answers that the field is the
+// list of resources of a type, on other assets, whose stored relationship
+// points at this resource, it returns that type instead of data, and neither
+// records nor caches the answer: in a recording it would read as resources of
+// this asset.
+func (r *Runtime) fieldContext(ctx context.Context, resource string, resourceID string, field string, watcherUID string) (*llx.RawData, string, error) {
 	provider, info, fieldInfo, err := r.lookupFieldProvider(resource, field)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	if fieldInfo == nil {
-		return nil, errors.New("cannot get field '" + field + "' for resource '" + resource + "'")
+		return nil, "", errors.New("cannot get field '" + field + "' for resource '" + resource + "'")
 	}
 
 	if crashErr := provider.Instance.crashError(); crashErr != nil {
-		return nil, crashErr
+		return nil, "", crashErr
 	}
 	// A provider is registered on the runtime before its Connect returns, so
 	// a lookup can hand back one that has neither a connection nor an error.
 	if provider.Connection == nil {
-		return nil, errors.New("cannot get field '" + field + "' for resource '" + resource + "', no connection to provider '" + provider.Instance.Name + "'")
+		return nil, "", errors.New("cannot get field '" + field + "' for resource '" + resource + "', no connection to provider '" + provider.Instance.Name + "'")
 	}
 
 	// Answered before the reference resource below is stored with the field's
 	// provider: a cached field needs no provider call at all.
 	if cached, ok := r.fields.get(provider.Connection.Id, resource, resourceID, field); ok {
-		return cached, nil
+		return cached, "", nil
 	}
 
 	if info.Provider != fieldInfo.Provider {
@@ -844,12 +871,12 @@ func (r *Runtime) watchAndUpdateContext(ctx context.Context, resource string, re
 		})
 		if err != nil {
 			_, handledErr := r.handlePluginError(err, provider, resource, field)
-			return nil, multierr.Wrap(handledErr, "failed to create reference resource "+resource+" in provider "+provider.Instance.Name)
+			return nil, "", multierr.Wrap(handledErr, "failed to create reference resource "+resource+" in provider "+provider.Instance.Name)
 		}
 	}
 
 	if cached, ok := r.Recording().GetData(llx.AssetRecordingLookup{ConnectionId: provider.Connection.Id}, resource, resourceID, field); ok {
-		return cached, nil
+		return cached, "", nil
 	}
 
 	req := &plugin.DataReq{
@@ -872,7 +899,7 @@ func (r *Runtime) watchAndUpdateContext(ctx context.Context, resource string, re
 			Data:              raw,
 			Field:             field,
 		})
-		return raw, nil
+		return raw, "", nil
 	}
 
 	data, err := plugin.GetDataContext(ctx, provider.Instance.Plugin, req)
@@ -886,12 +913,21 @@ func (r *Runtime) watchAndUpdateContext(ctx context.Context, resource string, re
 		// Every other error is thrown up the chain.
 		handled, err := r.handlePluginError(err, provider, resource, field)
 		if !handled {
-			return nil, err
+			return nil, "", err
 		}
 		data = &plugin.DataRes{
 			Error:       err.Error(),
 			ErrorDetail: llx.ErrorDetailOf(err),
 		}
+	}
+
+	if data.Error == "" && data.RelatedSources != "" {
+		typ := types.Type(fieldInfo.Type)
+		if typ != types.Array(types.Resource(data.RelatedSources)) {
+			return &llx.RawData{Error: errors.New("field '" + field + "' of '" + resource + "' is typed " + typ.Label() +
+				", but its provider answers it with the " + data.RelatedSources + " resources that point at it")}, "", nil
+		}
+		return nil, data.RelatedSources, nil
 	}
 
 	var raw *llx.RawData
@@ -962,7 +998,7 @@ func (r *Runtime) watchAndUpdateContext(ctx context.Context, resource string, re
 	if answered {
 		r.fields.set(provider.Connection.Id, resource, resourceID, field, raw)
 	}
-	return raw, nil
+	return raw, "", nil
 }
 
 func (r *Runtime) handlePluginError(err error, provider *ConnectedProvider, resource string, field string) (bool, error) {

@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package packages
@@ -11,7 +11,9 @@ import (
 	"sort"
 	"strings"
 
+	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers/os/connection/shared"
+	"go.mondoo.com/mql/providers/os/resources/purl"
 )
 
 const (
@@ -95,7 +97,13 @@ func ipsListVersion(version, rest string) string {
 //
 // Each line is an FMRI and the IFO flags: i installed, f frozen (`pkg
 // freeze`), o obsolete or r renamed.
-func ParseSolarisPackages(input io.Reader) []Package {
+//
+// purl has no IPS type, so the generic type carries the package. The namespace
+// is the publisher: two publishers can offer different software under one name,
+// and only Oracle's packages come from the publisher "solaris". The name keeps
+// its IPS categories, so its slashes are percent-encoded
+// (pkg:generic/solaris/compress%2Fgzip).
+func ParseSolarisPackages(pf *inventory.Platform, input io.Reader) []Package {
 	pkgs := []Package{}
 	for _, l := range parseIpsList(input) {
 		pkgs = append(pkgs, Package{
@@ -103,6 +111,9 @@ func ParseSolarisPackages(input io.Reader) []Package {
 			Version: l.pkg.ListVersion,
 			Format:  SolarisPkgFormat,
 			Pinned:  l.frozen(),
+			PUrl: purl.NewPackageURL(pf, purl.TypeGeneric, l.pkg.Name, l.pkg.ListVersion,
+				purl.WithNamespace(l.pkg.Publisher),
+			).String(),
 		})
 	}
 	return pkgs
@@ -138,7 +149,8 @@ func parseIpsList(input io.Reader) []ipsListLine {
 }
 
 type SolarisPkgManager struct {
-	conn shared.Connection
+	conn     shared.Connection
+	platform *inventory.Platform
 }
 
 func (s *SolarisPkgManager) Name() string {
@@ -162,7 +174,7 @@ func (s *SolarisPkgManager) List() ([]Package, error) {
 			cmd.ExitStatus, strings.TrimSpace(string(stderr)))
 	}
 
-	return ParseSolarisPackages(cmd.Stdout), nil
+	return ParseSolarisPackages(s.platform, cmd.Stdout), nil
 }
 
 // pkg is Python and translates its messages, and Available reads one of them

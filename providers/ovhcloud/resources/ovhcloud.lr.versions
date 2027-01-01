@@ -1,4 +1,4 @@
-# Copyright Mondoo, Inc. 2024, 2026
+# Copyright Mondoo, Inc. 2024, 2027
 # SPDX-License-Identifier: BUSL-1.1
 
 ovhcloud 14.0.0
@@ -46,6 +46,16 @@ ovhcloud.cloud.project.database.backupRegions 14.0.0
 ovhcloud.cloud.project.database.backupRetentionDays 14.0.0
 ovhcloud.cloud.project.database.backupTime 14.0.0
 ovhcloud.cloud.project.database.category 14.0.0
+ovhcloud.cloud.project.database.connectionPool 14.3.1
+ovhcloud.cloud.project.database.connectionPool.allowsAllUsers 14.3.1
+ovhcloud.cloud.project.database.connectionPool.database 14.3.1
+ovhcloud.cloud.project.database.connectionPool.id 14.3.1
+ovhcloud.cloud.project.database.connectionPool.mode 14.3.1
+ovhcloud.cloud.project.database.connectionPool.name 14.3.1
+ovhcloud.cloud.project.database.connectionPool.port 14.3.1
+ovhcloud.cloud.project.database.connectionPool.sslMode 14.3.1
+ovhcloud.cloud.project.database.connectionPool.user 14.3.1
+ovhcloud.cloud.project.database.connectionPools 14.3.1
 ovhcloud.cloud.project.database.createdAt 14.0.0
 ovhcloud.cloud.project.database.deletionProtection 14.0.0
 ovhcloud.cloud.project.database.description 14.0.0
@@ -53,6 +63,12 @@ ovhcloud.cloud.project.database.endpoints 14.0.0
 ovhcloud.cloud.project.database.engine 14.0.0
 ovhcloud.cloud.project.database.flavor 14.0.0
 ovhcloud.cloud.project.database.id 14.0.0
+ovhcloud.cloud.project.database.logicalDatabase 14.3.1
+ovhcloud.cloud.project.database.logicalDatabase.connectionPools 14.3.1
+ovhcloud.cloud.project.database.logicalDatabase.id 14.3.1
+ovhcloud.cloud.project.database.logicalDatabase.isDefault 14.3.1
+ovhcloud.cloud.project.database.logicalDatabase.name 14.3.1
+ovhcloud.cloud.project.database.logicalDatabases 14.3.1
 ovhcloud.cloud.project.database.maintenanceTime 14.0.0
 ovhcloud.cloud.project.database.networkType 14.0.0
 ovhcloud.cloud.project.database.nodes 14.0.0

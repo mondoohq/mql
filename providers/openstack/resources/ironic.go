@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -201,7 +201,7 @@ func (r *mqlOpenstackBaremetalNode) ports() ([]any, error) {
 			"physicalNetwork":     llx.StringData(p.PhysicalNetwork),
 			"portgroupUuid":       llx.StringData(p.PortGroupUUID),
 			"isSmartNic":          llx.BoolData(p.IsSmartNIC),
-			"localLinkConnection": llx.DictData(p.LocalLinkConnection),
+			"localLinkConnection": dictData(p.LocalLinkConnection),
 			"createdAt":           llx.TimeDataPtr(timePtr(p.CreatedAt)),
 			"updatedAt":           llx.TimeDataPtr(timePtr(p.UpdatedAt)),
 		})
