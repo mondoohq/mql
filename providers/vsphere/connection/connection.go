@@ -71,33 +71,14 @@ const connectTimeout = 10 * time.Second
 // connection. All service clients of a vSphere client share its transport. The
 // dial function govmomi sets ignores its context, so it is replaced.
 //
-// Like govmomi's, it accepts a certificate that no trusted authority signed
-// when thumbprint knows it for the address. vCenter's lookup service, itself
-// reached over a verified connection, names the thumbprints of the SSO
-// services, which may run on another host.
-func limitConnectTime(t *http.Transport, timeout time.Duration, thumbprint func(addr string) string) {
+// govmomi's dial function also accepts an untrusted certificate by a thumbprint
+// that vCenter's lookup service names. That is left out: it matters only for an
+// SSO service on another host, which vSphere 7 removed.
+func limitConnectTime(t *http.Transport, timeout time.Duration) {
 	t.DialTLSContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
 		ctx, cancel := context.WithTimeout(ctx, timeout)
 		defer cancel()
-		conn, err := (&tls.Dialer{Config: t.TLSClientConfig}).DialContext(ctx, network, addr)
-		if err == nil || !soap.IsCertificateUntrusted(err) {
-			return conn, err
-		}
-		known := thumbprint(addr)
-		if known == "" {
-			return nil, err
-		}
-		// The thumbprint replaces the verification that is skipped here.
-		return (&tls.Dialer{Config: &tls.Config{
-			InsecureSkipVerify: true,
-			VerifyConnection: func(cs tls.ConnectionState) error {
-				cert := cs.PeerCertificates[0]
-				if known != soap.ThumbprintSHA256(cert) && known != soap.ThumbprintSHA1(cert) {
-					return fmt.Errorf("the certificate of %s does not have the thumbprint %s", addr, known)
-				}
-				return nil
-			},
-		}}).DialContext(ctx, network, addr)
+		return (&tls.Dialer{Config: t.TLSClientConfig}).DialContext(ctx, network, addr)
 	}
 }
 
@@ -133,7 +114,7 @@ func NewVsphereConnection(id uint32, asset *inventory.Asset, conf *inventory.Con
 		}
 		return nil, err
 	}
-	limitConnectTime(client.DefaultTransport(), connectTimeout, client.Client.Thumbprint)
+	limitConnectTime(client.DefaultTransport(), connectTimeout)
 	conn.client = client
 	conn.selectedPlatformID = conf.PlatformId
 
