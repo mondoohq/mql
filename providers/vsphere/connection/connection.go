@@ -7,6 +7,7 @@ import (
 	"context"
 	"crypto/tls"
 	"errors"
+	"fmt"
 	"net"
 	"net/http"
 	"net/url"
@@ -69,11 +70,34 @@ const connectTimeout = 10 * time.Second
 // limitConnectTime bounds the time a transport spends on establishing a
 // connection. All service clients of a vSphere client share its transport. The
 // dial function govmomi sets ignores its context, so it is replaced.
-func limitConnectTime(t *http.Transport, timeout time.Duration) {
+//
+// Like govmomi's, it accepts a certificate that no trusted authority signed
+// when thumbprint knows it for the address. vCenter's lookup service, itself
+// reached over a verified connection, names the thumbprints of the SSO
+// services, which may run on another host.
+func limitConnectTime(t *http.Transport, timeout time.Duration, thumbprint func(addr string) string) {
 	t.DialTLSContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
 		ctx, cancel := context.WithTimeout(ctx, timeout)
 		defer cancel()
-		return (&tls.Dialer{Config: t.TLSClientConfig}).DialContext(ctx, network, addr)
+		conn, err := (&tls.Dialer{Config: t.TLSClientConfig}).DialContext(ctx, network, addr)
+		if err == nil || !soap.IsCertificateUntrusted(err) {
+			return conn, err
+		}
+		known := thumbprint(addr)
+		if known == "" {
+			return nil, err
+		}
+		// The thumbprint replaces the verification that is skipped here.
+		return (&tls.Dialer{Config: &tls.Config{
+			InsecureSkipVerify: true,
+			VerifyConnection: func(cs tls.ConnectionState) error {
+				cert := cs.PeerCertificates[0]
+				if known != soap.ThumbprintSHA256(cert) && known != soap.ThumbprintSHA1(cert) {
+					return fmt.Errorf("the certificate of %s does not have the thumbprint %s", addr, known)
+				}
+				return nil
+			},
+		}}).DialContext(ctx, network, addr)
 	}
 }
 
@@ -104,9 +128,12 @@ func NewVsphereConnection(id uint32, asset *inventory.Asset, conf *inventory.Con
 	ctx := context.Background()
 	client, err := govmomi.NewClient(ctx, vsphereUrl, conf.Insecure)
 	if err != nil {
+		if soap.IsCertificateUntrusted(err) {
+			return nil, fmt.Errorf("%w (for a host with a self-signed certificate use --insecure, or `insecure: true` in an inventory)", err)
+		}
 		return nil, err
 	}
-	limitConnectTime(client.DefaultTransport(), connectTimeout)
+	limitConnectTime(client.DefaultTransport(), connectTimeout, client.Client.Thumbprint)
 	conn.client = client
 	conn.selectedPlatformID = conf.PlatformId
 

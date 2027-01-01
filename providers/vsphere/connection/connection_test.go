@@ -5,7 +5,10 @@ package connection
 
 import (
 	"context"
+	"crypto/tls"
 	"net"
+	"net/http"
+	"net/http/httptest"
 	"strconv"
 	"testing"
 	"time"
@@ -14,6 +17,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/vmware/govmomi"
 	"github.com/vmware/govmomi/vim25/methods"
+	"github.com/vmware/govmomi/vim25/soap"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/vault"
 	"go.mondoo.com/mql/providers/vsphere/connection/vsimulator"
@@ -65,7 +69,7 @@ func TestConnectTimeIsLimited(t *testing.T) {
 	u := *vs.Server.URL
 	client, err := govmomi.NewClient(t.Context(), &u, true)
 	require.NoError(t, err)
-	limitConnectTime(client.DefaultTransport(), 100*time.Millisecond)
+	limitConnectTime(client.DefaultTransport(), 100*time.Millisecond, client.Thumbprint)
 
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
@@ -107,4 +111,26 @@ func TestVSphereTransportVerifiesCertificate(t *testing.T) {
 		})
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "certificate")
+	assert.Contains(t, err.Error(), "--insecure")
+}
+
+// An SSO service on another host is accepted by the thumbprint the lookup
+// service gave for it, and only by that one.
+func TestUntrustedCertificateIsAcceptedByItsThumbprint(t *testing.T) {
+	srv := httptest.NewTLSServer(http.NotFoundHandler())
+	defer srv.Close()
+
+	dial := func(thumbprint string) error {
+		transport := &http.Transport{TLSClientConfig: &tls.Config{}}
+		limitConnectTime(transport, 5*time.Second, func(string) string { return thumbprint })
+		conn, err := transport.DialTLSContext(context.Background(), "tcp", srv.Listener.Addr().String())
+		if err == nil {
+			conn.Close()
+		}
+		return err
+	}
+	assert.NoError(t, dial(soap.ThumbprintSHA1(srv.Certificate())))
+	assert.NoError(t, dial(soap.ThumbprintSHA256(srv.Certificate())))
+	assert.ErrorContains(t, dial("00:11"), "thumbprint")
+	assert.ErrorContains(t, dial(""), "certificate")
 }
