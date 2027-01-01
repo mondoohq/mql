@@ -5,7 +5,9 @@ package prof
 
 import (
 	"io"
+	"net"
 	"net/http"
+	"runtime"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -162,10 +164,12 @@ func TestParse(t *testing.T) {
 	})
 }
 
-func TestInitProfilerForUnset(t *testing.T) {
+func TestSetupProfilerFromEnvUnset(t *testing.T) {
+	t.Setenv("MONDOO_PROF_TEST_UNSET", "")
+
 	// An unset variable must leave the process untouched, in particular it must
 	// not open a port.
-	InitProfilerFor("MONDOO_PROF_TEST_UNSET")
+	require.Nil(t, setupProfilerFromEnv("MONDOO_PROF_TEST_UNSET"))
 }
 
 func TestSetupProfiler(t *testing.T) {
@@ -186,5 +190,38 @@ func TestSetupProfiler(t *testing.T) {
 		body, err := io.ReadAll(res.Body)
 		require.NoError(t, err)
 		require.NotEmpty(t, body)
+	})
+
+	t.Run("enabled from env serves the heap endpoint", func(t *testing.T) {
+		t.Setenv("MONDOO_PROF_TEST_ENABLE", "enable,listen=localhost:0")
+		l := setupProfilerFromEnv("MONDOO_PROF_TEST_ENABLE")
+		require.NotNil(t, l)
+		t.Cleanup(func() { _ = l.Close() })
+
+		res, err := http.Get("http://" + l.Addr().String() + "/debug/pprof/heap")
+		require.NoError(t, err)
+		defer res.Body.Close()
+		require.Equal(t, 200, res.StatusCode)
+
+		body, err := io.ReadAll(res.Body)
+		require.NoError(t, err)
+		require.NotEmpty(t, body)
+	})
+
+	t.Run("does not change mem profile rate when bind fails", func(t *testing.T) {
+		busy, err := net.Listen("tcp", "127.0.0.1:0")
+		require.NoError(t, err)
+		t.Cleanup(func() { _ = busy.Close() })
+
+		before := runtime.MemProfileRate
+		t.Cleanup(func() { runtime.MemProfileRate = before })
+
+		rate := 1
+		require.Nil(t, setupProfiler(profilerOpts{
+			Enabled:        true,
+			Listen:         busy.Addr().String(),
+			MemProfileRate: &rate,
+		}))
+		require.Equal(t, before, runtime.MemProfileRate)
 	})
 }
