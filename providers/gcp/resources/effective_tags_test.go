@@ -4,8 +4,9 @@
 package resources
 
 import (
-	"errors"
+	"io"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -13,7 +14,8 @@ import (
 	"go.mondoo.com/mql"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
-	"google.golang.org/api/googleapi"
+	"go.mondoo.com/mql/providers/gcp/connection"
+	"google.golang.org/api/cloudresourcemanager/v3"
 )
 
 func TestComputeSelfLinkToResourceName(t *testing.T) {
@@ -148,39 +150,48 @@ func TestStringFields(t *testing.T) {
 	})
 }
 
-func TestEffectiveTagsListErrorHonorsStructuredErrors(t *testing.T) {
+type effectiveTagsTransport struct {
+	status int
+	body   string
+}
+
+func (f effectiveTagsTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	return &http.Response{
+		StatusCode: f.status, Request: req,
+		Header: http.Header{"Content-Type": []string{"application/json"}},
+		Body:   io.NopCloser(strings.NewReader(f.body)),
+	}, nil
+}
+
+// Synthetic: only an answer without tags is an empty list. A refusal is null or
+// a classified error, and a 404 an error: the resource was just listed, so the
+// name or the endpoint is wrong.
+func TestEffectiveTagsForResourceFailuresAreNotEmpty(t *testing.T) {
 	t.Cleanup(func() { plugin.ReadFeatures([]byte(mql.Features{byte(mql.ResourceContext)})) })
-	const name = "//compute.googleapis.com/projects/p/zones/z/instances/i"
-	const perm = "compute.instances.listEffectiveTags"
-	denied := &googleapi.Error{Code: http.StatusForbidden, Message: "caller lacks permission"}
-	disabled := &googleapi.Error{Code: http.StatusForbidden, Message: "Cloud Resource Manager API has not been used in project 1 before or it is disabled"}
+	read := func(status int, body string) ([]any, plugin.TValue[[]any], error) {
+		conn := &connection.GcpConnection{}
+		conn.UseHTTPClient(&http.Client{Transport: effectiveTagsTransport{status, body}}, cloudresourcemanager.CloudPlatformReadOnlyScope)
+		var field plugin.TValue[[]any]
+		res, err := effectiveTagsForResource(&plugin.Runtime{Connection: conn}, &field, "//compute.googleapis.com/x", "compute.instances.listEffectiveTags")
+		return res, field, err
+	}
+	const denied = `{"error":{"code":403,"message":"caller lacks permission"}}`
 
-	// v13 behavior: a refusal reads as an empty list.
 	plugin.ReadFeatures([]byte(mql.Features{byte(mql.ResourceContext)}))
-	res, err := effectiveTagsListError(denied, name, perm)
+	res, field, err := read(200, `{}`)
 	require.NoError(t, err)
 	assert.Equal(t, []any{}, res)
+	assert.False(t, field.IsNull())
 
-	// Structured errors: a denial is Forbidden and names the target's
-	// permission, a disabled API is NotApplicable.
-	plugin.ReadFeatures([]byte(mql.Features{byte(mql.StructuredErrors)}))
-	res, err = effectiveTagsListError(denied, name, perm)
-	require.Error(t, err)
+	res, field, err = read(403, denied)
+	require.NoError(t, err)
 	assert.Nil(t, res)
+	assert.True(t, field.IsNull())
+
+	_, _, err = read(404, `{"error":{"code":404,"message":"not found"}}`)
+	assert.Error(t, err)
+
+	plugin.ReadFeatures([]byte(mql.Features{byte(mql.StructuredErrors)}))
+	_, _, err = read(403, denied)
 	assert.ErrorIs(t, err, llx.ErrForbidden)
-	var lerr *llx.Error
-	require.ErrorAs(t, err, &lerr)
-	assert.Equal(t, []string{perm}, lerr.Permissions)
-
-	_, err = effectiveTagsListError(disabled, name, perm)
-	assert.ErrorIs(t, err, llx.ErrNotApplicable)
-
-	// A 404 reads as no bindings, and a transport failure stays unclassified.
-	res, err = effectiveTagsListError(&googleapi.Error{Code: http.StatusNotFound}, name, perm)
-	require.NoError(t, err)
-	assert.Equal(t, []any{}, res)
-
-	boom := errors.New("dial tcp: connection refused")
-	_, err = effectiveTagsListError(boom, name, perm)
-	assert.Same(t, boom, err)
 }

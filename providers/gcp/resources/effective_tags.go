@@ -7,15 +7,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net/http"
 	"strings"
 
-	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/gcp/connection"
 	"google.golang.org/api/cloudresourcemanager/v3"
-	"google.golang.org/api/googleapi"
 	"google.golang.org/api/option"
 )
 
@@ -56,11 +53,10 @@ func computeSelfLinkToResourceName(selfLink string) string {
 // to fullResourceName, including values inherited from the enclosing project,
 // folder, or organization.
 //
-// A resource that has never been bound to a tag yields an empty list. A refused
-// read is classified (Forbidden, naming permission, or NotApplicable when the
-// API is not enabled) when structured errors are on; with them off it reads as
-// an empty list, matching gcp.project.storageService.bucket.tags.
-func effectiveTagsForResource(runtime *plugin.Runtime, fullResourceName string, permission string) ([]any, error) {
+// A resource that has never been bound to a tag yields an empty list. A read
+// that failed never does: see refusedRead. That includes a 404, since the
+// resource was just listed: what was not found is the name or the endpoint.
+func effectiveTagsForResource(runtime *plugin.Runtime, field *plugin.TValue[[]any], fullResourceName string, permission string) ([]any, error) {
 	if fullResourceName == "" {
 		return []any{}, nil
 	}
@@ -88,32 +84,10 @@ func effectiveTagsForResource(runtime *plugin.Runtime, fullResourceName string, 
 			return nil
 		})
 	if err != nil {
-		return effectiveTagsListError(err, fullResourceName, permission)
+		return refusedRead(err, field, "cannot list the effective tags of "+fullResourceName, permission)
 	}
 
 	return effectiveTagsToMql(runtime, fullResourceName, tags)
-}
-
-// effectiveTagsListError is the return path of a failed effectiveTags.list
-// call. A refusal is classified when structured errors are on and reads as an
-// empty list otherwise. A 404 reads as no bindings. Anything else is returned
-// unchanged.
-func effectiveTagsListError(err error, fullResourceName string, permission string) ([]any, error) {
-	if rerr := classifyRefusal(err, permission); rerr != nil {
-		if !plugin.StructuredErrors() {
-			log.Warn().Err(err).Str("resource", fullResourceName).
-				Msg("not permitted to list effective tags, reporting none")
-			return []any{}, nil
-		}
-		return nil, rerr
-	}
-	var gerr *googleapi.Error
-	if errors.As(err, &gerr) && gerr.Code == http.StatusNotFound {
-		log.Debug().Str("resource", fullResourceName).
-			Msg("no effective tag bindings for resource")
-		return []any{}, nil
-	}
-	return nil, err
 }
 
 // stringFields reads the string fields an effective-tag resource name is built
@@ -139,7 +113,7 @@ func (g *mqlGcpProjectSqlServiceInstance) effectiveTags() ([]any, error) {
 	if err != nil || !ok {
 		return []any{}, err
 	}
-	return effectiveTagsForResource(g.MqlRuntime,
+	return effectiveTagsForResource(g.MqlRuntime, &g.EffectiveTags,
 		fmt.Sprintf("//sqladmin.googleapis.com/projects/%s/instances/%s", p[0], p[1]),
 		"cloudsql.instances.listEffectiveTags")
 }
@@ -149,7 +123,7 @@ func (g *mqlGcpProjectGkeServiceCluster) effectiveTags() ([]any, error) {
 	if err != nil || !ok {
 		return []any{}, err
 	}
-	return effectiveTagsForResource(g.MqlRuntime,
+	return effectiveTagsForResource(g.MqlRuntime, &g.EffectiveTags,
 		fmt.Sprintf("//container.googleapis.com/projects/%s/locations/%s/clusters/%s", p[0], p[1], p[2]),
 		"container.clusters.listEffectiveTags")
 }
@@ -159,7 +133,7 @@ func (g *mqlGcpProjectCloudRunServiceService) effectiveTags() ([]any, error) {
 	if err != nil || !ok {
 		return []any{}, err
 	}
-	return effectiveTagsForResource(g.MqlRuntime,
+	return effectiveTagsForResource(g.MqlRuntime, &g.EffectiveTags,
 		fmt.Sprintf("//run.googleapis.com/projects/%s/locations/%s/services/%s", p[0], p[1], p[2]),
 		"run.services.listEffectiveTags")
 }
@@ -169,7 +143,7 @@ func (g *mqlGcpProjectBigqueryServiceDataset) effectiveTags() ([]any, error) {
 	if err != nil || !ok {
 		return []any{}, err
 	}
-	return effectiveTagsForResource(g.MqlRuntime,
+	return effectiveTagsForResource(g.MqlRuntime, &g.EffectiveTags,
 		fmt.Sprintf("//bigquery.googleapis.com/projects/%s/datasets/%s", p[0], p[1]),
 		"bigquery.datasets.listEffectiveTags")
 }
@@ -179,7 +153,7 @@ func (g *mqlGcpProjectBigqueryServiceTable) effectiveTags() ([]any, error) {
 	if err != nil || !ok {
 		return []any{}, err
 	}
-	return effectiveTagsForResource(g.MqlRuntime,
+	return effectiveTagsForResource(g.MqlRuntime, &g.EffectiveTags,
 		fmt.Sprintf("//bigquery.googleapis.com/projects/%s/datasets/%s/tables/%s", p[0], p[1], p[2]),
 		"bigquery.tables.listEffectiveTags")
 }
@@ -189,7 +163,7 @@ func (g *mqlGcpProjectSecretmanagerServiceSecret) effectiveTags() ([]any, error)
 	if err != nil || !ok {
 		return []any{}, err
 	}
-	return effectiveTagsForResource(g.MqlRuntime,
+	return effectiveTagsForResource(g.MqlRuntime, &g.EffectiveTags,
 		fmt.Sprintf("//secretmanager.googleapis.com/projects/%s/secrets/%s", p[0], p[1]),
 		"secretmanager.secrets.listEffectiveTags")
 }
@@ -201,7 +175,7 @@ func (g *mqlGcpProjectStorageServiceBucket) effectiveTags() ([]any, error) {
 	if err != nil || !ok {
 		return []any{}, err
 	}
-	return effectiveTagsForResource(g.MqlRuntime,
+	return effectiveTagsForResource(g.MqlRuntime, &g.EffectiveTags,
 		fmt.Sprintf("//storage.googleapis.com/projects/_/buckets/%s", p[0]),
 		"storage.buckets.listEffectiveTags")
 }
