@@ -4,8 +4,10 @@
 package resources
 
 import (
+	"bytes"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/spf13/afero"
 	"github.com/stretchr/testify/assert"
@@ -193,6 +195,17 @@ func TestCommandCannotRun_Errors(t *testing.T) {
 		err := r.GetVolumeGroups().Error
 		require.Error(t, err)
 		assert.ErrorIs(t, err, plugin.ErrRunCommandNotImplemented)
+	})
+
+	t.Run("macos.authorizationdb.rights", func(t *testing.T) {
+		rights, err := (&mqlMacosAuthorizationdb{MqlRuntime: noCommandRuntime(t)}).rights()
+		require.ErrorIs(t, err, plugin.ErrRunCommandNotImplemented)
+		assert.Empty(t, rights)
+	})
+
+	t.Run("macos.power pmset", func(t *testing.T) {
+		_, err := runPmset(noCommandRuntime(t), pmsetCustomCmd)
+		require.ErrorIs(t, err, plugin.ErrRunCommandNotImplemented)
 	})
 
 	t.Run("mount df entries", func(t *testing.T) {
@@ -433,6 +446,16 @@ func TestUnreadListIsNull(t *testing.T) {
 		assert.True(t, v.IsNull())
 	})
 
+	t.Run("containerd.images: every namespace refused", func(t *testing.T) {
+		rt := commandRuntime(t, map[string]*mock.Command{
+			"ctr namespaces list -q":     {Stdout: "default\n"},
+			"ctr -n default images list": {ExitStatus: 1, Stderr: "permission denied"},
+		})
+		v := mustResource(t, rt, "containerd").(*mqlContainerd).GetImages()
+		require.NoError(t, v.Error)
+		assert.True(t, v.IsNull())
+	})
+
 	t.Run("containerd.containers: every namespace refused", func(t *testing.T) {
 		rt := commandRuntime(t, map[string]*mock.Command{
 			"ctr namespaces list -q":            {Stdout: "default\n"},
@@ -444,7 +467,68 @@ func TestUnreadListIsNull(t *testing.T) {
 	})
 }
 
+// slowCommandConn answers every command, but only after release is closed.
+type slowCommandConn struct {
+	*fs.FileSystemConnection
+	started chan struct{}
+	release chan struct{}
+}
+
+func (c *slowCommandConn) Capabilities() shared.Capabilities {
+	return shared.Capability_File | shared.Capability_RunCommand
+}
+
+func (c *slowCommandConn) RunCommand(command string) (*shared.Command, error) {
+	close(c.started) // panics if the command runs twice
+	<-c.release
+	return &shared.Command{Command: command, Stdout: bytes.NewBufferString("yes\n"), Stderr: &bytes.Buffer{}}, nil
+}
+
+// systemd.timesyncd and os.date both read `timedatectl show`. The one that
+// comes second while the command runs must get its result, not NotReady.
+func TestCommandResultWaitsForARunningCommand(t *testing.T) {
+	conn := &slowCommandConn{FileSystemConnection: fsConnWithFiles(t, nil), started: make(chan struct{}), release: make(chan struct{})}
+	res, err := CreateResource(testRuntime(t, conn), "command", map[string]*llx.RawData{"command": llx.StringData("timedatectl show")})
+	require.NoError(t, err)
+	cmd := res.(*mqlCommand)
+
+	type result struct {
+		run commandRun
+		err error
+	}
+	results := make(chan result, 2)
+	read := func() {
+		run, err := commandResult(cmd)
+		results <- result{run, err}
+	}
+	go read()
+	<-conn.started
+	go read()
+	select {
+	case r := <-results:
+		t.Errorf("returned before the command finished: %+v", r)
+		results <- r
+	case <-time.After(50 * time.Millisecond):
+	}
+	close(conn.release)
+	for range 2 {
+		r := <-results
+		require.NoError(t, r.err)
+		assert.Equal(t, "yes\n", r.run.stdout)
+	}
+}
+
 func TestMeasuredEmptyListStaysEmpty(t *testing.T) {
+	t.Run("firewalld.zones: not installed", func(t *testing.T) {
+		rt := commandRuntime(t, map[string]*mock.Command{
+			"firewall-cmd --state": {ExitStatus: 127, Stderr: "sh: firewall-cmd: command not found"},
+		})
+		v := mustResource(t, rt, "firewalld").(*mqlFirewalld).GetZones()
+		require.NoError(t, v.Error)
+		assert.False(t, v.IsNull())
+		assert.Empty(t, v.Data)
+	})
+
 	t.Run("mdadm.arrays: scan ran and listed nothing", func(t *testing.T) {
 		rt := commandRuntime(t, map[string]*mock.Command{
 			"mdadm --detail --scan": {Stdout: ""},

@@ -297,6 +297,10 @@ func (f *mqlFirewalld) zones() ([]any, error) {
 	if err := f.fetchStatus(); err != nil {
 		return nil, err
 	}
+	if f.cacheStatus == "not installed" {
+		// No firewalld has no zones, which is measured.
+		return []any{}, nil
+	}
 	if f.cacheStatus != "running" {
 		// firewall-cmd can only enumerate zones through a running daemon, so a
 		// stopped firewalld leaves the zone set unread. Returning an empty list

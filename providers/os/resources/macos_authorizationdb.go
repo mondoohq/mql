@@ -193,7 +193,11 @@ func (a *mqlMacosAuthorizationdb) rights() ([]any, error) {
 		return nil, err
 	}
 	cmd := res.(*mqlCommand)
-	switch exit := cmd.GetExitcode().Data; exit {
+	run, err := commandResult(cmd)
+	if err != nil {
+		return nil, fmt.Errorf("cannot list the authorization database %s: %w", authorizationDbPath, err)
+	}
+	switch run.exitcode {
 	case 0:
 	case authorizationDbExitUnreadable:
 		return nil, llx.Forbidden(fmt.Errorf("cannot read the authorization database %s, listing its rights requires root", authorizationDbPath))
@@ -201,10 +205,10 @@ func (a *mqlMacosAuthorizationdb) rights() ([]any, error) {
 		return nil, llx.NotFound(fmt.Errorf("the authorization database %s does not exist", authorizationDbPath))
 	default:
 		return nil, fmt.Errorf("cannot list the authorization database %s (exit code %d): %s",
-			authorizationDbPath, exit, strings.TrimSpace(cmd.GetStderr().Data))
+			authorizationDbPath, run.exitcode, strings.TrimSpace(run.stderr))
 	}
 
-	entries, skipped := parseAuthorizationDbList(cmd.GetStdout().Data)
+	entries, skipped := parseAuthorizationDbList(run.stdout)
 	if skipped > 0 {
 		log.Debug().Int("skipped", skipped).Msg("macos.authorizationdb> skipped rights that could not be read")
 	}
@@ -271,13 +275,17 @@ func initMacosAuthorizationdbRight(runtime *plugin.Runtime, args map[string]*llx
 		return nil, nil, err
 	}
 	cmd := res.(*mqlCommand)
-	if cmd.GetExitcode().Data != 0 {
+	run, err := commandResult(cmd)
+	if err != nil {
+		return nil, nil, fmt.Errorf("cannot read authorization right %q: %w", name, err)
+	}
+	if run.exitcode != 0 {
 		// authd answers a read of a name it does not hold with
 		// errAuthorizationDenied (-60005), the only failure a read returns:
 		// reading a right needs no privileges.
 		return nil, nil, fmt.Errorf("macos.authorizationdb.right with name %q not found", name)
 	}
-	right, err := parseAuthorizationRight([]byte(cmd.GetStdout().Data))
+	right, err := parseAuthorizationRight([]byte(run.stdout))
 	if err != nil {
 		return nil, nil, fmt.Errorf("cannot parse authorization right %q: %w", name, err)
 	}

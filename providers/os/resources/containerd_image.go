@@ -109,6 +109,9 @@ func (p *mqlContainerd) images() ([]any, error) {
 	hostOS, hostArch, hostVariant := hostOCIPlatform(p.MqlRuntime)
 
 	res := []any{}
+	// As for containers: nothing listed because namespaces were skipped is
+	// unknown, not "no images".
+	incomplete := false
 	for _, ns := range namespaces {
 		if ns == "" {
 			continue
@@ -119,13 +122,17 @@ func (p *mqlContainerd) images() ([]any, error) {
 		if err != nil {
 			return nil, err
 		}
-		cmd := o.(*mqlCommand)
-		if exit := cmd.GetExitcode(); exit.Data != 0 {
-			log.Debug().Str("namespace", ns).Str("stderr", cmd.Stderr.Data).Msg("skipping namespace, failed to list images")
+		run, err := commandResult(o.(*mqlCommand))
+		if err != nil {
+			return nil, err
+		}
+		if run.exitcode != 0 {
+			log.Debug().Str("namespace", ns).Str("stderr", run.stderr).Msg("skipping namespace, failed to list images")
+			incomplete = true
 			continue
 		}
 
-		for _, img := range parseCtrImageList(cmd.Stdout.Data) {
+		for _, img := range parseCtrImageList(run.stdout) {
 			labels := make(map[string]any, len(img.labels))
 			for k, v := range img.labels {
 				labels[k] = v
@@ -147,6 +154,10 @@ func (p *mqlContainerd) images() ([]any, error) {
 			ci.hostOS, ci.hostArch, ci.hostVariant = hostOS, hostArch, hostVariant
 			res = append(res, ci)
 		}
+	}
+	if len(res) == 0 && incomplete {
+		p.Images.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
 	}
 	return res, nil
 }

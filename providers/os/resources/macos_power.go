@@ -202,10 +202,14 @@ func runPmset(runtime *plugin.Runtime, command string) (string, error) {
 		return "", err
 	}
 	cmd := res.(*mqlCommand)
-	if exit := cmd.GetExitcode(); exit.Data != 0 {
-		return "", fmt.Errorf("`%s` failed with exit code %d: %s", command, exit.Data, strings.TrimSpace(cmd.GetStderr().Data))
+	run, err := commandResult(cmd)
+	if err != nil {
+		return "", fmt.Errorf("cannot run `%s`: %w", command, err)
 	}
-	return cmd.GetStdout().Data, nil
+	if run.exitcode != 0 {
+		return "", fmt.Errorf("`%s` failed with exit code %d: %s", command, run.exitcode, strings.TrimSpace(run.stderr))
+	}
+	return run.stdout, nil
 }
 
 func (m *mqlMacosPower) currentSettings() (pmsetSettings, error) {

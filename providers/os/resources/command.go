@@ -137,7 +137,9 @@ type commandRun struct {
 // for "no updates available") need to see it. Callers that only want stdout
 // from a command that must succeed should use commandOutput instead.
 func commandResult(cmd *mqlCommand) (commandRun, error) {
-	exit := cmd.GetExitcode()
+	// Two resources can share one command: wait for the one that runs it
+	// instead of failing with plugin.NotReady.
+	exit := cmd.waitExitcode()
 	if exit.Error != nil {
 		return commandRun{}, exit.Error
 	}
