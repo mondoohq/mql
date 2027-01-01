@@ -118,6 +118,34 @@ func TestManagerPrefersTheMountCommand(t *testing.T) {
 	assert.Equal(t, 25, len(mounts))
 }
 
+// On RHEL 6 /etc/mtab is a file, and the mount command repeats what it says
+// rather than what the kernel enforces.
+func TestManagerReadsTheKernelTableBehindAnMtabFile(t *testing.T) {
+	conn, err := mock.New(0, &inventory.Asset{
+		Platform: &inventory.Platform{Family: []string{"linux"}},
+	}, mock.WithPath("./testdata/centos6.toml"))
+	require.NoError(t, err)
+
+	mm, err := mount.ResolveManager(conn)
+	require.NoError(t, err)
+	mounts, err := mm.List()
+	require.NoError(t, err)
+
+	byPath := map[string]mount.MountPoint{}
+	roots := 0
+	for _, m := range mounts {
+		byPath[m.MountPoint] = m
+		if m.MountPoint == "/" {
+			roots++
+		}
+	}
+	assert.NotContains(t, byPath["/mnt/t1"].Options, "noexec")
+	assert.Contains(t, byPath, "/mnt/t2")
+	assert.Contains(t, byPath, "/selinux")
+	assert.Equal(t, 1, roots)
+	assert.Equal(t, "ext4", byPath["/"].FSType)
+}
+
 // The Solaris `mount` prints `<mp> on <dev> <opts> on <date>`, which neither
 // the linux nor the generic unix parser reads.
 func TestManagerSolaris(t *testing.T) {
