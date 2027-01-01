@@ -989,9 +989,10 @@ func namedValueEnd(s string, start int, header bool) int {
 	}
 	if q := s[start]; q == '"' || q == '\'' {
 		for i := start + 1; i < len(s); i++ {
-			if s[i] == '\\' {
+			switch s[i] {
+			case '\\':
 				i++
-			} else if s[i] == q {
+			case q:
 				return i + 1
 			}
 		}
