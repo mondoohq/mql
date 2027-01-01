@@ -147,6 +147,7 @@ func readProcFile(fs afero.Fs, path string) ([]byte, error) {
 // cmdline as it is, comm, which is the command when cmdline has none, and
 // status.
 func newProcess(pid int64, cmdlineData []byte, comm []byte, status io.Reader) (*OSProcess, error) {
+	argv := procfs.ParseProcessArgv(cmdlineData)
 	cmdline, err := procfs.ParseProcessCmdline(bytes.NewReader(cmdlineData))
 	if err != nil {
 		return nil, err
@@ -167,6 +168,7 @@ func newProcess(pid int64, cmdlineData []byte, comm []byte, status io.Reader) (*
 		Executable: fullExecutableName(st.Executable, cmdlineData),
 		State:      st.State,
 		Command:    cmdline,
+		Argv:       argv,
 		Uid:        st.EffectiveUid,
 	}, nil
 }

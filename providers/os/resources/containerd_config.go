@@ -205,8 +205,8 @@ func (c *mqlContainerd) load() {
 
 	c.proc = findContainerdProcess(c.MqlRuntime)
 	if c.proc != nil {
-		if command := c.proc.GetCommand(); command.Error == nil {
-			c.flags = parseContainerdCommandLine(command.Data)
+		if command, err := c.proc.rawCommand(); err == nil {
+			c.flags = parseContainerdCommandLine(command)
 		}
 	}
 	c.ver = c.containerdVersion(containerdVersionBinaries(c.proc != nil, newBinaryProbe(c.MqlRuntime, c.proc)))
@@ -226,8 +226,8 @@ func containerdProcessPath(proc *mqlProcess) string {
 	if exe := proc.GetExecutable(); exe.Error == nil && exe.Data != "" {
 		return exe.Data
 	}
-	if command := proc.GetCommand(); command.Error == nil {
-		if words := strings.Fields(command.Data); len(words) > 0 {
+	if command, err := proc.rawCommand(); err == nil {
+		if words := strings.Fields(command); len(words) > 0 {
 			return words[0]
 		}
 	}
@@ -301,8 +301,8 @@ func findContainerdProcess(runtime *plugin.Runtime) *mqlProcess {
 	for _, p := range list.Data {
 		proc := p.(*mqlProcess)
 		exe := proc.GetExecutable()
-		command := proc.GetCommand()
-		if exe.Error != nil || command.Error != nil || !isContainerdProcess(exe.Data, command.Data) {
+		command, err := proc.rawCommand()
+		if exe.Error != nil || err != nil || !isContainerdProcess(exe.Data, command) {
 			continue
 		}
 		// any user can start a process named containerd, with a --config of

@@ -132,7 +132,8 @@ func runningAgentEnvs(runtime *plugin.Runtime, configDir, configDirEnv string, m
 		if !ok {
 			continue
 		}
-		if !match(proc.GetCommand().Data, proc.GetExecutable().Data) {
+		command, _ := proc.rawCommand()
+		if !match(command, proc.GetExecutable().Data) {
 			continue
 		}
 		pid := proc.GetPid().Data

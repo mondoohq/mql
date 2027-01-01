@@ -16,8 +16,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers/os/connection/mock"
 	"go.mondoo.com/mql/providers/os/resources/processes"
+	"go.mondoo.com/mql/utils/syncx"
 	kubeletconfigv1beta1 "k8s.io/kubelet/config/v1beta1"
 )
 
@@ -647,4 +650,24 @@ func TestCreateConfiguration_ReportsZeroValues(t *testing.T) {
 	assert.NotContains(t, config, "maxParallelImagePulls", "unset: no limit")
 	assert.NotContains(t, config, "tracing")
 	assert.NotContains(t, config, "memoryThrottlingFactor", "not defaulted from 1.37")
+}
+
+// Synthetic: the command line of a K3s agent with its join token, which the
+// admission check compares with the live one. No target had the token there.
+func TestKubeletProcessAllowedWithSecret(t *testing.T) {
+	const command = "/usr/local/bin/k3s agent" + tokenOption
+	conn, err := mock.New(0, &inventory.Asset{}, mock.WithData(&mock.TomlData{Commands: map[string]*mock.Command{
+		"readlink /proc/1/exe": {Stdout: "/usr/lib/systemd/systemd\n"},
+		kubeletProcSnapshotCommand(7) + " && tr '\\0' ' ' < /proc/7/cmdline": {
+			Stdout: "Uid:\t0\t0\t0\t0\n/usr/local/bin/k3s\nmnt:[1]\nmnt:[1]\nUid:\t0\t0\t0\t0\n" + command + " ",
+		},
+	}}))
+	require.NoError(t, err)
+	runtime := &plugin.Runtime{Connection: conn, Resources: &syncx.Map[plugin.Resource]{}}
+	proc := &mqlProcess{MqlRuntime: runtime}
+	proc.Pid = plugin.TValue[int64]{Data: 7, State: plugin.StateIsSet}
+	proc.setListed(&processes.OSProcess{Pid: 7, Command: command, Executable: "k3s"})
+
+	assert.True(t, kubeletProcessAllowed(runtime, proc))
+	assert.Equal(t, "/usr/local/bin/k3s agent --token "+redactedValue, proc.GetCommand().Data)
 }

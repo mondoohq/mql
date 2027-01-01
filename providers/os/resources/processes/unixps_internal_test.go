@@ -187,3 +187,10 @@ func TestDarwinProcessState(t *testing.T) {
 		assert.Equal(t, tt.want, darwinProcessState(tt.stat), "stat %q", tt.stat)
 	}
 }
+
+// Synthetic: the four columns of BusyBox ps with a password; no target was
+// scanned with one.
+func TestErrorParsingPsHasNoCommand(t *testing.T) {
+	err := &ErrorParsingPs{Line: "    7 root      0:00 mysql -pFixture1"}
+	assert.Equal(t, "error parsing ps output: 7 root 0:00 ...", err.Error())
+}

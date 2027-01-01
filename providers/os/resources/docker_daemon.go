@@ -219,12 +219,12 @@ func (d *mqlDockerDaemon) load() {
 
 	if proc := findDockerdProcess(d.MqlRuntime); proc != nil {
 		d.installed = true
-		command := proc.GetCommand()
-		if command.Error != nil {
-			log.Debug().Err(command.Error).Msg("docker.daemon> cannot read the dockerd command line")
+		command, err := proc.rawCommand()
+		if err != nil {
+			log.Debug().Err(err).Msg("docker.daemon> cannot read the dockerd command line")
 		} else {
 			d.proc = proc
-			d.cmdline = parseDockerdCommandLine(command.Data)
+			d.cmdline = parseDockerdCommandLine(command)
 		}
 	}
 	if !d.installed {

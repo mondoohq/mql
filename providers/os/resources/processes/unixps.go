@@ -797,7 +797,12 @@ type ErrorParsingPs struct {
 }
 
 func (e *ErrorParsingPs) Error() string {
-	return fmt.Sprintf("error parsing ps output: %s", e.Line)
+	// Not the command line, which can have a secret. The header has none.
+	line := e.Line
+	if columns := strings.Fields(line); len(columns) > 3 && columns[0] != "PID" {
+		line = strings.Join(columns[:3], " ") + " ..."
+	}
+	return "error parsing ps output: " + line
 }
 
 func (e *ErrorParsingPs) Is(target error) bool {

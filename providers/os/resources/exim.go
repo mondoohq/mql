@@ -374,11 +374,11 @@ func (e *mqlExim) runningDaemons() [][]string {
 		if !ok {
 			continue
 		}
-		cmd := proc.GetCommand()
-		if cmd.Error != nil {
+		cmd, err := proc.rawCommand()
+		if err != nil {
 			continue
 		}
-		argv := strings.Fields(cmd.Data)
+		argv := strings.Fields(cmd)
 		if len(argv) == 0 || !strings.HasPrefix(path.Base(argv[0]), "exim") {
 			continue
 		}

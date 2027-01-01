@@ -124,3 +124,13 @@ func ParseProcessCmdline(content io.Reader) (string, error) {
 
 	return strings.Join(strParts, " "), nil
 }
+
+// ParseProcessArgv splits /proc/<pid>/cmdline into the arguments of the
+// process, which the kernel separates with NUL. Empty arguments are kept. It is
+// nil for an empty file, which a kernel thread has.
+func ParseProcessArgv(data []byte) []string {
+	if len(data) == 0 {
+		return nil
+	}
+	return strings.Split(strings.TrimSuffix(string(data), "\x00"), "\x00")
+}

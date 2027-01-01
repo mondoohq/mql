@@ -32,6 +32,11 @@ type mqlProcessInternal struct {
 	// uid is the effective user ID the process manager read, nil when it
 	// reads none
 	uid *int64
+	// commandLine is the command line with its secrets, see rawCommand. It is
+	// nil until the process has been read.
+	commandLine *string
+	// commandSecret is set when a secret was masked in the command line
+	commandSecret bool
 }
 
 func initProcess(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
@@ -78,6 +83,41 @@ func (p *mqlProcess) executable() (string, error) {
 
 func (p *mqlProcess) command() (string, error) {
 	return "", p.gatherProcessInfo()
+}
+
+// possibleSecret reports whether a secret was masked in the command line.
+func (p *mqlProcess) possibleSecret() (bool, error) {
+	if cmd := p.GetCommand(); cmd.Error != nil {
+		return false, cmd.Error
+	}
+	p.lock.Lock()
+	defer p.lock.Unlock()
+	return p.commandSecret, nil
+}
+
+// rawCommand returns the command line without masking its secrets, for
+// resources that read their settings from it or compare it with the live one.
+// It must not end up in a field, an error or a log message.
+func (p *mqlProcess) rawCommand() (string, error) {
+	cmd := p.GetCommand()
+	if cmd.Error != nil {
+		return "", cmd.Error
+	}
+	p.lock.Lock()
+	defer p.lock.Unlock()
+	if p.commandLine == nil {
+		return cmd.Data, nil
+	}
+	return *p.commandLine, nil
+}
+
+// setCommand sets the command line, with its secrets masked in the field. The
+// caller holds the lock.
+func (p *mqlProcess) setCommand(proc *processes.OSProcess) {
+	masked, secret := redactProcessCommand(proc.Command, proc.Argv)
+	p.commandLine = &proc.Command
+	p.commandSecret = secret
+	p.Command = plugin.TValue[string]{Data: masked, State: plugin.StateIsSet}
 }
 
 func (p *mqlProcess) flags() (map[string]any, error) {
@@ -159,7 +199,7 @@ func (p *mqlProcess) gatherProcessInfo() error {
 
 	p.State = plugin.TValue[string]{Data: process.State, State: plugin.StateIsSet}
 	p.Executable = plugin.TValue[string]{Data: process.Executable, State: plugin.StateIsSet}
-	p.Command = plugin.TValue[string]{Data: process.Command, State: plugin.StateIsSet}
+	p.setCommand(process)
 	p.uid = process.Uid
 
 	return nil
@@ -217,7 +257,7 @@ func (p *mqlProcess) setListed(proc *processes.OSProcess) {
 		p.Executable = plugin.TValue[string]{Data: proc.Executable, State: plugin.StateIsSet}
 	}
 	if !p.Command.IsSet() {
-		p.Command = plugin.TValue[string]{Data: proc.Command, State: plugin.StateIsSet}
+		p.setCommand(proc)
 	}
 }
 
@@ -253,10 +293,10 @@ func (p *mqlProcesses) list() ([]any, error) {
 	for i := range procs {
 		proc := procs[i]
 
+		// setListed sets the command, which can hold secrets
 		o, err := CreateResource(p.MqlRuntime, "process", map[string]*llx.RawData{
 			"pid":        llx.IntData(proc.Pid),
 			"executable": llx.StringData(proc.Executable),
-			"command":    llx.StringData(proc.Command),
 			"state":      llx.StringData(proc.State),
 		})
 		if err != nil {
