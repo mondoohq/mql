@@ -36,6 +36,8 @@ type mqlDockerContainerInternal struct {
 	inspected  atomic.Bool
 	inspect    *container.InspectResponse
 	inspectErr error
+
+	environ maskedEnvironment
 }
 
 type mqlDockerInternal struct {
@@ -324,6 +326,30 @@ func (p *mqlDockerContainer) user() (string, error) {
 		return "", err
 	}
 	return inspect.Config.User, nil
+}
+
+func (p *mqlDockerContainer) loadEnvironment() (*maskedEnvironment, error) {
+	inspect, err := p.loadInspect()
+	if err != nil {
+		return nil, err
+	}
+	return p.environ.load(func() ([]string, error) { return inspect.Config.Env, nil })
+}
+
+func (p *mqlDockerContainer) environment() (map[string]any, error) {
+	env, err := p.loadEnvironment()
+	if err != nil {
+		return nil, err
+	}
+	return env.values, nil
+}
+
+func (p *mqlDockerContainer) environmentSecrets() ([]any, error) {
+	env, err := p.loadEnvironment()
+	if err != nil {
+		return nil, err
+	}
+	return env.secrets, nil
 }
 
 func (p *mqlDockerContainer) networkMode() (string, error) {

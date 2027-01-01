@@ -79,7 +79,7 @@ func TestParsePodmanInspect(t *testing.T) {
     "Id": "55a0b364793a",
     "EffectiveCaps": ["CAP_CHOWN", "CAP_DAC_OVERRIDE"],
     "BoundingCaps": ["CAP_CHOWN", "CAP_DAC_OVERRIDE", "CAP_SYS_TIME"],
-    "Config": {"User": "postgres"},
+    "Config": {"User": "postgres", "Env": ["TERM=xterm", "HOME=/root"]},
     "HostConfig": {
       "Privileged": false,
       "CapAdd": ["CAP_SYS_TIME"],
@@ -107,6 +107,7 @@ func TestParsePodmanInspect(t *testing.T) {
 	assert.Equal(t, []string{"seccomp=unconfined"}, entry.HostConfig.SecurityOpt)
 	assert.True(t, entry.HostConfig.ReadonlyRootfs)
 	assert.Equal(t, "postgres", entry.Config.User)
+	assert.Equal(t, []string{"TERM=xterm", "HOME=/root"}, entry.Config.Env)
 	assert.Equal(t, "always", entry.HostConfig.RestartPolicy.Name)
 }
 

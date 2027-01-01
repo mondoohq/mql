@@ -428,6 +428,8 @@ type mqlPodmanContainerInternal struct {
 	inspected  atomic.Bool
 	inspect    *podmanInspectEntry
 	inspectErr error
+
+	environ    maskedEnvironment
 	cachePodID string
 	// cacheNetworks are the networks podman ps lists for the container
 	cacheNetworks []string
@@ -645,6 +647,30 @@ func (c *mqlPodmanContainer) user() (string, error) {
 		return "", err
 	}
 	return inspect.Config.User, nil
+}
+
+func (c *mqlPodmanContainer) loadEnvironment() (*maskedEnvironment, error) {
+	inspect, err := c.loadInspect()
+	if err != nil {
+		return nil, err
+	}
+	return c.environ.load(func() ([]string, error) { return inspect.Config.Env, nil })
+}
+
+func (c *mqlPodmanContainer) environment() (map[string]any, error) {
+	env, err := c.loadEnvironment()
+	if err != nil {
+		return nil, err
+	}
+	return env.values, nil
+}
+
+func (c *mqlPodmanContainer) environmentSecrets() ([]any, error) {
+	env, err := c.loadEnvironment()
+	if err != nil {
+		return nil, err
+	}
+	return env.secrets, nil
 }
 
 func (c *mqlPodmanContainer) networkMode() (string, error) {
