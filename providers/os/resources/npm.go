@@ -253,8 +253,9 @@ func collectNpmPackagesInPaths(runtime *plugin.Runtime, fs afero.Fs, paths []str
 			for _, nodePkg := range files {
 				p := nodePkg.Name()
 
-				// we ignore the files
-				if !nodePkg.IsDir() {
+				// we ignore the files, and dot directories: .bin, or the
+				// .<name>-<suffix> that an interrupted install leaves behind
+				if !nodePkg.IsDir() || strings.HasPrefix(p, ".") {
 					continue
 				}
 
@@ -267,6 +268,7 @@ func collectNpmPackagesInPaths(runtime *plugin.Runtime, fs afero.Fs, paths []str
 						continue
 					}
 					scopedPkgs, err := d.Readdirnames(-1)
+					d.Close()
 					if err != nil {
 						continue
 					}
@@ -498,7 +500,14 @@ func (r *mqlNpmPackages) gatherData() error {
 		if err == nil {
 			// specific path was provided and most likely it is a package-lock.json or package.json file or a directory
 			// that contains one of those files. We will have a root package direct and transitive dependencies
-			bom, err := collectNpmPackages(r.MqlRuntime, fs, paths[0])
+			var bom languages.Bom
+			// without a lockfile, node_modules holds the installed versions
+			if manifest := npmScriptsManifest(fs, paths[0]); manifest != "" && !hasLockfile(r.MqlRuntime, fs, paths[0]) {
+				bom, err = collectInstalledNpmPackages(fs, manifest)
+			}
+			if bom == nil && err == nil {
+				bom, err = collectNpmPackages(r.MqlRuntime, fs, paths[0])
+			}
 			if err != nil {
 				return err
 			}

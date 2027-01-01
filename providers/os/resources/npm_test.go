@@ -860,6 +860,19 @@ func TestCollectNpmPackagesInPaths_globalPackagesNestedNodeModules(t *testing.T)
 	}
 }
 
+// Fails if a dot directory is read as a package.
+// Synthetic: npm renames a package to .<name>-<suffix> while it replaces it, and
+// an interrupted install leaves the old copy there; no target showed this.
+func TestCollectNpmPackagesInPaths_dotDirectories(t *testing.T) {
+	mockFS := afero.NewMemMapFs()
+	writeNpmManifest(t, mockFS, "/srv/app/node_modules/semver", "semver", "7.7.2")
+	writeNpmManifest(t, mockFS, "/srv/app/node_modules/.semver-Xy12AbCd", "semver", "7.5.4")
+
+	direct, _, _, err := collectNpmPackagesInPaths(npmTestRuntime(t, mockFS), mockFS, []string{"/srv/app"})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"semver@7.7.2"}, packageNames(direct))
+}
+
 // Fails if a node_modules directory given as the search path is not searched
 // below each package, or if Debian's module directories are: those hold over
 // 1,500 packages and one more round trip each doubles a scan over SSH.
