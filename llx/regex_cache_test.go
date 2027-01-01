@@ -7,8 +7,10 @@ import (
 	"fmt"
 	"regexp"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
+	"unsafe"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -48,15 +50,63 @@ func TestCompiledRegexPanicsOnInvalidPattern(t *testing.T) {
 	assert.Panics(t, func() { compiledRegex(`[`) })
 }
 
+func regexCacheCount() int {
+	count := 0
+	regexCache.Range(func(_, _ any) bool {
+		count++
+		return true
+	})
+	return count
+}
+
 func TestCompiledRegexIsBounded(t *testing.T) {
-	before := regexCacheSize()
 	for i := 0; i < regexCacheMax*3; i++ {
 		r := compiledRegex(`^bounded-` + strconv.Itoa(i) + `-[0-9]+$`)
 		require.NotNil(t, r)
 		assert.True(t, r.MatchString("bounded-"+strconv.Itoa(i)+"-7"))
 	}
-	assert.LessOrEqual(t, regexCacheSize(), regexCacheMax,
-		"cache grew past its bound (was %d before)", before)
+	assert.LessOrEqual(t, regexCacheCount(), regexCacheMax, "cache grew past its bound")
+}
+
+func TestCompiledRegexDoesNotCacheOversizedPatterns(t *testing.T) {
+	pattern := "^" + strings.Repeat("a", regexCacheMaxPatternLen) + "$"
+	before := regexCacheCount()
+	assert.True(t, compiledRegex(pattern).MatchString(strings.Repeat("a", regexCacheMaxPatternLen)))
+	assert.Equal(t, before, regexCacheCount())
+}
+
+func TestCompiledRegexClonesCachedPattern(t *testing.T) {
+	const suffix = `^unique-clone-test$`
+	source := strings.Repeat("x", 1<<20) + suffix
+	pattern := source[len(source)-len(suffix):]
+	compiledRegex(pattern)
+
+	var cachedKey string
+	regexCache.Range(func(k, _ any) bool {
+		if key := k.(string); key == suffix {
+			cachedKey = key
+			return false
+		}
+		return true
+	})
+	require.NotEmpty(t, cachedKey)
+	// The cached key must be a fresh clone, not a substring of the 1 MiB source
+	// string that would keep the whole source alive.
+	assert.False(t, unsafe.StringData(pattern) == unsafe.StringData(cachedKey),
+		"cached key shares storage with the source string")
+}
+
+func TestCompiledRegexConcurrentOversized(t *testing.T) {
+	pattern := "^" + strings.Repeat("b", regexCacheMaxPatternLen) + "$"
+	var wg sync.WaitGroup
+	for i := 0; i < 8; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			assert.True(t, compiledRegex(pattern).MatchString(strings.Repeat("b", regexCacheMaxPatternLen)))
+		}()
+	}
+	wg.Wait()
 }
 
 func TestCompiledRegexEvictsOldest(t *testing.T) {
@@ -105,9 +155,10 @@ func TestOpStringCmpRegexUnchanged(t *testing.T) {
 	}
 }
 
-// BenchmarkOpStringCmpRegex models an array comparison, where the same pattern applies to
-// every element.
-func BenchmarkOpStringCmpRegex(b *testing.B) {
+// BenchmarkOpStringCmpRegexRepeatedScalar measures repeated scalar regex matches against
+// the same pattern. It models per-element predicates such as where(_ == /re/), not a 5,000
+// element array comparison: array comparison operators only accept single-element arrays.
+func BenchmarkOpStringCmpRegexRepeatedScalar(b *testing.B) {
 	inputs := make([]string, 0, 5000)
 	for i := 0; i < 5000; i++ {
 		inputs = append(inputs, fmt.Sprintf("/usr/lib/package-%d/module_%d.so", i%50, i))
