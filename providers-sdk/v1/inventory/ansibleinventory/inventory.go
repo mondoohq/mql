@@ -4,6 +4,7 @@
 package ansibleinventory
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -80,16 +81,23 @@ func (i *Inventory) Decode(data []byte) error {
 	// parse json to map[string]any
 	var raw map[string]any
 	// Numbers keep all their digits: a password can be a number too.
-	err := yaml.Unmarshal(data, &raw, func(d *json.Decoder) *json.Decoder {
-		d.UseNumber()
-		return d
-	})
-	if err != nil {
-		return err
+	// ansible-inventory prints JSON, which is read as such: the YAML parser
+	// makes a float of an integer beyond 64 bits.
+	d := json.NewDecoder(bytes.NewReader(data))
+	d.UseNumber()
+	if err := d.Decode(&raw); err != nil {
+		raw = nil
+		err := yaml.Unmarshal(data, &raw, func(d *json.Decoder) *json.Decoder {
+			d.UseNumber()
+			return d
+		})
+		if err != nil {
+			return err
+		}
 	}
 
 	var meta Meta
-	err = mapstructure.Decode(raw["_meta"], &meta)
+	err := mapstructure.Decode(raw["_meta"], &meta)
 	if err != nil {
 		return err
 	}
@@ -281,6 +289,9 @@ func (host *Host) readBecome(vars map[string]any) (warning string, err error) {
 	var become string
 	if v, ok := vars["ansible_become"].(bool); ok {
 		become = strconv.FormatBool(v)
+	} else if f, err := strconv.ParseFloat(fmt.Sprint(vars["ansible_become"]), 64); err == nil && (f == 0 || f == 1) {
+		// Ansible reads the number 1.0 like 1
+		become = strconv.FormatBool(f == 1)
 	} else if err := readString(host.Alias, vars, "ansible_become", &become); err != nil {
 		return "", err
 	}

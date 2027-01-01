@@ -451,6 +451,19 @@ func TestHostVars(t *testing.T) {
 	assert.Equal(t, "", credential("port1").User)
 }
 
+// Measured: ansible-inventory [core 2.19.14] prints `ansible_password=` followed
+// by these digits in an INI inventory as a bare JSON number, 2027-01-01. It is
+// larger than a uint64.
+func TestHostPasswordOfManyDigits(t *testing.T) {
+	inv, err := ansibleinventory.Parse(hostVarsInventory(`{"ansible_password": 12345678901234567890123}`))
+	require.NoError(t, err)
+	v1 := inv.ToV1Inventory()
+	a := findAsset(v1.Spec.Assets, "h1")
+	require.NotNil(t, a)
+	secret := v1.Spec.Credentials[a.Connections[0].Credentials[0].SecretId].Secret
+	assert.Equal(t, "12345678901234567890123", string(secret))
+}
+
 func hostVarsInventory(vars string) []byte {
 	return []byte(`{
 		"_meta": {"hostvars": {"h1": ` + vars + `}},
