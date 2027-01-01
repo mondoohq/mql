@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -92,6 +92,42 @@ func TestUsers(t *testing.T) {
 		assert.Empty(t, grants.Data)
 		assert.Equal(t, 0, calls.get("/account/users/admin/grants"))
 	})
+}
+
+// Synthetic: a restricted user with a grant on a database and on two VPCs,
+// one of which the VPC list does not hold; no target showed this.
+func TestUserGrantDatabaseAndVpc(t *testing.T) {
+	r, _ := testRoot(t, apiRoutes{
+		"/account/users": page(userRestricted),
+		"/account/users/example_user/grants": `{"global":{},
+			"database":[{"id":126,"label":"closed","permissions":"read_only"}],
+			"vpc":[{"id":112,"label":"empty-vpc","permissions":"read_write"},{"id":555,"label":"gone","permissions":"read_only"}]}`,
+		"/databases/instances": page(databaseClosed),
+		"/vpcs":                page(vpcList),
+	})
+	users := r.GetUsers()
+	require.NoError(t, users.Error)
+	grants := users.Data[0].(*mqlLinodeUser).GetGrants()
+	require.NoError(t, grants.Error)
+	require.Len(t, grants.Data, 3)
+
+	db := grants.Data[0].(*mqlLinodeUserGrant)
+	dbRef := db.GetDatabase()
+	require.NoError(t, dbRef.Error)
+	require.NotNil(t, dbRef.Data)
+	assert.Equal(t, int64(126), dbRef.Data.Id.Data)
+	assert.True(t, db.GetVpc().IsNull(), "a database grant has no VPC")
+
+	vpc := grants.Data[1].(*mqlLinodeUserGrant)
+	vpcRef := vpc.GetVpc()
+	require.NoError(t, vpcRef.Error)
+	require.NotNil(t, vpcRef.Data)
+	assert.Equal(t, "empty-vpc", vpcRef.Data.Label.Data)
+	assert.True(t, vpc.GetDatabase().IsNull(), "a VPC grant has no database")
+
+	gone := grants.Data[2].(*mqlLinodeUserGrant)
+	require.NoError(t, gone.GetVpc().Error)
+	assert.True(t, gone.GetVpc().IsNull(), "a VPC the list does not hold is null")
 }
 
 // Synthetic: scope strings in the space- and comma-separated forms the API

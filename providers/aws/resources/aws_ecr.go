@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -893,6 +893,13 @@ func (a *mqlAwsEcrRepository) markPolicyUnreadable() (any, error) {
 func (a *mqlAwsEcrRepository) markPolicyAbsent() (any, error) {
 	a.Policy.State = plugin.StateIsNull | plugin.StateIsSet
 	return nil, nil
+}
+
+// externalAccountPrincipals lists the accounts other than the repository's own
+// that the policy names as principals. It is null when policyStatements is,
+// which is the policy nobody was allowed to read.
+func (a *mqlAwsEcrRepository) externalAccountPrincipals() ([]any, error) {
+	return resourceExternalAccountPrincipals(a.GetPolicyStatements(), &a.ExternalAccountPrincipals, a.Arn.Data)
 }
 
 func (a *mqlAwsEcrRepository) kmsKey() (*mqlAwsKmsKey, error) {

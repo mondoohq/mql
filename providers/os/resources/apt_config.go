@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -223,20 +224,61 @@ func aptWeakestBool(params map[string]any, key string, def bool, weak bool) bool
 	return base
 }
 
+// aptChecksRepositories reports whether this apt refuses repositories at all.
+// apt 1.0 (Debian 8, Ubuntu 14.04) loads unsigned, no longer signed and weakly
+// hashed repositories without a warning, and ignores the options that would
+// forbid it. apt 1.1 added the refusal together with the built-in default of
+// Acquire::AllowDowngradeToInsecureRepositories, which every later dump prints.
+func aptChecksRepositories(params map[string]any) bool {
+	_, ok := aptParam(params, "Acquire::AllowDowngradeToInsecureRepositories")
+	return ok
+}
+
 func (a *mqlAptConfig) allowInsecureRepositories(params map[string]any) (bool, error) {
-	return aptWeakestBool(params, "Acquire::AllowInsecureRepositories", false, true), nil
+	return !aptChecksRepositories(params) || aptWeakestBool(params, "Acquire::AllowInsecureRepositories", false, true), nil
 }
 
 func (a *mqlAptConfig) allowWeakRepositories(params map[string]any) (bool, error) {
-	return aptWeakestBool(params, "Acquire::AllowWeakRepositories", false, true), nil
+	return !aptChecksRepositories(params) || aptWeakestBool(params, "Acquire::AllowWeakRepositories", false, true), nil
 }
 
 func (a *mqlAptConfig) allowDowngradeToInsecureRepositories(params map[string]any) (bool, error) {
-	return aptWeakestBool(params, "Acquire::AllowDowngradeToInsecureRepositories", false, true), nil
+	return !aptChecksRepositories(params) || aptWeakestBool(params, "Acquire::AllowDowngradeToInsecureRepositories", false, true), nil
 }
 
 func (a *mqlAptConfig) checkDate(params map[string]any) (bool, error) {
-	return aptWeakestBool(params, "Acquire::Check-Date", true, false), nil
+	if !aptWeakestBool(params, "Acquire::Check-Date", true, false) {
+		return false, nil
+	}
+	o, err := CreateResource(a.MqlRuntime, "command", map[string]*llx.RawData{
+		"command": llx.StringData(aptConfigVersionCmd),
+	})
+	if err != nil {
+		return false, err
+	}
+	out := o.(*mqlCommand).GetStdout()
+	if out.Error != nil {
+		return false, out.Error
+	}
+	return aptChecksDate(out.Data), nil
+}
+
+const aptConfigVersionCmd = "LC_ALL=C apt-config --version"
+
+var aptVersionRegex = regexp.MustCompile(`^apt (\d+)\.(\d+)`)
+
+// aptChecksDate reports whether the apt that printed version compares the Date
+// of a Release file with the clock. apt 1.6 added the check and its option;
+// earlier releases load a repository dated in the future whatever
+// Acquire::Check-Date says. An unknown version is taken for a current one.
+func aptChecksDate(version string) bool {
+	m := aptVersionRegex.FindStringSubmatch(version)
+	if m == nil {
+		return true
+	}
+	major, _ := strconv.Atoi(m[1])
+	minor, _ := strconv.Atoi(m[2])
+	return major > 1 || (major == 1 && minor >= 6)
 }
 
 // installRecommends is true when apt-config dump has no APT::Install-Recommends:

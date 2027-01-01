@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -8,12 +8,15 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"slices"
 	"sync"
 
 	"github.com/aws/smithy-go"
 	smithyhttp "github.com/aws/smithy-go/transport/http"
 	"github.com/rs/zerolog/log"
+	function "github.com/scaleway/scaleway-sdk-go/api/function/v1beta1"
 	k8s "github.com/scaleway/scaleway-sdk-go/api/k8s/v1"
+	rdb "github.com/scaleway/scaleway-sdk-go/api/rdb/v1"
 	registry "github.com/scaleway/scaleway-sdk-go/api/registry/v1"
 	vpcgw "github.com/scaleway/scaleway-sdk-go/api/vpcgw/v2"
 	"github.com/scaleway/scaleway-sdk-go/scw"
@@ -25,12 +28,17 @@ import (
 // Scaleway IAM permission sets that grant read access to what this provider
 // queries, recorded on a refusal.
 const (
-	permIAMReadOnly        = "IAMReadOnly"
-	permProjectReadOnly    = "ProjectReadOnly"
-	permInstancesReadOnly  = "InstancesReadOnly"
-	permObjectReadOnly     = "ObjectStorageReadOnly"
-	permRegistryReadOnly   = "ContainerRegistryReadOnly"
-	permAuditTrailReadOnly = "AuditTrailReadOnly"
+	permIAMReadOnly           = "IAMReadOnly"
+	permProjectReadOnly       = "ProjectReadOnly"
+	permInstancesReadOnly     = "InstancesReadOnly"
+	permObjectReadOnly        = "ObjectStorageReadOnly"
+	permRegistryReadOnly      = "ContainerRegistryReadOnly"
+	permAuditTrailReadOnly    = "AuditTrailReadOnly"
+	permSecretManagerReadOnly = "SecretManagerReadOnly"
+	permKeyManagerReadOnly    = "KeyManagerReadOnly"
+	permFunctionsReadOnly     = "FunctionsReadOnly"
+	permContainersReadOnly    = "ContainersReadOnly"
+	permDomainsDNSReadOnly    = "DomainsDNSReadOnly"
 )
 
 func conn(runtime *plugin.Runtime) *connection.ScalewayConnection {
@@ -102,7 +110,7 @@ func classifyError(err error, permissionSet string) error {
 	case status == http.StatusTooManyRequests:
 		return llx.TooManyRequests(err)
 	case status >= 500:
-		return llx.Unavailable(err)
+		return plugin.ClassifyHTTPStatus(err, status, nil)
 	}
 	return err
 }
@@ -135,6 +143,30 @@ func listAllRegions[T any](runtime *plugin.Runtime, available []scw.Region, perm
 		return nil, err
 	}
 	return listPartitions(regions, permissionSet, list)
+}
+
+// listBothDeletionStates lists the resources of one region that are scheduled
+// for deletion and those that are not. Secret Manager and Key Manager answer
+// one or the other per call, by default only those not scheduled, so a single
+// call would hide every resource whose deletion was requested. A resource whose
+// state changes between the two calls is in both answers and is returned once.
+func listBothDeletionStates[T any](idOf func(*T) string, list func(scheduled bool) ([]*T, error)) ([]*T, error) {
+	var out []*T
+	seen := map[string]bool{}
+	for _, scheduled := range []bool{false, true} {
+		items, err := list(scheduled)
+		if err != nil {
+			return nil, err
+		}
+		for _, it := range items {
+			if it == nil || seen[idOf(it)] {
+				continue
+			}
+			seen[idOf(it)] = true
+			out = append(out, it)
+		}
+	}
+	return out, nil
 }
 
 // maxConcurrentPartitions bounds the concurrent list calls of one
@@ -218,6 +250,10 @@ type mqlScalewayInternal struct {
 	patRules partitionCache[scw.Zone, map[string][]*vpcgw.PatRule]
 	// Kubernetes Kapsule version catalog of a region
 	k8sVersionCatalog partitionCache[scw.Region, []*k8s.Version]
+	// Managed Database engine catalog of a region
+	rdbEngineCatalog partitionCache[scw.Region, []*rdb.DatabaseEngine]
+	// Serverless Functions runtime catalog of a region
+	functionRuntimeCatalog partitionCache[scw.Region, []*function.Runtime]
 }
 
 // partitionCache holds one value per partition (a zone or a region), read
@@ -451,4 +487,15 @@ func isS3Code(err error, codes ...string) bool {
 		}
 	}
 	return false
+}
+
+// envNames returns the sorted names of environment variables. Values are
+// dropped here, at the edge: plain variables often hold credentials too.
+func envNames(vars map[string]string) []any {
+	names := make([]string, 0, len(vars))
+	for k := range vars {
+		names = append(names, k)
+	}
+	slices.Sort(names)
+	return strsToAny(names)
 }

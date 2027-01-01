@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/spf13/afero"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/llx"
@@ -135,6 +136,63 @@ func TestAuditdRulesFallsBackToAuditRules(t *testing.T) {
 		assert.Equal(t, "/etc/audit/audit.rules", rules.GetPath().Data)
 		assert.Equal(t, []string{"8192"}, controlValues(t, rules, "-b"))
 	})
+}
+
+// Each host has a watch on /etc/passwd in audit.rules and one on /etc/shadow
+// in rules.d. The audit service loads only one of them.
+func TestAuditdRulesFollowsTheAuditService(t *testing.T) {
+	const (
+		// Measured: the lines of auditd.service in Debian 8 (audit 2.4) and
+		// Ubuntu 16.04 (2.4.5), then in Debian 9 (2.6.7) to Ubuntu 22.04 (3.0.7)
+		unitAuditctl   = "[Service]\nExecStart=/sbin/auditd -n\n#ExecStartPost=-/sbin/augenrules --load\nExecStartPost=-/sbin/auditctl -R /etc/audit/audit.rules\n"
+		unitAugenrules = "[Service]\nExecStart=/sbin/auditd -n\nExecStartPost=-/sbin/augenrules --load\n#ExecStartPost=-/sbin/auditctl -R /etc/audit/audit.rules\n#ExecStopPost=/sbin/auditctl -R /etc/audit/audit-stop.rules\n"
+		// Measured: from the init scripts of CentOS 6.10 and Debian 8
+		initRedHat = "if test x\"$USE_AUGENRULES\" != \"x\" ; then\n  test -d /etc/audit/rules.d && /sbin/augenrules\nfi\ntest -f /etc/audit/audit.rules && /sbin/auditctl -R /etc/audit/audit.rules >/dev/null\n"
+		initDebian = "case \"$USE_AUGENRULES\" in\n  no|NO) ;;\n  *) [ -d /etc/audit/rules.d ] && /sbin/augenrules >/dev/null ;;\nesac\n"
+
+		unit = "/lib/systemd/system/auditd.service"
+		file = "/etc/audit/audit.rules"
+		dir  = "/etc/audit/rules.d"
+	)
+	for _, tc := range []struct {
+		name  string
+		files map[string]string
+		want  string
+	}{
+		// Measured: 2026-12-31, compared with auditctl -l on CentOS 6.10 and
+		// Debian 8.11. Ubuntu 16.04 has the same unit lines; no host ran it.
+		{"RHEL 6", map[string]string{"/etc/init.d/auditd": initRedHat, "/etc/sysconfig/auditd": "USE_AUGENRULES=\"no\"\n"}, file},
+		{"Debian 8 and Ubuntu 16.04", map[string]string{unit: unitAuditctl, "/etc/init.d/auditd": initDebian, "/etc/default/auditd": "USE_AUGENRULES=\"no\"\n"}, file},
+		{"Debian 9 and later", map[string]string{unit: unitAugenrules, "/etc/init.d/auditd": initDebian, "/etc/default/auditd": "USE_AUGENRULES=\"yes\"\n"}, dir},
+		// Synthetic: settings an administrator can make; no target showed these.
+		{"RHEL 6 with augenrules on", map[string]string{"/etc/init.d/auditd": initRedHat, "/etc/sysconfig/auditd": "USE_AUGENRULES=\"yes\"\n"}, dir},
+		{"RHEL 6 without the setting", map[string]string{"/etc/init.d/auditd": initRedHat, "/etc/sysconfig/auditd": "#USE_AUGENRULES=\"yes\"\n"}, file},
+		{"Debian init script without the setting", map[string]string{"/etc/init.d/auditd": initDebian, "/etc/default/auditd": "EXTRAOPTIONS=\"\"\n"}, dir},
+		{"an init script older than augenrules", map[string]string{"/etc/init.d/auditd": "/sbin/auditctl -R /etc/audit/audit.rules\n"}, file},
+		{"a unit copied to /etc", map[string]string{unit: unitAugenrules, "/etc/systemd/system/auditd.service": unitAuditctl}, file},
+		{"a drop-in", map[string]string{unit: unitAuditctl, "/etc/systemd/system/auditd.service.d/rules.conf": "[Service]\nExecStartPost=\nExecStartPost=-/sbin/augenrules --load\n"}, dir},
+		{"a unit that loads no rules", map[string]string{unit: "[Service]\nExecStart=/usr/sbin/auditd\n"}, dir},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			mem := afero.NewMemMapFs()
+			writeMemFSFile(t, mem, file, []byte("-w /etc/passwd -p wa -k identity\n"))
+			writeMemFSFile(t, mem, dir+"/audit.rules", []byte("-w /etc/shadow -p wa -k identity\n"))
+			for p, content := range tc.files {
+				writeMemFSFile(t, mem, p, []byte(content))
+			}
+			rules := &mqlAuditdRules{MqlRuntime: memFSRuntime(t, mem)}
+
+			path := rules.GetPath()
+			require.NoError(t, path.Error)
+			assert.Equal(t, tc.want, path.Data)
+
+			want := "watch:/etc/shadow"
+			if tc.want == file {
+				want = "watch:/etc/passwd"
+			}
+			assert.Equal(t, []string{want}, watchPaths(t, rules))
+		})
+	}
 }
 
 func TestAuditdRulesMissingPathReturnsEmptyLists(t *testing.T) {

@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -82,4 +82,97 @@ func TestAppEngineIngressTrafficAllowed(t *testing.T) {
 	assert.Equal(t, "INGRESS_TRAFFIC_ALLOWED_ALL", appEngineIngressTrafficAllowed(&appengine.NetworkSettings{IngressTrafficAllowed: "INGRESS_TRAFFIC_ALLOWED_UNSPECIFIED"}))
 	assert.Equal(t, "INGRESS_TRAFFIC_ALLOWED_INTERNAL_ONLY", appEngineIngressTrafficAllowed(&appengine.NetworkSettings{IngressTrafficAllowed: "INGRESS_TRAFFIC_ALLOWED_INTERNAL_ONLY"}))
 	assert.Equal(t, "INGRESS_TRAFFIC_ALLOWED_INTERNAL_AND_LB", appEngineIngressTrafficAllowed(&appengine.NetworkSettings{IngressTrafficAllowed: "INGRESS_TRAFFIC_ALLOWED_INTERNAL_AND_LB"}))
+}
+
+func TestAppEngineVersionIdentityAndHandlersDecode(t *testing.T) {
+	// Synthetic: the version shape from the App Engine Admin API reference
+	// (view=FULL); no live version was available to measure.
+	raw := `{
+		"id": "v1",
+		"runtimeChannel": "canary",
+		"serviceAccount": "runner@my-project.iam.gserviceaccount.com",
+		"envVariables": {"DB_PASSWORD": "hunter2", "API_URL": "https://example.com"},
+		"buildEnvVariables": {"NPM_TOKEN": "t0ken"},
+		"handlers": [
+			{"urlRegex": "/static", "securityLevel": "SECURE_ALWAYS"},
+			{"urlRegex": ".*", "securityLevel": "SECURE_OPTIONAL"}
+		]
+	}`
+	var v appengine.Version
+	require.NoError(t, json.Unmarshal([]byte(raw), &v))
+	assert.Equal(t, "canary", v.RuntimeChannel)
+	assert.Equal(t, "runner@my-project.iam.gserviceaccount.com", v.ServiceAccount)
+	assert.Equal(t, []string{"API_URL", "DB_PASSWORD"}, appEngineEnvVariableNames(v.EnvVariables))
+	assert.Equal(t, []string{"NPM_TOKEN"}, appEngineEnvVariableNames(v.BuildEnvVariables))
+	got := appEngineHttpsOnly(v.Handlers)
+	require.NotNil(t, got)
+	assert.False(t, *got)
+}
+
+func TestAppEngineEnvVariableNames(t *testing.T) {
+	// Synthetic: names come back sorted and no value leaks into the list.
+	names := appEngineEnvVariableNames(map[string]string{
+		"ZETA":  "secret-z",
+		"alpha": "secret-a",
+		"BETA":  "",
+	})
+	assert.Equal(t, []string{"BETA", "ZETA", "alpha"}, names)
+
+	// Synthetic: a version without variables has an empty list, not a nil one.
+	empty := appEngineEnvVariableNames(nil)
+	assert.NotNil(t, empty)
+	assert.Empty(t, empty)
+}
+
+func TestAppEngineHttpsOnly(t *testing.T) {
+	h := func(levels ...string) []*appengine.UrlMap {
+		res := make([]*appengine.UrlMap, 0, len(levels))
+		for _, l := range levels {
+			res = append(res, &appengine.UrlMap{UrlRegex: "/", SecurityLevel: l})
+		}
+		return res
+	}
+
+	// Synthetic: versions whose handlers say nothing; the answer is unknown.
+	assert.Nil(t, appEngineHttpsOnly(nil), "no handlers field (flexible environment)")
+	assert.Nil(t, appEngineHttpsOnly([]*appengine.UrlMap{}), "empty handler list")
+	assert.Nil(t, appEngineHttpsOnly([]*appengine.UrlMap{nil}), "only a nil handler")
+
+	tests := []struct {
+		name     string
+		handlers []*appengine.UrlMap
+		want     bool
+	}{
+		// Synthetic: every handler redirects HTTP to HTTPS.
+		{"single always", h("SECURE_ALWAYS"), true},
+		{"all always", h("SECURE_ALWAYS", "SECURE_ALWAYS"), true},
+		{"nil entry skipped", append(h("SECURE_ALWAYS"), nil), true},
+		// Synthetic: one handler of each level that serves plain HTTP.
+		{"optional", h("SECURE_ALWAYS", "SECURE_OPTIONAL"), false},
+		{"default", h("SECURE_DEFAULT", "SECURE_ALWAYS"), false},
+		{"never", h("SECURE_NEVER"), false},
+		// Synthetic: a handler with no security level does not redirect.
+		{"unspecified", h("SECURE_ALWAYS", "SECURE_UNSPECIFIED"), false},
+		{"absent level", h("SECURE_ALWAYS", ""), false},
+		{"only absent level", h(""), false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got := appEngineHttpsOnly(tc.handlers)
+			require.NotNil(t, got)
+			assert.Equal(t, tc.want, *got)
+		})
+	}
+}
+
+func TestAppEngineServiceAccountProject(t *testing.T) {
+	// Synthetic: the App Engine default account and a user-managed account.
+	assert.Equal(t, "my-project", appEngineServiceAccountProject("my-project@appspot.gserviceaccount.com"))
+	assert.Equal(t, "my-project", appEngineServiceAccountProject("runner@my-project.iam.gserviceaccount.com"))
+	// Synthetic: addresses that name no project this provider can list.
+	assert.Equal(t, "", appEngineServiceAccountProject(""))
+	assert.Equal(t, "", appEngineServiceAccountProject("app.example.com@appspot.gserviceaccount.com"))
+	assert.Equal(t, "", appEngineServiceAccountProject("123456789-compute@developer.gserviceaccount.com"))
+	assert.Equal(t, "", appEngineServiceAccountProject("service-123@gcp-sa-appengine.iam.gserviceaccount.com"))
+	assert.Equal(t, "", appEngineServiceAccountProject("someone@example.com"))
 }

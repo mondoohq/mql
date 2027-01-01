@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -137,7 +137,7 @@ func discoverOrganization(ctx context.Context, conn *connection.AzuredevopsConne
 func discoverRepository(ctx context.Context, conn *connection.AzuredevopsConnection, conf *inventory.Config, targets []string) ([]*inventory.Asset, error) {
 	repo, err := conn.Client().Repository(ctx, conn.Project(), conn.Repository())
 	if err != nil {
-		return nil, err
+		return nil, connection.Classify(err)
 	}
 	project := connection.Project{ID: repo.Project.ID, Name: repo.Project.Name}
 	if project.Name == "" {

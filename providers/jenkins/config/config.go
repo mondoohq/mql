@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package config
@@ -14,7 +14,7 @@ import (
 var Config = plugin.Provider{
 	Name:    "jenkins",
 	ID:      "go.mondoo.com/mql/providers/jenkins",
-	Version: "14.1.1",
+	Version: "14.1.3",
 	// Every kind this provider hands out as its own asset is a root (ADR 031).
 	Root: "jenkins",
 	// Every root carries `asset`, which core owns (ADR 042).

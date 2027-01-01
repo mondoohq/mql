@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -191,6 +192,12 @@ func getGitlabProjectArgs(prj *gitlab.Project) map[string]*llx.RawData {
 		"duoSecretDetectionFalsePositiveDetectionEnabled": llx.BoolData(prj.DuoSecretDetectionFPEnabled),
 		"modelExperimentsAccessLevel":                     llx.StringData(string(prj.ModelExperimentsAccessLevel)),
 		"modelRegistryAccessLevel":                        llx.StringData(string(prj.ModelRegistryAccessLevel)),
+		"webBasedCommitSigningEnabled":                    llx.BoolData(prj.WebBasedCommitSigningEnabled),
+		"unwantedCharactersWarningEnabled":                llx.BoolData(prj.WarnAboutPotentiallyUnwantedCharacters),
+		"duoRemoteFlowsEnabled":                           llx.BoolData(prj.DuoRemoteFlowsEnabled),
+		"securityPolicyPipelineAccessEnabled":             llx.BoolData(prj.SPPRepositoryPipelineAccess),
+		"repositoryObjectFormat":                          llx.StringData(prj.RepositoryObjectFormat),
+		"maxPipelinesPerMergeTrain":                       positiveIntData(prj.MaxPipelinesPerMergeTrain),
 		"releasesAccessLevel":                             llx.StringData(string(prj.ReleasesAccessLevel)),
 		"pagesAccessLevel":                                llx.StringData(string(prj.PagesAccessLevel)),
 		"environmentsAccessLevel":                         llx.StringData(string(prj.EnvironmentsAccessLevel)),
@@ -203,6 +210,15 @@ func getGitlabProjectArgs(prj *gitlab.Project) map[string]*llx.RawData {
 		"markedForDeletionOn":                             llx.TimeDataPtr(isoTimePtr(prj.MarkedForDeletionOn)),
 		"topics":                                          llx.ArrayData(convert.SliceAnyToInterface(prj.Topics), types.String),
 	}
+}
+
+// positiveIntData reports a count that GitLab never sets to zero. The SDK
+// decodes an omitted attribute as zero, which therefore means "not reported".
+func positiveIntData(v int64) *llx.RawData {
+	if v <= 0 {
+		return llx.NilData
+	}
+	return llx.IntData(v)
 }
 
 // projectSharedGroupsToDicts flattens the groups a project is shared with into
@@ -510,12 +526,29 @@ func newMqlProtectedBranch(runtime *plugin.Runtime, projectID int64, projectPath
 		"__id":                  llx.StringData(prefix),
 		"name":                  llx.StringData(b.Name),
 		"allowForcePush":        llx.BoolData(b.AllowForcePush),
-		"defaultBranch":         llx.BoolData(b.Name == defaultBranchName),
+		"defaultBranch":         llx.BoolData(protectedBranchCovers(b.Name, defaultBranchName)),
 		"codeOwnerApproval":     llx.BoolData(b.CodeOwnerApprovalRequired),
 		"pushAccessLevels":      llx.ArrayData(push, types.Resource("gitlab.protectedBranch.accessLevel")),
 		"mergeAccessLevels":     llx.ArrayData(merge, types.Resource("gitlab.protectedBranch.accessLevel")),
 		"unprotectAccessLevels": llx.ArrayData(unprotect, types.Resource("gitlab.protectedBranch.accessLevel")),
 	})
+}
+
+// protectedBranchCovers reports whether the protection rule named rule applies
+// to branch, the way GitLab matches them: `*` stands for any run of characters,
+// slashes included, and is the only wildcard. Everything else is literal and
+// case-sensitive. A project without a repository has no default branch, so an
+// empty branch is covered by no rule, not even `*`.
+func protectedBranchCovers(rule, branch string) bool {
+	if branch == "" {
+		return false
+	}
+	if !strings.Contains(rule, "*") {
+		return rule == branch
+	}
+	pattern := strings.ReplaceAll(regexp.QuoteMeta(rule), `\*`, `.*`)
+	matched, err := regexp.MatchString(`\A`+pattern+`\z`, branch)
+	return err == nil && matched
 }
 
 // approvalRuleProtectedBranches constructs the per-branch sub-resources

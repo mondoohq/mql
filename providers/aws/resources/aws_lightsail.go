@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -873,35 +873,28 @@ type mqlAwsLightsailDiskInternal struct {
 }
 
 func (a *mqlAwsLightsailDisk) attachedTo() (*mqlAwsLightsailInstance, error) {
-	if a.cacheAttachedToName == nil || *a.cacheAttachedToName == "" {
-		a.AttachedTo.State = plugin.StateIsSet | plugin.StateIsNull
-		return nil, nil
-	}
-	target := *a.cacheAttachedToName
+	return lightsailInstanceByName(a.MqlRuntime, a.Region.Data, convert.ToValue(a.cacheAttachedToName), &a.AttachedTo)
+}
 
-	lightsailRes, err := NewResource(a.MqlRuntime, "aws.lightsail", map[string]*llx.RawData{})
-	if err != nil {
-		return nil, err
-	}
-	lightsail := lightsailRes.(*mqlAwsLightsail)
-	instancesVal := lightsail.GetInstances()
-	if instancesVal.Error != nil {
-		return nil, instancesVal.Error
-	}
-	for _, raw := range instancesVal.Data {
-		inst, ok := raw.(*mqlAwsLightsailInstance)
-		if !ok {
-			continue
+// lightsailInstanceByName looks an instance up in the cached list, and sets the
+// field to null when there is none of that name in the region.
+func lightsailInstanceByName(runtime *plugin.Runtime, region, name string, field *plugin.TValue[*mqlAwsLightsailInstance]) (*mqlAwsLightsailInstance, error) {
+	if name != "" {
+		root, err := NewResource(runtime, "aws.lightsail", map[string]*llx.RawData{})
+		if err != nil {
+			return nil, err
 		}
-		nameVal := inst.GetName()
-		if nameVal.Error != nil {
-			continue
+		instances := root.(*mqlAwsLightsail).GetInstances()
+		if instances.Error != nil {
+			return nil, instances.Error
 		}
-		if inst.Region.Data == a.Region.Data && nameVal.Data == target {
-			return inst, nil
+		for _, raw := range instances.Data {
+			if inst, ok := raw.(*mqlAwsLightsailInstance); ok && inst.Region.Data == region && inst.Name.Data == name {
+				return inst, nil
+			}
 		}
 	}
-	a.AttachedTo.State = plugin.StateIsSet | plugin.StateIsNull
+	field.State = plugin.StateIsSet | plugin.StateIsNull
 	return nil, nil
 }
 

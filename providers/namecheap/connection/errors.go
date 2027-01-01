@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package connection
@@ -9,6 +9,7 @@ import (
 	"net/http"
 
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
 
 // Namecheap error numbers this provider tells apart. Every other number is
@@ -35,16 +36,6 @@ const (
 	errDomainNotFound = 2019166
 )
 
-// serverErrorNumbers are the API's "unknown exception" and upstream registry
-// errors: the target failed, not the request.
-var serverErrorNumbers = map[int]bool{
-	3031510: true, // Error response from Enom
-	3050900: true, // Unknown error from Enom
-	5019169: true, // Unknown exceptions (domains.getInfo)
-	5050169: true, // Unknown exceptions (domains.getList)
-	5050900: true, // Unhandled exceptions
-}
-
 // whitelistNote explains the IP refusal, the most common setup mistake.
 const whitelistNote = "add the --client-ip address to the whitelisted IPs under Profile > Tools > Namecheap API Access, and make sure the calls come from that address"
 
@@ -52,9 +43,9 @@ const whitelistNote = "add the --client-ip address to the whitelisted IPs under 
 // supports (ADR 046). A rejected API user or key is Unauthenticated, and a
 // client IP that is not whitelisted is Forbidden; both apply to the whole
 // asset, since every later call fails the same way. Access denied on a domain
-// is Forbidden, "domain not found" is NotFound, the API's unknown-exception
-// numbers and HTTP 5xx are Unavailable, and a rate-limited answer (HTTP 405
-// or 429) is TooManyRequests. Anything else, including transport failures, is
+// is Forbidden, "domain not found" is NotFound, HTTP 503 is Unavailable, and a
+// rate-limited answer (HTTP 405 or 429) is TooManyRequests. Anything else,
+// including the API's "unknown exception" numbers and transport failures, is
 // returned unchanged, because an unclassified error is better than a wrong
 // kind.
 func ClassifyError(err error) error {
@@ -75,7 +66,7 @@ func ClassifyError(err error) error {
 	case apiErr.HTTPStatus == http.StatusForbidden:
 		return llx.Forbidden(err)
 	case apiErr.HTTPStatus >= 500:
-		return llx.Unavailable(err)
+		return plugin.ClassifyHTTPStatus(err, apiErr.HTTPStatus, nil)
 	case apiErr.HTTPStatus != 0:
 		return err
 	}
@@ -89,8 +80,6 @@ func ClassifyError(err error) error {
 		return llx.Forbidden(err)
 	case apiErr.Number == errDomainNotFound:
 		return llx.NotFound(err)
-	case serverErrorNumbers[apiErr.Number]:
-		return llx.Unavailable(err)
 	}
 	return err
 }

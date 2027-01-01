@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Copyright Mondoo, Inc. 2024, 2026
+# Copyright Mondoo, Inc. 2024, 2027
 # SPDX-License-Identifier: BUSL-1.1
 #
 # Work out the next weekly minor release tag, and the commit it would be cut on.

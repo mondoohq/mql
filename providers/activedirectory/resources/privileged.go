@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -48,6 +48,42 @@ var privilegedGroups = []privilegedGroupDef{
 	{RID: "551", Base: "builtin", Label: "Backup Operators"},
 }
 
+// privilegedDirectory is what the privileged group lookups read from the
+// connection.
+type privilegedDirectory interface {
+	BaseDN() string
+	RootDomainDN() string
+	DomainSID() string
+	RootDomainSID() string
+	DomainNamingContexts() []string
+	Search(req *ldap.SearchRequest) ([]*ldap.Entry, error)
+	CachedFetch(key string, fn func() (any, error)) (any, error)
+}
+
+// searchNamingContext runs one search below a naming context. A context that
+// this server does not hold answers "no such object" or a referral, and has no
+// entries to offer. Every other failure (a time or size limit, a dropped
+// connection, a refusal) is returned: the entries are then unknown, and leaving
+// them out would report their accounts as not privileged.
+func searchNamingContext(dir privilegedDirectory, searchBase, filter string, attributes []string) ([]*ldap.Entry, error) {
+	entries, err := dir.Search(ldap.NewSearchRequest(
+		searchBase,
+		ldap.ScopeWholeSubtree,
+		ldap.NeverDerefAliases, 0, 0, false,
+		filter,
+		attributes,
+		nil,
+	))
+	if err == nil {
+		return entries, nil
+	}
+	if ldap.IsErrorAnyOf(err, ldap.LDAPResultNoSuchObject, ldap.LDAPResultReferral) {
+		log.Debug().Err(err).Str("searchBase", searchBase).Msg("activedirectory> naming context is not on this server")
+		return nil, nil
+	}
+	return nil, fmt.Errorf("searching %q: %w", searchBase, err)
+}
+
 // grantsPrivilege reports whether membership in the group makes an account
 // privileged. Protected Users is the one group in privilegedGroups that
 // does not.
@@ -55,12 +91,12 @@ func (pg privilegedGroupDef) grantsPrivilege() bool {
 	return pg.RID != ridProtectedUsers
 }
 
-func privilegedGroupSID(conn *connection.ActiveDirectoryConnection, pg privilegedGroupDef) (string, error) {
+func privilegedGroupSID(dir privilegedDirectory, pg privilegedGroupDef) (string, error) {
 	switch pg.Base {
 	case "domain":
-		return conn.DomainSID() + "-" + pg.RID, nil
+		return dir.DomainSID() + "-" + pg.RID, nil
 	case "forest":
-		return conn.RootDomainSID() + "-" + pg.RID, nil
+		return dir.RootDomainSID() + "-" + pg.RID, nil
 	case "builtin":
 		return "S-1-5-32-" + pg.RID, nil
 	default:
@@ -162,14 +198,14 @@ func escapeBinaryForLDAP(b []byte) string {
 //
 // The returned map is keyed by SID string → DN. Groups that don't exist in the
 // directory (e.g. Enterprise Admins in a child domain) are silently skipped.
-func resolvePrivilegedGroupDNs(conn *connection.ActiveDirectoryConnection) (map[string]string, error) {
+func resolvePrivilegedGroupDNs(dir privilegedDirectory) (map[string]string, error) {
 	type privilegedGroupQuery struct {
 		sidFilter string
 	}
 
 	queriesByBase := make(map[string][]privilegedGroupQuery)
 	for _, pg := range privilegedGroups {
-		sidStr, err := privilegedGroupSID(conn, pg)
+		sidStr, err := privilegedGroupSID(dir, pg)
 		if err != nil {
 			return nil, err
 		}
@@ -179,9 +215,9 @@ func resolvePrivilegedGroupDNs(conn *connection.ActiveDirectoryConnection) (map[
 			return nil, fmt.Errorf("encoding SID %s for %s: %w", sidStr, pg.Label, err)
 		}
 
-		searchBase := conn.BaseDN()
+		searchBase := dir.BaseDN()
 		if pg.Base == "forest" {
-			searchBase = conn.RootDomainDN()
+			searchBase = dir.RootDomainDN()
 		}
 		if searchBase == "" {
 			continue
@@ -199,19 +235,13 @@ func resolvePrivilegedGroupDNs(conn *connection.ActiveDirectoryConnection) (map[
 			filterParts = append(filterParts, query.sidFilter)
 		}
 
-		entries, err := connection.PagedSearch(conn.LDAPConn(), ldap.NewSearchRequest(
-			searchBase,
-			ldap.ScopeWholeSubtree,
-			ldap.NeverDerefAliases, 0, 0, false,
+		// BUILTIN groups live under CN=Builtin which is always under baseDN,
+		// but forest-root groups may not exist in this domain at all.
+		entries, err := searchNamingContext(dir, searchBase,
 			fmt.Sprintf("(&(objectClass=group)(|%s))", strings.Join(filterParts, "")),
-			[]string{"distinguishedName", "objectSid"},
-			nil,
-		))
+			[]string{"distinguishedName", "objectSid"})
 		if err != nil {
-			// BUILTIN groups live under CN=Builtin which is always under baseDN,
-			// but forest-root groups may not exist in this domain at all.
-			// Treat search errors for each search base as non-fatal.
-			continue
+			return nil, err
 		}
 
 		for _, entry := range entries {
@@ -258,30 +288,21 @@ func markPrivileged(pm *privilegedMemberships, field, dn string) {
 
 // markPrivilegedGroups records a well-known group and every group nested in
 // it (LDAP_MATCHING_RULE_IN_CHAIN): in PrivilegedGroups when the group grants
-// privilege, and the nested ones by SID in nestedGroupFields. A failed search
-// is logged: the group itself is still recorded.
-func markPrivilegedGroups(conn *connection.ActiveDirectoryConnection, pm *privilegedMemberships, pg privilegedGroupDef, groupDN string) {
+// privilege, and the nested ones by SID in nestedGroupFields.
+func markPrivilegedGroups(dir privilegedDirectory, pm *privilegedMemberships, pg privilegedGroupDef, groupDN string) error {
 	if pg.grantsPrivilege() {
 		pm.PrivilegedGroups[strings.ToLower(groupDN)] = true
 	}
 
 	filter := fmt.Sprintf("(&(objectClass=group)(memberOf:1.2.840.113556.1.4.1941:=%s))", ldap.EscapeFilter(groupDN))
-	searchBases := []string{conn.BaseDN()}
+	searchBases := []string{dir.BaseDN()}
 	if pg.Base == "forest" {
-		searchBases = conn.DomainNamingContexts()
+		searchBases = dir.DomainNamingContexts()
 	}
 	for _, searchBase := range searchBases {
-		entries, err := connection.PagedSearch(conn.LDAPConn(), ldap.NewSearchRequest(
-			searchBase,
-			ldap.ScopeWholeSubtree,
-			ldap.NeverDerefAliases, 0, 0, false,
-			filter,
-			[]string{"distinguishedName", "objectSid"},
-			nil,
-		))
+		entries, err := searchNamingContext(dir, searchBase, filter, []string{"distinguishedName", "objectSid"})
 		if err != nil {
-			log.Debug().Err(err).Str("group", groupDN).Msg("failed to resolve groups nested in a privileged group")
-			continue
+			return fmt.Errorf("resolving the groups nested in %s: %w", pg.Label, err)
 		}
 		for _, entry := range entries {
 			if pg.grantsPrivilege() {
@@ -292,6 +313,7 @@ func markPrivilegedGroups(conn *connection.ActiveDirectoryConnection, pm *privil
 			}
 		}
 	}
+	return nil
 }
 
 // ---------------------------------------------------------------------------
@@ -370,7 +392,7 @@ func primaryGroupSearchFilter(rids []string) string {
 // group and leads to a well-known group, by being it or by being nested in it,
 // to the privilegedMemberships fields it feeds. Groups that only contribute to
 // AllPrivileged map to "".
-func privilegedGroupSIDIndex(conn *connection.ActiveDirectoryConnection, nestedGroupFields map[string][]string) (map[string][]string, error) {
+func privilegedGroupSIDIndex(dir privilegedDirectory, nestedGroupFields map[string][]string) (map[string][]string, error) {
 	index := make(map[string][]string, len(privilegedGroups)+len(nestedGroupFields))
 	for sid, fields := range nestedGroupFields {
 		// BUILTIN groups are domain-local and can never be a primary group.
@@ -382,7 +404,7 @@ func privilegedGroupSIDIndex(conn *connection.ActiveDirectoryConnection, nestedG
 		if pg.Base == "builtin" {
 			continue
 		}
-		sidStr, err := privilegedGroupSID(conn, pg)
+		sidStr, err := privilegedGroupSID(dir, pg)
 		if err != nil {
 			return nil, err
 		}
@@ -401,10 +423,10 @@ const primaryGroupLookupBatchSize = 200
 
 // fetchPrimaryGroupRecords reads every account whose primaryGroupID is one of
 // the RIDs, across all domain naming contexts the connection knows.
-func fetchPrimaryGroupRecords(conn *connection.ActiveDirectoryConnection, rids []string) ([]primaryGroupRecord, error) {
+func fetchPrimaryGroupRecords(dir privilegedDirectory, rids []string) ([]primaryGroupRecord, error) {
 	var records []primaryGroupRecord
 	for batch := range slices.Chunk(rids, primaryGroupLookupBatchSize) {
-		found, err := fetchPrimaryGroupRecordBatch(conn, batch)
+		found, err := fetchPrimaryGroupRecordBatch(dir, batch)
 		if err != nil {
 			return nil, err
 		}
@@ -413,15 +435,15 @@ func fetchPrimaryGroupRecords(conn *connection.ActiveDirectoryConnection, rids [
 	return records, nil
 }
 
-func fetchPrimaryGroupRecordBatch(conn *connection.ActiveDirectoryConnection, rids []string) ([]primaryGroupRecord, error) {
+func fetchPrimaryGroupRecordBatch(dir privilegedDirectory, rids []string) ([]primaryGroupRecord, error) {
 	filter := primaryGroupSearchFilter(rids)
 	if filter == "" {
 		return nil, nil
 	}
 
-	searchBases := conn.DomainNamingContexts()
+	searchBases := dir.DomainNamingContexts()
 	if len(searchBases) == 0 {
-		searchBases = []string{conn.BaseDN()}
+		searchBases = []string{dir.BaseDN()}
 	}
 
 	seen := make(map[string]bool)
@@ -432,19 +454,9 @@ func fetchPrimaryGroupRecordBatch(conn *connection.ActiveDirectoryConnection, ri
 			continue
 		}
 
-		entries, err := connection.PagedSearch(conn.LDAPConn(), ldap.NewSearchRequest(
-			searchBase,
-			ldap.ScopeWholeSubtree,
-			ldap.NeverDerefAliases, 0, 0, false,
-			filter,
-			[]string{"distinguishedName", "objectSid", "primaryGroupID"},
-			nil,
-		))
+		entries, err := searchNamingContext(dir, searchBase, filter, []string{"distinguishedName", "objectSid", "primaryGroupID"})
 		if err != nil {
-			// Non-fatal: a naming context may not be searchable with these
-			// credentials. Keep whatever the other contexts returned.
-			log.Warn().Err(err).Str("searchBase", searchBase).Msg("primary group search failed")
-			continue
+			return nil, err
 		}
 
 		for _, entry := range entries {
@@ -493,8 +505,8 @@ func applyPrimaryGroupMemberships(pm *privilegedMemberships, sidToFields map[str
 
 // addPrimaryGroupMemberships resolves and folds primary group membership into
 // the already-populated privileged sets.
-func addPrimaryGroupMemberships(conn *connection.ActiveDirectoryConnection, pm *privilegedMemberships) error {
-	index, err := privilegedGroupSIDIndex(conn, pm.nestedGroupFields)
+func addPrimaryGroupMemberships(dir privilegedDirectory, pm *privilegedMemberships) error {
+	index, err := privilegedGroupSIDIndex(dir, pm.nestedGroupFields)
 	if err != nil {
 		return err
 	}
@@ -502,7 +514,7 @@ func addPrimaryGroupMemberships(conn *connection.ActiveDirectoryConnection, pm *
 		return nil
 	}
 
-	records, err := fetchPrimaryGroupRecords(conn, primaryGroupCandidateRIDs(index))
+	records, err := fetchPrimaryGroupRecords(dir, primaryGroupCandidateRIDs(index))
 	if err != nil {
 		return err
 	}
@@ -511,83 +523,89 @@ func addPrimaryGroupMemberships(conn *connection.ActiveDirectoryConnection, pm *
 	return nil
 }
 
-// buildPrivilegedMembershipSets resolves all well-known privileged group
-// memberships via recursive LDAP queries and returns populated sets.
-// Results are cached on the connection for the lifetime of the scan.
-func buildPrivilegedMembershipSets(conn *connection.ActiveDirectoryConnection) (*privilegedMemberships, error) {
-	raw, err := conn.CachedFetch("privilegedMemberships", func() (any, error) {
-		groupDNs, err := resolvePrivilegedGroupDNs(conn)
-		if err != nil {
-			return nil, fmt.Errorf("resolving privileged group DNs: %w", err)
-		}
-
-		pm := &privilegedMemberships{
-			DomainAdmins:     make(map[string]bool),
-			EnterpriseAdmins: make(map[string]bool),
-			SchemaAdmins:     make(map[string]bool),
-			ProtectedUsers:   make(map[string]bool),
-			AllPrivileged:    make(map[string]bool),
-			PrivilegedGroups: make(map[string]bool),
-
-			nestedGroupFields: make(map[string][]string),
-		}
-
-		for _, pg := range privilegedGroups {
-			sidStr, err := privilegedGroupSID(conn, pg)
-			if err != nil {
-				return nil, err
-			}
-
-			groupDN, ok := groupDNs[sidStr]
-			if !ok {
-				continue
-			}
-			markPrivilegedGroups(conn, pm, pg, groupDN)
-
-			// Recursive membership via LDAP_MATCHING_RULE_IN_CHAIN.
-			filter := fmt.Sprintf(
-				"(&(objectCategory=person)(objectClass=user)(memberOf:1.2.840.113556.1.4.1941:=%s))",
-				ldap.EscapeFilter(groupDN),
-			)
-
-			searchBases := []string{conn.BaseDN()}
-			if pg.Base == "forest" {
-				searchBases = conn.DomainNamingContexts()
-			}
-
-			field := ridToField[pg.RID]
-			for _, searchBase := range searchBases {
-				entries, err := connection.PagedSearch(conn.LDAPConn(), ldap.NewSearchRequest(
-					searchBase,
-					ldap.ScopeWholeSubtree,
-					ldap.NeverDerefAliases, 0, 0, false,
-					filter,
-					[]string{"distinguishedName"},
-					nil,
-				))
-				if err != nil {
-					// Non-fatal: some groups may not be searchable in this naming context.
-					continue
-				}
-
-				for _, entry := range entries {
-					markPrivileged(pm, field, entry.DN)
-				}
-			}
-		}
-
-		// Primary group membership is invisible to the memberOf chain above,
-		// so fold it in separately. A failure here must not drop the
-		// memberOf-derived results, so it is logged rather than returned.
-		if err := addPrimaryGroupMemberships(conn, pm); err != nil {
-			log.Warn().Err(err).Msg("failed to resolve primary group memberships")
-		}
-
-		return pm, nil
+// buildPrivilegedMembershipSets returns the members of the well-known privileged
+// groups, resolved once per scan. A failure is kept as well: every user asks for
+// the sets, and repeating searches that ran into a limit would load the domain
+// controller once per account.
+func buildPrivilegedMembershipSets(dir privilegedDirectory) (*privilegedMemberships, error) {
+	type outcome struct {
+		memberships *privilegedMemberships
+		err         error
+	}
+	raw, err := dir.CachedFetch("privilegedMemberships", func() (any, error) {
+		pm, err := resolvePrivilegedMemberships(dir)
+		return outcome{memberships: pm, err: err}, nil
 	})
 	if err != nil {
 		return nil, err
 	}
+	res := raw.(outcome)
+	return res.memberships, res.err
+}
 
-	return raw.(*privilegedMemberships), nil
+// resolvePrivilegedMemberships resolves all well-known privileged group
+// memberships via recursive LDAP queries. It returns the complete sets or an
+// error, never a partial result.
+func resolvePrivilegedMemberships(dir privilegedDirectory) (*privilegedMemberships, error) {
+	groupDNs, err := resolvePrivilegedGroupDNs(dir)
+	if err != nil {
+		return nil, fmt.Errorf("resolving privileged group DNs: %w", err)
+	}
+
+	pm := &privilegedMemberships{
+		DomainAdmins:     make(map[string]bool),
+		EnterpriseAdmins: make(map[string]bool),
+		SchemaAdmins:     make(map[string]bool),
+		ProtectedUsers:   make(map[string]bool),
+		AllPrivileged:    make(map[string]bool),
+		PrivilegedGroups: make(map[string]bool),
+
+		nestedGroupFields: make(map[string][]string),
+	}
+
+	for _, pg := range privilegedGroups {
+		sidStr, err := privilegedGroupSID(dir, pg)
+		if err != nil {
+			return nil, err
+		}
+
+		groupDN, ok := groupDNs[sidStr]
+		if !ok {
+			continue
+		}
+		if err := markPrivilegedGroups(dir, pm, pg, groupDN); err != nil {
+			return nil, err
+		}
+
+		// Recursive membership via LDAP_MATCHING_RULE_IN_CHAIN.
+		filter := fmt.Sprintf(
+			"(&(objectCategory=person)(objectClass=user)(memberOf:1.2.840.113556.1.4.1941:=%s))",
+			ldap.EscapeFilter(groupDN),
+		)
+
+		searchBases := []string{dir.BaseDN()}
+		if pg.Base == "forest" {
+			searchBases = dir.DomainNamingContexts()
+		}
+
+		field := ridToField[pg.RID]
+		for _, searchBase := range searchBases {
+			entries, err := searchNamingContext(dir, searchBase, filter, []string{"distinguishedName"})
+			if err != nil {
+				return nil, fmt.Errorf("resolving the members of %s: %w", pg.Label, err)
+			}
+
+			for _, entry := range entries {
+				markPrivileged(pm, field, entry.DN)
+			}
+		}
+	}
+
+	// Primary group membership is invisible to the memberOf chain above,
+	// so fold it in separately.
+	if err := addPrimaryGroupMemberships(dir, pm); err != nil {
+		return nil, fmt.Errorf("resolving primary group memberships: %w", err)
+	}
+
+	return pm, nil
 }

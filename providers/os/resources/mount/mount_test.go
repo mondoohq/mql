@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package mount_test
@@ -98,6 +98,42 @@ func TestMountFreeBsdParser(t *testing.T) {
 	}
 	found := findMountpoint(entries, "/")
 	assert.True(t, cmp.Equal(expected, found), cmp.Diff(expected, found))
+}
+
+func TestMountUnixTypeWithoutOptions(t *testing.T) {
+	entries := mount.ParseUnixMountCmd(strings.NewReader(
+		// Measured: FreeBSD 15.2, 2026-12-31.
+		"devfs on /dev (devfs)\n" +
+			"tmpfs on /mnt/with space (tmpfs, local)\n" +
+			// Synthetic: a mount point that reads like the BSD format; no
+			// target showed this.
+			"/dev/da0s1 on /mnt/a type b (msdosfs, local)\n"))
+	assert.Equal(t, []mount.MountPoint{
+		{Device: "devfs", MountPoint: "/dev", FSType: "devfs", Options: map[string]string{"devfs": ""}},
+		{Device: "tmpfs", MountPoint: "/mnt/with space", FSType: "tmpfs", Options: map[string]string{"tmpfs": "", "local": ""}},
+		{Device: "/dev/da0s1", MountPoint: "/mnt/a type b", FSType: "msdosfs", Options: map[string]string{"msdosfs": "", "local": ""}},
+	}, entries)
+}
+
+// Synthetic: the format of mount(8) on OpenBSD and NetBSD; no target showed
+// this.
+func TestManagerOpenAndNetBSD(t *testing.T) {
+	for _, name := range []string{"openbsd", "netbsd"} {
+		conn, err := mock.New(0, &inventory.Asset{
+			Platform: &inventory.Platform{Name: name, Family: []string{"bsd", "unix", "os"}},
+		}, mock.WithData(&mock.TomlData{Commands: map[string]*mock.Command{
+			"mount": {Stdout: "/dev/sd0a on / type ffs (local, nodev)\n/dev/sd0d on /my data type ffs\n"},
+		}}))
+		require.NoError(t, err)
+		mm, err := mount.ResolveManager(conn)
+		require.NoError(t, err)
+		entries, err := mm.List()
+		require.NoError(t, err)
+		assert.Equal(t, []mount.MountPoint{
+			{Device: "/dev/sd0a", MountPoint: "/", FSType: "ffs", Options: map[string]string{"local": "", "nodev": ""}},
+			{Device: "/dev/sd0d", MountPoint: "/my data", FSType: "ffs", Options: map[string]string{}},
+		}, entries, name)
+	}
 }
 
 func TestProcModulesParser(t *testing.T) {

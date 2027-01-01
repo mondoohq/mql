@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package connection
@@ -12,6 +12,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/vault"
 )
@@ -93,6 +94,36 @@ func TestNewConnectionRequiresToken(t *testing.T) {
 	t.Setenv(EnvServiceToken, "")
 	conf := &inventory.Config{Options: map[string]string{OptionOrganization: "acme"}}
 	_, err := NewPlanetscaleConnection(1, &inventory.Asset{}, conf)
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), EnvServiceToken)
+	assert.ErrorIs(t, err, llx.ErrUnauthenticated)
+	assert.ErrorContains(t, err, EnvServiceToken)
+}
+
+// Synthetic: how the API answers the organization lookup at connect; no target
+// showed these.
+func TestNewConnectionClassifiesOrganizationLookup(t *testing.T) {
+	t.Setenv(EnvOrganization, "")
+	connect := func(url string) error {
+		_, err := NewPlanetscaleConnection(1, &inventory.Asset{}, &inventory.Config{
+			Options:     map[string]string{OptionBaseURL: url},
+			Credentials: []*vault.Credential{testCredential()},
+		})
+		return err
+	}
+	answer := func(status int) string {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(status) }))
+		t.Cleanup(srv.Close)
+		return srv.URL
+	}
+
+	err := connect(answer(http.StatusUnauthorized))
+	assert.ErrorIs(t, err, llx.ErrUnauthenticated)
+	assert.NotContains(t, err.Error(), "--organization", "the flag does not fix a wrong token")
+
+	err = connect(answer(http.StatusForbidden))
+	assert.ErrorIs(t, err, llx.ErrForbidden)
+	assert.ErrorContains(t, err, "--organization")
+
+	srv := httptest.NewServer(http.NotFoundHandler())
+	srv.Close()
+	assert.Equal(t, llx.ErrorKind_ERROR_KIND_UNAVAILABLE, llx.KindOf(connect(srv.URL)), "nothing listens there")
 }

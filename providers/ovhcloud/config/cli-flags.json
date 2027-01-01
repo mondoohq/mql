@@ -7,6 +7,13 @@
       ],
       "flags": [
         {
+          "long": "access-token",
+          "type": "String",
+          "options": [
+            "Password"
+          ]
+        },
+        {
           "long": "application-key",
           "type": "String"
         },

@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -26,6 +26,10 @@ type ramAccountState struct {
 	ssoOnce sync.Once
 	sso     *imsclient.GetUserSsoSettingsResponseBodyUserSsoSettings
 	ssoErr  error
+
+	identityPreferenceOnce sync.Once
+	identityPreference     *imsclient.GetSecurityPreferenceResponseBodySecurityPreference
+	identityPreferenceErr  error
 }
 
 // rootMfaEnabled reads whether the root identity has an MFA device bound.
@@ -150,6 +154,163 @@ func (r *mqlAlicloudRam) ssoAuthnSignAlgorithm() (string, error) {
 		return "", nil
 	}
 	return *s.AuthnSignAlgo, nil
+}
+
+// identitySecurityPreferences reads the account's security preferences from
+// IMS once. IMS reports settings the RAM API of the same name does not carry:
+// the MFA requirement for sign-in, the accepted MFA methods, the passkey, API
+// key and DingTalk switches, and the idle limits. The fields the RAM API does
+// carry keep reading it (securityPreferences in ram_identity.go).
+func (r *mqlAlicloudRam) identitySecurityPreferences() (*imsclient.GetSecurityPreferenceResponseBodySecurityPreference, error) {
+	r.identityPreferenceOnce.Do(func() {
+		conn := r.MqlRuntime.Connection.(*connection.AlicloudConnection)
+		client, err := conn.ImsClient()
+		if err != nil {
+			r.identityPreferenceErr = err
+			return
+		}
+		resp, err := client.GetSecurityPreference()
+		if err != nil {
+			r.identityPreferenceErr = classifyAlicloudError(err, "ram:GetSecurityPreference")
+			return
+		}
+		if resp != nil && resp.Body != nil {
+			r.identityPreference = resp.Body.SecurityPreference
+		}
+	})
+	return r.identityPreference, r.identityPreferenceErr
+}
+
+// ramIdentityPreferences is the part of the IMS security preferences the RAM
+// API does not report. Every value is a pointer, and the list is nil when
+// absent, so a setting the account did not report stays distinguishable from
+// one that is off.
+type ramIdentityPreferences struct {
+	mfaOperationForLogin                *string
+	verificationTypes                   []any
+	allowUserToLoginWithPasskey         *bool
+	allowUserToManageServiceCredentials *bool
+	allowUserToManagePersonalDingTalk   *bool
+	maxIdleDaysForAccessKeys            *int64
+	maxIdleDaysForUsers                 *int64
+}
+
+// ramIdentityPreferencesFrom picks the values out of the IMS response. A nil
+// response or a missing preference group leaves its values nil.
+func ramIdentityPreferencesFrom(sp *imsclient.GetSecurityPreferenceResponseBodySecurityPreference) ramIdentityPreferences {
+	var out ramIdentityPreferences
+	if sp == nil {
+		return out
+	}
+	if lp := sp.LoginProfilePreference; lp != nil {
+		if op := strings.TrimSpace(tea.StringValue(lp.MFAOperationForLogin)); op != "" {
+			out.mfaOperationForLogin = &op
+		}
+		out.allowUserToLoginWithPasskey = lp.AllowUserToLoginWithPasskey
+	}
+	if ak := sp.AccessKeyPreference; ak != nil {
+		out.allowUserToManageServiceCredentials = ak.AllowUserToManageServiceCredentials
+	}
+	if pi := sp.PersonalInfoPreference; pi != nil {
+		out.allowUserToManagePersonalDingTalk = pi.AllowUserToManagePersonalDingTalk
+	}
+	if vp := sp.VerificationPreference; vp != nil {
+		// the list can hold nil entries, which name no method
+		types := []any{}
+		for _, t := range vp.VerificationTypes {
+			if v := strings.TrimSpace(tea.StringValue(t)); v != "" {
+				types = append(types, v)
+			}
+		}
+		out.verificationTypes = types
+	}
+	if idle := sp.MaxIdleDays; idle != nil {
+		out.maxIdleDaysForAccessKeys = ramInt32ToInt64(idle.MaxIdleDaysForAccessKeys)
+		out.maxIdleDaysForUsers = ramInt32ToInt64(idle.MaxIdleDaysForUsers)
+	}
+	return out
+}
+
+// ramInt32ToInt64 widens an optional int32, keeping an absent value absent.
+func ramInt32ToInt64(i *int32) *int64 {
+	if i == nil {
+		return nil
+	}
+	v := int64(*i)
+	return &v
+}
+
+// ramOptionalValue is the return path of a preference field: the value when
+// the account reported one, and otherwise a null rather than a zero that would
+// read as a setting that is off.
+func ramOptionalValue[T any](field *plugin.TValue[T], value *T) (T, error) {
+	if value == nil {
+		var zero T
+		field.State = plugin.StateIsSet | plugin.StateIsNull
+		return zero, nil
+	}
+	return *value, nil
+}
+
+func (r *mqlAlicloudRam) mfaOperationForLogin() (string, error) {
+	sp, err := r.identitySecurityPreferences()
+	if err != nil {
+		return "", err
+	}
+	return ramOptionalValue(&r.MfaOperationForLogin, ramIdentityPreferencesFrom(sp).mfaOperationForLogin)
+}
+
+func (r *mqlAlicloudRam) verificationTypes() ([]any, error) {
+	sp, err := r.identitySecurityPreferences()
+	if err != nil {
+		return nil, err
+	}
+	types := ramIdentityPreferencesFrom(sp).verificationTypes
+	if types == nil {
+		r.VerificationTypes.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return types, nil
+}
+
+func (r *mqlAlicloudRam) allowUserToLoginWithPasskey() (bool, error) {
+	sp, err := r.identitySecurityPreferences()
+	if err != nil {
+		return false, err
+	}
+	return ramOptionalValue(&r.AllowUserToLoginWithPasskey, ramIdentityPreferencesFrom(sp).allowUserToLoginWithPasskey)
+}
+
+func (r *mqlAlicloudRam) allowUserToManageServiceCredentials() (bool, error) {
+	sp, err := r.identitySecurityPreferences()
+	if err != nil {
+		return false, err
+	}
+	return ramOptionalValue(&r.AllowUserToManageServiceCredentials, ramIdentityPreferencesFrom(sp).allowUserToManageServiceCredentials)
+}
+
+func (r *mqlAlicloudRam) allowUserToManagePersonalDingTalk() (bool, error) {
+	sp, err := r.identitySecurityPreferences()
+	if err != nil {
+		return false, err
+	}
+	return ramOptionalValue(&r.AllowUserToManagePersonalDingTalk, ramIdentityPreferencesFrom(sp).allowUserToManagePersonalDingTalk)
+}
+
+func (r *mqlAlicloudRam) maxIdleDaysForAccessKeys() (int64, error) {
+	sp, err := r.identitySecurityPreferences()
+	if err != nil {
+		return 0, err
+	}
+	return ramOptionalValue(&r.MaxIdleDaysForAccessKeys, ramIdentityPreferencesFrom(sp).maxIdleDaysForAccessKeys)
+}
+
+func (r *mqlAlicloudRam) maxIdleDaysForUsers() (int64, error) {
+	sp, err := r.identitySecurityPreferences()
+	if err != nil {
+		return 0, err
+	}
+	return ramOptionalValue(&r.MaxIdleDaysForUsers, ramIdentityPreferencesFrom(sp).maxIdleDaysForUsers)
 }
 
 // ramMarkerDone reports whether a marker-paged IMS listing is complete. A

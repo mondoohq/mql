@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -115,7 +115,10 @@ var tagFilteredLists = map[string]func(plugin.Resource) *plugin.TValue[[]any]{
 	"azure.subscription.containerAppService.jobs":                            tagFilteredList((*mqlAzureSubscriptionContainerAppService).GetJobs),
 	"azure.subscription.containerAppService.managedEnvironments":             tagFilteredList((*mqlAzureSubscriptionContainerAppService).GetManagedEnvironments),
 	"azure.subscription.containerAppService.sandboxGroups":                   tagFilteredList((*mqlAzureSubscriptionContainerAppService).GetSandboxGroups),
+	"azure.subscription.containerInstanceService.containerGroupProfiles":     tagFilteredList((*mqlAzureSubscriptionContainerInstanceService).GetContainerGroupProfiles),
 	"azure.subscription.containerInstanceService.containerGroups":            tagFilteredList((*mqlAzureSubscriptionContainerInstanceService).GetContainerGroups),
+	"azure.subscription.containerInstanceService.nGroups":                    tagFilteredList((*mqlAzureSubscriptionContainerInstanceService).GetNGroups),
+	"azure.subscription.containerInstanceService.sandboxGroups":              tagFilteredList((*mqlAzureSubscriptionContainerInstanceService).GetSandboxGroups),
 	"azure.subscription.containerRegistryService.registries":                 tagFilteredList((*mqlAzureSubscriptionContainerRegistryService).GetRegistries),
 	"azure.subscription.cosmosDbService.accounts":                            tagFilteredList((*mqlAzureSubscriptionCosmosDbService).GetAccounts),
 	"azure.subscription.cosmosDbService.mongoClusters":                       tagFilteredList((*mqlAzureSubscriptionCosmosDbService).GetMongoClusters),
@@ -212,6 +215,8 @@ var tagFilteredLists = map[string]func(plugin.Resource) *plugin.TValue[[]any]{
 	"azure.subscription.signalRService.instances":                            tagFilteredList((*mqlAzureSubscriptionSignalRService).GetInstances),
 	"azure.subscription.sqlService.managedInstances":                         tagFilteredList((*mqlAzureSubscriptionSqlService).GetManagedInstances),
 	"azure.subscription.sqlService.servers":                                  tagFilteredList((*mqlAzureSubscriptionSqlService).GetServers),
+	"azure.subscription.sqlVirtualMachineService.groups":                     tagFilteredList((*mqlAzureSubscriptionSqlVirtualMachineService).GetGroups),
+	"azure.subscription.sqlVirtualMachineService.virtualMachines":            tagFilteredList((*mqlAzureSubscriptionSqlVirtualMachineService).GetVirtualMachines),
 	"azure.subscription.sreAgentService.agents":                              tagFilteredList((*mqlAzureSubscriptionSreAgentService).GetAgents),
 	"azure.subscription.storageCacheService.amlFilesystems":                  tagFilteredList((*mqlAzureSubscriptionStorageCacheService).GetAmlFilesystems),
 	"azure.subscription.storageService.accounts":                             tagFilteredList((*mqlAzureSubscriptionStorageService).GetAccounts),

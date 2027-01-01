@@ -1,0 +1,26 @@
+Public Key Object; RSA 3072 bits
+  label:      ca-key
+  ID:         01
+  Usage:      encrypt, verify, verifyRecover, wrap
+  Access:     local
+  uri:        pkcs11:model=SoftHSM%20v2;manufacturer=SoftHSM%20project;serial=c68bddd98ebbf451;token=prod-signing;id=%01;object=ca-key;type=public
+Public Key Object; EC  EC_POINT 384 bits
+  EC_POINT:   0461049122b9c4da4a2bf6a1bd1f2fab2eed71b35c9ab48b72abc5f04161e3287cf6f6b66359e15f962983a87545f53000aef525a1b620ee589b9a3306c6eeb1d83600f7efc7078c4501f42d6e2a7732a8351cc2deeae9d56ab48002c74cc52ee15b67
+  EC_PARAMS:  06052b81040022 (OID 1.3.132.0.34)
+  label:      tls-key
+  ID:         02
+  Usage:      encrypt, verify, verifyRecover, wrap, derive
+  Access:     local
+  uri:        pkcs11:model=SoftHSM%20v2;manufacturer=SoftHSM%20project;serial=c68bddd98ebbf451;token=prod-signing;id=%02;object=tls-key;type=public
+Certificate Object; type = X.509 cert
+  label:      ca-cert
+  subject:    DN: CN=hsm-test
+  serial:     5D0AF3333BD39EAF80C1CD4C0FAB5EC399F4E579
+  ID:         01
+  uri:        pkcs11:model=SoftHSM%20v2;manufacturer=SoftHSM%20project;serial=c68bddd98ebbf451;token=prod-signing;id=%01;object=ca-cert;type=cert
+Secret Key Object; AES length 32
+  label:      wrap-key
+  ID:         03
+  Usage:      encrypt, decrypt, sign, verify, wrap, unwrap
+  Access:     sensitive, always sensitive, never extractable, local
+  uri:        pkcs11:model=SoftHSM%20v2;manufacturer=SoftHSM%20project;serial=c68bddd98ebbf451;token=prod-signing;id=%03;object=wrap-key;type=secret-key

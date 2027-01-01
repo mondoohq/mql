@@ -1,0 +1,160 @@
+{
+  "format_version": "1.2",
+  "terraform_version": "1.13.14",
+  "planned_values": {
+    "root_module": {
+      "child_modules": [
+        {
+          "resources": [
+            {
+              "address": "module.web.terraform_data.app",
+              "mode": "managed",
+              "type": "terraform_data",
+              "name": "app",
+              "provider_name": "terraform.io/builtin/terraform",
+              "schema_version": 0,
+              "values": {
+                "input": "staging",
+                "triggers_replace": null
+              },
+              "sensitive_values": {}
+            }
+          ],
+          "address": "module.web"
+        }
+      ]
+    }
+  },
+  "resource_changes": [
+    {
+      "address": "module.web.terraform_data.app",
+      "module_address": "module.web",
+      "mode": "managed",
+      "type": "terraform_data",
+      "name": "app",
+      "provider_name": "terraform.io/builtin/terraform",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "input": "staging",
+          "triggers_replace": null
+        },
+        "after_unknown": {
+          "id": true,
+          "output": true
+        },
+        "before_sensitive": false,
+        "after_sensitive": {}
+      }
+    }
+  ],
+  "prior_state": {
+    "format_version": "1.0",
+    "terraform_version": "1.13.14",
+    "values": {
+      "root_module": {
+        "child_modules": [
+          {
+            "resources": [
+              {
+                "address": "module.web.data.null_data_source.settings",
+                "mode": "data",
+                "type": "null_data_source",
+                "name": "settings",
+                "provider_name": "registry.opentofu.org/hashicorp/null",
+                "schema_version": 0,
+                "values": {
+                  "has_computed_default": "default",
+                  "id": "static",
+                  "inputs": {
+                    "name": "staging"
+                  },
+                  "outputs": {
+                    "name": "staging"
+                  },
+                  "random": "5310693980102608856"
+                },
+                "sensitive_values": {
+                  "inputs": {},
+                  "outputs": {}
+                }
+              }
+            ],
+            "address": "module.web"
+          }
+        ]
+      }
+    }
+  },
+  "configuration": {
+    "provider_config": {
+      "module.web:null": {
+        "name": "null",
+        "full_name": "registry.opentofu.org/hashicorp/null",
+        "module_address": "module.web"
+      },
+      "module.web:terraform": {
+        "name": "terraform",
+        "full_name": "terraform.io/builtin/terraform",
+        "module_address": "module.web"
+      }
+    },
+    "root_module": {
+      "module_calls": {
+        "web": {
+          "source": "../../modules/app",
+          "expressions": {
+            "name": {
+              "constant_value": "staging"
+            }
+          },
+          "module": {
+            "resources": [
+              {
+                "address": "terraform_data.app",
+                "mode": "managed",
+                "type": "terraform_data",
+                "name": "app",
+                "provider_config_key": "module.web:terraform",
+                "expressions": {
+                  "input": {
+                    "references": [
+                      "var.name"
+                    ]
+                  }
+                },
+                "schema_version": 0
+              },
+              {
+                "address": "data.null_data_source.settings",
+                "mode": "data",
+                "type": "null_data_source",
+                "name": "settings",
+                "provider_config_key": "module.web:null",
+                "expressions": {
+                  "inputs": {
+                    "references": [
+                      "var.name"
+                    ]
+                  }
+                },
+                "schema_version": 0
+              }
+            ],
+            "variables": {
+              "name": {
+                "type": "string",
+                "required": true
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "timestamp": "2026-12-29T09:53:24Z",
+  "errored": false
+}
