@@ -699,7 +699,7 @@ func redactProcessCommand(command string, argv []string) (string, bool) {
 		out := forLongText(command, func(s string) string {
 			return redactKnownText(redactNamedValues(strings.Join(redactArguments(strings.Fields(s)), " ")))
 		})
-		if out == strings.Join(strings.Fields(command), " ") {
+		if slices.Equal(strings.Fields(out), strings.Fields(command)) {
 			return command, false
 		}
 		return out, true
