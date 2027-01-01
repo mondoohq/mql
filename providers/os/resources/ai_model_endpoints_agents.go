@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -792,8 +792,8 @@ func zedEndpoints(s zedEndpointSettings) []*modelEndpoint {
 			e = modelEndpoint{Provider: providerUnknown, Category: endpointUnknown}
 		}
 		e.Source = endpointSourceUser
-		switch {
-		case e.Provider == providerZed || e.Provider == providerGitHubCopilot:
+		switch e.Provider {
+		case providerZed, providerGitHubCopilot:
 			e.AuthMethod = endpointAuthSubscription
 		default:
 			e = defaultEndpointAuth(e)

@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package dnsshake
@@ -11,7 +11,8 @@ import (
 )
 
 const (
-	pubKey = `MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAx3E9IavfvGHiENM/bFBTJfRLBUE1PV9f2q2mbYOHu2d1zZ3VB22sXnpGN6TV1m8Tq8zUWlXPgkApOaSF/+zRqBuyF6ci1rmcfvFCAHdERXy37bFgi0/EkoslaqEZel4eddqqWt93KuwydPL2jEhd01M+PGbfFfCu65iZFW107u0PhlXWZG0iJbFsBNdp4mKXI4CxWNlVb0xPr0kcYaE0eAi+EcnG5QHONv5cQrQJ6ncUNehV0caUKWibIKTKPmwttPTyTYbF6sWY7olT9FAgbGz5flHHqBVWPXsf5Jivv5HbsJLTdejAvQwm7e+w0S//OFafffZUXgF/yNB4HczZiQIDAQAB`
+	pubKey        = `MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAx3E9IavfvGHiENM/bFBTJfRLBUE1PV9f2q2mbYOHu2d1zZ3VB22sXnpGN6TV1m8Tq8zUWlXPgkApOaSF/+zRqBuyF6ci1rmcfvFCAHdERXy37bFgi0/EkoslaqEZel4eddqqWt93KuwydPL2jEhd01M+PGbfFfCu65iZFW107u0PhlXWZG0iJbFsBNdp4mKXI4CxWNlVb0xPr0kcYaE0eAi+EcnG5QHONv5cQrQJ6ncUNehV0caUKWibIKTKPmwttPTyTYbF6sWY7olT9FAgbGz5flHHqBVWPXsf5Jivv5HbsJLTdejAvQwm7e+w0S//OFafffZUXgF/yNB4HczZiQIDAQAB`
+	ed25519PubKey = `11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=`
 )
 
 func TestDkimPublicKeyRepresentation(t *testing.T) {
@@ -127,6 +128,39 @@ func TestDkimPublicKeyRepresentation(t *testing.T) {
 			},
 			IsValid: true, // valid since it defaults to rsa
 		},
+		{
+			// Published test key of RFC 8463 appendix A.2.
+			Title:        "ed25519 key",
+			DnsTxtRecord: "v=DKIM1; k=ed25519; p=" + ed25519PubKey,
+			Expected: &DkimPublicKeyRepresentation{
+				Version:       "DKIM1",
+				KeyType:       "ed25519",
+				PublicKeyData: ed25519PubKey,
+			},
+			IsValid: true,
+		},
+		{
+			// Synthetic: RFC 8463 section 4 wants the bare 32 bytes, so a
+			// longer key is not an ed25519 key.
+			Title:        "rsa key published as ed25519",
+			DnsTxtRecord: "v=DKIM1; k=ed25519; p=" + pubKey,
+			Expected: &DkimPublicKeyRepresentation{
+				Version:       "DKIM1",
+				KeyType:       "ed25519",
+				PublicKeyData: pubKey,
+			},
+			IsValid: false,
+		},
+		{
+			// Synthetic: without k= the key type is rsa.
+			Title:        "ed25519 key without a key type",
+			DnsTxtRecord: "v=DKIM1; p=" + ed25519PubKey,
+			Expected: &DkimPublicKeyRepresentation{
+				Version:       "DKIM1",
+				PublicKeyData: ed25519PubKey,
+			},
+			IsValid: false,
+		},
 		// n= Notes that might be of interest to a human
 		{
 			Title:        "empty note",
@@ -193,6 +227,17 @@ func TestDkimPublicKeyRepresentation(t *testing.T) {
 				PublicKeyData: "invalidBase64key",
 			},
 			IsValid: false,
+		},
+		{
+			// Synthetic: RFC 6376 section 3.2 allows folding whitespace
+			// anywhere in a base64 value.
+			Title:        "public key with folding whitespace",
+			DnsTxtRecord: "v=DKIM1; p=" + pubKey[:64] + " " + pubKey[64:128] + "\r\n\t" + pubKey[128:],
+			Expected: &DkimPublicKeyRepresentation{
+				Version:       "DKIM1",
+				PublicKeyData: pubKey[:64] + " " + pubKey[64:128] + "\r\n\t" + pubKey[128:],
+			},
+			IsValid: true,
 		},
 		// s= Service Type (plain-text; OPTIONAL; default is "*")
 		{

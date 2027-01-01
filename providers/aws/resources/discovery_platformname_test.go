@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -49,12 +49,15 @@ var discoveredObjectShapes = []struct{ service, objectType string }{
 	{"efs", "filesystem"},
 	{"eks", "cluster"},
 	{"elasticache", "cluster"},
+	{"elasticbeanstalk", "environment"},
 	{"elb", "loadbalancer"},
 	{"emr", "cluster"},
 	{"es", "domain"},
 	{"gateway", "restapi"},
+	{"glue", "job"},
 	{"iam", "group"},
 	{"iam", "user"},
+	{"kinesis", "stream"},
 	{"kms", "key"},
 	{"lambda", "function"},
 	{"memorydb", "cluster"},
@@ -65,6 +68,7 @@ var discoveredObjectShapes = []struct{ service, objectType string }{
 	{"rds", "dbcluster"},
 	{"rds", "dbinstance"},
 	{"redshift", "cluster"},
+	{"route53", "domain"},
 	{"route53", "hostedzone"},
 	{"s3", "bucket"},
 	{"sagemaker", "domain"},

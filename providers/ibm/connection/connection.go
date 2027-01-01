@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package connection
@@ -24,6 +24,7 @@ import (
 	"github.com/IBM/vpc-go-sdk/vpcv1"
 	"github.com/go-openapi/runtime"
 	"github.com/rs/zerolog/log"
+	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
@@ -158,17 +159,26 @@ func (c *IbmConnection) Verify() error {
 	key := c.apiKey
 	details, _, err := c.iamIdentity.GetAPIKeysDetails(&iamidentityv1.GetAPIKeysDetailsOptions{IamAPIKey: &key})
 	if err != nil {
-		var authErr *core.AuthenticationError
-		if errors.As(err, &authErr) || StatusCode(err) == http.StatusUnauthorized || StatusCode(err) == http.StatusBadRequest {
-			return fmt.Errorf("invalid IBM Cloud API key; verify the key: %w", err)
-		}
-		return fmt.Errorf("failed to verify the IBM Cloud connection: %w", err)
+		return verifyError(err)
 	}
 	if details == nil || details.AccountID == nil || *details.AccountID == "" {
 		return errors.New("IBM Cloud did not report the account of this API key")
 	}
 	c.accountID = *details.AccountID
 	return nil
+}
+
+// verifyError classifies a failed Verify by the status the API answered with
+// (ADR 046). The IAM token endpoint answers 400 for an API key it does not
+// know. Any other status, an outage of that endpoint included, says nothing
+// about the key.
+func verifyError(err error) error {
+	code := StatusCode(err)
+	if code == http.StatusUnauthorized || code == http.StatusBadRequest {
+		return llx.Unauthenticated(fmt.Errorf("invalid IBM Cloud API key; verify the key: %w", err),
+			llx.WithScope(llx.ErrorScope_ERROR_SCOPE_ASSET, ""))
+	}
+	return plugin.ClassifyHTTPStatus(fmt.Errorf("failed to verify the IBM Cloud connection: %w", err), code, nil)
 }
 
 func (c *IbmConnection) initClients() error {

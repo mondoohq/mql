@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -193,6 +193,23 @@ func (v *mqlVsphereVm) datastores() ([]any, error) {
 		return nil, err
 	}
 	return inv.resolveDatastores(v.vm.Datastore), nil
+}
+
+// vms resolves the virtual machines registered on the host against
+// vsphere.datacenters[].vms.
+func (v *mqlVsphereHost) vms() ([]any, error) {
+	info, err := v.hostInfo()
+	if err != nil {
+		return nil, err
+	}
+	if info == nil {
+		return []any{}, nil
+	}
+	inv, err := loadVsphereInventory(v.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	return inv.resolveVms(info.Vm), nil
 }
 
 // cluster resolves the host's parent cluster against

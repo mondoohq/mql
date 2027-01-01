@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package connection
@@ -6,13 +6,13 @@ package connection
 import (
 	"encoding/json"
 	"errors"
-	"net"
 	"net/http"
 	"strconv"
 	"strings"
 	"time"
 
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
 
 // Classify turns a failed API call into an error of the kind LaunchDarkly's
@@ -24,7 +24,7 @@ func Classify(err error, resp *http.Response, action string) error {
 		return nil
 	}
 	if resp == nil {
-		return transportError(err)
+		return plugin.ClassifyTransport(err)
 	}
 	var opts []llx.ErrorOption
 	if action != "" {
@@ -54,7 +54,7 @@ func Classify(err error, resp *http.Response, action string) error {
 		}
 		return llx.TooManyRequests(err)
 	case status >= 500:
-		return llx.Unavailable(err)
+		return plugin.ClassifyHTTPStatus(err, status, resp.Header)
 	default:
 		return err
 	}
@@ -124,23 +124,4 @@ func retryAfter(h http.Header, now time.Time) (time.Duration, bool) {
 		}
 	}
 	return 0, false
-}
-
-// transportError classifies a request that got no answer. A timeout, a
-// refused connection or a failed lookup means the instance is not reachable.
-// Anything else, a failed TLS handshake for one, is returned as it is.
-func transportError(err error) error {
-	var netErr net.Error
-	if errors.As(err, &netErr) && netErr.Timeout() {
-		return llx.Unavailable(err)
-	}
-	var opErr *net.OpError
-	if errors.As(err, &opErr) {
-		return llx.Unavailable(err)
-	}
-	var dnsErr *net.DNSError
-	if errors.As(err, &dnsErr) {
-		return llx.Unavailable(err)
-	}
-	return err
 }

@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package runningbinaries
@@ -2815,8 +2815,10 @@ func TestAProcessThatNamesEightArchivesHoldsOneOfThemAtATime(t *testing.T) {
 	assert.Empty(t, got)
 	above := int64(peak.Load()) - int64(base)
 	t.Logf("peak %d MiB above the base for 8 archives of %d MiB", above>>20, size>>20)
-	// without the drop the peak is about 109 MiB: eight archives held
-	assert.Less(t, above, int64(5*size), "one archive at a time (and its read buffer), not eight")
+	// without the drop the peak is about 109 MiB: eight archives held. The
+	// bound leaves room for what the collector has not freed yet when a sample
+	// is taken: a Windows run measured 61 MiB with the drop in place.
+	assert.Less(t, above, int64(7*size), "one archive at a time (and its read buffer), not eight")
 }
 
 func TestAnArchiveIsNotReadForANameAskedAfterItsFirstCall(t *testing.T) {
@@ -2837,7 +2839,7 @@ func (slowFile) Bytes() ([]byte, error) {
 type slowFs struct{ afero.Fs }
 
 func (s slowFs) OpenLimited(name string, limit int64) (afero.File, error) {
-	f, err := s.Fs.Open(name)
+	f, err := s.Open(name)
 	if err != nil {
 		return nil, err
 	}

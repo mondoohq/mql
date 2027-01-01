@@ -1,9 +1,11 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
 
 import (
+	"strconv"
+
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/types"
@@ -157,4 +159,38 @@ func (r *mqlOvhcloudDomainZone) dnssecStatus() (string, error) {
 		return "", err
 	}
 	return rec.Status, nil
+}
+
+// zoneRecordRecord is GET /domain/zone/{zoneName}/record/{id}.
+type zoneRecordRecord struct {
+	ID        int64  `json:"id"`
+	Zone      string `json:"zone"`
+	SubDomain string `json:"subDomain"`
+	FieldType string `json:"fieldType"`
+	Target    string `json:"target"`
+	TTL       *int64 `json:"ttl"`
+}
+
+func (r *mqlOvhcloudDomainZone) records() ([]any, error) {
+	base := "/domain/zone/" + esc(r.Name.Data) + "/record"
+	var ids []int64
+	if err := apiGet(r.MqlRuntime, base, "dnsZone:apiovh:record/get", &ids); err != nil {
+		return nil, err
+	}
+	zone := r.Name.Data
+	return fetchEach(r.MqlRuntime, int64Strings(ids), func(runtime *plugin.Runtime, id string) (plugin.Resource, error) {
+		var rec zoneRecordRecord
+		if err := apiGet(runtime, base+"/"+id, "dnsZone:apiovh:record/get", &rec); err != nil {
+			return nil, err
+		}
+		return CreateResource(runtime, ResourceOvhcloudDomainZoneRecord, map[string]*llx.RawData{
+			// Record ids are unique per zone.
+			"__id":      llx.StringData("zoneRecord/" + zone + "/" + strconv.FormatInt(rec.ID, 10)),
+			"id":        llx.IntData(rec.ID),
+			"subDomain": llx.StringData(rec.SubDomain),
+			"fieldType": llx.StringData(rec.FieldType),
+			"target":    llx.StringData(rec.Target),
+			"ttl":       llx.IntDataPtr(rec.TTL),
+		})
+	})
 }

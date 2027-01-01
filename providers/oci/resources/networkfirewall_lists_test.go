@@ -1,14 +1,16 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/oracle/oci-go-sdk/v65/networkfirewall"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
 
 // namedItem stands in for a policy collection member so the selector can be
@@ -56,6 +58,36 @@ func TestOciFirewallSelectByName(t *testing.T) {
 			ociFirewallSelectByName(items, []string{"corp"}, nameOfNamedItem)
 		})
 	})
+}
+
+func TestOciFirewallListMemberNames(t *testing.T) {
+	members := map[string][]any{
+		// Measured: us-sanjose-1, 2026-12-30. A security rule's condition
+		// names the service list mqlv0943-web, whose one member is the
+		// service mqlv0943-https.
+		"mqlv0943-web": {"mqlv0943-https"},
+		// Synthetic: a second list that shares a member; no target showed this.
+		"mqlv0943-admin": {"mqlv0943-ssh", "mqlv0943-https", 42},
+	}
+	membersOf := func(item any) *plugin.TValue[[]any] {
+		return &plugin.TValue[[]any]{Data: members[item.(string)], State: plugin.StateIsSet}
+	}
+
+	got, err := ociFirewallListMemberNames([]any{"mqlv0943-web"}, membersOf)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"mqlv0943-https"}, got)
+
+	got, err = ociFirewallListMemberNames([]any{"mqlv0943-web", "mqlv0943-admin"}, membersOf)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"mqlv0943-https", "mqlv0943-ssh"}, got)
+
+	// Synthetic: a list whose members could not be read fails the lookup
+	// rather than reading as a rule that matches no service.
+	boom := errors.New("list unreadable")
+	_, err = ociFirewallListMemberNames([]any{"x"}, func(any) *plugin.TValue[[]any] {
+		return &plugin.TValue[[]any]{Error: boom, State: plugin.StateIsSet}
+	})
+	assert.ErrorIs(t, err, boom)
 }
 
 func TestOciOptionalInt(t *testing.T) {
@@ -186,4 +218,36 @@ func TestNetworkFirewallApplicationUnionMembers(t *testing.T) {
 			assert.NotEmpty(t, fields["type"].Value, "a classified member must report its type")
 		})
 	}
+}
+
+func TestOciUrlCategoryActionFields(t *testing.T) {
+	// Synthetic: a URL list and a predefined category with the same name; no target showed this.
+	list := ociUrlCategoryActionFields("p/urlFilteringProfile/web", networkfirewall.UrlCategoryAction{
+		Name: new("gambling"), Type: networkfirewall.UrlCategoryTypeUrlList, Action: networkfirewall.UrlFilteringActionTypeAllow,
+	})
+	category := ociUrlCategoryActionFields("p/urlFilteringProfile/web", networkfirewall.UrlCategoryAction{
+		Name: new("gambling"), Type: networkfirewall.UrlCategoryTypePreDefinedCategory, Action: networkfirewall.UrlFilteringActionTypeBlock,
+	})
+	assert.NotEqual(t, list["__id"].Value, category["__id"].Value)
+	assert.Equal(t, "ALLOW", list["action"].Value)
+	assert.Equal(t, "PRE_DEFINED_CATEGORY", category["type"].Value)
+	assert.Equal(t, "BLOCK", category["action"].Value)
+}
+
+func TestOciFirewallPolicyMembers(t *testing.T) {
+	// Synthetic: collection members by name; no target showed this.
+	collection := func(*mqlOciNetworkFirewallPolicy) *plugin.TValue[[]any] {
+		return &plugin.TValue[[]any]{Data: []any{namedItem{name: "corp"}, namedItem{name: "vpn"}}}
+	}
+	got, err := ociFirewallPolicyMembers(&mqlOciNetworkFirewallPolicy{}, []string{"vpn"}, collection, nameOfNamedItem)
+	require.NoError(t, err)
+	assert.Equal(t, []any{namedItem{name: "vpn"}}, got)
+
+	// A rule without names must not fetch the collection.
+	got, err = ociFirewallPolicyMembers(&mqlOciNetworkFirewallPolicy{}, nil, func(*mqlOciNetworkFirewallPolicy) *plugin.TValue[[]any] {
+		t.Fatal("fetched the collection")
+		return nil
+	}, nameOfNamedItem)
+	require.NoError(t, err)
+	assert.Empty(t, got)
 }

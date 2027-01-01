@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -335,11 +335,12 @@ func newMqlRoleAssignment(runtime *plugin.Runtime, roleAssignment *authorization
 	return mqlRoleDefinition, nil
 }
 
-// roleAssignmentsForScope lists the effective role assignments at an ARM scope.
+// roleAssignmentsForScope lists the role assignments that touch an ARM scope.
 // NewListForScopePager with no filter returns assignments made at the scope
-// itself plus everything inherited from the resource group, subscription, and
-// management-group ancestors, so the result is effective RBAC access to the
-// resource rather than just what was assigned directly on it.
+// itself, everything inherited from the resource group, subscription and
+// management-group ancestors, and assignments made on scopes below it. A
+// resource group therefore also lists what is assigned on its resources, as
+// the field docs say.
 //
 // Reading role assignments needs Microsoft.Authorization/roleAssignments/read,
 // which a credential scoped only to the resource's own data plane may not hold.

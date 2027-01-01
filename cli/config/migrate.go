@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package config
@@ -160,6 +160,10 @@ func appendConfigKey(path string, key string, value string) error {
 	}
 	defer os.Remove(tmp.Name())
 
+	if err := restrictToOwner(tmp); err != nil {
+		tmp.Close()
+		return err
+	}
 	if _, err := tmp.Write(append(current, []byte(addition)...)); err != nil {
 		tmp.Close()
 		return err

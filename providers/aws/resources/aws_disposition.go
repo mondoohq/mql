@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -142,6 +142,15 @@ var serviceRules = map[string][]dispositionRule{
 			code:        "AccessDeniedException",
 			messageAny:  []string{"has not been onboarded"},
 			disposition: dispositionEmpty,
+		},
+	},
+	// EventBridge Schemas answers a missing permission with ForbiddenException.
+	// Other services use that code for more than permissions, so it is not one
+	// of the accessDeniedCodes.
+	"schemas": {
+		{
+			code:        "ForbiddenException",
+			disposition: dispositionUnreadable,
 		},
 	},
 	// Secondary networks are not offered in every region; DescribeSecondary*

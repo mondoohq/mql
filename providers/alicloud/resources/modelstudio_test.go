@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -7,6 +7,7 @@ import (
 	"errors"
 	"testing"
 
+	modelstudioclient "github.com/alibabacloud-go/modelstudio-20260210/v2/client"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -79,4 +80,18 @@ func TestModelStudioKeyEnabled(t *testing.T) {
 	assert.Equal(t, true, modelStudioKeyEnabled(&zero).Value)
 	assert.Equal(t, false, modelStudioKeyEnabled(&one).Value)
 	assert.Equal(t, llx.NilData, modelStudioKeyEnabled(nil))
+}
+
+func TestModelStudioTelemetry(t *testing.T) {
+	// Synthetic: a main workspace also returns another workspace's records; no target showed this.
+	records := []*modelstudioclient.GetTelemetrySettingsResponseBodyData{
+		nil,
+		{WorkspaceId: new("ws-other"), TelemetryType: new("AuditLog"), TelemetryStatus: new("enable")},
+		{WorkspaceId: new("ws-main"), TelemetryType: new("AuditLog"), TelemetryStatus: new("disable")},
+		{WorkspaceId: new("ws-main"), TelemetryType: new("InferenceLog"), TelemetryStatus: new("enable")},
+	}
+	assert.Equal(t, new(false), modelStudioTelemetry(records, "ws-main", "AuditLog"))
+	assert.Equal(t, new(true), modelStudioTelemetry(records, "ws-main", "InferenceLog"))
+	assert.Nil(t, modelStudioTelemetry(records, "ws-other", "InferenceLog"))
+	assert.Nil(t, modelStudioTelemetry(nil, "ws-main", "AuditLog"))
 }

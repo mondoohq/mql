@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -171,8 +171,10 @@ type workspaceHardening struct {
 	cspStandards        []any
 	esmEnabled          *bool
 	restrictAdminStatus *string
-	autoClusterUpdate   *bool
-	disableLegacyAccess *bool
+	// adminDomainCreationDisabled is independent of the status above.
+	adminDomainCreationDisabled *bool
+	autoClusterUpdate           *bool
+	disableLegacyAccess         *bool
 
 	notebookExport              *bool
 	notebookTableClipboard      *bool
@@ -217,6 +219,8 @@ func (r *mqlDatabricksWorkspaceConf) loadHardening() (workspaceHardening, error)
 		if rwa, err := ws.Settings.RestrictWorkspaceAdmins().Get(ctx, settings.GetRestrictWorkspaceAdminsSettingRequest{}); err == nil && rwa != nil {
 			status := string(rwa.RestrictWorkspaceAdmins.Status)
 			h.restrictAdminStatus = &status
+			disabled := rwa.RestrictWorkspaceAdmins.DisableDomainCreation
+			h.adminDomainCreationDisabled = &disabled
 		}
 
 		if acu, err := ws.Settings.AutomaticClusterUpdate().Get(ctx, settings.GetAutomaticClusterUpdateSettingRequest{}); err == nil && acu != nil {
@@ -329,6 +333,14 @@ func (r *mqlDatabricksWorkspaceConf) restrictWorkspaceAdminsStatus() (string, er
 		return "", err
 	}
 	return nullableString(h.restrictAdminStatus, &r.RestrictWorkspaceAdminsStatus.State)
+}
+
+func (r *mqlDatabricksWorkspaceConf) adminDomainCreationDisabled() (bool, error) {
+	h, err := r.loadHardening()
+	if err != nil {
+		return false, err
+	}
+	return nullableBool(h.adminDomainCreationDisabled, &r.AdminDomainCreationDisabled.State)
 }
 
 func (r *mqlDatabricksWorkspaceConf) automaticClusterUpdateEnabled() (bool, error) {

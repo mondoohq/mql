@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -16,6 +16,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/namecheap/connection"
 )
 
@@ -328,4 +329,37 @@ func TestGetEmailForwardsNone(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, list)
 	assert.NotNil(t, list)
+}
+
+// Synthetic: getInfo answers with each PremiumDNS status; no target showed the
+// absent and the unknown one.
+func TestPremiumDNSEnabled(t *testing.T) {
+	read := func(subscription string) (*mqlNamecheapDomain, bool, error) {
+		srv := testServer(t, map[string]string{"namecheap.domains.getInfo": `<ApiResponse Status="OK" xmlns="http://api.namecheap.com/xml.response"><Errors />
+			<CommandResponse Type="namecheap.domains.getInfo"><DomainGetInfoResult Status="Ok" DomainName="example.com">` +
+			subscription + `</DomainGetInfoResult></CommandResponse></ApiResponse>`})
+		d := &mqlNamecheapDomain{MqlRuntime: &plugin.Runtime{Connection: testConn(t, srv)}}
+		d.Name.Data = "example.com"
+		on, err := d.premiumDnsEnabled()
+		return d, on, err
+	}
+	status := func(s string) string {
+		return "<PremiumDnsSubscription><IsActive>" + s + "</IsActive></PremiumDnsSubscription>"
+	}
+
+	_, on, err := read(status("true"))
+	require.NoError(t, err)
+	assert.True(t, on)
+
+	d, on, err := read(status("false"))
+	require.NoError(t, err)
+	assert.False(t, on)
+	assert.False(t, d.PremiumDnsEnabled.IsNull(), "reported as off, not unknown")
+
+	d, _, err = read("")
+	require.NoError(t, err)
+	assert.True(t, d.PremiumDnsEnabled.IsNull(), "not reported is not off")
+
+	_, _, err = read(status("maybe"))
+	assert.ErrorIs(t, err, llx.ErrMalformedData)
 }

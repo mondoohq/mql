@@ -1,10 +1,11 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
 
 import (
 	"slices"
+	"sync"
 
 	vpc "github.com/scaleway/scaleway-sdk-go/api/vpc/v2"
 	vpcgw "github.com/scaleway/scaleway-sdk-go/api/vpcgw/v2"
@@ -21,6 +22,16 @@ const permVPCGatewayReadOnly = "VPCGatewayReadOnly"
 
 type mqlScalewayVpcInternal struct {
 	cacheProjectID string
+	aclIPv4        vpcACLCache
+	aclIPv6        vpcACLCache
+}
+
+// vpcACLCache holds the Network ACL of one IP family, read once and shared by
+// the rules and the default policy fields.
+type vpcACLCache struct {
+	once sync.Once
+	acl  *vpc.GetACLResponse
+	err  error
 }
 
 func (r *mqlScaleway) vpcs() ([]any, error) {
@@ -77,6 +88,75 @@ func (r *mqlScalewayVpc) privateNetworks() ([]any, error) {
 		return nil, pns.Error
 	}
 	return filterList(pns.Data, func(pn *mqlScalewayVpcPrivateNetwork) bool { return pn.cacheVpcID == r.Id.Data }), nil
+}
+
+// fetchACL reads the VPC's Network ACL of one IP family. The API keeps a
+// separate rule list and default policy for IPv4 and for IPv6.
+func (r *mqlScalewayVpc) fetchACL(ipv6 bool) (*vpc.GetACLResponse, error) {
+	c := &r.aclIPv4
+	if ipv6 {
+		c = &r.aclIPv6
+	}
+	c.once.Do(func() {
+		resp, err := vpc.NewAPI(conn(r.MqlRuntime).Client()).GetACL(&vpc.GetACLRequest{
+			Region: scw.Region(r.Region.Data),
+			VpcID:  r.Id.Data,
+			IsIPv6: ipv6,
+		})
+		if err != nil {
+			c.err = classifyError(err, permVPCReadOnly)
+			return
+		}
+		c.acl = resp
+	})
+	return c.acl, c.err
+}
+
+func (r *mqlScalewayVpc) aclRules(ipv6 bool) ([]any, error) {
+	acl, err := r.fetchACL(ipv6)
+	if err != nil {
+		return nil, err
+	}
+	return vpcACLDicts(acl.Rules), nil
+}
+
+func (r *mqlScalewayVpc) aclDefaultPolicy(ipv6 bool) (string, error) {
+	acl, err := r.fetchACL(ipv6)
+	if err != nil {
+		return "", err
+	}
+	return enumString(acl.DefaultPolicy), nil
+}
+
+func (r *mqlScalewayVpc) aclIpv4Rules() ([]any, error) { return r.aclRules(false) }
+
+func (r *mqlScalewayVpc) aclIpv4DefaultPolicy() (string, error) { return r.aclDefaultPolicy(false) }
+
+func (r *mqlScalewayVpc) aclIpv6Rules() ([]any, error) { return r.aclRules(true) }
+
+func (r *mqlScalewayVpc) aclIpv6DefaultPolicy() (string, error) { return r.aclDefaultPolicy(true) }
+
+// vpcACLDicts renders Network ACL rules in the order the API returns them,
+// which is the order they are evaluated in.
+func vpcACLDicts(rules []*vpc.ACLRule) []any {
+	out := make([]any, 0, len(rules))
+	for _, a := range rules {
+		if a == nil {
+			continue
+		}
+		out = append(out, map[string]any{
+			"protocol":            string(a.Protocol),
+			"source":              ipNetString(a.Source),
+			"sourcePortLow":       int64(a.SrcPortLow),
+			"sourcePortHigh":      int64(a.SrcPortHigh),
+			"destination":         ipNetString(a.Destination),
+			"destinationPortLow":  int64(a.DstPortLow),
+			"destinationPortHigh": int64(a.DstPortHigh),
+			"action":              enumString(a.Action),
+			"description":         strPtr(a.Description),
+		})
+	}
+	return out
 }
 
 // ---- Private Networks ----

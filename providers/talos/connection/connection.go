@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package connection
@@ -19,6 +19,7 @@ import (
 	"github.com/cosi-project/runtime/pkg/state"
 	"github.com/siderolabs/talos/pkg/machinery/client"
 	clientconfig "github.com/siderolabs/talos/pkg/machinery/client/config"
+	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.yaml.in/yaml/v4"
@@ -329,20 +330,22 @@ func IsNotFound(err error) bool {
 	return err != nil && (state.IsNotFoundError(err) || status.Code(err) == codes.NotFound)
 }
 
-// wrap turns the Talos API's refusals (gRPC PermissionDenied) into
-// ErrNeedsAdmin. Only the status code decides, so a transport error is never
-// taken for a refusal.
+// wrap classifies a failed Talos API call by its gRPC status code (ADR 046).
+// A refusal (PermissionDenied) is ErrNeedsAdmin and Forbidden, naming the
+// os:admin role. Only the code decides, so a transport error is never taken
+// for a refusal. A not-found answer is returned as is: the caller knows
+// whether it means that there is none.
 func wrap(err error) error {
 	if err == nil {
 		return nil
 	}
 	if status.Code(err) == codes.PermissionDenied {
-		return fmt.Errorf("%w: %w", ErrNeedsAdmin, err)
+		return llx.Forbidden(fmt.Errorf("%w: %w", ErrNeedsAdmin, err), llx.WithPermissions("os:admin"))
 	}
 	if IsNotFound(err) {
 		return err
 	}
-	return fmt.Errorf("talos: %w", err)
+	return plugin.ClassifyGRPC(fmt.Errorf("talos: %w", err))
 }
 
 // NodeID returns the node's identity, which Talos generates once and keeps

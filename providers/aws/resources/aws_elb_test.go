@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/service/elasticloadbalancing"
 	elbv1types "github.com/aws/aws-sdk-go-v2/service/elasticloadbalancing/types"
 	"github.com/aws/aws-sdk-go-v2/service/elasticloadbalancingv2"
 	elbtypes "github.com/aws/aws-sdk-go-v2/service/elasticloadbalancingv2/types"
@@ -422,5 +423,57 @@ func TestEnforcesTlsAcceptsListenersThatOnlyRedirectToHTTPS(t *testing.T) {
 	t.Run("rules refused, structured errors on", func(t *testing.T) {
 		enableStructuredErrors(t)
 		requireForbidden(t, read(t, toHTTPS, http, nil, denied).Error, "elasticloadbalancing:DescribeRules")
+	})
+}
+
+func TestLoadbalancerDesyncMitigationMode(t *testing.T) {
+	const (
+		classic = "arn:aws:elasticloadbalancing:us-east-1:123456789012:loadbalancer/classic/web"
+		v2      = "arn:aws:elasticloadbalancing:us-east-1:123456789012:loadbalancer/app/web/50dc6c495c0c9188"
+	)
+	read := func(t *testing.T, arn string, answer any) *plugin.TValue[string] {
+		rt := testRuntime()
+		rt.Connection = stubAwsConn(t, func(params any) (any, error) {
+			if err, ok := answer.(error); ok {
+				return nil, err
+			}
+			return answer, nil
+		})
+		return (&mqlAwsElbLoadbalancer{MqlRuntime: rt, Arn: setString(arn), Name: setString("web")}).GetDesyncMitigationMode()
+	}
+	v1Output := func(attrs ...elbv1types.AdditionalAttribute) any {
+		return &elasticloadbalancing.DescribeLoadBalancerAttributesOutput{LoadBalancerAttributes: &elbv1types.LoadBalancerAttributes{AdditionalAttributes: attrs}}
+	}
+	v2Output := func(attrs ...elbtypes.LoadBalancerAttribute) any {
+		return &elasticloadbalancingv2.DescribeLoadBalancerAttributesOutput{Attributes: attrs}
+	}
+
+	for _, tc := range []struct {
+		name   string
+		arn    string
+		answer any
+		want   string
+	}{
+		// Measured: a Classic and an Application Load Balancer, eu-west-3, 2026-12-29. A Network Load Balancer has no such attribute.
+		// Synthetic: a classic answer without the attribute; no target showed this.
+		{"classic", classic, v1Output(elbv1types.AdditionalAttribute{Key: aws.String("elb.http.desyncmitigationmode"), Value: aws.String("monitor")}), "monitor"},
+		{"application", v2, v2Output(elbtypes.LoadBalancerAttribute{Key: aws.String("routing.http.desync_mitigation_mode"), Value: aws.String("strictest")}), "strictest"},
+		{"classic without the attribute", classic, v1Output(), ""},
+		{"network", v2, v2Output(elbtypes.LoadBalancerAttribute{Key: aws.String("load_balancing.cross_zone.enabled"), Value: aws.String("true")}), ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := read(t, tc.arn, tc.answer)
+			require.NoError(t, got.Error)
+			assert.Equal(t, tc.want, got.Data)
+			assert.Equal(t, tc.want == "", got.IsNull())
+		})
+	}
+
+	// Synthetic: the refusal of a role without the permission.
+	t.Run("refused", func(t *testing.T) {
+		enableStructuredErrors(t)
+		denied := awsAPIErr(403, "AccessDenied", "User is not authorized to perform: elasticloadbalancing:DescribeLoadBalancerAttributes")
+		requireForbidden(t, read(t, classic, denied).Error, "elasticloadbalancing:DescribeLoadBalancerAttributes")
+		requireForbidden(t, read(t, v2, denied).Error, "elasticloadbalancing:DescribeLoadBalancerAttributes")
 	})
 }

@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -411,7 +411,10 @@ func (o *mqlOciNetworkFirewallPolicy) decryptionRules() ([]any, error) {
 		if err != nil {
 			return nil, err
 		}
-		res = append(res, mqlRule)
+		// As for security rules, the listing leaves out what the rule matches.
+		decryptionRule := mqlRule.(*mqlOciNetworkFirewallPolicyDecryptionRule)
+		decryptionRule.cachePolicy = o
+		res = append(res, decryptionRule)
 	}
 	return res, nil
 }

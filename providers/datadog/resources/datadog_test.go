@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -148,6 +148,26 @@ func TestIsForbidden(t *testing.T) {
 	}
 	if !isForbidden(&http.Response{StatusCode: http.StatusForbidden}) {
 		t.Fatal("expected true for a 403 response")
+	}
+}
+
+func TestIsRefused(t *testing.T) {
+	// Synthetic: status codes; no target showed a refusal here.
+	cases := map[int]bool{
+		http.StatusOK:                  false,
+		http.StatusNotFound:            false,
+		http.StatusTooManyRequests:     false,
+		http.StatusInternalServerError: false,
+		http.StatusUnauthorized:        true,
+		http.StatusForbidden:           true,
+	}
+	for code, want := range cases {
+		if got := isRefused(&http.Response{StatusCode: code}); got != want {
+			t.Errorf("isRefused(%d) = %v, want %v", code, got, want)
+		}
+	}
+	if isRefused(nil) {
+		t.Error("expected false for a nil response")
 	}
 }
 

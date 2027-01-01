@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package config
@@ -14,7 +14,7 @@ var Config = plugin.Provider{
 	// The account is the only asset this provider hands out (ADR 031).
 	Root:    "inwx",
 	ID:      "go.mondoo.com/mql/providers/inwx",
-	Version: "14.0.2",
+	Version: "14.1.0",
 	// Every root carries `asset`, which core owns (ADR 042).
 	Requires: []plugin.ProviderDep{
 		{ID: "go.mondoo.com/mql/providers/core", Name: "core", MinVersion: "13.0.0"},

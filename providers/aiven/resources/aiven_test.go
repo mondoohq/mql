@@ -1,9 +1,10 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
 
 import (
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"sync"
@@ -31,6 +32,8 @@ type fakeAPI struct {
 type route struct {
 	status int
 	body   string
+	// answer, when set, picks the response from the request body.
+	answer func(body string) string
 }
 
 func newFakeAPI(t *testing.T, routes map[string]route) (*fakeAPI, *plugin.Runtime) {
@@ -47,13 +50,18 @@ func newFakeAPI(t *testing.T, routes map[string]route) (*fakeAPI, *plugin.Runtim
 			_, _ = w.Write([]byte(`{"message":"not found","errors":[]}`))
 			return
 		}
+		body := rt.body
+		if rt.answer != nil {
+			req, _ := io.ReadAll(r.Body)
+			body = rt.answer(string(req))
+		}
 		status := rt.status
 		if status == 0 {
 			status = http.StatusOK
 		}
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(status)
-		_, _ = w.Write([]byte(rt.body))
+		_, _ = w.Write([]byte(body))
 	}))
 	t.Cleanup(srv.Close)
 

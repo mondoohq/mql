@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -6,6 +6,7 @@ package resources
 import (
 	"fmt"
 	"net"
+	"strings"
 
 	"github.com/linode/linodego"
 	"go.mondoo.com/mql/llx"
@@ -13,10 +14,12 @@ import (
 )
 
 // mqlLinodeFirewallInternal keeps the rules and only the ids of the
-// attached instances and NodeBalancers, not the whole entity list.
+// attached instances, interfaces and NodeBalancers, not the whole entity
+// list.
 type mqlLinodeFirewallInternal struct {
 	cacheRules           linodego.FirewallRuleSet
 	cacheInstanceIDs     []int
+	cacheInterfaceIDs    []int
 	cacheNodeBalancerIDs []int
 }
 
@@ -46,6 +49,7 @@ func (r *mqlLinode) firewalls() ([]any, error) {
 		m := res.(*mqlLinodeFirewall)
 		m.cacheRules = fw.Rules
 		m.cacheInstanceIDs = firewallInstanceIDs(fw.Entities)
+		m.cacheInterfaceIDs = firewallInterfaceIDs(fw.Entities)
 		m.cacheNodeBalancerIDs = firewallNodeBalancerIDs(fw.Entities)
 		out = append(out, m)
 	}
@@ -134,6 +138,37 @@ func firewallInstanceIDs(entities []linodego.FirewallDeviceEntity) []int {
 		}
 	}
 	return out
+}
+
+// firewallInterfaceIDs returns the ids of the Linode interfaces a firewall is
+// attached to.
+func firewallInterfaceIDs(entities []linodego.FirewallDeviceEntity) []int {
+	var out []int
+	for _, e := range entities {
+		if e.Type == linodego.FirewallDeviceLinodeInterface {
+			out = append(out, e.ID)
+		}
+	}
+	return out
+}
+
+// admitsAnyInbound reports whether a firewall lets inbound traffic from
+// every address through: its default inbound policy accepts, or one of its
+// inbound rules accepts every address of a family. Ports, protocols and the
+// order of the rules are not evaluated.
+func admitsAnyInbound(rules linodego.FirewallRuleSet) bool {
+	if strings.EqualFold(rules.InboundPolicy, "ACCEPT") {
+		return true
+	}
+	for _, rule := range rules.Inbound {
+		if !strings.EqualFold(rule.Action, "ACCEPT") {
+			continue
+		}
+		if anyAddress(derefStrings(rule.Addresses.IPv4)) || anyAddress(derefStrings(rule.Addresses.IPv6)) {
+			return true
+		}
+	}
+	return false
 }
 
 // firewallNodeBalancerIDs returns the ids of the NodeBalancers a firewall is

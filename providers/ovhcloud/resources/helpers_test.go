@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -39,7 +39,9 @@ func ok(body string) apiRoute { return apiRoute{status: 200, body: body} }
 func status(code int, body string) apiRoute { return apiRoute{status: code, body: body} }
 
 // fakeAPI serves canned answers keyed by path. A v2 page after the first is
-// keyed by path + "#" + cursor.
+// keyed by path + "#" + cursor, a v1 page after a marker by path + "?marker=" +
+// marker. A marker page of a known path that has no route is empty, which is
+// how a v1 list ends.
 type fakeAPI struct {
 	mu     sync.Mutex
 	routes map[string]apiRoute
@@ -58,10 +60,18 @@ func newFakeAPI(t *testing.T, routes map[string]apiRoute) (*fakeAPI, *httptest.S
 		if c := r.Header.Get("X-Pagination-Cursor"); c != "" {
 			key += "#" + c
 		}
+		marker := r.URL.Query().Get("marker")
 		f.mu.Lock()
+		_, known := f.routes[key]
+		if marker != "" {
+			key += "?marker=" + marker
+		}
 		f.hits[key]++
 		route, found := f.routes[key]
 		f.mu.Unlock()
+		if !found && known && marker != "" {
+			route, found = ok(`[]`), true
+		}
 		if !found {
 			w.WriteHeader(http.StatusNotFound)
 			_, _ = w.Write([]byte(`{"class":"Client::NotFound","message":"The requested object (` + key + `) does not exist"}`))

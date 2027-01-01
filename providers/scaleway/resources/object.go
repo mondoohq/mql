@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -36,6 +36,12 @@ type mqlScalewayObjectBucketInternal struct {
 	aclOnce        sync.Once
 	aclOut         *s3.GetBucketAclOutput
 	aclErr         error
+	lockOnce       sync.Once
+	lockConfig     *s3types.ObjectLockConfiguration
+	lockErr        error
+	encryptionOnce sync.Once
+	encryptionAlgo string
+	encryptionErr  error
 }
 
 func (r *mqlScaleway) objectBuckets() ([]any, error) {
@@ -143,16 +149,122 @@ func (r *mqlScalewayObjectBucket) versioningEnabled() (bool, error) {
 	return out.Status == s3types.BucketVersioningStatusEnabled, nil
 }
 
-func (r *mqlScalewayObjectBucket) objectLockEnabled() (bool, error) {
-	out, err := r.s3().GetObjectLockConfiguration(context.Background(), &s3.GetObjectLockConfigurationInput{Bucket: &r.Name.Data})
-	if err != nil {
-		if isS3Code(err, "ObjectLockConfigurationNotFoundError") {
-			return false, nil
+// fetchObjectLock returns the bucket's object lock configuration, or nil when
+// the bucket has none. One call feeds every objectLock* field.
+func (r *mqlScalewayObjectBucket) fetchObjectLock() (*s3types.ObjectLockConfiguration, error) {
+	r.lockOnce.Do(func() {
+		out, err := r.s3().GetObjectLockConfiguration(context.Background(), &s3.GetObjectLockConfigurationInput{Bucket: &r.Name.Data})
+		if err != nil {
+			if !isS3Code(err, "ObjectLockConfigurationNotFoundError") {
+				r.lockErr = classifyError(err, permObjectReadOnly)
+			}
+			return
 		}
-		return false, classifyError(err, permObjectReadOnly)
+		r.lockConfig = out.ObjectLockConfiguration
+	})
+	return r.lockConfig, r.lockErr
+}
+
+func (r *mqlScalewayObjectBucket) objectLockEnabled() (bool, error) {
+	cfg, err := r.fetchObjectLock()
+	if err != nil {
+		return false, err
 	}
-	return out.ObjectLockConfiguration != nil &&
-		out.ObjectLockConfiguration.ObjectLockEnabled == s3types.ObjectLockEnabledEnabled, nil
+	return cfg != nil && cfg.ObjectLockEnabled == s3types.ObjectLockEnabledEnabled, nil
+}
+
+// defaultRetention returns the default retention rule of an object lock
+// configuration, or nil when object lock is not enabled or has no such rule.
+func defaultRetention(cfg *s3types.ObjectLockConfiguration) *s3types.DefaultRetention {
+	if cfg == nil || cfg.ObjectLockEnabled != s3types.ObjectLockEnabledEnabled || cfg.Rule == nil {
+		return nil
+	}
+	return cfg.Rule.DefaultRetention
+}
+
+func (r *mqlScalewayObjectBucket) objectLockDefaultMode() (string, error) {
+	cfg, err := r.fetchObjectLock()
+	if err != nil {
+		return "", err
+	}
+	if ret := defaultRetention(cfg); ret != nil && ret.Mode != "" {
+		return string(ret.Mode), nil
+	}
+	r.ObjectLockDefaultMode.State = plugin.StateIsSet | plugin.StateIsNull
+	return "", nil
+}
+
+func (r *mqlScalewayObjectBucket) objectLockDefaultRetentionDays() (int64, error) {
+	cfg, err := r.fetchObjectLock()
+	if err != nil {
+		return 0, err
+	}
+	if ret := defaultRetention(cfg); ret != nil && ret.Days != nil {
+		return int64(*ret.Days), nil
+	}
+	r.ObjectLockDefaultRetentionDays.State = plugin.StateIsSet | plugin.StateIsNull
+	return 0, nil
+}
+
+func (r *mqlScalewayObjectBucket) objectLockDefaultRetentionYears() (int64, error) {
+	cfg, err := r.fetchObjectLock()
+	if err != nil {
+		return 0, err
+	}
+	if ret := defaultRetention(cfg); ret != nil && ret.Years != nil {
+		return int64(*ret.Years), nil
+	}
+	r.ObjectLockDefaultRetentionYears.State = plugin.StateIsSet | plugin.StateIsNull
+	return 0, nil
+}
+
+// fetchDefaultEncryption returns the algorithm of the bucket's default
+// encryption, or "" when the bucket has no default encryption rule.
+func (r *mqlScalewayObjectBucket) fetchDefaultEncryption() (string, error) {
+	r.encryptionOnce.Do(func() {
+		out, err := r.s3().GetBucketEncryption(context.Background(), &s3.GetBucketEncryptionInput{Bucket: &r.Name.Data})
+		if err != nil {
+			if !isS3Code(err, "ServerSideEncryptionConfigurationNotFoundError") {
+				r.encryptionErr = classifyError(err, permObjectReadOnly)
+			}
+			return
+		}
+		r.encryptionAlgo = defaultEncryptionAlgorithm(out.ServerSideEncryptionConfiguration)
+	})
+	return r.encryptionAlgo, r.encryptionErr
+}
+
+// defaultEncryptionAlgorithm returns the algorithm of the first default
+// encryption rule that names one, or "" when no rule does.
+func defaultEncryptionAlgorithm(cfg *s3types.ServerSideEncryptionConfiguration) string {
+	if cfg == nil {
+		return ""
+	}
+	for _, rule := range cfg.Rules {
+		if d := rule.ApplyServerSideEncryptionByDefault; d != nil && d.SSEAlgorithm != "" {
+			return string(d.SSEAlgorithm)
+		}
+	}
+	return ""
+}
+
+func (r *mqlScalewayObjectBucket) defaultEncryptionEnabled() (bool, error) {
+	algo, err := r.fetchDefaultEncryption()
+	if err != nil {
+		return false, err
+	}
+	return algo != "", nil
+}
+
+func (r *mqlScalewayObjectBucket) defaultEncryptionAlgorithm() (string, error) {
+	algo, err := r.fetchDefaultEncryption()
+	if err != nil {
+		return "", err
+	}
+	if algo == "" {
+		r.DefaultEncryptionAlgorithm.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return algo, nil
 }
 
 func (r *mqlScalewayObjectBucket) fetchACL() (*s3.GetBucketAclOutput, error) {
