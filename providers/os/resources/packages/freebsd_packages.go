@@ -32,7 +32,19 @@ const (
 	// freebsdPkgUpdatesQuery compares every installed package against the
 	// remote catalogue and prints only the ones that differ from it.
 	freebsdPkgUpdatesQuery = "pkg version -vRL="
+
+	// freebsdUserlandVersionCommand prints the version of the installed
+	// userland. freebsd-update often patches it without the kernel.
+	freebsdUserlandVersionCommand = "freebsd-version -u"
+
+	// freebsdKernelVersionCommand prints 1 in a jail and 0 elsewhere, and then
+	// the version of the running kernel. In a jail that is the host's kernel.
+	freebsdKernelVersionCommand = "/sbin/sysctl -n security.jail.jailed && uname -r"
 )
+
+// freebsdReleaseRegex matches the version of a release, "14.4-RELEASE" or
+// "14.4-RELEASE-p14". A -STABLE, -CURRENT or -BETA build has no patch level.
+var freebsdReleaseRegex = regexp.MustCompile(`^(\d+\.\d+)-RELEASE(?:-p(\d+))?$`)
 
 // freebsdPkgUpdateRegex matches a `pkg version -v` line for a package the
 // remote catalogue has a newer version of:
@@ -211,6 +223,103 @@ func (f *FreeBSDPkgManager) List() ([]Package, error) {
 	f.archesLock.Unlock()
 
 	return pkgs, nil
+}
+
+// FreeBSDBasePkgManager reports the base system of a FreeBSD host. It is its own
+// manager because pkg cannot say whether the base system is outdated.
+type FreeBSDBasePkgManager struct {
+	conn     shared.Connection
+	platform *inventory.Platform
+}
+
+func (f *FreeBSDBasePkgManager) Name() string {
+	return "FreeBSD Base System"
+}
+
+func (f *FreeBSDBasePkgManager) Format() string {
+	return FreebsdPkgFormat
+}
+
+// UpdatesUnknown: `pkg version` does not know the base system, and the host
+// learns of a newer patch level only by fetching it with freebsd-update.
+func (f *FreeBSDBasePkgManager) UpdatesUnknown() bool { return true }
+
+func (f *FreeBSDBasePkgManager) Available() (map[string]PackageUpdate, error) {
+	return map[string]PackageUpdate{}, nil
+}
+
+func (f *FreeBSDBasePkgManager) Files(name string, version string, arch string) ([]FileRecord, error) {
+	return nil, nil
+}
+
+// List reports the FreeBSD base system, which pkg does not manage
+// (before pkgbase), as the packages "FreeBSD" (userland) and "FreeBSD-kernel".
+// These are the names and the version format VuXML files base system advisories
+// under, so they stay the same on a pkgbase host, whose own packages
+// (FreeBSD-runtime 15.1p3) are named and versioned differently.
+//
+// The kernel is the running one, not the installed one (freebsd-version -k): a
+// patched kernel protects the host only after a reboot.
+func (f *FreeBSDBasePkgManager) List() ([]Package, error) {
+	var pkgs []Package
+	add := func(name, description, release string, err error) {
+		version := ""
+		if err == nil {
+			version, err = freebsdBaseVersion(release)
+		}
+		if err != nil {
+			log.Debug().Err(err).Str("package", name).Msg("mql[packages]> no FreeBSD base system version")
+			return
+		}
+		pkgs = append(pkgs, Package{
+			Name:        name,
+			Version:     version,
+			Description: description,
+			Arch:        f.platform.Arch,
+			Origin:      "base",
+			Format:      FreebsdPkgFormat,
+			PUrl:        purl.NewPackageURL(f.platform, purl.TypeGeneric, name, version).String(),
+		})
+	}
+
+	userland, err := f.commandOutput(freebsdUserlandVersionCommand)
+	add("FreeBSD", "FreeBSD base system userland", userland, err)
+
+	kernel, err := f.commandOutput(freebsdKernelVersionCommand)
+	jailed, release, _ := strings.Cut(kernel, "\n")
+	if err == nil && strings.TrimSpace(jailed) != "0" {
+		return pkgs, nil
+	}
+	add("FreeBSD-kernel", "FreeBSD base system kernel", release, err)
+	return pkgs, nil
+}
+
+func (f *FreeBSDBasePkgManager) commandOutput(command string) (string, error) {
+	cmd, err := f.conn.RunCommand(command)
+	if err != nil {
+		return "", err
+	}
+	if cmd.ExitStatus != 0 {
+		return "", fmt.Errorf("%s exited with %d", command, cmd.ExitStatus)
+	}
+	out, err := io.ReadAll(cmd.Stdout)
+	return string(out), err
+}
+
+// freebsdBaseVersion rewrites a release such as uname -r prints to the form VuXML uses
+// for the base system: "14.4-RELEASE-p14" is "14.4_14". Left as it is, pkg's
+// version order puts it below "14.4_14", and a patched host reads as
+// vulnerable.
+func freebsdBaseVersion(out string) (string, error) {
+	out = strings.TrimSpace(out)
+	m := freebsdReleaseRegex.FindStringSubmatch(out)
+	if m == nil {
+		return "", fmt.Errorf("not a FreeBSD release version: %q", out)
+	}
+	if m[2] == "" {
+		return m[1], nil
+	}
+	return m[1] + "_" + m[2], nil
 }
 
 // Available asks pkg which installed packages the configured repositories

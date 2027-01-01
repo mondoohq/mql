@@ -327,6 +327,10 @@ func ResolveSystemPkgManagers(conn shared.Connection) ([]OperatingSystemPkgManag
 		pms = append(pms, &CosPkgManager{conn: conn, platform: asset.Platform})
 	case asset.Platform.Name == "freebsd" || asset.Platform.Name == "dragonflybsd": // both use pkg cli
 		pms = append(pms, &FreeBSDPkgManager{conn: conn, platform: asset.Platform})
+		// DragonFly BSD uses pkg too, but its base system is not FreeBSD's.
+		if asset.Platform.Name == "freebsd" {
+			pms = append(pms, &FreeBSDBasePkgManager{conn: conn, platform: asset.Platform})
+		}
 	case asset.Platform.Name == "netbsd":
 		pms = append(pms, &NetBSDPkgManager{conn: conn, platform: asset.Platform})
 	case asset.Platform.Name == "openbsd":
