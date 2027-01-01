@@ -13,6 +13,7 @@ import (
 	"github.com/spf13/afero"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 )
 
 func TestChromeTimeToGoTime(t *testing.T) {
@@ -457,4 +458,81 @@ func TestLoadChromeExtensionSettingsUnpackedReadsManifestFromDisk(t *testing.T) 
 	// The directory is gone: nothing to read, the entry stays without identity.
 	assert.False(t, settings["gone"].Manifest.hasIdentity())
 	assert.False(t, settings["internal"].Manifest.hasIdentity())
+}
+
+const (
+	chromeWebStoreUpdateURL = "https://clients2.google.com/service/update2/crx"
+	edgeAddonsUpdateURL     = "https://edge.microsoft.com/extensionwebstorebase/v1/crx"
+)
+
+// The update URLs are those in the manifests of packages downloaded from the
+// two stores, the wanted PURLs are examples of the PURL type definitions.
+func TestNewChromiumExtensionPurl(t *testing.T) {
+	const id = "dncgedbnidfkppmdgfgidcepclnokpkb"
+	for name, tc := range map[string]struct {
+		id, version, updateURL, want string
+	}{
+		"Chrome Web Store":         {id, "6.0.2.3611", chromeWebStoreUpdateURL, "pkg:chrome-extension/dncgedbnidfkppmdgfgidcepclnokpkb@6.0.2.3611"},
+		"Chrome Web Store, http":   {id, "1", "http://clients2.google.com/service/update2/crx", "pkg:chrome-extension/dncgedbnidfkppmdgfgidcepclnokpkb@1"},
+		"Edge Add-ons":             {"odfafepnkmbhccpbejgmiehpchacaeak", "1.72.2", edgeAddonsUpdateURL, "pkg:edge-extension/odfafepnkmbhccpbejgmiehpchacaeak@1.72.2"},
+		"no version":               {"odfafepnkmbhccpbejgmiehpchacaeak", "", edgeAddonsUpdateURL, "pkg:edge-extension/odfafepnkmbhccpbejgmiehpchacaeak"},
+		"no update URL":            {id, "1", "", ""},
+		"self-hosted":              {id, "1", "https://extensions.example.com/service/update2/crx", ""},
+		"store only in the query":  {id, "1", "https://example.com/?u=" + chromeWebStoreUpdateURL, ""},
+		"another service of store": {id, "1", "https://clients2.google.com/other", ""},
+		"not an extension id":      {"not-an-id", "1", chromeWebStoreUpdateURL, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			assert.Equal(t, tc.want, newChromiumExtensionPurl(tc.id, tc.version, tc.updateURL))
+		})
+	}
+}
+
+// Extensions of one profile, read from its preferences and, when those are
+// unreadable, from the manifests on disk.
+func TestChromeExtensionsPurl(t *testing.T) {
+	const (
+		dir      = "/home/ada/.config/microsoft-edge/Default"
+		fromWeb  = "dncgedbnidfkppmdgfgidcepclnokpkb"
+		fromEdge = "odfafepnkmbhccpbejgmiehpchacaeak"
+		unpacked = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	)
+	manifest := func(updateURL string) string {
+		return `{"name":"x","version":"1.2","manifest_version":3,"update_url":"` + updateURL + `"}`
+	}
+	want := map[string]string{
+		fromWeb:  "pkg:chrome-extension/" + fromWeb + "@1.2",
+		fromEdge: "pkg:edge-extension/" + fromEdge + "@1.2",
+	}
+	scan := func(t *testing.T, prefs string) (map[string]string, map[string]string) {
+		mem := afero.NewMemMapFs()
+		writeMemFSFile(t, mem, dir+"/Preferences", []byte(prefs))
+		writeMemFSFile(t, mem, dir+"/Extensions/"+fromWeb+"/1.2_0/manifest.json", []byte(manifest(chromeWebStoreUpdateURL)))
+		writeMemFSFile(t, mem, dir+"/Extensions/"+fromEdge+"/1.2_0/manifest.json", []byte(manifest(edgeAddonsUpdateURL)))
+		c := &mqlChrome{MqlRuntime: memFSRuntimeOn(t, mem, &inventory.Platform{Name: "debian", Family: []string{"linux", "unix", "os"}})}
+		exts, _ := c.parseProfileExtensions(&afero.Afero{Fs: mem}, dir, "Default", "Microsoft Edge", 1000, map[string]bool{})
+		purls, updateURLs := map[string]string{}, map[string]string{}
+		for _, e := range exts {
+			ext := e.(*mqlChromeExtension)
+			purls[ext.Identifier.Data] = ext.Purl.Data
+			updateURLs[ext.Identifier.Data] = ext.UpdateUrl.Data
+		}
+		return purls, updateURLs
+	}
+
+	t.Run("preferences", func(t *testing.T) {
+		purls, _ := scan(t, `{"extensions":{"settings":{
+			"`+fromWeb+`":{"location":1,"manifest":`+manifest(chromeWebStoreUpdateURL)+`},
+			"`+fromEdge+`":{"location":1,"manifest":`+manifest(edgeAddonsUpdateURL)+`},
+			"`+unpacked+`":{"location":4,"path":"/src/x","manifest":`+manifest(chromeWebStoreUpdateURL)+`}}}}`)
+		require.Contains(t, purls, unpacked)
+		assert.Empty(t, purls[unpacked])
+		delete(purls, unpacked)
+		assert.Equal(t, want, purls)
+	})
+	t.Run("manifests on disk", func(t *testing.T) {
+		purls, updateURLs := scan(t, "not json")
+		assert.Equal(t, want, purls)
+		assert.Equal(t, edgeAddonsUpdateURL, updateURLs[fromEdge])
+	})
 }

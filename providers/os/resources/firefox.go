@@ -6,10 +6,12 @@ package resources
 import (
 	"encoding/json"
 	"errors"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
 
+	"github.com/package-url/packageurl-go"
 	"github.com/rs/zerolog/log"
 	"github.com/spf13/afero"
 	"go.mondoo.com/mql/llx"
@@ -153,6 +155,22 @@ type firefoxAddonEntry struct {
 	Loader                 *string             `json:"loader"`
 	ApplyBackgroundUpdates firefoxFlexInt      `json:"applyBackgroundUpdates"`
 	UserPermissions        *firefoxPermissions `json:"userPermissions"`
+}
+
+// purl returns the PURL of an extension that was downloaded from
+// addons.mozilla.org, or an empty string. The type is proposed, not yet
+// registered: https://github.com/package-url/purl-spec/pull/927
+func (a firefoxAddonEntry) purl() string {
+	u, err := url.Parse(a.SourceURI)
+	// Firefox records the install_url of a policy as written, so http occurs
+	// although the site redirects it to https.
+	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || !strings.EqualFold(u.Host, "addons.mozilla.org") {
+		return ""
+	}
+	if a.Type != "extension" || a.ID == "" {
+		return ""
+	}
+	return packageurl.NewPackageURL("firefox-extension", "", a.ID, a.Version, nil, "").String()
 }
 
 // firefoxLocale represents localized addon information
@@ -391,6 +409,7 @@ func (f *mqlFirefox) addons() ([]any, error) {
 						"location":     llx.StringData(addon.Location),
 						"permissions":  llx.ArrayData(perms, types.String),
 						"uid":          llx.IntData(uid),
+						"purl":         llx.StringData(addon.purl()),
 					})
 					if err != nil {
 						log.Debug().Err(err).Str("addon", addon.ID).Msg("could not create addon resource")

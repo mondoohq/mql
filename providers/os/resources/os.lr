@@ -26309,6 +26309,14 @@ private chrome.extension @defaults("name version identifier browser") {
   uid int
   // Content scripts declared by this extension
   contentScripts []chrome.extensionContentScript
+  // Package URL of the extension in the store it was installed from
+  //
+  // pkg:chrome-extension/<id>@<version> for the Chrome Web Store and
+  // pkg:edge-extension/<id>@<version> for the Microsoft Edge Add-ons store.
+  // The type names the store, not the browser: an extension that Edge
+  // installed from the Chrome Web Store is a chrome-extension. Empty for
+  // extensions from any other source, including unpacked ones.
+  purl string
 }
 
 // Chrome extension content script
@@ -26418,6 +26426,12 @@ private firefox.addon @defaults("name version active browser") {
   permissions []string
   // UID of the user who owns this addon
   uid int
+  // Package URL of the extension on addons.mozilla.org
+  //
+  // Form pkg:firefox-extension/<id>@<version>, with the id percent-encoded,
+  // for example pkg:firefox-extension/uBlock0%40raymondhill.net@1.78.2.
+  // Empty for themes and for extensions from any other source.
+  purl string
 }
 
 // Firefox enterprise policy configuration
