@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -6,6 +6,7 @@ package resources
 import (
 	"encoding/json"
 	"testing"
+	"time"
 
 	"github.com/slack-go/slack"
 	"github.com/stretchr/testify/assert"
@@ -78,4 +79,19 @@ func TestUserGroupArgsListingFields(t *testing.T) {
 	assert.Equal(t, "admins", args["handle"].Value)
 	assert.Equal(t, true, args["isExternal"].Value)
 	assert.Equal(t, int64(4), args["userCount"].Value)
+
+	created, ok := args["created"].Value.(*time.Time)
+	require.True(t, ok)
+	assert.True(t, created.Equal(time.Unix(1446598059, 0)))
+	updated, ok := args["updated"].Value.(*time.Time)
+	require.True(t, ok)
+	assert.True(t, updated.Equal(time.Unix(1446670362, 0)))
+	assert.Nil(t, args["deleted"].Value, "a group that was not deleted")
+}
+
+func TestUserGroupArgsDeleted(t *testing.T) {
+	// Synthetic: a disabled group; no live workspace was read.
+	deleted, ok := userGroupArgs(slack.UserGroup{DateDelete: 1446680000})["deleted"].Value.(*time.Time)
+	require.True(t, ok)
+	assert.True(t, deleted.Equal(time.Unix(1446680000, 0)))
 }

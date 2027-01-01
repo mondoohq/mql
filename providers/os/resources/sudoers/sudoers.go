@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package sudoers
@@ -71,39 +71,47 @@ type Alias struct {
 	Members    []string
 }
 
+// logicalLine is an entry of a sudoers file without its comment, joined from
+// the lines a trailing backslash continues. number is the first of them.
+type logicalLine struct {
+	text   string
+	number int
+}
+
+// logicalLines splits sudoers content into its entries, leaving out empty and
+// comment lines. As in sudo's lexer, a comment ends at the newline even if its
+// last character is a backslash, so it never continues on the next line.
+func logicalLines(content string) []logicalLine {
+	var res []logicalLine
+	var continued string
+	var number int
+
+	for i, line := range strings.Split(content, "\n") {
+		if continued == "" {
+			number = i + 1
+		}
+
+		text, hasComment := cutComment(continued + line)
+		if !hasComment && strings.HasSuffix(text, "\\") {
+			continued = strings.TrimSuffix(text, "\\") + " "
+			continue
+		}
+
+		continued = ""
+		if text != "" {
+			res = append(res, logicalLine{text: text, number: number})
+		}
+	}
+
+	return res
+}
+
 // ParseUserSpecs parses user specification entries from sudoers content
 func ParseUserSpecs(filePath string, content string) []UserSpec {
 	var entries []UserSpec
-	lines := strings.Split(content, "\n")
 
-	// Track line continuations
-	var continuedLine string
-	var continuedLineNum int
-
-	for lineNum, line := range lines {
-		actualLineNum := lineNum + 1
-
-		// Handle line continuations
-		if strings.HasSuffix(strings.TrimSpace(line), "\\") {
-			if continuedLine == "" {
-				continuedLineNum = actualLineNum
-			}
-			continuedLine += strings.TrimSuffix(strings.TrimSpace(line), "\\") + " "
-			continue
-		}
-
-		// If we were continuing a line, append this final part
-		if continuedLine != "" {
-			line = continuedLine + line
-			actualLineNum = continuedLineNum
-			continuedLine = ""
-		}
-
-		// Skip empty lines and comments, including one after an entry
-		line = StripComment(line)
-		if line == "" {
-			continue
-		}
+	for _, l := range logicalLines(content) {
+		line := l.text
 
 		// Skip include directives
 		if IncludeRegex.MatchString(line) || IncludedirRegex.MatchString(line) {
@@ -129,7 +137,7 @@ func ParseUserSpecs(filePath string, content string) []UserSpec {
 		for i, p := range specs {
 			entries = append(entries, UserSpec{
 				File:        filePath,
-				LineNumber:  actualLineNum,
+				LineNumber:  l.number,
 				Index:       i,
 				Users:       p.users,
 				Hosts:       p.hosts,
@@ -147,36 +155,9 @@ func ParseUserSpecs(filePath string, content string) []UserSpec {
 // ParseDefaults parses Defaults entries from sudoers content
 func ParseDefaults(filePath string, content string) []Default {
 	var defaults []Default
-	lines := strings.Split(content, "\n")
 
-	// Track line continuations
-	var continuedLine string
-	var continuedLineNum int
-
-	for lineNum, line := range lines {
-		actualLineNum := lineNum + 1
-
-		// Handle line continuations
-		if strings.HasSuffix(strings.TrimSpace(line), "\\") {
-			if continuedLine == "" {
-				continuedLineNum = actualLineNum
-			}
-			continuedLine += strings.TrimSuffix(strings.TrimSpace(line), "\\") + " "
-			continue
-		}
-
-		// If we were continuing a line, append this final part
-		if continuedLine != "" {
-			line = continuedLine + line
-			actualLineNum = continuedLineNum
-			continuedLine = ""
-		}
-
-		// Skip empty lines and comments, including one after an entry
-		line = StripComment(line)
-		if line == "" {
-			continue
-		}
+	for _, l := range logicalLines(content) {
+		line := l.text
 
 		// Only process Defaults lines
 		if !DefaultsRegex.MatchString(line) {
@@ -188,7 +169,7 @@ func ParseDefaults(filePath string, content string) []Default {
 		for i, setting := range settings {
 			defaults = append(defaults, Default{
 				File:       filePath,
-				LineNumber: actualLineNum,
+				LineNumber: l.number,
 				Index:      i,
 				Raw:        line,
 				Scope:      scope,
@@ -207,36 +188,9 @@ func ParseDefaults(filePath string, content string) []Default {
 // ParseAliases parses alias definitions from sudoers content
 func ParseAliases(filePath string, content string) []Alias {
 	var aliases []Alias
-	lines := strings.Split(content, "\n")
 
-	// Track line continuations
-	var continuedLine string
-	var continuedLineNum int
-
-	for lineNum, line := range lines {
-		actualLineNum := lineNum + 1
-
-		// Handle line continuations
-		if strings.HasSuffix(strings.TrimSpace(line), "\\") {
-			if continuedLine == "" {
-				continuedLineNum = actualLineNum
-			}
-			continuedLine += strings.TrimSuffix(strings.TrimSpace(line), "\\") + " "
-			continue
-		}
-
-		// If we were continuing a line, append this final part
-		if continuedLine != "" {
-			line = continuedLine + line
-			actualLineNum = continuedLineNum
-			continuedLine = ""
-		}
-
-		// Skip empty lines and comments, including one after an entry
-		line = StripComment(line)
-		if line == "" {
-			continue
-		}
+	for _, l := range logicalLines(content) {
+		line := l.text
 
 		// Check for alias definitions
 		matches := AliasRegex.FindStringSubmatch(line)
@@ -267,7 +221,7 @@ func ParseAliases(filePath string, content string) []Alias {
 
 			aliases = append(aliases, Alias{
 				File:       filePath,
-				LineNumber: actualLineNum,
+				LineNumber: l.number,
 				Index:      index,
 				Type:       typeStr,
 				Name:       aliasName,

@@ -1,4 +1,4 @@
-# Copyright Mondoo, Inc. 2024, 2026
+# Copyright Mondoo, Inc. 2024, 2027
 # SPDX-License-Identifier: BUSL-1.1
 
 gitlab.granularScope 14.1.15
@@ -98,6 +98,7 @@ gitlab.group.enterpriseAccessToken.expiresAt 13.5.6
 gitlab.group.enterpriseAccessToken.granularScopes 14.1.15
 gitlab.group.enterpriseAccessToken.id 13.5.6
 gitlab.group.enterpriseAccessToken.lastUsedAt 13.5.6
+gitlab.group.enterpriseAccessToken.lastUsedIps 14.8.3
 gitlab.group.enterpriseAccessToken.name 13.5.6
 gitlab.group.enterpriseAccessToken.revoked 13.5.6
 gitlab.group.enterpriseAccessToken.scopes 13.5.6
@@ -595,6 +596,7 @@ gitlab.project.deployment.status 14.1.15
 gitlab.project.deployment.updatedAt 14.1.15
 gitlab.project.deployment.user 14.1.15
 gitlab.project.description 9.0.0
+gitlab.project.duoRemoteFlowsEnabled 14.8.3
 gitlab.project.duoSastFalsePositiveDetectionEnabled 14.1.9
 gitlab.project.duoSastVulnerabilityResolutionEnabled 14.1.9
 gitlab.project.duoSecretDetectionFalsePositiveDetectionEnabled 14.1.9
@@ -706,6 +708,7 @@ gitlab.project.labels 11.1.129
 gitlab.project.lastActivityAt 11.1.129
 gitlab.project.lfsEnabled 11.1.107
 gitlab.project.markedForDeletionOn 14.1.15
+gitlab.project.maxPipelinesPerMergeTrain 14.8.3
 gitlab.project.mergeMethod 11.1.12
 gitlab.project.mergeRequest 11.1.129
 gitlab.project.mergeRequest.allowMaintainerToPush 13.3.9
@@ -954,6 +957,7 @@ gitlab.project.remoteMirror.url 13.5.6
 gitlab.project.remoteMirrors 13.5.6
 gitlab.project.removeSourceBranchAfterMerge 11.1.107
 gitlab.project.repositoryAccessLevel 13.3.9
+gitlab.project.repositoryObjectFormat 14.8.3
 gitlab.project.requirementsAccessLevel 14.1.15
 gitlab.project.requirementsEnabled 9.0.1
 gitlab.project.restrictUserDefinedVariables 14.2.3
@@ -991,6 +995,7 @@ gitlab.project.secureFile.subject 13.5.6
 gitlab.project.secureFiles 13.5.6
 gitlab.project.securityAndComplianceAccessLevel 13.3.9
 gitlab.project.securityAndComplianceEnabled 13.3.9
+gitlab.project.securityPolicyPipelineAccessEnabled 14.8.3
 gitlab.project.securitySetting 11.1.138
 gitlab.project.securitySetting.autoFixContainerScanning 11.1.138
 gitlab.project.securitySetting.autoFixDAST 11.1.138
@@ -1017,6 +1022,7 @@ gitlab.project.snippets 14.1.15
 gitlab.project.snippetsAccessLevel 13.3.9
 gitlab.project.starCount 11.1.129
 gitlab.project.topics 14.1.15
+gitlab.project.unwantedCharactersWarningEnabled 14.8.3
 gitlab.project.variable 11.1.129
 gitlab.project.variable.description 11.1.129
 gitlab.project.variable.environmentScope 11.1.129
@@ -1056,6 +1062,7 @@ gitlab.project.vulnerability.state 13.3.1
 gitlab.project.vulnerability.title 13.3.1
 gitlab.project.vulnerability.webURL 13.3.1
 gitlab.project.vulnerabilityCountsBySeverity 13.3.1
+gitlab.project.webBasedCommitSigningEnabled 14.8.3
 gitlab.project.webURL 9.0.1
 gitlab.project.webhook 11.1.13
 gitlab.project.webhook.alertStatus 13.0.8
@@ -1340,6 +1347,7 @@ gitlab.user.impersonationToken.expiresAt 14.1.15
 gitlab.user.impersonationToken.granularScopes 14.1.15
 gitlab.user.impersonationToken.id 14.1.15
 gitlab.user.impersonationToken.lastUsedAt 14.1.15
+gitlab.user.impersonationToken.lastUsedIps 14.8.3
 gitlab.user.impersonationToken.name 14.1.15
 gitlab.user.impersonationToken.revoked 14.1.15
 gitlab.user.impersonationToken.scopes 14.1.15
@@ -1363,6 +1371,7 @@ gitlab.user.personalAccessToken.expiresAt 13.3.9
 gitlab.user.personalAccessToken.granularScopes 14.1.15
 gitlab.user.personalAccessToken.id 13.3.9
 gitlab.user.personalAccessToken.lastUsedAt 13.3.9
+gitlab.user.personalAccessToken.lastUsedIps 14.8.3
 gitlab.user.personalAccessToken.name 13.3.9
 gitlab.user.personalAccessToken.revoked 13.3.9
 gitlab.user.personalAccessToken.scopes 13.3.9

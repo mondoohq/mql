@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -66,9 +66,9 @@ func userGroupArgs(userGroup slack.UserGroup) map[string]*llx.RawData {
 		"isMembershipLocked":  llx.BoolData(userGroup.IsMembershipLocked),
 		"isEditingRestricted": llx.BoolData(userGroup.IsEditingRestricted),
 		"isOrgLevel":          llx.BoolData(userGroup.IsOrgLevel),
-		"created":             llx.TimeData(userGroup.DateCreate.Time()),
-		"updated":             llx.TimeData(userGroup.DateUpdate.Time()),
-		"deleted":             llx.TimeData(userGroup.DateDelete.Time()),
+		"created":             unixTimeData(int64(userGroup.DateCreate)),
+		"updated":             unixTimeData(int64(userGroup.DateUpdate)),
+		"deleted":             unixTimeData(int64(userGroup.DateDelete)),
 		"userCount":           llx.IntData(int64(userGroup.UserCount)),
 	}
 }

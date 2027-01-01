@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package connection
@@ -18,6 +18,7 @@ import (
 
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
 
 // APIError captures a non-2xx response from the Docker Hub API.
@@ -72,7 +73,7 @@ func Classify(err error) error {
 		// does not serve.
 		return llx.NotApplicable(err)
 	case apiErr.StatusCode >= 500:
-		return llx.Unavailable(err)
+		return plugin.ClassifyHTTPStatus(err, apiErr.StatusCode, nil)
 	}
 	return err
 }

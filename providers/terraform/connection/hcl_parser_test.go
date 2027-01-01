@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package connection
@@ -31,7 +31,9 @@ func TestLoadHclBlocks(t *testing.T) {
 	require.NotNil(t, parser)
 	tfVars := tf.TfVars()
 	assert.Equal(t, 2, len(tfVars))
-	assert.Equal(t, 6, len(parser.Files()))
+	// Six files here, five under rawstate (the configurations its fixtures were
+	// applied from).
+	assert.Equal(t, 11, len(parser.Files()))
 }
 
 func TestLoadTfvars(t *testing.T) {

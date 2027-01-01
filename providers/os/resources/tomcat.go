@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -47,6 +47,10 @@ type mqlTomcatWebappInternal struct {
 }
 
 func initTomcat(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
+	if len(args) == 0 {
+		res, err := discoveredResource(runtime, "tomcat")
+		return nil, res, err
+	}
 	for _, key := range []string{"home", "base"} {
 		if x, ok := args[key]; ok {
 			if _, ok := x.Value.(string); !ok {
@@ -135,7 +139,7 @@ func initTomcatWebxml(runtime *plugin.Runtime, args map[string]*llx.RawData) (ma
 }
 
 func tomcatInstallation(runtime *plugin.Runtime) (*mqlTomcat, error) {
-	raw, err := CreateResource(runtime, "tomcat", map[string]*llx.RawData{})
+	raw, err := discoveredResource(runtime, "tomcat")
 	if err != nil {
 		return nil, err
 	}

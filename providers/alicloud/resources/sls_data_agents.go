@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -29,9 +29,7 @@ type mqlAlicloudLogDataAgentInternal struct {
 }
 
 // dataAgents lists the Log Service data agents of every enabled region.
-// ListDataAgents is an account-level call per region, not per project. A
-// first-page error skips the region; a later one fails the list, because a
-// truncated walk would report fewer agents than exist.
+// ListDataAgents is an account-level call per region, not per project.
 func (r *mqlAlicloudLog) dataAgents() ([]any, error) {
 	conn := r.MqlRuntime.Connection.(*connection.AlicloudConnection)
 	regions, err := conn.GetRegions()
@@ -40,6 +38,7 @@ func (r *mqlAlicloudLog) dataAgents() ([]any, error) {
 	}
 
 	res := []any{}
+	sweep := newRegionSweep("Log Service data agent", "log:ListDataAgents")
 	for _, region := range regions {
 		client, err := conn.SlsClient(region)
 		if err != nil {
@@ -59,12 +58,12 @@ func (r *mqlAlicloudLog) dataAgents() ([]any, error) {
 			return resp.Body, nil
 		})
 		if err != nil {
-			if pages == 0 {
-				logSkippedRegion(err, "Log Service data agent", region)
-				continue
+			if err := sweep.failed(region, pageError(pages == 0, err)); err != nil {
+				return nil, err
 			}
-			return nil, classifyAlicloudError(err, "log:ListDataAgents")
+			continue
 		}
+		sweep.answered(region)
 		for _, item := range items {
 			resource, err := CreateResource(r.MqlRuntime, "alicloud.log.dataAgent", slsDataAgentArgs(region, item))
 			if err != nil {
@@ -75,7 +74,7 @@ func (r *mqlAlicloudLog) dataAgents() ([]any, error) {
 			res = append(res, agent)
 		}
 	}
-	return res, nil
+	return sweep.result(res, &r.DataAgents)
 }
 
 // slsListDataAgents follows the nextToken cursor through fetch and returns

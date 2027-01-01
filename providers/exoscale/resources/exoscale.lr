@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 import core
@@ -13,10 +13,10 @@ option root = "exoscale"
 // Root of the Exoscale provider, scoped to the organization the API key
 // belongs to. Organization-wide resources (security groups, anti-affinity
 // groups, SSH keys, IAM roles, API keys, users and the organization policy,
-// DNS domains) are listed once. Zonal resources (compute instances,
+// DNS domains, audit events) are listed once. Zonal resources (compute instances,
 // instance pools, templates, snapshots, private networks, elastic IPs,
-// network load balancers, SKS Kubernetes clusters, block storage, DBaaS
-// services, KMS keys) are collected from every zone the connection is
+// network load balancers, SKS Kubernetes clusters, block storage, Object
+// Storage buckets, DBaaS services, KMS keys) are collected from every zone the connection is
 // scoped to, and each carries its `zone`.
 exoscale @root {
   // Zones the connection queries
@@ -51,6 +51,8 @@ exoscale @root {
   blockStorageVolumes() []exoscale.blockStorage.volume
   // Block storage snapshots in all zones
   blockStorageSnapshots() []exoscale.blockStorage.snapshot
+  // Simple Object Storage (SOS) buckets in all zones
+  sosBuckets() []exoscale.sos.bucket
   // Managed database (DBaaS) services in all zones
   dbaasServices() []exoscale.dbaas.service
   // CA certificate of the organization's DBaaS services
@@ -72,6 +74,12 @@ exoscale @root {
   iamOrganizationPolicy() exoscale.iam.policy
   // DNS domains
   dnsDomains() []exoscale.dns.domain
+  // Audit events of the organization from the last 7 days
+  //
+  // The changes made through the Exoscale API, newest first, at most 10,000
+  // events. When the 7 days hold more, the oldest are left out and the scan
+  // logs a warning.
+  events() []exoscale.event
 }
 
 // Exoscale organization account
@@ -157,6 +165,11 @@ private exoscale.compute.instance @defaults("name zone state") {
   ipForwarding() bool
   // Whether application-consistent snapshots are enabled
   applicationConsistentSnapshotEnabled() bool
+  // Whether the instance has cloud-init user data
+  //
+  // True when user data is set on the instance. The content is not exposed,
+  // because user data often carries credentials, join tokens, and passwords.
+  hasUserData() bool
   // VPC subnets the instance is attached to
   vpcSubnets() []exoscale.vpc.subnet
   // VPC routes that send packets to the instance
@@ -322,6 +335,12 @@ private exoscale.compute.instancePool @defaults("name zone state size") {
   sshKeys() []exoscale.sshKey
   // VPC subnets pool members are attached to
   vpcSubnets() []exoscale.vpc.subnet
+  // Whether pool members get cloud-init user data
+  //
+  // True when user data is set on the pool, which hands it to every member.
+  // The content is not exposed, because user data often carries credentials,
+  // join tokens, and passwords.
+  hasUserData() bool
 }
 
 // Exoscale compute instance snapshot
@@ -782,6 +801,37 @@ private exoscale.sks.cluster @defaults("name zone version state") {
   // space). An empty allowedNetworks blocks every client. Null when the API
   // reports no allow-list.
   internetReachable() bool
+  // Whether Exoscale still offers the Kubernetes version of the control plane
+  //
+  // True when the catalog of SKS versions Exoscale offers in the cluster's
+  // zone holds a version of the same Kubernetes minor release as version
+  // (1.31 for 1.31.4). The patch level is not compared, so a cluster that is
+  // behind on patches of an offered minor release still reads true. False
+  // when no offered version shares the minor release, which means the control
+  // plane runs a Kubernetes release Exoscale has retired. Null when the
+  // catalog is empty or the cluster's version is not a Kubernetes version
+  // number.
+  versionSupported() bool
+  // Newest Kubernetes version Exoscale offers for SKS clusters
+  //
+  // The highest version in the catalog of SKS versions offered in the
+  // cluster's zone, for example 1.33.2. Compare it with version to find
+  // clusters that can be upgraded. Null when the catalog is empty.
+  latestAvailableVersion() string
+  // Kubernetes API resources in use that Kubernetes has deprecated
+  //
+  // One entry per deprecated Kubernetes API the cluster's workloads or
+  // clients still call. Each entry holds `group` (the API group, empty for
+  // the core group), `version` (the API version, for example v1beta1),
+  // `resource`, `subresource` (empty when the resource itself is meant), and
+  // `removedRelease` (the Kubernetes release that removes the API, for
+  // example 1.32). Empty when the cluster uses no deprecated API.
+  deprecatedResources() []dict
+  // Whether the cluster still uses deprecated Kubernetes API resources
+  //
+  // True when deprecatedResources has at least one entry. Such a cluster
+  // breaks on an upgrade to the release named in an entry's `removedRelease`.
+  usesDeprecatedResources() bool
 }
 
 // Exoscale SKS node pool
@@ -918,6 +968,75 @@ private exoscale.blockStorage.snapshot @defaults("name zone state") {
   volume() exoscale.blockStorage.volume
 }
 
+// Exoscale Simple Object Storage (SOS) bucket
+//
+// An S3-compatible bucket with its zone, size, and creation time, and the
+// access configuration read from the bucket itself: ACL grants and whether
+// they open the bucket to everyone or to every authenticated user,
+// versioning, object lock with its default retention, and CORS rules.
+// Supports audits such as `exoscale.sosBuckets.none(aclPubliclyReadable)`
+// and `exoscale.sosBuckets.all(versioningEnabled)`.
+private exoscale.sos.bucket @defaults("name zone") {
+  // Bucket name
+  name string
+  // Zone the bucket is stored in
+  zone string
+  // Total size of the objects in the bucket, in bytes
+  sizeBytes int
+  // When the bucket was created
+  createdAt time
+  // ACL grants of the bucket
+  //
+  // Each grant has `permission` (values include FULL_CONTROL, WRITE, WRITE_ACP, READ, and READ_ACP)
+  // and a `grantee` with `type` (values include CanonicalUser and Group), and `id` and
+  // `displayName` for a user or `uri` for a group. Covers the bucket ACL only: an object
+  // can carry its own ACL.
+  aclGrants() []dict
+  // Whether the bucket ACL lets anyone list the bucket
+  //
+  // True when a grant gives READ or FULL_CONTROL to the AllUsers group, which
+  // is every request, signed or not.
+  aclPubliclyReadable() bool
+  // Whether the bucket ACL lets anyone write to the bucket
+  //
+  // True when a grant gives WRITE, WRITE_ACP, or FULL_CONTROL to the AllUsers
+  // group. WRITE_ACP counts because it lets anyone replace the ACL.
+  aclPubliclyWritable() bool
+  // Whether the bucket ACL grants access to every authenticated user
+  //
+  // True when a grant gives any permission to the AuthenticatedUsers group.
+  aclGrantsAuthenticatedUsers() bool
+  // Versioning status of the bucket
+  //
+  // Values include Enabled and Suspended. Null when versioning was never
+  // configured.
+  versioningStatus() string
+  // Whether versioning is enabled
+  //
+  // False when versioning was never enabled or is suspended.
+  versioningEnabled() bool
+  // Whether object lock is enabled
+  objectLockEnabled() bool
+  // Retention mode that object lock applies to new objects by default
+  //
+  // Values include GOVERNANCE and COMPLIANCE. Null when object lock is not
+  // enabled or has no default retention rule: objects are then locked only
+  // when the upload itself sets a retention.
+  objectLockDefaultMode() string
+  // Default object lock retention period, in days
+  //
+  // Null when object lock has no default retention rule, or when the rule
+  // states its period in years (see objectLockDefaultRetentionYears).
+  objectLockDefaultRetentionDays() int
+  // Default object lock retention period, in years
+  //
+  // Null when object lock has no default retention rule, or when the rule
+  // states its period in days (see objectLockDefaultRetentionDays).
+  objectLockDefaultRetentionYears() int
+  // CORS rules, each with allowedHeaders, allowedMethods, allowedOrigins, exposeHeaders, and maxAgeSeconds
+  corsRules() []dict
+}
+
 // Exoscale managed database (DBaaS) service
 //
 // A managed database or data service (PostgreSQL, MySQL, Valkey, Kafka,
@@ -1050,6 +1169,227 @@ private exoscale.dbaas.service @defaults("name type zone state") {
   // Null when the setting is unset, which leaves the MySQL server default in
   // place, or when the service is not MySQL.
   mysqlEventSchedulerEnabled() bool
+  // Database users of the service
+  //
+  // The accounts the service reports, with each account's `name` and `type`,
+  // and per engine `replicationAllowed` (PostgreSQL), `authenticationPlugin`
+  // (MySQL), `accessCertificateExpiresAt` (Kafka), and `accessControl`
+  // (Valkey). Passwords, access keys, and connection URIs are not exposed.
+  // Null for a service type this provider does not know.
+  users() []exoscale.dbaas.service.user
+  // Whether Kafka clients can authenticate with a TLS client certificate
+  //
+  // Null when the API does not report the setting or the service is not
+  // Kafka.
+  kafkaCertificateAuthenticationEnabled() bool
+  // Whether Kafka clients can authenticate with SASL
+  //
+  // Null when the API does not report the setting or the service is not
+  // Kafka.
+  kafkaSaslAuthenticationEnabled() bool
+  // Hour of day (UTC) at which the daily backup starts
+  //
+  // Null for service types without a configurable backup schedule (only
+  // PostgreSQL and MySQL have one) and when no schedule is reported.
+  backupScheduleHour() int
+  // Minute of the hour at which the daily backup starts
+  //
+  // Null for service types without a configurable backup schedule (only
+  // PostgreSQL and MySQL have one) and when no schedule is reported.
+  backupScheduleMinute() int
+  // Backups of the service
+  //
+  // The backups the service can be restored from, with each backup's `name`,
+  // `createdAt`, and `dataSizeBytes`. Empty when the service has no backup.
+  // Null for a service type this provider does not know.
+  backups() []exoscale.dbaas.service.backup
+  // Time of the most recent backup
+  //
+  // Null when the service has no backup.
+  lastBackupAt() time
+  // Notifications Exoscale published for the service
+  //
+  // One entry per notice, with its `level` (warning or notice), `type` (for
+  // example service_end_of_life or service_powered_off_removal), `message`,
+  // and `metadata`. Empty when the service has no notification.
+  notifications []dict
+  // Updates waiting to be installed in the maintenance window
+  //
+  // The pending maintenance updates, with each update's `description`,
+  // `deadlineAt`, `earliestStartAt`, and `startAt`. Empty when no update is
+  // pending. Null when the API reports no maintenance block.
+  pendingUpdates() []exoscale.dbaas.service.pendingUpdate
+  // State of each node of the service
+  //
+  // One entry per node, with its `name`, `state` (for example running,
+  // syncing_data, setting_up_vm, or leaving), and `role` (for example master,
+  // standby, or read-replica; null for service types without node roles).
+  // Null when the API reports no nodes.
+  nodeStates() []dict
+  // PostgreSQL server settings
+  //
+  // The server configuration values set on the service, keyed by their API
+  // names (for example `log_min_duration_statement`, `password_encryption`,
+  // or `log_error_verbosity`). Settings left at their default are absent, and
+  // so are numeric settings set to 0. Null when the API reports no PostgreSQL
+  // settings or the service is not PostgreSQL.
+  pgSettings() dict
+  // PgBouncer connection pooler settings
+  //
+  // The pooler configuration values set on the service, keyed by their API
+  // names (for example `server_reset_query_always` or `autodb_pool_mode`).
+  // Settings left at their default are absent, and so are numeric settings
+  // set to 0. Null when the API reports no PgBouncer settings or the service
+  // is not PostgreSQL.
+  pgbouncerSettings() dict
+  // Settings of the PostgreSQL pgaudit extension
+  //
+  // The audit logging values set on the service, keyed by their API names
+  // (for example `feature_enabled`, `log`, `log_catalog`, or `log_parameter`).
+  // Settings left at their default are absent. Null when the API reports no
+  // pgaudit settings or the service is not PostgreSQL.
+  pgauditSettings() dict
+  // MySQL server settings
+  //
+  // The server configuration values set on the service, keyed by their API
+  // names (for example `sql_mode`, `slow_query_log`, `long_query_time`, or
+  // `sql_require_primary_key`). Settings left at their default are absent,
+  // and so are numeric settings set to 0. Null when the API reports no MySQL
+  // settings or the service is not MySQL.
+  mysqlSettings() dict
+  // Valkey settings
+  //
+  // The configuration values set on the service, keyed by their API names
+  // (for example `ssl`, `maxmemory_policy`, `persistence`, or
+  // `acl_channels_default`). Settings left at their default are absent, and
+  // so are numeric settings set to 0. Null when the API reports no Valkey
+  // settings or the service is not Valkey.
+  valkeySettings() dict
+  // Whether Valkey requires TLS for client connections
+  //
+  // Null when the setting is unset, which leaves the service default in
+  // place, or when the service is not Valkey.
+  valkeySslEnabled() bool
+  // OpenSearch settings
+  //
+  // The configuration values set on the service, keyed by their API names
+  // (for example `enable_security_audit`, `action_destructive_requires_name`,
+  // or `auth_failure_listeners`). Settings left at their default are absent,
+  // and so are numeric settings set to 0. The user name and password of the
+  // email sender are left out. Null when the API reports no OpenSearch
+  // settings or the service is not OpenSearch.
+  opensearchSettings() dict
+  // Grafana settings
+  //
+  // The configuration values set on the service, keyed by their API names
+  // (for example `auth_basic_enabled`, `allow_embedding`, `viewers_can_edit`,
+  // or `cookie_samesite`). A configured sign-in provider (`auth_azuread`,
+  // `auth_generic_oauth`, `auth_github`, `auth_gitlab`, `auth_google`) or
+  // `smtp_server` is present as an entry, without its client ID, client
+  // secret, endpoint URLs, user name, or password. Settings left at their
+  // default are absent, and so are numeric settings set to 0. Null when the
+  // API reports no Grafana settings or the service is not Grafana.
+  grafanaSettings() dict
+  // Whether Grafana offers its built-in login form with user name and password
+  //
+  // Null when the setting is unset, which leaves the Grafana default in
+  // place, or when the service is not Grafana.
+  grafanaBasicAuthEnabled() bool
+  // Whether OpenSearch access control lists are enabled
+  //
+  // False when ACLs are disabled, which gives every authenticated user of the
+  // service unrestricted access to all indices. Null when the API does not
+  // report the setting or the service is not OpenSearch.
+  opensearchAclsEnabled() bool
+  // Whether OpenSearch enforces index rules on multi-index requests
+  //
+  // True when the index rules are also applied, in a limited fashion, to
+  // requests through the _mget, _msearch, and _bulk APIs. Null when the API
+  // does not report the setting or the service is not OpenSearch.
+  opensearchExtendedAclsEnabled() bool
+  // OpenSearch access control rules
+  //
+  // One entry per rule, with its `username`, `index` (an index name or
+  // pattern, where `*` matches every index), and `permission`. Values of
+  // `permission` include admin, read, write, readwrite, and deny. A user
+  // without rules has no entry. The rules apply only while
+  // opensearchAclsEnabled is true. Empty when no rule is configured. Null for
+  // services that are not OpenSearch.
+  opensearchAcls() []dict
+  // Kafka topic access control entries
+  //
+  // One entry per ACL, with its `id`, `username` (a user name or pattern),
+  // `topic` (a topic name or pattern, where `*` matches every topic), and
+  // `permission`. Values of `permission` include admin, read, write, and
+  // readwrite. Empty when no entry is configured. Null for services that are
+  // not Kafka.
+  kafkaTopicAcls() []dict
+  // Kafka Schema Registry access control entries
+  //
+  // One entry per ACL, with its `id`, `username` (a user name or pattern),
+  // `resource` (a Schema Registry resource name or pattern), and
+  // `permission`. Values of `permission` include schema_registry_read and
+  // schema_registry_write. Empty when no entry is configured. Null for
+  // services that are not Kafka.
+  kafkaSchemaRegistryAcls() []dict
+}
+
+// Exoscale DBaaS service pending maintenance update
+private exoscale.dbaas.service.pendingUpdate @defaults("description deadlineAt") {
+  // Description of the update
+  description string
+  // Deadline for installing the update
+  //
+  // Null when the update has no deadline.
+  deadlineAt time
+  // Earliest time the update is applied automatically
+  //
+  // Null when the API reports none.
+  earliestStartAt time
+  // Time the update is applied automatically
+  //
+  // Null when the update is not scheduled yet.
+  startAt time
+}
+
+// Exoscale DBaaS service user
+private exoscale.dbaas.service.user @defaults("name type") {
+  // User name
+  name string
+  // Account type, for example primary for the administrator account created with the service
+  //
+  // Null when the engine does not report a type.
+  type string
+  // Whether the PostgreSQL user can open replication connections
+  //
+  // Null when the API does not report the setting or the service is not
+  // PostgreSQL.
+  replicationAllowed bool
+  // MySQL authentication plugin of the user
+  //
+  // Either caching_sha2_password or mysql_native_password. Null when the
+  // service is not MySQL.
+  authenticationPlugin string
+  // Expiry of the Kafka user's access certificate
+  //
+  // Null when the user has no access certificate or the service is not Kafka.
+  accessCertificateExpiresAt time
+  // Valkey access control list of the user
+  //
+  // With `categories`, `commands`, `keys`, and `channels`, each a list of the
+  // rules granted to the user. Null when the user has no access control list
+  // or the service is not Valkey.
+  accessControl dict
+}
+
+// Exoscale DBaaS service backup
+private exoscale.dbaas.service.backup @defaults("name createdAt") {
+  // Internal name of the backup
+  name string
+  // Time the backup was taken
+  createdAt time
+  // Size of the data before compression, in bytes
+  dataSizeBytes int
 }
 
 // Exoscale KMS key
@@ -1095,8 +1435,9 @@ private exoscale.kms.key @defaults("name originZone status") {
 
 // Exoscale IAM role
 //
-// A role granting a policy to API keys and users, with its permissions and
-// whether it can be edited.
+// A role granting a policy to API keys and users, with its permissions,
+// whether it can be edited, the API keys and users bound to it, and the
+// rules that decide who may assume it.
 private exoscale.iam.role @defaults("name") {
   // Role ID
   id string
@@ -1114,18 +1455,44 @@ private exoscale.iam.role @defaults("name") {
   maxSessionTtl int
   // IAM policy of the role
   policy() exoscale.iam.policy
+  // Rules of the assume role policy
+  //
+  // The rules that decide who may assume the role, in evaluation order. Empty
+  // when the role has no assume role policy.
+  assumeRolePolicyRules() []exoscale.iam.policy.rule
+  // API keys bound to the role
+  apiKeys() []exoscale.iam.apiKey
+  // Users who hold the role
+  users() []exoscale.iam.user
 }
 
 // Exoscale IAM policy
 //
 // The access policy of an IAM role or of the organization: a default
 // strategy (allow or deny) and per-service policies with optional
-// expression-based rules.
+// expression-based rules. The allowsAllServices and allowsIam predicates
+// read this policy alone and are null when rule expressions decide the
+// outcome. A request must also pass the organization policy.
 private exoscale.iam.policy @defaults("defaultServiceStrategy") {
   // Strategy for services without a service policy: allow or deny
   defaultServiceStrategy string
   // Per-service policies
   services() []exoscale.iam.policy.service
+  // Whether the policy allows every service without restriction
+  //
+  // True when defaultServiceStrategy is allow and every service policy has
+  // type allow. False when a service policy has type deny, or when
+  // defaultServiceStrategy is deny and there is no service policy. Null in
+  // every other case, where the answer depends on rule expressions or on the
+  // full set of services: read services and their rules instead.
+  allowsAllServices() bool
+  // Whether the policy allows the iam service without restriction
+  //
+  // True when the iam service policy has type allow, or when there is none
+  // and defaultServiceStrategy is allow. False when it has type deny, or when
+  // there is none and defaultServiceStrategy is deny. Null when the iam
+  // service policy has type rules, where the expressions decide.
+  allowsIam() bool
 }
 
 // Exoscale IAM service policy
@@ -1144,6 +1511,8 @@ private exoscale.iam.policy.rule @defaults("action expression") {
   action string
   // CEL expression the rule matches on
   expression string
+  // Resources the rule applies to
+  resources []string
 }
 
 // Exoscale IAM API key
@@ -1178,6 +1547,67 @@ private exoscale.iam.user @defaults("email") {
   twoFactorAuthentication bool
   // IAM role of the user
   role() exoscale.iam.role
+}
+
+// Exoscale audit event
+//
+// One change made through the Exoscale API: the operation in `handler`, when
+// it happened, the request path, the HTTP status it answered, the source IP
+// address, and who made it. The actor is the `user`, `apiKey` and `role` the
+// request ran as, each null when the event names none. Finds, for example,
+// who changed security groups or API keys:
+// `exoscale.events.where(path == /security-group|api-key/) { createdAt handler user { email } sourceIp }`.
+// Request bodies, query string parameters and path parameters are not
+// exposed.
+private exoscale.event @defaults("createdAt handler statusCode") {
+  // Unique identifier of the request
+  requestId string
+  // Time the event happened
+  createdAt time
+  // Name of the API operation handler
+  handler string
+  // Message of the operation
+  message string
+  // HTTP status the operation answered
+  statusCode int
+  // Path of the request URI, without its query string
+  path string
+  // IP address the request came from
+  sourceIp string
+  // Zone the operation targeted
+  zone string
+  // Processing time of the operation in milliseconds
+  elapsedMilliseconds int
+  // Organization user who made the request
+  //
+  // Null when the event names no user, or when the user is no longer a
+  // member of the organization.
+  user() exoscale.iam.user
+  // Email address of the user as the event recorded it
+  //
+  // Identifies a user who has left the organization since, where `user` is
+  // null. Empty when the event names no user.
+  userEmail string
+  // API key that signed the request
+  //
+  // Null when the event names no API key, or when the key has been deleted
+  // since.
+  apiKey() exoscale.iam.apiKey
+  // Name of the API key as the event recorded it
+  //
+  // Identifies an API key deleted since, where `apiKey` is null. Empty when
+  // the event names no API key.
+  apiKeyName string
+  // IAM role the request ran as
+  //
+  // Null when the event names no role, or when the role has been deleted
+  // since.
+  role() exoscale.iam.role
+  // Name of the IAM role as the event recorded it
+  //
+  // Identifies a role deleted since, where `role` is null. Empty when the
+  // event names no role.
+  roleName string
 }
 
 // Exoscale DNS domain

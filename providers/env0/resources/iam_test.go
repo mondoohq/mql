@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -8,6 +8,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"go.mondoo.com/mql/llx"
 )
 
 // Synthetic: OrganizationApi.GetUsers.Response from
@@ -234,4 +236,25 @@ func TestUserTeamsAndRoleAssignments(t *testing.T) {
 	fs.mu.Lock()
 	defer fs.mu.Unlock()
 	assert.Equal(t, 1, fs.requested["GET /projects/p-child/users"], "each project's list is read once for all users")
+}
+
+// Synthetic: the key may read no project's user list (one refuses, one answers
+// 404). No target showed this.
+func TestUserRoleAssignmentsAllProjectsRefused(t *testing.T) {
+	routes := iamRoutes()
+	routes["GET /projects/p-child/users"] = "status:403"
+	runtime, fs := newTestRuntime(t, routes)
+	org := &mqlEnv0Organization{MqlRuntime: runtime}
+	org.Id.Data = testOrgID
+	users, err := org.users()
+	require.NoError(t, err)
+
+	for _, u := range users {
+		_, err := u.(*mqlEnv0User).roleAssignments()
+		assert.ErrorIs(t, err, llx.ErrForbidden, "unknown access is not no access")
+	}
+
+	fs.mu.Lock()
+	defer fs.mu.Unlock()
+	assert.Equal(t, 1, fs.requested["GET /projects/p-child/users"], "the refusal is remembered, not asked again per user")
 }

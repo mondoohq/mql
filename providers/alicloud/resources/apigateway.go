@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -35,6 +35,7 @@ func (r *mqlAlicloudApigateway) groups() ([]any, error) {
 	}
 
 	res := []any{}
+	sweep := newRegionSweep("API Gateway", "apigateway:DescribeApiGroups")
 	for _, region := range regions {
 		client, err := conn.ApiGatewayClient(region)
 		if err != nil {
@@ -48,15 +49,12 @@ func (r *mqlAlicloudApigateway) groups() ([]any, error) {
 				PageSize:   tea.Int32(apiGatewayGroupPageSize),
 			})
 			if err != nil {
-				// A first-page error is a region the credential cannot read, or
-				// one without API Gateway; keep the other regions. A later-page
-				// error is real, so surface it rather than truncating the list.
-				if page == 1 {
-					logSkippedRegion(err, "API Gateway", region)
-					break
+				if err := sweep.failed(region, err); err != nil {
+					return nil, err
 				}
-				return nil, classifyAlicloudError(err, "apigateway:DescribeApiGroups")
+				break
 			}
+			sweep.answered(region)
 			if resp == nil || resp.Body == nil || resp.Body.ApiGroupAttributes == nil {
 				break
 			}
@@ -77,7 +75,7 @@ func (r *mqlAlicloudApigateway) groups() ([]any, error) {
 			page++
 		}
 	}
-	return res, nil
+	return sweep.result(res, &r.Groups)
 }
 
 func newApiGatewayGroup(runtime *plugin.Runtime, region string, g *cloudapiclient.DescribeApiGroupsResponseBodyApiGroupAttributesApiGroupAttribute) (*mqlAlicloudApigatewayGroup, error) {

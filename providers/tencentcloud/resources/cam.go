@@ -1,11 +1,14 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
 
 import (
 	"encoding/json"
+	"fmt"
+	"net/url"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -53,6 +56,15 @@ type mqlTencentcloudCamInternal struct {
 	lastUsedLock    sync.Mutex
 	lastUsed        map[string]*time.Time
 	lastUsedPending []string
+
+	summaryLock sync.Mutex
+	summary     *cam.GetAccountSummaryResponseParams
+
+	// oidcProviders holds every OIDC identity provider looked up so far by
+	// name, with nil for a name no provider has, so a provider that several
+	// roles trust is read once.
+	oidcLock      sync.Mutex
+	oidcProviders map[string]*mqlTencentcloudCamOidcProvider
 }
 
 func (r *mqlTencentcloudCam) id() (string, error) {
@@ -145,6 +157,13 @@ func (r *mqlTencentcloudCam) roles() ([]any, error) {
 }
 
 func camRoleArgs(role *cam.RoleInfo) map[string]*llx.RawData {
+	// One undecodable document fails its own field, not the role list.
+	document := llx.NilData
+	if doc, err := parsePolicyDocument(role.PolicyDocument); err != nil {
+		document = &llx.RawData{Type: types.Dict, Error: err}
+	} else if doc != nil {
+		document = llx.DictData(doc)
+	}
 	tags := map[string]any{}
 	for _, t := range role.Tags {
 		if t != nil && t.Key != nil {
@@ -156,7 +175,7 @@ func camRoleArgs(role *cam.RoleInfo) map[string]*llx.RawData {
 		"roleId":                 llx.StringDataPtr(role.RoleId),
 		"name":                   llx.StringDataPtr(role.RoleName),
 		"arn":                    llx.StringDataPtr(role.RoleArn),
-		"document":               llx.DictData(parsePolicyDocument(role.PolicyDocument)),
+		"document":               document,
 		"description":            llx.StringDataPtr(role.Description),
 		"consoleLoginEnabled":    llx.BoolData(u64Val(role.ConsoleLogin) == 1),
 		"type":                   llx.StringDataPtr(role.RoleType),
@@ -167,18 +186,28 @@ func camRoleArgs(role *cam.RoleInfo) map[string]*llx.RawData {
 	}
 }
 
-// parsePolicyDocument decodes a JSON policy document. A missing or malformed
-// document decodes to nil, which the field reports as null.
-func parsePolicyDocument(doc *string) any {
-	if doc == nil || *doc == "" {
-		return nil
+// parsePolicyDocument decodes a JSON policy document, plain or URL-encoded. A
+// missing document decodes to nil, which the field reports as null. A
+// malformed one is an error.
+func parsePolicyDocument(doc *string) (any, error) {
+	if doc == nil {
+		return nil, nil
+	}
+	raw := strings.TrimSpace(*doc)
+	if raw == "" {
+		return nil, nil
+	}
+	// Some CAM answers carry the document URL-encoded.
+	if strings.HasPrefix(strings.ToLower(raw), "%7b") {
+		if decoded, err := url.QueryUnescape(raw); err == nil {
+			raw = decoded
+		}
 	}
 	var res any
-	if err := json.Unmarshal([]byte(*doc), &res); err != nil {
-		log.Debug().Err(err).Msg("tencentcloud> cannot decode policy document")
-		return nil
+	if err := json.Unmarshal([]byte(raw), &res); err != nil {
+		return nil, llx.MalformedData(fmt.Errorf("cannot decode the policy document: %w", err))
 	}
-	return res
+	return res, nil
 }
 
 func (r *mqlTencentcloudCam) policies() ([]any, error) {
@@ -341,6 +370,63 @@ func (r *mqlTencentcloudCam) samlProviders() ([]any, error) {
 		res = append(res, mqlProvider)
 	}
 	return res, nil
+}
+
+// fetchSummary reads the account summary once; every count shares the answer.
+func (r *mqlTencentcloudCam) fetchSummary() (*cam.GetAccountSummaryResponseParams, error) {
+	r.summaryLock.Lock()
+	defer r.summaryLock.Unlock()
+	if r.summary != nil {
+		return r.summary, nil
+	}
+	client, err := camClient(r.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	summary, err := fetchCamAccountSummary(client)
+	if err != nil {
+		return nil, classifyError(err, "cam:GetAccountSummary")
+	}
+	if summary == nil {
+		summary = &cam.GetAccountSummaryResponseParams{}
+	}
+	r.summary = summary
+	return summary, nil
+}
+
+// summaryCount reports one count of the account summary. A count the answer
+// does not carry is null, not zero.
+func (r *mqlTencentcloudCam) summaryCount(field *plugin.TValue[int64], pick func(*cam.GetAccountSummaryResponseParams) *uint64) (int64, error) {
+	summary, err := r.fetchSummary()
+	if err != nil {
+		return 0, err
+	}
+	v := pick(summary)
+	if v == nil {
+		field.State = plugin.StateIsSet | plugin.StateIsNull
+		return 0, nil
+	}
+	return int64(*v), nil
+}
+
+func (r *mqlTencentcloudCam) userCount() (int64, error) {
+	return r.summaryCount(&r.UserCount, func(s *cam.GetAccountSummaryResponseParams) *uint64 { return s.User })
+}
+
+func (r *mqlTencentcloudCam) groupCount() (int64, error) {
+	return r.summaryCount(&r.GroupCount, func(s *cam.GetAccountSummaryResponseParams) *uint64 { return s.Group })
+}
+
+func (r *mqlTencentcloudCam) roleCount() (int64, error) {
+	return r.summaryCount(&r.RoleCount, func(s *cam.GetAccountSummaryResponseParams) *uint64 { return s.Roles })
+}
+
+func (r *mqlTencentcloudCam) policyCount() (int64, error) {
+	return r.summaryCount(&r.PolicyCount, func(s *cam.GetAccountSummaryResponseParams) *uint64 { return s.Policies })
+}
+
+func (r *mqlTencentcloudCam) identityProviderCount() (int64, error) {
+	return r.summaryCount(&r.IdentityProviderCount, func(s *cam.GetAccountSummaryResponseParams) *uint64 { return s.IdentityProviders })
 }
 
 // policyIndex indexes the cached policy list by policy ID. Each index is

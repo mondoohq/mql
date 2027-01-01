@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package manager
@@ -42,7 +42,9 @@ type imOption func(*inventoryManager) error
 // passes a pre-parsed asset inventory into the Inventory Manager
 func WithInventory(inventory *inventory.Inventory, runtime llx.Runtime) imOption {
 	return func(im *inventoryManager) error {
-		logger.DebugDumpJSON("inventory-unresolved", inventory)
+		if log.Debug().Enabled() {
+			logger.DebugDumpJSON("inventory-unresolved", inventory.CloneWithoutCredentials())
+		}
 		return im.loadInventory(inventory, runtime)
 	}
 }

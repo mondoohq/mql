@@ -1,0 +1,106 @@
+# Measured: CentOS 6.10 (iproute2 2.6.31, kernel 2.6.32-754), 2026-12-31, as a
+# non-root user: only /sbin/ip exists, and it knows no -json.
+[commands."ip -d -json route show table all"]
+stderr = "bash: ip: command not found"
+exit_status = 127
+
+[commands."/usr/sbin/ip -d -json route show table all"]
+stderr = "bash: /usr/sbin/ip: No such file or directory"
+exit_status = 127
+
+[commands."/sbin/ip -d -json route show table all"]
+stderr = '''Option "-json" is unknown, try "ip -help".'''
+exit_status = 255
+
+[commands."/sbin/ip -4 -d route show table all"]
+stdout = """
+default via 192.0.2.1 dev bond0  table 100  src 192.0.2.10
+10.50.0.2 dev gre1  proto kernel  scope link  src 10.50.0.1
+198.51.100.0/25 dev bond0.100  proto kernel  scope link  src 198.51.100.10
+10.30.0.0/24 dev br0  proto kernel  scope link  src 10.30.0.1
+10.0.2.0/24 dev eth0  proto kernel  scope link  src 10.0.2.15
+203.0.113.0/24 dev bond0  scope link  metric 100
+203.0.113.0/24 dev bond0  scope link  metric 600
+203.0.114.0/24
+	nexthop via 192.0.2.1  dev bond0 weight 1
+	nexthop via 10.0.2.2  dev eth0 weight 1
+192.0.2.0/24 dev bond0  proto kernel  scope link  src 192.0.2.10
+blackhole 10.98.0.0/16
+default via 10.0.2.2 dev eth0
+default via 192.0.2.1 dev bond0  metric 900
+broadcast 10.30.0.255 dev br0  table local  proto kernel  scope link  src 10.30.0.1
+broadcast 198.51.100.127 dev bond0.100  table local  proto kernel  scope link  src 198.51.100.10
+broadcast 127.255.255.255 dev lo  table local  proto kernel  scope link  src 127.0.0.1
+local 10.50.0.1 dev gre1  table local  proto kernel  scope host  src 10.50.0.1
+broadcast 192.0.2.0 dev bond0  table local  proto kernel  scope link  src 192.0.2.10
+local 10.255.0.1 dev lo  table local  proto kernel  scope host  src 10.255.0.1
+broadcast 10.0.2.0 dev eth0  table local  proto kernel  scope link  src 10.0.2.15
+local 198.51.100.10 dev bond0.100  table local  proto kernel  scope host  src 198.51.100.10
+broadcast 10.30.0.0 dev br0  table local  proto kernel  scope link  src 10.30.0.1
+local 10.30.0.1 dev br0  table local  proto kernel  scope host  src 10.30.0.1
+local 192.0.2.10 dev bond0  table local  proto kernel  scope host  src 192.0.2.10
+local 10.30.0.2 dev br0  table local  proto kernel  scope host  src 10.30.0.1
+local 10.0.2.15 dev eth0  table local  proto kernel  scope host  src 10.0.2.15
+broadcast 192.0.2.255 dev bond0  table local  proto kernel  scope link  src 192.0.2.10
+broadcast 198.51.100.0 dev bond0.100  table local  proto kernel  scope link  src 198.51.100.10
+broadcast 10.0.2.255 dev eth0  table local  proto kernel  scope link  src 10.0.2.15
+broadcast 127.0.0.0 dev lo  table local  proto kernel  scope link  src 127.0.0.1
+local 127.0.0.1 dev lo  table local  proto kernel  scope host  src 127.0.0.1
+local 127.0.0.0/8 dev lo  table local  proto kernel  scope host  src 127.0.0.1
+"""
+
+[commands."/sbin/ip -6 -d route show table all"]
+stdout = """
+unreachable ::/96 dev lo  metric 1024  error -113 mtu 65536
+unreachable ::ffff:0.0.0.0/96 dev lo  metric 1024  error -113 mtu 65536
+2001:db8:1::/64 dev bond0  proto kernel  metric 256  mtu 1500
+unreachable 2002:a00::/24 dev lo  metric 1024  error -113 mtu 65536
+unreachable 2002:7f00::/24 dev lo  metric 1024  error -113 mtu 65536
+unreachable 2002:a9fe::/32 dev lo  metric 1024  error -113 mtu 65536
+unreachable 2002:ac10::/28 dev lo  metric 1024  error -113 mtu 65536
+unreachable 2002:c0a8::/32 dev lo  metric 1024  error -113 mtu 65536
+unreachable 2002:e000::/19 dev lo  metric 1024  error -113 mtu 65536
+unreachable 3ffe:ffff::/32 dev lo  metric 1024  error -113 mtu 65536
+fd50::/64 dev gre1  proto kernel  metric 256  mtu 1476
+fe80::/64 dev eth0  proto kernel  metric 256  mtu 1500
+fe80::/64 dev bond0  proto kernel  metric 256  mtu 1500
+fe80::/64 dev vb  proto kernel  metric 256  mtu 1500
+fe80::/64 dev bond0.100  proto kernel  metric 256  mtu 1500
+fe80::/64 dev br0  proto kernel  metric 256  mtu 1500
+fe80::/64 dev gre1  proto kernel  metric 256  mtu 1476
+fec0::/64 dev eth0  proto kernel  metric 256  expires 86325sec mtu 1500
+default via 2001:db8:1::1 dev bond0  metric 900  mtu 1500
+default via fe80::2 dev eth0  proto kernel  metric 1024  expires 1737sec mtu 1500 hoplimit 64
+unreachable default dev lo  table unspec  proto kernel  metric -1  error -101 hoplimit 255
+local ::1 via :: dev lo  table local  proto none  metric 0  mtu 65536
+local 2001:db8:1::10 via :: dev lo  table local  proto none  metric 0  mtu 65536
+local fd50::1 via :: dev lo  table local  proto none  metric 0  mtu 65536
+local fe80::5054:ff:fe12:3456 via :: dev lo  table local  proto none  metric 0  mtu 65536
+local fe80::505e:55ff:fe62:be83 via :: dev lo  table local  proto none  metric 0  mtu 65536
+local fe80::b414:45ff:fe0b:8778 via :: dev lo  table local  proto none  metric 0  mtu 65536
+local fe80::fc77:60ff:fe7f:b2d5 via :: dev lo  table local  proto none  metric 0  mtu 65536
+local fe80::fc77:60ff:fe7f:b2d5 via :: dev lo  table local  proto none  metric 0  mtu 65536
+local fec0::5054:ff:fe12:3456 via :: dev lo  table local  proto none  metric 0  mtu 65536
+ff00::/8 dev eth0  table local  metric 256  mtu 1500
+ff00::/8 dev bond0  table local  metric 256  mtu 1500
+ff00::/8 dev vb  table local  metric 256  mtu 1500
+ff00::/8 dev bond0.100  table local  metric 256  mtu 1500
+ff00::/8 dev br0  table local  metric 256  mtu 1500
+ff00::/8 dev gre1  table local  metric 256  mtu 1476
+unreachable default dev lo  table unspec  proto kernel  metric -1  error -101 hoplimit 255
+"""
+
+[files."/proc/net/route"]
+content = """Iface	Destination	Gateway 	Flags	RefCnt	Use	Metric	Mask		MTU	Window	IRTT
+gre1	0200320A	00000000	0005	0	0	0	FFFFFFFF	0	0	0
+bond0.100	006433C6	00000000	0001	0	0	0	80FFFFFF	0	0	0
+br0	00001E0A	00000000	0001	0	0	0	00FFFFFF	0	0	0
+eth0	0002000A	00000000	0001	0	0	0	00FFFFFF	0	0	0
+bond0	007100CB	00000000	0001	0	0	100	00FFFFFF	0	0	0
+bond0	007100CB	00000000	0001	0	0	600	00FFFFFF	0	0	0
+bond0	007200CB	010200C0	0003	0	0	0	00FFFFFF	0	0	0
+bond0	000200C0	00000000	0001	0	0	0	00FFFFFF	0	0	0
+*	0000620A	00000000	0001	0	0	0	0000FFFF	0	0	0
+eth0	00000000	0202000A	0003	0	0	0	00000000	0	0	0
+bond0	00000000	010200C0	0003	0	0	900	00000000	0	0	0
+"""

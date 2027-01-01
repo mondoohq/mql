@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package connection
@@ -10,6 +10,7 @@ import (
 
 	"github.com/hashicorp/nomad/api"
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
 
 // The messages Nomad answers with, from nomad/structs/errors.go,
@@ -19,6 +20,7 @@ const (
 	msgACLDisabled      = "ACL support disabled"
 	msgEnterpriseOnly   = "Nomad Enterprise only endpoint"
 	msgPermissionDenied = "Permission denied"
+	msgNoLeader         = "No cluster leader"
 )
 
 // statusError returns the status code and body of an HTTP error of the Nomad
@@ -79,8 +81,11 @@ func Classify(err error, opts ...llx.ErrorOption) error {
 		return llx.NotApplicable(err, opts...)
 	case code == http.StatusTooManyRequests:
 		return llx.TooManyRequests(err, opts...)
-	case code >= 500 && code != http.StatusNotImplemented:
+	case code == http.StatusInternalServerError && strings.Contains(body, msgNoLeader):
+		// The cluster cannot serve the call until it elects a leader.
 		return llx.Unavailable(err, opts...)
+	case code >= 500:
+		return plugin.ClassifyHTTPStatus(err, code, nil, opts...)
 	}
 	return err
 }

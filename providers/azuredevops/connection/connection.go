@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package connection
@@ -10,6 +10,7 @@ import (
 	"sync"
 
 	"github.com/mitchellh/hashstructure/v2"
+	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers-sdk/v1/vault"
@@ -233,7 +234,7 @@ func (c *AzuredevopsConnection) Listing(ctx context.Context) (*Listing, error) {
 	c.listOnce.Do(func() {
 		listing, err := c.client.Enumerate(ctx)
 		if err != nil {
-			c.listErr = err
+			c.listErr = Classify(err)
 			return
 		}
 		if err := c.requireAReadableProject(listing); err != nil {
@@ -277,9 +278,9 @@ func (c *AzuredevopsConnection) requireAReadableProject(l *Listing) error {
 			break
 		}
 	}
-	return fmt.Errorf("azure devops: organization %q has projects but the credential cannot read the repositories of %s. "+
+	return llx.Forbidden(fmt.Errorf("azure devops: organization %q has projects but the credential cannot read the repositories of %s. "+
 		"Check that it may read repositories: a personal access token needs the Code (Read) scope, "+
-		"and a service principal must be a member of the projects. First answer: %v", c.org, which, first)
+		"and a service principal must be a member of the projects. First answer: %w", c.org, which, first))
 }
 
 // Verify proves the credential belongs to a member of the organization and that
@@ -287,7 +288,7 @@ func (c *AzuredevopsConnection) requireAReadableProject(l *Listing) error {
 func (c *AzuredevopsConnection) Verify(ctx context.Context) error {
 	data, err := c.ConnectionData(ctx)
 	if err != nil {
-		return c.explain(err)
+		return Classify(c.explain(err))
 	}
 	if data.DeploymentType != "hosted" {
 		return fmt.Errorf("azure devops: organization %q reports the deployment type %q, only Azure DevOps Services (dev.azure.com) is supported",
@@ -313,7 +314,7 @@ func (c *AzuredevopsConnection) explain(err error) error {
 		// Reached for 403 only: 401 is answered above.
 		return fmt.Errorf("azure devops: the credential may not read organization %q: %w", c.org, err)
 	case IsNotFound(err):
-		return fmt.Errorf("azure devops: organization %q was not found. Check the organization name: %w", c.org, err)
+		return llx.NotFound(fmt.Errorf("azure devops: organization %q was not found. Check the organization name: %w", c.org, err))
 	}
 	return err
 }

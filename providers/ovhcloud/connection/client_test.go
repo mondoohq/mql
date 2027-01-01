@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package connection
@@ -149,6 +149,32 @@ func TestNewClientOAuth2(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "https://api.eu.ovhcloud.com/1.0", c.Endpoint())
 	assert.Equal(t, "id", c.ClientID)
+}
+
+func TestNewClientAccessTokenSendsBearer(t *testing.T) {
+	// Synthetic: an httptest server stands in for the API; no target showed this.
+	clearOVHEnv(t)
+	var auth, app, signature string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		auth = r.Header.Get("Authorization")
+		app = r.Header.Get("X-Ovh-Application")
+		signature = r.Header.Get("X-Ovh-Signature")
+		fmt.Fprint(w, `{"nichandle":"xx1111-ovh"}`)
+	}))
+	t.Cleanup(srv.Close)
+
+	conf := &inventory.Config{
+		Options:     map[string]string{OptionEndpoint: srv.URL + "/1.0"},
+		Credentials: []*vault.Credential{vault.NewPasswordCredential(CredAccessToken, "token-123")},
+	}
+	conn, err := NewOvhcloudConnection(1, &inventory.Asset{Connections: []*inventory.Config{conf}}, conf)
+	require.NoError(t, err)
+	acc, err := conn.Account()
+	require.NoError(t, err)
+	assert.Equal(t, "xx1111-ovh", acc.Nichandle)
+	assert.Equal(t, "Bearer token-123", auth)
+	assert.Empty(t, app, "an access token request is not signed")
+	assert.Empty(t, signature)
 }
 
 // noSleep records the waits send asks for instead of sleeping.

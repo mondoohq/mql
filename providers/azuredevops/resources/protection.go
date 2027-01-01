@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -19,7 +19,7 @@ type mqlAzuredevopsBranchInternal struct {
 
 // enforcedPolicies is the enabled, blocking policies that apply to the branch.
 // A failed read of the policies is returned as the client reported it; the
-// callers classify a 403.
+// callers classify it.
 func (b *mqlAzuredevopsBranch) enforcedPolicies() ([]connection.PolicyConfiguration, error) {
 	all, err := b.repo.projectPolicies()
 	if err != nil {
@@ -37,7 +37,7 @@ func (b *mqlAzuredevopsBranch) enforcedPolicies() ([]connection.PolicyConfigurat
 func (b *mqlAzuredevopsBranch) isProtected() (bool, error) {
 	enforced, err := b.enforcedPolicies()
 	if err != nil {
-		return false, classifyForbidden(err)
+		return false, connection.Classify(err)
 	}
 	return len(enforced) > 0, nil
 }
@@ -74,7 +74,7 @@ func summarize(enforced []connection.PolicyConfiguration) protection {
 func (b *mqlAzuredevopsBranch) protectionRules() (*mqlAzuredevopsBranchProtection, error) {
 	enforced, err := b.enforcedPolicies()
 	if err != nil {
-		return nil, classifyForbidden(err)
+		return nil, connection.Classify(err)
 	}
 	policies := make([]any, 0, len(enforced))
 	for _, p := range enforced {

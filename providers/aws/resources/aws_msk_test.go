@@ -1,12 +1,15 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/service/ec2"
+	ec2types "github.com/aws/aws-sdk-go-v2/service/ec2/types"
 	"github.com/aws/aws-sdk-go-v2/service/kafka"
 	kafka_types "github.com/aws/aws-sdk-go-v2/service/kafka/types"
 	"github.com/stretchr/testify/assert"
@@ -395,3 +398,72 @@ var (
 		IsNull() bool
 	} = &plugin.TValue[string]{}
 )
+
+func TestMskKafkaVersions(t *testing.T) {
+	stub := func(t *testing.T, calls *int, refused bool) *plugin.Runtime {
+		rt := testRuntime()
+		rt.Connection = stubAwsConn(t, func(params any) (any, error) {
+			switch in := params.(type) {
+			case *ec2.DescribeRegionsInput:
+				return &ec2.DescribeRegionsOutput{Regions: []ec2types.Region{{RegionName: aws.String("eu-west-3")}}}, nil
+			case *kafka.ListKafkaVersionsInput:
+				*calls++
+				if refused {
+					return nil, awsAPIErr(403, "AccessDeniedException", "User is not authorized to perform: kafka:ListKafkaVersions")
+				}
+				if in.NextToken == nil {
+					return &kafka.ListKafkaVersionsOutput{NextToken: aws.String("next"), KafkaVersions: []kafka_types.KafkaVersion{
+						{Version: aws.String("1.1.1"), Status: kafka_types.KafkaVersionStatusDeprecated},
+					}}, nil
+				}
+				return &kafka.ListKafkaVersionsOutput{KafkaVersions: []kafka_types.KafkaVersion{
+					{Version: aws.String("3.9.x"), Status: kafka_types.KafkaVersionStatusActive},
+				}}, nil
+			}
+			return nil, fmt.Errorf("unexpected call %T", params)
+		})
+		return rt
+	}
+	cluster := func(rt *plugin.Runtime, version string) *mqlAwsMskCluster {
+		c := &mqlAwsMskCluster{MqlRuntime: rt, KafkaVersion: setString(version)}
+		c.region = "eu-west-3"
+		return c
+	}
+
+	// Measured: version 1.1.1 is DEPRECATED in eu-west-3, 2026-12-29.
+	// Synthetic: the second page.
+	t.Run("status", func(t *testing.T) {
+		calls := 0
+		rt := stub(t, &calls, false)
+		root, err := CreateResource(rt, ResourceAwsMsk, nil)
+		require.NoError(t, err)
+		versions := root.(*mqlAwsMsk).GetKafkaVersions()
+		require.NoError(t, versions.Error)
+		require.Len(t, versions.Data, 2)
+		assert.Equal(t, "aws.msk.kafkaVersion/eu-west-3/1.1.1", versions.Data[0].(*mqlAwsMskKafkaVersion).MqlID())
+		assert.Equal(t, "DEPRECATED", cluster(rt, "1.1.1").GetKafkaVersionStatus().Data)
+		assert.Equal(t, "ACTIVE", cluster(rt, "3.9.x").GetKafkaVersionStatus().Data)
+		assert.True(t, cluster(rt, "0.0.1").GetKafkaVersionStatus().IsNull(), "an unlisted version has no status")
+		assert.Equal(t, 2, calls, "one listing of two pages for the root and every cluster")
+	})
+
+	// Synthetic: a serverless cluster has no version; no target showed this.
+	t.Run("serverless", func(t *testing.T) {
+		calls := 0
+		c := &mqlAwsMskCluster{MqlRuntime: stub(t, &calls, false)}
+		assert.True(t, c.GetKafkaVersionStatus().IsNull())
+		assert.Zero(t, calls)
+	})
+
+	// Synthetic: the refusal of a role without kafka:ListKafkaVersions.
+	t.Run("refused", func(t *testing.T) {
+		enableStructuredErrors(t)
+		calls := 0
+		rt := stub(t, &calls, true)
+		requireForbidden(t, cluster(rt, "1.1.1").GetKafkaVersionStatus().Error, "kafka:ListKafkaVersions")
+		root, err := CreateResource(rt, ResourceAwsMsk, nil)
+		require.NoError(t, err)
+		// A refusal in every region is not an empty list.
+		requireForbidden(t, root.(*mqlAwsMsk).GetKafkaVersions().Error, "kafka:ListKafkaVersions")
+	})
+}

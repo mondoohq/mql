@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -45,6 +45,7 @@ func (o *mqlOciIdentityDomain) identityProviders() ([]any, error) {
 		provider := mqlProvider.(*mqlOciIdentityDomainIdentityProvider)
 		provider.domain = o
 		provider.cacheAssignedGroups = providers[i].JitUserProvAssignedGroups
+		provider.cacheGroupMappings = providers[i].JitUserProvGroupMappings
 		provider.cacheSigningCertificate = stringValue(providers[i].SigningCertificate)
 		provider.cacheEncryptionCertificate = stringValue(providers[i].EncryptionCertificate)
 		res = append(res, provider)
@@ -101,6 +102,7 @@ func ociIdentityProviderArgs(domainID string, p *identitydomains.IdentityProvide
 type mqlOciIdentityDomainIdentityProviderInternal struct {
 	domain                     *mqlOciIdentityDomain
 	cacheAssignedGroups        []identitydomains.IdentityProviderJitUserProvAssignedGroups
+	cacheGroupMappings         []identitydomains.IdentityProviderJitUserProvGroupMappings
 	cacheSigningCertificate    string
 	cacheEncryptionCertificate string
 }
@@ -133,6 +135,96 @@ func (o *mqlOciIdentityDomainIdentityProvider) jitUserProvAssignedGroups() ([]an
 		}
 	}
 	return res, nil
+}
+
+// ociIdpGroupMapping is one mapping from a group the provider asserts to a
+// domain group, with the key its resource is cached under.
+type ociIdpGroupMapping struct {
+	key      string
+	idpGroup string
+	groupID  string
+}
+
+// ociIdpGroupMappings flattens a provider's explicit group mappings.
+//
+// A mapping has no identifier of its own, so the key is built from the
+// provider and the pair it maps. An entry naming neither side says nothing
+// and is dropped, and a pair the service returns twice is kept once, since
+// both would resolve to the same cached resource anyway.
+func ociIdpGroupMappings(domainID, providerID string, mappings []identitydomains.IdentityProviderJitUserProvGroupMappings) []ociIdpGroupMapping {
+	res := make([]ociIdpGroupMapping, 0, len(mappings))
+	seen := make(map[string]struct{}, len(mappings))
+	for _, m := range mappings {
+		idpGroup := stringValue(m.IdpGroup)
+		groupID := stringValue(m.Value)
+		if idpGroup == "" && groupID == "" {
+			continue
+		}
+		key := domainID + "/identityProvider/" + providerID + "/groupMapping/" + groupID + "/" + idpGroup
+		if _, ok := seen[key]; ok {
+			continue
+		}
+		seen[key] = struct{}{}
+		res = append(res, ociIdpGroupMapping{key: key, idpGroup: idpGroup, groupID: groupID})
+	}
+	return res
+}
+
+// jitUserProvGroupMappings lists the provider's explicit mappings from the
+// groups it asserts to domain groups. They arrive with the provider listing,
+// so this makes no call of its own.
+func (o *mqlOciIdentityDomainIdentityProvider) jitUserProvGroupMappings() ([]any, error) {
+	mappings := ociIdpGroupMappings(o.domainID(), o.Id.Data, o.cacheGroupMappings)
+	res := make([]any, 0, len(mappings))
+	for _, m := range mappings {
+		mqlMapping, err := CreateResource(o.MqlRuntime, "oci.identity.domain.identityProvider.groupMapping", map[string]*llx.RawData{
+			"__id":     llx.StringData(m.key),
+			"idpGroup": llx.StringData(m.idpGroup),
+		})
+		if err != nil {
+			return nil, err
+		}
+		mapping := mqlMapping.(*mqlOciIdentityDomainIdentityProviderGroupMapping)
+		mapping.domain = o.domain
+		mapping.cacheGroupID = m.groupID
+		res = append(res, mapping)
+	}
+	return res, nil
+}
+
+// domainID is the SCIM id of the domain the provider belongs to, empty when
+// the provider was not built from a domain listing.
+func (o *mqlOciIdentityDomainIdentityProvider) domainID() string {
+	if o.domain == nil {
+		return ""
+	}
+	return o.domain.Id.Data
+}
+
+type mqlOciIdentityDomainIdentityProviderGroupMappingInternal struct {
+	domain       *mqlOciIdentityDomain
+	cacheGroupID string
+}
+
+// group resolves the mapped group against the domain's own group list, the
+// same way jitUserProvAssignedGroups does: the mapping carries only the
+// group's SCIM id. A group that is no longer in the domain reads null, a
+// group list that could not be read is an error.
+func (o *mqlOciIdentityDomainIdentityProviderGroupMapping) group() (*mqlOciIdentityDomainGroup, error) {
+	if o.cacheGroupID == "" || o.domain == nil {
+		o.Group.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	groups := o.domain.GetGroups()
+	if groups.Error != nil {
+		return nil, groups.Error
+	}
+	g := ociGroupFromList(groups.Data, "", o.cacheGroupID)
+	if g == nil {
+		o.Group.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return g, nil
 }
 
 // ----- domain settings -----

@@ -1,16 +1,18 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
 
 import (
 	"slices"
+	"strings"
 	"time"
 
 	iam "github.com/scaleway/scaleway-sdk-go/api/iam/v1alpha1"
 	"github.com/scaleway/scaleway-sdk-go/scw"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers-sdk/v1/util/sshutil"
 	"go.mondoo.com/mql/types"
 )
 
@@ -92,6 +94,17 @@ func (r *mqlScalewayIamUser) groups() ([]any, error) {
 
 func (r *mqlScalewayIamUser) policies() ([]any, error) {
 	return policiesWhere(r.MqlRuntime, func(p *mqlScalewayIamPolicy) bool { return p.cacheUserID == r.Id.Data })
+}
+
+func (r *mqlScalewayIamUser) effectivePolicies() ([]any, error) {
+	groups := r.GetGroups()
+	if groups.Error != nil {
+		return nil, groups.Error
+	}
+	memberOf := groupIDs(groups.Data)
+	return policiesWhere(r.MqlRuntime, func(p *mqlScalewayIamPolicy) bool {
+		return policyApplies(p.cacheUserID, p.cacheGroupID, r.Id.Data, memberOf)
+	})
 }
 
 // ---- API keys ----
@@ -230,6 +243,62 @@ func groupByID(runtime *plugin.Runtime, id string) (*mqlScalewayIamGroup, bool, 
 	return lookupByID(runtime, groups.Data, id, func(g *mqlScalewayIamGroup) string { return g.Id.Data })
 }
 
+// ---- SSH keys ----
+
+type mqlScalewayIamSshKeyInternal struct {
+	cacheProjectID string
+}
+
+func (r *mqlScaleway) iamSshKeys() ([]any, error) {
+	orgID := conn(r.MqlRuntime).OrganizationID()
+	resp, err := iamAPI(r.MqlRuntime).ListSSHKeys(&iam.ListSSHKeysRequest{
+		OrganizationID: &orgID,
+	}, scw.WithAllPages())
+	if err != nil {
+		return nil, classifyError(err, permIAMReadOnly)
+	}
+	out := make([]any, 0, len(resp.SSHKeys))
+	for _, k := range resp.SSHKeys {
+		if k == nil {
+			continue
+		}
+		res, err := CreateResource(r.MqlRuntime, "scaleway.iam.sshKey", sshKeyArgs(k))
+		if err != nil {
+			return nil, err
+		}
+		res.(*mqlScalewayIamSshKey).cacheProjectID = k.ProjectID
+		out = append(out, res)
+	}
+	return out, nil
+}
+
+// sshKeyArgs maps an SSH key. The algorithm and size are read from the public
+// key itself; both stay empty for a key that cannot be parsed.
+func sshKeyArgs(k *iam.SSHKey) map[string]*llx.RawData {
+	publicKey := strings.TrimSpace(k.PublicKey)
+	algorithm, bits := sshutil.ParsePublicKey(publicKey)
+	return map[string]*llx.RawData{
+		"__id":        llx.StringData("scaleway.iam.sshKey/" + k.ID),
+		"id":          llx.StringData(k.ID),
+		"name":        llx.StringData(k.Name),
+		"publicKey":   llx.StringData(publicKey),
+		"fingerprint": llx.StringData(k.Fingerprint),
+		"algorithm":   llx.StringData(algorithm),
+		"bits":        llx.IntData(bits),
+		"disabled":    llx.BoolData(k.Disabled),
+		"createdAt":   llx.TimeDataPtr(k.CreatedAt),
+		"updatedAt":   llx.TimeDataPtr(k.UpdatedAt),
+	}
+}
+
+func (r *mqlScalewayIamSshKey) organization() (*mqlScalewayOrganization, error) {
+	return organizationResource(r.MqlRuntime)
+}
+
+func (r *mqlScalewayIamSshKey) project() (*mqlScalewayProject, error) {
+	return setProject(r.MqlRuntime, &r.Project, r.cacheProjectID)
+}
+
 // ---- applications ----
 
 func (r *mqlScaleway) iamApplications() ([]any, error) {
@@ -296,6 +365,17 @@ func (r *mqlScalewayIamApplication) groups() ([]any, error) {
 
 func (r *mqlScalewayIamApplication) policies() ([]any, error) {
 	return policiesWhere(r.MqlRuntime, func(p *mqlScalewayIamPolicy) bool { return p.cacheApplicationID == r.Id.Data })
+}
+
+func (r *mqlScalewayIamApplication) effectivePolicies() ([]any, error) {
+	groups := r.GetGroups()
+	if groups.Error != nil {
+		return nil, groups.Error
+	}
+	memberOf := groupIDs(groups.Data)
+	return policiesWhere(r.MqlRuntime, func(p *mqlScalewayIamPolicy) bool {
+		return policyApplies(p.cacheApplicationID, p.cacheGroupID, r.Id.Data, memberOf)
+	})
 }
 
 // ---- groups ----
@@ -429,6 +509,29 @@ func policiesWhere(runtime *plugin.Runtime, keep func(*mqlScalewayIamPolicy) boo
 	return filterList(policies.Data, keep), nil
 }
 
+// groupIDs returns the IDs of a list of group resources.
+func groupIDs(groups []any) []string {
+	ids := make([]string, 0, len(groups))
+	for _, g := range groups {
+		if grp, ok := g.(*mqlScalewayIamGroup); ok && grp.Id.Data != "" {
+			ids = append(ids, grp.Id.Data)
+		}
+	}
+	return ids
+}
+
+// policyApplies reports whether a policy applies to a principal: it is
+// attached to the principal itself (policyPrincipalID is the policy's user or
+// application ID, whichever kind the principal is), or to a group the
+// principal is a member of. An empty ID never matches, so a policy attached
+// to another kind of principal is not picked up by a principal without an ID.
+func policyApplies(policyPrincipalID, policyGroupID, principalID string, memberOf []string) bool {
+	if principalID != "" && policyPrincipalID == principalID {
+		return true
+	}
+	return policyGroupID != "" && slices.Contains(memberOf, policyGroupID)
+}
+
 func (r *mqlScalewayIamPolicy) organization() (*mqlScalewayOrganization, error) {
 	return organizationResource(r.MqlRuntime)
 }
@@ -499,6 +602,7 @@ func (r *mqlScalewayIamPolicy) rules() ([]any, error) {
 			"permissionSetsScopeType": llx.StringData(enumString(rule.PermissionSetsScopeType)),
 			"condition":               llx.StringData(rule.Condition),
 			"effect":                  llx.StringData(ruleEffect(rule.Deny)),
+			"organizationWide":        llx.BoolDataPtr(ruleOrganizationWide(rule)),
 		})
 		if err != nil {
 			return nil, err
@@ -537,13 +641,30 @@ func (r *mqlScalewayIamRule) projects() ([]any, error) {
 }
 
 // enumString returns the string of an SDK enum, or "" for the SDK's
-// unknown_* placeholder, which means the API sent no value.
+// placeholder, which means the API sent no value. The SDK spells it unknown_*,
+// *_unknown or unknown, depending on the product.
 func enumString[T ~string](v T) string {
 	s := string(v)
-	if len(s) > 8 && s[:8] == "unknown_" {
+	if s == "unknown" || strings.HasPrefix(s, "unknown_") || strings.HasSuffix(s, "_unknown") {
 		return ""
 	}
 	return s
+}
+
+// ruleOrganizationWide reports whether a rule is scoped to the whole
+// organization. A rule has exactly one scope: the organization, a list of
+// projects, or the account root user. It is nil when the API returned none of
+// them, since the scope is then unknown.
+func ruleOrganizationWide(rule *iam.Rule) *bool {
+	wide := false
+	switch {
+	case strPtr(rule.OrganizationID) != "":
+		wide = true
+	case rule.ProjectIDs != nil, strPtr(rule.AccountRootUserID) != "":
+	default:
+		return nil
+	}
+	return &wide
 }
 
 // ruleEffect names what a policy rule does with its permission sets.
