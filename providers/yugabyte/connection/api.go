@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package connection
@@ -384,6 +384,7 @@ func (c *YugabyteConnection) Health() (Health, error) {
 		if err := c.getJSON(ctx, c.MasterEndpoint(), "/api/v1/tablet-replication", &lt); err != nil {
 			// Older releases do not serve this endpoint; keep the
 			// health-check data rather than failing the whole dict on a 404.
+			// LeaderlessTablets stays nil: unknown, not none.
 			if !isHTTPStatus(err, http.StatusNotFound) {
 				return h, err
 			}

@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package config
@@ -14,7 +14,7 @@ import (
 var Config = plugin.Provider{
 	Name:      "azure",
 	ID:        "go.mondoo.com/mql/providers/azure",
-	Version:   "14.27.2",
+	Version:   "14.28.1",
 	Platforms: resources.Platforms,
 	Requires: []plugin.ProviderDep{
 		// Queries read `asset`, which core owns (ADR 042).

@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -42,10 +42,10 @@ const (
 //     @($null) is a one-element array holding null, not null.
 
 var securityAndComplianceReport = `
-$appId = '%s'
-$organization = '%s'
-$tenantId = '%s'
-$complianceToken = '%s'
+$appId = %s
+$organization = %s
+$tenantId = %s
+$complianceToken = %s
 
 if (-not (Get-Module -ListAvailable -Name ExchangeOnlineManagement)) { Install-Module -Name ExchangeOnlineManagement -Scope CurrentUser -Force }
 Import-Module ExchangeOnlineManagement
@@ -67,10 +67,10 @@ ConvertTo-Json -Depth 6 $securityAndCompliance
 `
 
 var exchangeReport = `
-$appId = '%s'
-$organization = '%s'
-$tenantId = '%s'
-$outlookToken= '%s'
+$appId = %s
+$organization = %s
+$tenantId = %s
+$outlookToken= %s
 
 if (-not (Get-Module -ListAvailable -Name ExchangeOnlineManagement)) { Install-Module -Name ExchangeOnlineManagement -Scope CurrentUser -Force }
 Import-Module ExchangeOnlineManagement
@@ -523,7 +523,7 @@ func (r *mqlMs365Exchangeonline) fetchExchangeReport(ctx context.Context, conn *
 }
 
 func (r *mqlMs365Exchangeonline) fetchExchangeReportViaPowershell(conn *connection.Ms365Connection, organization string, token string) (*ExchangeOnlineReport, error) {
-	fmtScript := fmt.Sprintf(exchangeReport, conn.ClientId(), organization, conn.TenantId(), token)
+	fmtScript := renderScript(exchangeReport, conn.ClientId(), organization, conn.TenantId(), token)
 	res, err := conn.CheckAndRunPowershellScript(fmtScript)
 	if err != nil {
 		return nil, err
@@ -1101,7 +1101,7 @@ func (r *mqlMs365ExchangeonlineSecurityAndCompliance) getSecurityAndComplianceRe
 		return errHandler(err)
 	}
 
-	fmtScript := fmt.Sprintf(securityAndComplianceReport, conn.ClientId(), organization, conn.TenantId(), complianceToken.Token)
+	fmtScript := renderScript(securityAndComplianceReport, conn.ClientId(), organization, conn.TenantId(), complianceToken.Token)
 	res, err := conn.CheckAndRunPowershellScript(fmtScript)
 	if err != nil {
 		return errHandler(err)

@@ -199,6 +199,7 @@ func (m *DataRes) CloneVT() *DataRes {
 	r := new(DataRes)
 	r.Error = m.Error
 	r.Id = m.Id
+	r.RelatedSources = m.RelatedSources
 	if rhs := m.Data; rhs != nil {
 		if vtpb, ok := interface{}(rhs).(interface{ CloneVT() *llx.Primitive }); ok {
 			r.Data = vtpb.CloneVT()
@@ -1189,6 +1190,13 @@ func (m *DataRes) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 	if m.unknownFields != nil {
 		i -= len(m.unknownFields)
 		copy(dAtA[i:], m.unknownFields)
+	}
+	if len(m.RelatedSources) > 0 {
+		i -= len(m.RelatedSources)
+		copy(dAtA[i:], m.RelatedSources)
+		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.RelatedSources)))
+		i--
+		dAtA[i] = 0x32
 	}
 	if len(m.CoverageGaps) > 0 {
 		for iNdEx := len(m.CoverageGaps) - 1; iNdEx >= 0; iNdEx-- {
@@ -2597,6 +2605,10 @@ func (m *DataRes) SizeVT() (n int) {
 			}
 			n += 1 + l + protohelpers.SizeOfVarint(uint64(l))
 		}
+	}
+	l = len(m.RelatedSources)
+	if l > 0 {
+		n += 1 + l + protohelpers.SizeOfVarint(uint64(l))
 	}
 	n += len(m.unknownFields)
 	return n
@@ -4437,6 +4449,38 @@ func (m *DataRes) UnmarshalVT(dAtA []byte) error {
 					return err
 				}
 			}
+			iNdEx = postIndex
+		case 6:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field RelatedSources", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return protohelpers.ErrIntOverflow
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return protohelpers.ErrInvalidLength
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return protohelpers.ErrInvalidLength
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.RelatedSources = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
 		default:
 			iNdEx = preIndex

@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -7,7 +7,7 @@ import (
 	"context"
 
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore/arm"
-	network "github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/network/armnetwork/v12"
+	network "github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/network/armnetwork/v13"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers-sdk/v1/util/convert"
@@ -58,6 +58,7 @@ func (a *mqlAzureSubscriptionNetworkService) securityPerimeters() ([]any, error)
 					"type":              llx.StringDataPtr(nsp.Type),
 					"perimeterGuid":     llx.StringData(perimeterGuid),
 					"provisioningState": llx.StringData(provisioningState),
+					"createMode":        llx.StringDataPtr(stringEnumPtr(orZero(nsp.Properties).CreateMode)),
 				})
 			if err != nil {
 				return nil, err
@@ -66,15 +67,35 @@ func (a *mqlAzureSubscriptionNetworkService) securityPerimeters() ([]any, error)
 			if err != nil {
 				return nil, err
 			}
-			mqlNsp.(*mqlAzureSubscriptionNetworkServiceSecurityPerimeter).cacheSystemData = sysData
+			mqlPerimeter := mqlNsp.(*mqlAzureSubscriptionNetworkServiceSecurityPerimeter)
+			mqlPerimeter.cacheSystemData = sysData
+			mqlPerimeter.cacheRemotePerimeterId = convert.ToValue(orZero(nsp.Properties).RemotePerimeterID)
 			res = append(res, mqlNsp)
 		}
 	}
 	return res, nil
 }
 
+// remotePerimeter resolves the perimeter a geo-linked perimeter points at from
+// the subscription's perimeter list.
+func (a *mqlAzureSubscriptionNetworkServiceSecurityPerimeter) remotePerimeter() (*mqlAzureSubscriptionNetworkServiceSecurityPerimeter, error) {
+	if a.cacheRemotePerimeterId == "" {
+		a.RemotePerimeter.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	_, res, err := initFromServiceList(a.MqlRuntime, map[string]*llx.RawData{"id": llx.StringData(a.cacheRemotePerimeterId)},
+		ResourceAzureSubscriptionNetworkService,
+		(*mqlAzureSubscriptionNetworkService).GetSecurityPerimeters,
+		ResourceAzureSubscriptionNetworkServiceSecurityPerimeter)
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlAzureSubscriptionNetworkServiceSecurityPerimeter), nil
+}
+
 type mqlAzureSubscriptionNetworkServiceSecurityPerimeterInternal struct {
-	cacheSystemData any
+	cacheRemotePerimeterId string
+	cacheSystemData        any
 }
 
 func (a *mqlAzureSubscriptionNetworkServiceSecurityPerimeter) id() (string, error) {

@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package connection
@@ -155,8 +155,8 @@ func (c *Client) ReadRaw(ctx context.Context, path string, query url.Values, out
 	return nil
 }
 
-// List fetches the keys of a list endpoint. Vault answers 404 when the list
-// has no entries, so a 404 is an empty list here.
+// List fetches the keys of a list endpoint. Vault answers 404 without a
+// message when the list has no entries, which is an empty list here.
 func (c *Client) List(ctx context.Context, path string) ([]string, error) {
 	var res struct {
 		Keys []string `json:"keys"`
@@ -168,12 +168,16 @@ func (c *Client) List(ctx context.Context, path string) ([]string, error) {
 }
 
 // listInto fetches a list endpoint and decodes its data into out, which stays
-// untouched when the list is empty.
+// untouched when the list is empty. A 404 with a message, as for a mount or a
+// path that does not exist, is an error.
 func (c *Client) listInto(ctx context.Context, path string, out any) error {
 	body, err := c.do(ctx, http.MethodGet, path, url.Values{"list": []string{"true"}}, nil)
 	if err != nil {
-		if IsNotFound(err) {
+		if isEmptyNotFound(err) {
 			return nil
+		}
+		if IsNotFound(err) {
+			return llx.NotFound(err)
 		}
 		return err
 	}
@@ -222,6 +226,14 @@ func (e *APIError) Error() string {
 func IsNotFound(err error) bool {
 	var apiErr *APIError
 	return errors.As(err, &apiErr) && apiErr.StatusCode == http.StatusNotFound
+}
+
+// isEmptyNotFound reports whether err is a 404 without a message, which is how
+// Vault says that a path it serves holds nothing. An unknown mount or path has
+// a message, such as `no handler for route "x". route entry not found.`.
+func isEmptyNotFound(err error) bool {
+	var apiErr *APIError
+	return errors.As(err, &apiErr) && apiErr.StatusCode == http.StatusNotFound && len(apiErr.Messages) == 0
 }
 
 // IsForbidden reports whether err is a 403 answer of the Vault API.

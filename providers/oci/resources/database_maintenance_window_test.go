@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -16,7 +16,7 @@ import (
 func TestScheduledMaintenanceWindowArgs(t *testing.T) {
 	updateAt := time.Date(2026, 9, 14, 3, 30, 0, 0, time.UTC)
 
-	args := scheduledMaintenanceWindowArgs(&database.AutonomousDatabaseMaintenanceWindowSummary{
+	args := maintenanceWindowArgs(&database.AutonomousDatabaseMaintenanceWindowSummary{
 		DayOfWeek:                          &database.DayOfWeek{Name: database.DayOfWeekNameTuesday},
 		MaintenanceStartTime:               new("02:00"),
 		MaintenanceEndTime:                 new("06:00"),
@@ -36,7 +36,7 @@ func TestScheduledMaintenanceWindowArgs(t *testing.T) {
 // board. An empty day or start time would report a window the database does
 // not have, and a zero time would date the pending change to year 1.
 func TestScheduledMaintenanceWindowArgsAreNullWithoutAWindow(t *testing.T) {
-	args := scheduledMaintenanceWindowArgs(nil, nil)
+	args := maintenanceWindowArgs(nil, nil)
 
 	for _, k := range []string{
 		"maintenanceDayOfWeek",
@@ -56,7 +56,7 @@ func TestScheduledMaintenanceWindowArgsAreNullWithoutAWindow(t *testing.T) {
 // window and leave the update time null, rather than dating the change to the
 // zero time.
 func TestScheduledMaintenanceWindowArgsNullUpdateWithAWindow(t *testing.T) {
-	args := scheduledMaintenanceWindowArgs(&database.AutonomousDatabaseMaintenanceWindowSummary{
+	args := maintenanceWindowArgs(&database.AutonomousDatabaseMaintenanceWindowSummary{
 		DayOfWeek:                          &database.DayOfWeek{Name: database.DayOfWeekNameSunday},
 		MaintenanceStartTime:               new("22:00"),
 		IsMaintenanceWindowChangeScheduled: new(false),
@@ -75,13 +75,13 @@ func TestScheduledMaintenanceWindowArgsNullUpdateWithAWindow(t *testing.T) {
 // the empty string. Passing either through would give a day of "" that
 // compares unequal to every real day while looking like a configured value.
 func TestScheduledMaintenanceWindowArgsDayOfWeekAbsence(t *testing.T) {
-	nilDay := scheduledMaintenanceWindowArgs(&database.AutonomousDatabaseMaintenanceWindowSummary{
+	nilDay := maintenanceWindowArgs(&database.AutonomousDatabaseMaintenanceWindowSummary{
 		MaintenanceStartTime: new("04:00"),
 	}, nil)
 	assert.Nil(t, nilDay["maintenanceDayOfWeek"].Value)
 	assert.Equal(t, "04:00", nilDay["maintenanceStartTime"].Value)
 
-	emptyEnum := scheduledMaintenanceWindowArgs(&database.AutonomousDatabaseMaintenanceWindowSummary{
+	emptyEnum := maintenanceWindowArgs(&database.AutonomousDatabaseMaintenanceWindowSummary{
 		DayOfWeek:            &database.DayOfWeek{},
 		MaintenanceStartTime: new("04:00"),
 	}, nil)
@@ -104,7 +104,7 @@ func TestScheduledMaintenanceWindowArgsCoversEveryDay(t *testing.T) {
 		{database.DayOfWeekNameSaturday, "SATURDAY"},
 		{database.DayOfWeekNameSunday, "SUNDAY"},
 	} {
-		args := scheduledMaintenanceWindowArgs(&database.AutonomousDatabaseMaintenanceWindowSummary{
+		args := maintenanceWindowArgs(&database.AutonomousDatabaseMaintenanceWindowSummary{
 			DayOfWeek: &database.DayOfWeek{Name: tc.day},
 		}, nil)
 		assert.Equal(t, tc.want, args["maintenanceDayOfWeek"].Value)
@@ -123,7 +123,8 @@ func TestAutonomousDatabaseSummaryDecodesMaintenanceWindow(t *testing.T) {
 	payload := []byte(`{
 		"id": "ocid1.autonomousdatabase.oc1.phx.exampleuniqueid",
 		"displayName": "adb-1",
-		"scheduledMaintenanceWindow": {
+		"scheduledMaintenanceWindow": null,
+		"autonomousDatabaseMaintenanceWindow": {
 			"dayOfWeek": {"name": "WEDNESDAY"},
 			"maintenanceStartTime": "01:00",
 			"maintenanceEndTime": "05:00",
@@ -136,8 +137,8 @@ func TestAutonomousDatabaseSummaryDecodesMaintenanceWindow(t *testing.T) {
 	var summary database.AutonomousDatabaseSummary
 	require.NoError(t, summary.UnmarshalJSON(payload))
 
-	require.NotNil(t, summary.ScheduledMaintenanceWindow)
-	args := scheduledMaintenanceWindowArgs(summary.ScheduledMaintenanceWindow, summary.TimeScheduledMaintenanceWindowUpdate)
+	require.NotNil(t, summary.AutonomousDatabaseMaintenanceWindow)
+	args := maintenanceWindowArgs(summary.AutonomousDatabaseMaintenanceWindow, summary.TimeScheduledMaintenanceWindowUpdate)
 
 	assert.Equal(t, "WEDNESDAY", args["maintenanceDayOfWeek"].Value)
 	assert.Equal(t, "01:00", args["maintenanceStartTime"].Value)
@@ -160,10 +161,37 @@ func TestAutonomousDatabaseSummaryWithoutMaintenanceWindow(t *testing.T) {
 	var summary database.AutonomousDatabaseSummary
 	require.NoError(t, summary.UnmarshalJSON(payload))
 
-	assert.Nil(t, summary.ScheduledMaintenanceWindow)
+	assert.Nil(t, summary.AutonomousDatabaseMaintenanceWindow)
 	assert.Nil(t, summary.TimeScheduledMaintenanceWindowUpdate)
 
-	args := scheduledMaintenanceWindowArgs(summary.ScheduledMaintenanceWindow, summary.TimeScheduledMaintenanceWindowUpdate)
+	args := maintenanceWindowArgs(summary.AutonomousDatabaseMaintenanceWindow, summary.TimeScheduledMaintenanceWindowUpdate)
 	assert.Nil(t, args["maintenanceDayOfWeek"].Value)
 	assert.Nil(t, args["timeScheduledMaintenanceWindowUpdate"].Value)
+}
+
+// Measured: an Always Free Autonomous Database, us-sanjose-1, 2026-12-30. The
+// values are what `oci db autonomous-database get` returned: the window sits in
+// autonomousDatabaseMaintenanceWindow and scheduledMaintenanceWindow is null.
+func TestAutonomousDatabaseSummaryReadsTheWindowInEffect(t *testing.T) {
+	payload := []byte(`{
+		"id": "ocid1.autonomousdatabase.oc1.us-sanjose-1.exampleuniqueid",
+		"displayName": "adb",
+		"autonomousDatabaseMaintenanceWindow": {
+			"dayOfWeek": {"name": "SUNDAY"},
+			"maintenanceStartTime": "01:00",
+			"maintenanceEndTime": "03:00",
+			"availabilityDomain": "Uocm:US-SANJOSE-1-AD-1"
+		},
+		"scheduledMaintenanceWindow": null
+	}`)
+
+	var summary database.AutonomousDatabaseSummary
+	require.NoError(t, summary.UnmarshalJSON(payload))
+
+	args := maintenanceWindowArgs(summary.AutonomousDatabaseMaintenanceWindow, summary.TimeScheduledMaintenanceWindowUpdate)
+	assert.Equal(t, "SUNDAY", args["maintenanceDayOfWeek"].Value)
+	assert.Equal(t, "01:00", args["maintenanceStartTime"].Value)
+	assert.Equal(t, "03:00", args["maintenanceEndTime"].Value)
+	assert.Equal(t, "Uocm:US-SANJOSE-1-AD-1", args["maintenanceAvailabilityDomain"].Value)
+	assert.Nil(t, args["maintenanceWindowChangeScheduled"].Value)
 }

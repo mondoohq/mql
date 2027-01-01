@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package llx
@@ -2568,7 +2568,8 @@ func stringLinesV2(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64) (*
 		return &RawData{Type: types.Array(types.String)}, 0, nil
 	}
 
-	s := bind.Value.(string)
+	// Files written on Windows end their lines with \r\n.
+	s := strings.ReplaceAll(bind.Value.(string), "\r\n", "\n")
 	lines := strings.Split(s, "\n")
 	res := make([]any, len(lines))
 	for i := range lines {

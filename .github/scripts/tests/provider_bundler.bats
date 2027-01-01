@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# Copyright Mondoo, Inc. 2024, 2026
+# Copyright Mondoo, Inc. 2024, 2027
 # SPDX-License-Identifier: BUSL-1.1
 
 # Synthetic: minimal provider and tool stubs exercise packaging without cloud

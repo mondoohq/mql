@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -197,4 +197,35 @@ func azureConn(runtime *plugin.Runtime) (*connection.AzureConnection, error) {
 		return nil, errors.New("invalid connection provided, it is not an Azure connection")
 	}
 	return conn, nil
+}
+
+// refusalRecorder passes pages through and remembers the last read error.
+type refusalRecorder[P any] struct {
+	pager[P]
+	err error
+}
+
+func (r *refusalRecorder[P]) NextPage(ctx context.Context) (P, error) {
+	page, err := r.pager.NextPage(ctx)
+	r.err = err
+	return page, err
+}
+
+// listPagedWithPermission is listPaged for a call whose permission is known: a
+// refused list goes through refusedCollection, which names the permission when
+// structured errors are on and reports null otherwise.
+func listPagedWithPermission[P, I any](
+	runtime *plugin.Runtime,
+	field *plugin.TValue[[]any],
+	what, permission string,
+	p pager[P],
+	pageItems func(P) []*I,
+	create func(*plugin.Runtime, *I) (plugin.Resource, error),
+) ([]any, error) {
+	rec := &refusalRecorder[P]{pager: p}
+	res, err := listPaged(runtime, field, what, rec, pageItems, create)
+	if err == nil && isAzureAccessDenied(rec.err) {
+		return refusedCollection(field, rec.err, permission)
+	}
+	return res, err
 }

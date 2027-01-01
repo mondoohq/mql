@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -63,20 +63,6 @@ func armGet(ctx context.Context, client *arm.Client, rawURL string) ([]byte, err
 		return nil, runtime.NewResponseError(resp)
 	}
 	return runtime.Payload(resp)
-}
-
-// armGetJSON fetches one ARM resource and decodes it into out.
-func armGetJSON(ctx context.Context, client *arm.Client, path, apiVersion string, out any) error {
-	ctx, cancel := context.WithTimeout(ctx, armHTTPTimeout)
-	defer cancel()
-	body, err := armGet(ctx, client, armResourceURL(client, path, apiVersion))
-	if err != nil {
-		return err
-	}
-	if err := json.Unmarshal(body, out); err != nil {
-		return fmt.Errorf("decoding %s: %w", path, err)
-	}
-	return nil
 }
 
 // armJSONPage is one page of an ARM list response.

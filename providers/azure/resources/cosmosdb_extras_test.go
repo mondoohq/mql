@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -7,10 +7,13 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"github.com/Azure/azure-sdk-for-go/sdk/azcore/to"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"io"
 	"net/http"
 	"net/url"
 	"testing"
+	"time"
 
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore"
 	cosmos "github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/cosmos/armcosmos/v4"
@@ -241,4 +244,44 @@ func TestCosmosNetworkConsistency(t *testing.T) {
 		dcl, _, _, _ := cosmosNetworkConsistency(&cosmos.DatabaseAccountGetProperties{})
 		assert.Nil(t, dcl)
 	})
+}
+
+func TestCosmosBackupRetentionLock(t *testing.T) {
+	// Synthetic: both backup modes, locked and unlocked; no target showed this.
+	until := time.Date(2027, 1, 2, 0, 0, 0, 0, time.UTC)
+	assert.Equal(t, &until, cosmosBackupRetentionLock(&cosmos.ContinuousModeBackupPolicy{BackupRetentionLockExpirationTimestamp: &until}))
+	assert.Equal(t, &until, cosmosBackupRetentionLock(&cosmos.PeriodicModeBackupPolicy{BackupRetentionLockExpirationTimestamp: &until}))
+	assert.Nil(t, cosmosBackupRetentionLock(&cosmos.PeriodicModeBackupPolicy{}))
+	assert.Nil(t, cosmosBackupRetentionLock(nil))
+}
+
+func TestCosmosThroughputBuckets(t *testing.T) {
+	// Synthetic: bucket 1 set on two containers; no target showed this.
+	runtime := azureTestRuntime()
+	bucket := func(parent string, percent int32) *mqlAzureSubscriptionCosmosDbServiceAccountSqlDatabaseThroughputBucket {
+		var field plugin.TValue[[]any]
+		res, err := cosmosThroughputBucketsToMql(runtime, parent, &field, throughputBucketsFromResource(&cosmos.ThroughputSettingsGetProperties{
+			Resource: &cosmos.ThroughputSettingsGetPropertiesResource{ThroughputBuckets: []*cosmos.ThroughputBucketResource{
+				nil, {ID: to.Ptr[int32](1), MaxThroughputPercentage: &percent, IsDefaultBucket: to.Ptr(true)},
+			}},
+		}))
+		require.NoError(t, err)
+		require.Len(t, res, 1)
+		return res[0].(*mqlAzureSubscriptionCosmosDbServiceAccountSqlDatabaseThroughputBucket)
+	}
+	assert.Equal(t, int64(20), bucket("a", 20).MaxThroughputPercent.Data)
+	assert.Equal(t, int64(60), bucket("b", 60).MaxThroughputPercent.Data)
+
+	// Synthetic: an offer that was read and has no buckets; no target showed this.
+	var read plugin.TValue[[]any]
+	res, err := cosmosThroughputBucketsToMql(runtime, "c", &read, throughputBucketsFromResource(nil))
+	require.NoError(t, err)
+	assert.Equal(t, []any{}, res)
+	assert.False(t, read.IsNull())
+
+	// Synthetic: an offer that could not be read; no target showed this.
+	var unread plugin.TValue[[]any]
+	_, err = cosmosThroughputBucketsToMql(runtime, "d", &unread, nil)
+	require.NoError(t, err)
+	assert.True(t, unread.IsNull())
 }
