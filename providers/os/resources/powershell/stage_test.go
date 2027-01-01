@@ -490,3 +490,60 @@ func TestStageOnUnixKeepsTheScript(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, script, string(body))
 }
+
+// failingWriteFs creates files but fails every write to them, like an SFTP
+// session that drops or a full disk.
+type failingWriteFs struct{ afero.Fs }
+
+type failingWriteFile struct{ afero.File }
+
+func (failingWriteFile) Write([]byte) (int, error) { return 0, errors.New("no space left on device") }
+
+func (f failingWriteFs) OpenFile(name string, flag int, perm os.FileMode) (afero.File, error) {
+	file, err := f.Fs.OpenFile(name, flag, perm)
+	if err != nil {
+		return nil, err
+	}
+	return failingWriteFile{file}, nil
+}
+
+// Synthetic: a partly written file is removed, so the chunked write can create
+// the same path.
+func TestStageRemovesAPartlyWrittenFile(t *testing.T) {
+	mem := afero.NewMemMapFs()
+	conn := &fakeConn{
+		connType: shared.Type_SSH, platform: windowsPlatform(),
+		fs: failingWriteFs{mem}, caps: shared.Capability_RunCommand | shared.Capability_File,
+	}
+	staged, err := powershell.Stage(conn, "iis", "Get-Item A")
+	require.NoError(t, err)
+	assert.NotEmpty(t, conn.commands, "the chunked write takes over")
+	exists, err := afero.Exists(mem, staged.Path)
+	require.NoError(t, err)
+	assert.False(t, exists)
+}
+
+// Synthetic: a chunk fails after the temporary file was created. Nothing else
+// removes it, since its name is random.
+func TestChunkedStagingCleansUpAfterAFailedChunk(t *testing.T) {
+	conn := &failingChunkConn{fakeConn{
+		connType: shared.Type_Winrm, platform: windowsPlatform(),
+		fs: readOnlyFs{afero.NewMemMapFs()}, caps: shared.Capability_RunCommand,
+	}}
+	_, err := powershell.Stage(conn, "iis", "Get-Item A")
+	require.ErrorContains(t, err, "staging command exited 1", "the write's error, not the cleanup's")
+
+	last := conn.commands[len(conn.commands)-1]
+	assert.Contains(t, last, "Remove-Item")
+	assert.Regexp(t, `iis-[0-9a-f]{12}-[0-9a-f]{16}\.ps1\.b64','C:`, last, "both files")
+}
+
+type failingChunkConn struct{ fakeConn }
+
+func (c *failingChunkConn) RunCommand(cmd string) (*shared.Command, error) {
+	res, err := c.fakeConn.RunCommand(cmd)
+	if strings.Contains(cmd, "Add-Content") {
+		res.ExitStatus = 1
+	}
+	return res, err
+}

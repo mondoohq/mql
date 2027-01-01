@@ -259,11 +259,18 @@ func writeViaFileSystem(conn shared.Connection, path, script string) error {
 	// codepage, so a non-ASCII character in an emitted string would arrive
 	// mangled where the -EncodedCommand path would have carried it intact. The
 	// em dashes in iis.ps1 are all inside comments, where that does not show.
-	if _, err := f.Write([]byte(script)); err != nil {
-		f.Close()
-		return err
+	_, err = f.Write([]byte(script))
+	if closeErr := f.Close(); err == nil {
+		err = closeErr
 	}
-	return f.Close()
+	if err != nil {
+		// This run created the file. Left behind, it would also stop the
+		// chunked write, which creates the same path.
+		if rmErr := fs.Remove(path); rmErr != nil {
+			log.Debug().Err(rmErr).Str("path", path).Msg("powershell> could not remove a partly staged script")
+		}
+	}
+	return err
 }
 
 // writeViaCommand appends the script to the target in base64 chunks and decodes
@@ -273,7 +280,7 @@ func writeViaFileSystem(conn shared.Connection, path, script string) error {
 // command line: base64's alphabet contains nothing a shell or PowerShell parser
 // treats specially, so no quoting question arises at all. Chunked because the
 // point of staging is that the script is *longer* than a command line.
-func writeViaCommand(conn shared.Connection, path, script string) error {
+func writeViaCommand(conn shared.Connection, path, script string) (err error) {
 	if !conn.Capabilities().Has(shared.Capability_RunCommand) {
 		return errors.New("connection can neither write files nor run commands")
 	}
@@ -294,6 +301,19 @@ func writeViaCommand(conn shared.Connection, path, script string) error {
 		fmt.Sprintf("(Test-Path '%s') -and -not (Test-Path '%s') -and (((Get-Item '%s' -Force -ErrorAction Stop).Attributes -band 1024) -eq 0)", tmp, path, tmp))); err != nil {
 		return err
 	}
+
+	// Both files are this run's from here on. The names are random, so nothing
+	// else would ever clear what a failed write leaves.
+	defer func() {
+		if err == nil {
+			return
+		}
+		if rmErr := runOne(conn, psCommand(
+			fmt.Sprintf("Remove-Item -Force -ErrorAction SilentlyContinue '%s','%s'", tmp, path),
+			fmt.Sprintf("-not (Test-Path '%s') -and -not (Test-Path '%s')", tmp, path))); rmErr != nil {
+			log.Debug().Err(rmErr).Str("path", path).Msg("powershell> could not remove a partly staged script")
+		}
+	}()
 
 	for i := 0; i < len(encoded); i += chunkSize {
 		end := min(i+chunkSize, len(encoded))
