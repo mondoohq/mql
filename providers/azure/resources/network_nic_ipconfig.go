@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -8,7 +8,7 @@ import (
 	"errors"
 
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore/arm"
-	network "github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/network/armnetwork/v12"
+	network "github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/network/armnetwork/v13"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers-sdk/v1/util/convert"
@@ -62,14 +62,15 @@ func (a *mqlAzureSubscriptionNetworkServiceInterface) ipConfigs() ([]any, error)
 		}
 		mqlConfig, err := CreateResource(a.MqlRuntime, "azure.subscription.networkService.interface.ipConfiguration",
 			map[string]*llx.RawData{
-				"id":                        llx.StringDataPtr(ipConfig.ID),
-				"name":                      llx.StringDataPtr(ipConfig.Name),
-				"etag":                      llx.StringDataPtr(ipConfig.Etag),
-				"provisioningState":         llx.StringData(provisioningState),
-				"primary":                   llx.BoolData(primary),
-				"privateIpAddress":          llx.StringData(privateIpAddress),
-				"privateIpAllocationMethod": llx.StringData(privateIpAllocationMethod),
-				"privateIpAddressVersion":   llx.StringData(privateIpAddressVersion),
+				"id":                           llx.StringDataPtr(ipConfig.ID),
+				"name":                         llx.StringDataPtr(ipConfig.Name),
+				"etag":                         llx.StringDataPtr(ipConfig.Etag),
+				"provisioningState":            llx.StringData(provisioningState),
+				"primary":                      llx.BoolData(primary),
+				"privateIpAddress":             llx.StringData(privateIpAddress),
+				"privateIpAllocationMethod":    llx.StringData(privateIpAllocationMethod),
+				"privateIpAddressVersion":      llx.StringData(privateIpAddressVersion),
+				"privateIpAddressPrefixLength": llx.IntDataPtr(orZero(ipConfig.Properties).PrivateIPAddressPrefixLength),
 			})
 		if err != nil {
 			return nil, err

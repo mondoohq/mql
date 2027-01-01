@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -653,6 +653,7 @@ func (a *mqlAzureSubscriptionKeyVaultServiceVault) certificates() ([]any, error)
 			if err != nil {
 				return nil, err
 			}
+			leaveCertificateRecoveryLevelToBundle(mqlAzure.(*mqlAzureSubscriptionKeyVaultServiceCertificate), attrs)
 			res = append(res, mqlAzure)
 		}
 	}
@@ -1689,6 +1690,7 @@ func (a *mqlAzureSubscriptionKeyVaultServiceCertificate) versions() ([]any, erro
 			if err != nil {
 				return nil, err
 			}
+			leaveCertificateRecoveryLevelToBundle(mqlAzure.(*mqlAzureSubscriptionKeyVaultServiceCertificate), attrs)
 			res = append(res, mqlAzure)
 		}
 	}
@@ -1700,6 +1702,37 @@ type mqlAzureSubscriptionKeyVaultServiceCertificateInternal struct {
 	bundleOnce sync.Once
 	bundle     *azcertificates.Certificate
 	bundleErr  error
+}
+
+// leaveCertificateRecoveryLevelToBundle unsets recoveryLevel on a certificate
+// whose list entry did not carry it, so the accessor reads it from the bundle.
+// The certificate list never returns it; the version list does.
+func leaveCertificateRecoveryLevelToBundle(cert *mqlAzureSubscriptionKeyVaultServiceCertificate, attrs *azcertificates.CertificateAttributes) {
+	if attrs == nil || attrs.RecoveryLevel == nil {
+		cert.RecoveryLevel = plugin.TValue[string]{}
+	}
+}
+
+func (a *mqlAzureSubscriptionKeyVaultServiceCertificate) recoveryLevel() (string, error) {
+	bundle, err := a.fetchBundle()
+	if err != nil {
+		return "", err
+	}
+	level := certificateBundleRecoveryLevel(bundle)
+	if level == nil {
+		a.RecoveryLevel.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return *level, nil
+}
+
+// certificateBundleRecoveryLevel reads the recovery level off a certificate
+// bundle. Nil when the bundle does not report one.
+func certificateBundleRecoveryLevel(bundle *azcertificates.Certificate) *string {
+	if bundle == nil || bundle.Attributes == nil || bundle.Attributes.RecoveryLevel == nil {
+		return nil
+	}
+	return bundle.Attributes.RecoveryLevel
 }
 
 // fetchBundle reads the certificate bundle once and shares it between

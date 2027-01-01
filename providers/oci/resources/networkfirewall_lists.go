@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -897,14 +897,72 @@ func (o *mqlOciNetworkFirewallPolicySecurityRule) destinationAddressLists() ([]a
 		(*mqlOciNetworkFirewallPolicy).GetAddressLists, ociFirewallNameOfAddressList)
 }
 
+// applications resolves the applications the rule matches. The condition names
+// application groups, not applications, so the groups are looked up first and
+// their members second.
 func (o *mqlOciNetworkFirewallPolicySecurityRule) applications() ([]any, error) {
-	return o.resolveRuleLists("application",
+	groups, err := o.resolveRuleLists("application",
+		(*mqlOciNetworkFirewallPolicy).GetApplicationGroups, ociFirewallNameOfApplicationGroup)
+	if err != nil {
+		return nil, err
+	}
+	names, err := ociFirewallListMemberNames(groups, func(item any) *plugin.TValue[[]any] {
+		return item.(*mqlOciNetworkFirewallPolicyApplicationGroup).GetApplications()
+	})
+	if err != nil {
+		return nil, err
+	}
+	return ociFirewallPolicyMembers(o.cachePolicy, names,
 		(*mqlOciNetworkFirewallPolicy).GetApplications, ociFirewallNameOfApplication)
 }
 
+// services resolves the services the rule matches. The condition names service
+// lists, not services, so the lists are looked up first and their members
+// second.
 func (o *mqlOciNetworkFirewallPolicySecurityRule) services() ([]any, error) {
-	return o.resolveRuleLists("service",
+	lists, err := o.resolveRuleLists("service",
+		(*mqlOciNetworkFirewallPolicy).GetServiceLists, ociFirewallNameOfServiceList)
+	if err != nil {
+		return nil, err
+	}
+	names, err := ociFirewallListMemberNames(lists, func(item any) *plugin.TValue[[]any] {
+		return item.(*mqlOciNetworkFirewallPolicyServiceList).GetServices()
+	})
+	if err != nil {
+		return nil, err
+	}
+	return ociFirewallPolicyMembers(o.cachePolicy, names,
 		(*mqlOciNetworkFirewallPolicy).GetServices, ociFirewallNameOfService)
+}
+
+// ociFirewallListMemberNames collects the member names of the given lists, each
+// name once, in the order the lists give them.
+func ociFirewallListMemberNames(lists []any, membersOf func(any) *plugin.TValue[[]any]) ([]string, error) {
+	names := []string{}
+	seen := map[string]bool{}
+	for _, list := range lists {
+		members := membersOf(list)
+		if members.Error != nil {
+			return nil, members.Error
+		}
+		for _, m := range members.Data {
+			name, ok := m.(string)
+			if !ok || seen[name] {
+				continue
+			}
+			seen[name] = true
+			names = append(names, name)
+		}
+	}
+	return names, nil
+}
+
+func ociFirewallNameOfApplicationGroup(item any) (string, bool) {
+	g, ok := item.(*mqlOciNetworkFirewallPolicyApplicationGroup)
+	if !ok {
+		return "", false
+	}
+	return g.Name.Data, true
 }
 
 func (o *mqlOciNetworkFirewallPolicySecurityRule) urlLists() ([]any, error) {
@@ -1018,7 +1076,7 @@ func (o *mqlOciNetworkFirewallPolicy) urlFilteringProfiles() ([]any, error) {
 		return resp.Items, resp.OpcNextPage, nil
 	})
 	if err != nil {
-		return nil, err
+		return nil, classifyOciRefusal(err)
 	}
 
 	res := make([]any, 0, len(items))

@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -191,6 +191,13 @@ func (a *mqlAwsEventbridgeEventBus) policyStatements() ([]any, error) {
 // access that no source condition scopes.
 func (a *mqlAwsEventbridgeEventBus) hasWildcardPolicy() (bool, error) {
 	return resourceIsPublicOrUnknown(a.GetPolicyStatements(), &a.HasWildcardPolicy)
+}
+
+// externalAccountPrincipals lists the accounts other than the bus's own that
+// the policy names as principals. A refused DescribeEventBus leaves
+// policyStatements null, and this field is null with it.
+func (a *mqlAwsEventbridgeEventBus) externalAccountPrincipals() ([]any, error) {
+	return resourceExternalAccountPrincipals(a.GetPolicyStatements(), &a.ExternalAccountPrincipals, a.Arn.Data)
 }
 
 func (a *mqlAwsEventbridgeEventBus) kmsKey() (*mqlAwsKmsKey, error) {

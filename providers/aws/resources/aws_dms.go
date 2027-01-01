@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -356,6 +356,14 @@ func newMqlAwsDmsEndpoint(runtime *plugin.Runtime, region, accountID string, ep 
 	}
 	if ep.RedisSettings != nil {
 		args["redisSslSecurityProtocol"] = llx.StringDataPtr(nonEmptyEnum(ep.RedisSettings.SslSecurityProtocol))
+		// A Redis endpoint carries its server and port only in the Redis
+		// settings, not at the top level.
+		if ep.ServerName == nil {
+			args["serverName"] = llx.StringDataPtr(ep.RedisSettings.ServerName)
+		}
+		if ep.Port == nil {
+			args["port"] = llx.IntData(int64(ep.RedisSettings.Port))
+		}
 	}
 
 	resource, err := CreateResource(runtime, "aws.dms.endpoint", args)

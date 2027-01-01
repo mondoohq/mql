@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -299,7 +299,7 @@ func (o *mqlOciDatabase) autonomousDatabases() ([]any, error) {
 				}
 
 				ltb := longTermBackupArgs(a.LongTermBackupSchedule, a.NextLongTermBackupTimeStamp)
-				smw := scheduledMaintenanceWindowArgs(a.ScheduledMaintenanceWindow, a.TimeScheduledMaintenanceWindowUpdate)
+				smw := maintenanceWindowArgs(a.AutonomousDatabaseMaintenanceWindow, a.TimeScheduledMaintenanceWindowUpdate)
 
 				encryptionKey := adbEncryptionKeyFromDetails(a.EncryptionKey, nil)
 				var encryptionKeyProvider *string
@@ -820,11 +820,14 @@ func longTermBackupArgs(sched *database.LongTermBackUpScheduleDetails, next *com
 	}
 }
 
-// scheduledMaintenanceWindowArgs flattens an Autonomous Database's scheduled
-// maintenance window onto the parent resource. Every value stays null when the
+// maintenanceWindowArgs flattens an Autonomous Database's maintenance window
+// onto the parent resource. The window in effect is
+// autonomousDatabaseMaintenanceWindow. scheduledMaintenanceWindow is a
+// separate record that was null on every database measured, so reading it
+// reported a database with a window as having none. Every value stays null when the
 // window is absent, so a database Oracle patches at a time of its own choosing
 // reads as "not scheduled" rather than as a window with blank values.
-func scheduledMaintenanceWindowArgs(win *database.AutonomousDatabaseMaintenanceWindowSummary, update *common.SDKTime) map[string]*llx.RawData {
+func maintenanceWindowArgs(win *database.AutonomousDatabaseMaintenanceWindowSummary, update *common.SDKTime) map[string]*llx.RawData {
 	var (
 		day           *string
 		startTime     *string

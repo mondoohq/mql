@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package provider
@@ -345,13 +345,43 @@ func TestHclSource_StateAndPlanScans(t *testing.T) {
 					require.NoError(t, err)
 					require.NotNil(t, target.Asset)
 					assert.Equal(t, []string{repoID}, target.Asset.PlatformIds)
-					hcl, err := (&Service{Service: plugin.NewService()}).Connect(&plugin.ConnectReq{Asset: target.Asset}, nil)
+					hclSrv := &Service{Service: plugin.NewService()}
+					hcl, err := hclSrv.Connect(&plugin.ConnectReq{Asset: target.Asset}, nil)
 					require.NoError(t, err)
 					assert.Equal(t, tool+"-hcl", hcl.Asset.Platform.Name)
 					assert.Equal(t, []string{repoID}, hcl.Asset.PlatformIds)
 
+					// hclRootModule names the root module the relationship
+					// points at, and the configuration asset finds it by that
+					// id before anything there listed its root modules.
+					rm, ok := readField(t, srv, res, "terraform.state", "hclRootModule").Value.(llx.Resource)
+					require.True(t, ok, "hclRootModule is a resource")
+					assert.Equal(t, connection.RootModuleResourceType, rm.MqlName())
+					assert.Equal(t, "terraform.rootModule/live/prod", rm.MqlID())
+					dir, err := hclSrv.GetData(&plugin.DataReq{Connection: hcl.Id, Resource: rm.MqlName(), ResourceId: rm.MqlID(), Field: "dir"})
+					require.NoError(t, err)
+					require.Empty(t, dir.Error)
+					assert.Equal(t, "live/prod", string(dir.Data.Value))
+					calls, err := hclSrv.GetData(&plugin.DataReq{Connection: hcl.Id, Resource: rm.MqlName(), ResourceId: rm.MqlID(), Field: "moduleCalls"})
+					require.NoError(t, err)
+					require.Empty(t, calls.Error)
+					assert.Len(t, calls.Data.Array, 1, "the root module as the configuration scan builds it, with its module call")
+					// The states of the root module are on the state assets;
+					// the configuration's provider holds none of them and
+					// asks the runtime for the ones whose relationship points
+					// here. A runtime that predates that reads null.
+					for field, source := range map[string]string{"states": connection.StateResourceType, "plans": connection.PlanResourceType} {
+						inverse, err := hclSrv.GetData(&plugin.DataReq{Connection: hcl.Id, Resource: rm.MqlName(), ResourceId: rm.MqlID(), Field: field})
+						require.NoError(t, err)
+						require.Empty(t, inverse.Error)
+						assert.Equal(t, source, inverse.RelatedSources, field)
+						assert.Nil(t, inverse.Data.RawData().Value, field)
+					}
+
 					require.Len(t, res.Asset.Relationships, 1)
 					rel := res.Asset.Relationships[0]
+					assert.Equal(t, rel.ResourceType, rm.MqlName(), "the field and the relationship name one resource")
+					assert.Equal(t, rel.ResourceId, rm.MqlID())
 					assert.Equal(t, []string{repoID}, rel.Asset.PlatformIds)
 					assert.Equal(t, connection.RootModuleResourceType, rel.ResourceType)
 					assert.Equal(t, "terraform.rootModule/live/prod", rel.ResourceId)
@@ -371,6 +401,9 @@ func TestHclSource_StateAndPlanScans(t *testing.T) {
 				ref, ok := readField(t, srv, res, "terraform.plan", "hclSource").Value.(*llx.AssetValue)
 				require.True(t, ok)
 				assert.Equal(t, connection.PlanResourceType, ref.ResourceType)
+				rm, ok := readField(t, srv, res, "terraform.plan", "hclRootModule").Value.(llx.Resource)
+				require.True(t, ok, "hclRootModule is a resource")
+				assert.Equal(t, "terraform.rootModule/live/prod", rm.MqlID())
 				require.Len(t, res.Asset.Relationships, 1)
 				assert.Equal(t, connection.PlanResourceType, res.Asset.Relationships[0].FromResourceType)
 				assert.Equal(t, "terraform.rootModule/live/prod", res.Asset.Relationships[0].ResourceId)
@@ -382,6 +415,7 @@ func TestHclSource_StateAndPlanScans(t *testing.T) {
 				srv, res := connectFixture(t, tool, []string{"state", filepath.Join(fixtures, "state-staging.json")},
 					map[string]any{"workspace": "default"})
 				assert.Nil(t, readField(t, srv, res, "terraform.state", "hclSource").Value)
+				assert.Nil(t, readField(t, srv, res, "terraform.state", "hclRootModule").Value)
 				assert.Equal(t, "default", readField(t, srv, res, "terraform.state", "workspace").Value)
 				assert.Empty(t, res.Asset.Relationships)
 			})
@@ -416,6 +450,12 @@ func TestHclSource_RelationshipWithoutConnection(t *testing.T) {
 			target, err := srv.ResolveAsset(&plugin.ResolveAssetReq{Connection: res.Id, ResourceType: connection.StateResourceType, ResourceId: connection.StateResourceID})
 			require.NoError(t, err)
 			assert.Nil(t, target.Asset)
+
+			// The root module is still named; reading it needs a recording
+			// of the configuration asset.
+			rm, ok := readField(t, srv, res, "terraform.state", "hclRootModule").Value.(llx.Resource)
+			require.True(t, ok)
+			assert.Equal(t, tc.root, rm.MqlID())
 		})
 	}
 }

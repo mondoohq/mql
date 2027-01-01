@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 import core
@@ -42,6 +42,12 @@ openstack @root {
   scopedDomain() openstack.domain
   // Region the connection is targeting
   region() openstack.identity.region
+  // User the connection's token was issued to
+  //
+  // Reaches the applicationCredentials, ec2Credentials, delegatedTrusts and
+  // receivedTrusts of the connecting user without listing users. Null when
+  // the token names no user.
+  authenticatedUser() openstack.user
 
   // Keystone projects visible to the authenticated user (admin scope returns all)
   projects() []openstack.project
@@ -57,12 +63,34 @@ openstack @root {
   credentials() []openstack.credential
   // Keystone trusts delegating authorization between users (typically admin-only)
   trusts() []openstack.trust
+  // Keystone OAuth1 consumers
+  //
+  // The clients that users can authorize to act for them through OAuth1 access tokens.
+  oauthConsumers() []openstack.oauthConsumer
   // Keystone service-catalog services (typically admin-only)
   identityServices() []openstack.identity.service
   // Keystone service-catalog endpoints (typically admin-only)
   identityEndpoints() []openstack.identity.endpoint
   // Keystone regions
   regions() []openstack.identity.region
+  // Keystone registered limits
+  //
+  // The default limits of the unified limits API: one entry per service,
+  // region and resource name.
+  identityRegisteredLimits() []openstack.identity.registeredLimit
+  // Keystone limits of projects and domains
+  //
+  // The limits of the unified limits API that override a registered limit
+  // for one project or one domain.
+  identityLimits() []openstack.identity.limit
+  // Name of the enforcement model Keystone applies to unified limits
+  //
+  // For example `flat`. Null when Keystone reports no model.
+  identityLimitEnforcementModelName() string
+  // Description of the enforcement model Keystone applies to unified limits
+  //
+  // Null when Keystone reports no model.
+  identityLimitEnforcementModelDescription() string
   // Keystone role assignments showing which principals hold which roles at which scope (typically admin-only)
   roleAssignments() []openstack.identity.roleAssignment
   // Keystone role inference rules mapping a prior role to an implied role (typically admin-only)
@@ -151,6 +179,10 @@ openstack @root {
   l7Policies() []openstack.octavia.l7Policy
   // Octavia amphorae backing the load balancers
   amphorae() []openstack.octavia.amphora
+  // Octavia flavors a load balancer can be created with
+  loadBalancerFlavors() []openstack.octavia.flavor
+  // Octavia flavor profiles that hold the provider settings of the flavors
+  loadBalancerFlavorProfiles() []openstack.octavia.flavorProfile
   // Neutron subnet pools (admin-allocated CIDR ranges) visible to the scoped project
   subnetPools() []openstack.subnetPool
   // Neutron address scopes grouping subnet pools into a single routable address namespace
@@ -204,6 +236,10 @@ openstack @root {
   shareNetworks() []openstack.sharedfilesystem.shareNetwork
   // Pending Manila share ownership transfers
   shareTransfers() []openstack.sharedfilesystem.transfer
+  // Manila share types visible to the scoped project
+  shareTypes() []openstack.sharedfilesystem.shareType
+  // Manila share snapshots in the scoped project
+  shareSnapshots() []openstack.sharedfilesystem.snapshot
 
   // Magnum container-orchestration clusters (Kubernetes, Docker Swarm) in the scoped project
   clusters() []openstack.containerinfra.cluster
@@ -254,6 +290,14 @@ private openstack.project @defaults("id name enabled") {
   domain() openstack.domain
   // Parent project; null for top-level projects
   parent() openstack.project
+  // Endpoints associated with this project through the endpoint filter extension (OS-EP-FILTER)
+  //
+  // Resolved through identityEndpoints, so an endpoint that list does not hold is left out.
+  endpoints() []openstack.identity.endpoint
+  // Keystone limits set for this project
+  //
+  // The entries of identityLimits whose project is this one.
+  identityLimits() []openstack.identity.limit
 }
 
 // OpenStack Keystone user
@@ -310,6 +354,21 @@ private openstack.user @defaults("id name enabled") {
   applicationCredentials() []openstack.applicationCredential
   // EC2-compatible access credentials owned by this user
   ec2Credentials() []openstack.ec2Credential
+  // Trusts in which this user is the trustor
+  //
+  // The delegations this user has handed out: each one lets its trustee act
+  // with the roles of this user that the trust names.
+  delegatedTrusts() []openstack.trust
+  // Trusts in which this user is the trustee
+  //
+  // The delegations this user holds: each one lets this user act with roles
+  // of the trustor.
+  receivedTrusts() []openstack.trust
+  // OAuth1 access tokens this user has authorized
+  //
+  // Each token lets its consumer act as this user on the project of the
+  // token, with the roles of the token.
+  oauthAccessTokens() []openstack.oauthAccessToken
 }
 
 // OpenStack Keystone role
@@ -369,6 +428,10 @@ private openstack.domain @defaults("id name enabled") {
   // Null when the deployment sets none. Keystone serves the value only for the
   // default domain and refuses the request for every other domain.
   passwordRegexDescription() string
+  // Keystone limits set for this domain
+  //
+  // The entries of identityLimits whose domain is this one.
+  identityLimits() []openstack.identity.limit
 }
 
 // OpenStack Keystone group
@@ -1451,8 +1514,10 @@ private openstack.octavia.loadBalancer @defaults("id name provisioningStatus ope
   vipAddress string
   // Octavia provider (amphora, ovn, ...)
   provider string
-  // Octavia flavor ID; empty when no flavor is set
-  flavorId string
+  // Octavia flavor ID
+  //
+  // Deprecated in favor of flavor. Empty when no flavor is set.
+  flavorId @maturity("deprecated") string
   // Octavia availability zone; empty when not specified
   availabilityZone string
   // Additional VIPs ([{subnet_id, ip_address}]); microversion 2.26+
@@ -1471,6 +1536,10 @@ private openstack.octavia.loadBalancer @defaults("id name provisioningStatus ope
   vipNetwork() openstack.network
   // Neutron subnet the VIP is allocated from
   vipSubnet() openstack.subnet
+  // QoS policy applied to the VIP; null when none is set
+  vipQosPolicy() openstack.qosPolicy
+  // Flavor set on the load balancer; null when none is set
+  flavor() openstack.octavia.flavor
   // Listeners attached to this load balancer
   listeners() []openstack.octavia.listener
   // Pools attached to this load balancer
@@ -1485,6 +1554,46 @@ private openstack.octavia.loadBalancer @defaults("id name provisioningStatus ope
   //
   // Neutron security groups Octavia applies to the VIP instead of its default group, which restrict the clients that can reach the listeners. Empty when no custom groups are set. Null on Octavia releases before API version 2.29 (OpenStack 2025.1), which do not report them.
   vipSecurityGroups() []openstack.securityGroup
+}
+
+// OpenStack Octavia load balancer flavor
+//
+// A flavor a load balancer can be created with. The `enabled` field says
+// whether the flavor is available for use, and `profile` is the flavor profile
+// that applies to it, which holds the provider and the flavor data. Query it to
+// audit which flavors are offered, for example
+// `openstack.loadBalancerFlavors.where(enabled)`, or reach it from a load
+// balancer through its flavor field.
+private openstack.octavia.flavor @defaults("id name enabled") {
+  // Flavor ID
+  id string
+  // Flavor name
+  name string
+  // Description
+  description string
+  // Whether the flavor is available for use
+  enabled bool
+  // Flavor profile that applies to this flavor
+  profile() openstack.octavia.flavorProfile
+}
+
+// OpenStack Octavia flavor profile
+//
+// Provider settings behind load balancer flavors: the name of the provider
+// and the flavor data, which holds metadata such as the topology. Query it to
+// audit what the flavors of a cloud configure, for example
+// `openstack.loadBalancerFlavorProfiles { name providerName flavorData }`.
+private openstack.octavia.flavorProfile @defaults("id name providerName") {
+  // Flavor profile ID
+  id string
+  // Flavor profile name
+  name string
+  // Name of the provider
+  providerName string
+  // Flavor data of the profile
+  //
+  // Decoded from the JSON text the API returns, for example `{"loadbalancer_topology": "ACTIVE_STANDBY"}`. Null when the profile carries no flavor data.
+  flavorData() dict
 }
 
 // OpenStack Octavia load balancer internet exposure
@@ -1534,6 +1643,8 @@ private openstack.octavia.listener @defaults("id name protocol protocolPort prov
   connectionLimit int
   // Provisioning status (ACTIVE, PENDING_*, ERROR)
   provisioningStatus string
+  // Operating status of the listener
+  operatingStatus string
   // OpenSSL-format colon-separated cipher list applied to TLS-terminated listeners
   tlsCiphers string
   // Allowed TLS protocol versions (e.g. TLSv1.2, TLSv1.3); microversion 2.17+
@@ -2779,6 +2890,10 @@ private openstack.applicationCredential @defaults("id name unrestricted expiresA
   accessRules []dict
   // Expiration timestamp; null when the credential never expires
   expiresAt time
+  // Whether expiresAt has passed
+  //
+  // Null when the credential has no expiry.
+  expired bool
   // Owning user
   user() openstack.user
   // Project the credential is scoped to
@@ -2855,6 +2970,12 @@ private openstack.trust @defaults("id impersonation") {
   remainingUses int
   // Expiration timestamp; null when the trust never expires
   expiresAt time
+  // Whether expiresAt has passed
+  //
+  // Null when the trust has no expiry.
+  expired bool
+  // Deletion timestamp; null when Keystone reports none
+  deletedAt time
   // Trustee user (the principal granted authorization)
   trustee() openstack.user
   // Trustor user (the principal delegating authorization)
@@ -2863,6 +2984,51 @@ private openstack.trust @defaults("id impersonation") {
   project() openstack.project
   // Trust this one was re-delegated from; null when not re-delegated
   redelegated() openstack.trust
+}
+
+// OpenStack Keystone OAuth1 consumer
+//
+// Client registered with Keystone for OAuth1 delegation. A user authorizes a
+// consumer through an access token, which lets the consumer act as that user.
+// The consumer secret is not exposed. The oauthAccessTokens field of a user
+// lists the tokens that name a consumer.
+private openstack.oauthConsumer @defaults("id description") {
+  // Consumer ID
+  id string
+  // Description
+  description string
+}
+
+// OpenStack Keystone OAuth1 access token
+//
+// Delegation a user has authorized for an OAuth1 consumer. `consumer` is the
+// client that holds the token, `authorizingUser` the user it acts as,
+// `project` the project it is scoped to, and `roles` the roles it carries.
+// `expired` reports whether `expiresAt` has passed. The token secret is not
+// exposed.
+private openstack.oauthAccessToken @defaults("id expiresAt") {
+  // Access token ID
+  id string
+  // Expiration timestamp; null when the token has no expiry
+  expiresAt time
+  // Whether expiresAt has passed
+  //
+  // Null when the token has no expiry.
+  expired bool
+  // Consumer the token was issued to
+  //
+  // Resolved through oauthConsumers. Null when that list does not hold the consumer.
+  consumer() openstack.oauthConsumer
+  // User who authorized the token
+  authorizingUser() openstack.user
+  // Project the token is scoped to
+  project() openstack.project
+  // Names of the roles the token carries
+  roleNames() []string
+  // Roles the token carries
+  //
+  // Empty when the role catalog is not readable, in which case roleNames still carries the names.
+  roles() []openstack.role
 }
 
 // OpenStack Keystone service-catalog service
@@ -2931,6 +3097,57 @@ private openstack.identity.region @defaults("id parentRegionId") {
   parentRegionId string
   // Parent region; null for a top-level region
   parentRegion() openstack.identity.region
+}
+
+// OpenStack Keystone registered limit
+//
+// Default limit of the unified limits API for one resource of a service,
+// optionally in one region. `resourceName` names the resource, `defaultLimit`
+// is the limit, and `service` and `region` say where it applies. The
+// identityLimits list holds the limits that override it for single projects
+// and domains.
+private openstack.identity.registeredLimit @defaults("id resourceName defaultLimit") {
+  // Registered limit ID
+  id string
+  // Name of the resource the limit applies to
+  resourceName string
+  // Default limit for the resource
+  //
+  // A number with no unit of its own: what it counts depends on the resource named by resourceName.
+  defaultLimit int
+  // Description
+  description string
+  // Service the limit applies to
+  service() openstack.identity.service
+  // Region the limit applies to; null when the limit names no region
+  region() openstack.identity.region
+}
+
+// OpenStack Keystone limit of a project or domain
+//
+// Limit of the unified limits API that overrides a registered limit for one
+// project or one domain. `resourceName` names the resource, `resourceLimit` is
+// the limit, and `service` and `region` say where it applies. `project` is set
+// for the limit of a project and `domain` for the limit of a domain.
+private openstack.identity.limit @defaults("id resourceName resourceLimit") {
+  // Limit ID
+  id string
+  // Name of the resource the limit applies to
+  resourceName string
+  // Limit for the resource
+  //
+  // A number with no unit of its own: what it counts depends on the resource named by resourceName.
+  resourceLimit int
+  // Description
+  description string
+  // Service the limit applies to
+  service() openstack.identity.service
+  // Region the limit applies to; null when the limit names no region
+  region() openstack.identity.region
+  // Project the limit applies to; null when the limit names no project
+  project() openstack.project
+  // Domain the limit applies to; null when the limit names no domain
+  domain() openstack.domain
 }
 
 // OpenStack Nova host aggregate
@@ -3153,6 +3370,12 @@ private openstack.sharedfilesystem.share @defaults("id name shareProto status si
   project() openstack.project
   // Access rules granting clients access to the share
   accessRules() []openstack.sharedfilesystem.share.accessRule
+  // Share type of the share; null when the share type is not among the listed share types
+  type() openstack.sharedfilesystem.shareType
+  // Snapshot the share was created from; null when the share was not created from a snapshot or the snapshot is not among the listed snapshots
+  sourceSnapshot() openstack.sharedfilesystem.snapshot
+  // Snapshots taken of the share
+  snapshots() []openstack.sharedfilesystem.snapshot
 }
 
 // OpenStack Manila share access rule
@@ -3258,6 +3481,75 @@ private openstack.sharedfilesystem.shareNetwork @defaults("id name networkType c
   // Neutron subnet the share servers attach to
   subnet() openstack.subnet
   // Project that owns the share network
+  project() openstack.project
+}
+
+// OpenStack Manila share type
+//
+// Share type that Manila shares are created with. `extraSpecs` and
+// `requiredExtraSpecs` hold the specifications of the type, and
+// `driverHandlesShareServers` and `snapshotSupport` report two of them as
+// booleans. `isPublic` separates the types every project can use from the
+// private ones, `accessProjects` lists the projects a private type is shared
+// with, and `shares` lists the shares that use the type.
+private openstack.sharedfilesystem.shareType @defaults("id name isPublic") {
+  // Share type ID
+  id string
+  // Share type name
+  name string
+  // Description; null when the API reports none
+  description string
+  // Whether the share type is publicly accessible; null when the API does not report it
+  isPublic bool
+  // Whether the share type is the default one; null when the API does not report it
+  isDefault bool
+  // Required extra specifications of the share type
+  requiredExtraSpecs map[string]string
+  // Extra specifications of the share type
+  extraSpecs map[string]string
+  // Whether the driver handles share servers
+  //
+  // Value of the `driver_handles_share_servers` specification, which sets the driver mode for the life cycle management of share servers. It is read from `requiredExtraSpecs` and, when it is not set there, from `extraSpecs`. Null when the specification is absent or is neither true nor false.
+  driverHandlesShareServers bool
+  // Whether the share type asks for back ends that support share snapshots
+  //
+  // Value of the `snapshot_support` specification in `extraSpecs`. Null when the specification is absent or is neither true nor false.
+  snapshotSupport bool
+  // IDs of the projects the share type is shared with; empty for a public share type
+  accessProjectIds() []string
+  // Projects the share type is shared with
+  //
+  // Holds the projects that the credentials can read. `accessProjectIds` names every project the share type is shared with, including the ones that cannot be read. Empty for a public share type.
+  accessProjects() []openstack.project
+  // Shares that use the share type (filtered from the listed shares)
+  shares() []openstack.sharedfilesystem.share
+}
+
+// OpenStack Manila share snapshot
+//
+// Snapshot of a Manila shared file system. `share` leads to the share the
+// snapshot was created from, `size` and `shareSize` report the size of the
+// snapshot and of its share, and `status` reports the snapshot status.
+private openstack.sharedfilesystem.snapshot @defaults("id name status size") {
+  // Snapshot ID (UUID)
+  id string
+  // Snapshot name
+  name string
+  // Description
+  description string
+  // Snapshot status
+  status string
+  // Shared file system protocol
+  shareProto string
+  // Size of the snapshot in GB
+  size int
+  // Size of the share the snapshot was created from, in GB
+  shareSize int
+  // Creation timestamp
+  createdAt time
+  // Share the snapshot was created from; null when the share is not among the listed shares
+  share() openstack.sharedfilesystem.share
+  // Project the snapshot was created in
   project() openstack.project
 }
 

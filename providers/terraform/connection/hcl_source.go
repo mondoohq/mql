@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package connection
@@ -247,7 +247,7 @@ func parseHclSourcePath(value, rootModule string) (*HclSource, error) {
 		}
 		src.Value = abs + subdirSeparator + src.RootModuleDir
 	} else if gc, found := plugin.ReadGitCheckout(abs); found && gc.RelPath != "" {
-		src.Dir = filepath.Join(abs, strings.Repeat(".."+string(filepath.Separator), strings.Count(gc.RelPath, "/")+1))
+		src.Dir = checkoutRoot(abs, gc.RelPath)
 		src.RootModuleDir = gc.RelPath
 	}
 	src.PlatformID, _, _ = PathPlatformID(src.Dir)
@@ -353,8 +353,115 @@ func PathPlatformID(p string) (string, plugin.GitCheckout, bool) {
 	if found && gc.HasRepository() {
 		return gc.PlatformID(platformIDRuntime), gc, found
 	}
+	return platformIDPrefix + "hash/" + pathHash(absPath), gc, found
+}
+
+// platformIDPrefix starts every Terraform platform id.
+const platformIDPrefix = "//platformid.api.mondoo.app/runtime/" + platformIDRuntime + "/"
+
+// pathHash is the hex SHA-256 of an absolute path, the part of a hash
+// platform id that names the path.
+func pathHash(absPath string) string {
 	h := sha256.Sum256([]byte(absPath))
-	return "//platformid.api.mondoo.app/runtime/" + platformIDRuntime + "/hash/" + hex.EncodeToString(h[:]), gc, found
+	return hex.EncodeToString(h[:])
+}
+
+// TiedKind is what a tied platform id identifies: a state or a plan.
+type TiedKind string
+
+const (
+	// TiedState is the kind of a state's tied platform id.
+	TiedState TiedKind = "state"
+	// TiedPlan is the kind of a plan's tied platform id.
+	TiedPlan TiedKind = "plan"
+)
+
+// TiedPlatformID is the stable platform id of a state or plan tied to this
+// root module (experimental): the root module and the workspace it belongs
+// to. A state file does not record where it came from, so its path id
+// changes when the same state is scanned from another machine, checkout or
+// file, and stays the same when a different state is saved at that path.
+// This id follows the state instead: the same root module and workspace give
+// the same id wherever the state is read from. A plan gets an id of its own
+// kind, so a plan is never the asset of the state of the same root module.
+//
+// The root module has one id however it was named. Inside a git checkout the
+// id is built from the checkout's root and the root module's path from
+// there, so DIR, DIR//SUB and DIR with root module SUB naming one directory
+// give one id, and a git URL naming it gives the id of a checkout of that
+// repository:
+//
+//	//platformid.api.mondoo.app/runtime/terraform/state/domain/<host>/org/<org>/repo/<repo>/workspace/<workspace>/root/<dir>
+//
+// A checkout whose remote names no repository is identified by the hash of
+// its root's absolute path, and a directory outside any checkout by the hash
+// of its own absolute path, with the root module relative to it. Both are
+// stable on one machine only:
+//
+//	//platformid.api.mondoo.app/runtime/terraform/state/hash/<sha256>/workspace/<workspace>/root/<dir>
+//
+// The MRN of the configuration's asset is carried as given, without its
+// leading //, with the root module relative to that asset:
+//
+//	//platformid.api.mondoo.app/runtime/terraform/state/mrn/<mrn>/workspace/<workspace>/root/<dir>
+//
+// A plan has plan in place of state. The workspace precedes the root module
+// because it never holds a slash. An empty workspace is the default one. The
+// result is empty for a git URL that does not parse, which ParseHclSource
+// does not return.
+func (s *HclSource) TiedPlatformID(kind TiedKind, workspace string) string {
+	if s == nil {
+		return ""
+	}
+	if workspace == "" {
+		workspace = DefaultWorkspace
+	}
+	var anchor, root string
+	switch s.Form {
+	case HclSourceMrn:
+		anchor, root = "mrn/"+strings.TrimPrefix(s.Mrn, subdirSeparator), s.RootModuleDir
+	case HclSourceGit:
+		host, org, repo, _, _, err := parseGitSource(s.Value)
+		if err != nil {
+			return ""
+		}
+		anchor, root = gitAnchor(host, org, repo), s.RootModuleDir
+	case HclSourcePath:
+		anchor, root = pathAnchor(s.Dir, s.RootModuleDir)
+	default:
+		return ""
+	}
+	return platformIDPrefix + string(kind) + "/" + anchor + "/workspace/" + workspace + "/root/" + rootDir(root)
+}
+
+func gitAnchor(host, org, repo string) string {
+	return "domain/" + host + "/org/" + org + "/repo/" + repo
+}
+
+// pathAnchor is the anchor of a local configuration directory and the root
+// module relative to that anchor. Inside a git checkout the anchor is the
+// checkout's root, named by its repository when its remote names one and by
+// the hash of its absolute path otherwise; outside one it is the directory
+// itself, by the hash of its path.
+func pathAnchor(dir, rootModuleDir string) (string, string) {
+	gc, found := plugin.ReadGitCheckout(dir)
+	if !found {
+		return "hash/" + pathHash(dir), rootModuleDir
+	}
+	root := path.Join(gc.RelPath, rootModuleDir)
+	if gc.HasRepository() {
+		return gitAnchor(gc.Host, gc.Org, gc.Repo), root
+	}
+	return "hash/" + pathHash(checkoutRoot(dir, gc.RelPath)), root
+}
+
+// checkoutRoot is the root of the git checkout that dir lies in at relPath,
+// spelled from dir so that it stays absolute and unresolved like dir.
+func checkoutRoot(dir, relPath string) string {
+	if relPath == "" {
+		return dir
+	}
+	return filepath.Join(dir, strings.Repeat(".."+string(filepath.Separator), strings.Count(relPath, "/")+1))
 }
 
 // GitPlatformID is the platform id of a Terraform asset for a directory of a

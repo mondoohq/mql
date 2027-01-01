@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -538,4 +538,98 @@ func TestRoleTrustFields(t *testing.T) {
 		r := trustRole("arn:aws:iam:::role/deployer", decodeIamPolicyDocument(&doc))
 		assert.Error(t, r.GetHasCrossAccountTrustWithoutExternalIdOrMfa().Error)
 	})
+}
+
+// trustOidcProvider is an aws.iam.oidcProvider that holds its ARN only, as the
+// account's provider list creates it.
+func trustOidcProvider(providerArn string) *mqlAwsIamOidcProvider {
+	p := &mqlAwsIamOidcProvider{}
+	p.Arn = plugin.TValue[string]{Data: providerArn, State: plugin.StateIsSet}
+	return p
+}
+
+func TestNormalizeOidcIssuer(t *testing.T) {
+	tests := []struct {
+		name   string
+		issuer string
+		want   string
+	}{
+		// Synthetic: an issuer URL with its scheme and a path.
+		{"scheme stripped", "https://oidc.eks.us-east-1.amazonaws.com/id/EXAMPLECLUSTERONE", "oidc.eks.us-east-1.amazonaws.com/id/EXAMPLECLUSTERONE"},
+		// Synthetic: the form an IAM OIDC provider ARN holds, without a scheme.
+		{"no scheme", "oidc.eks.us-east-1.amazonaws.com/id/EXAMPLECLUSTERONE", "oidc.eks.us-east-1.amazonaws.com/id/EXAMPLECLUSTERONE"},
+		// Synthetic: a trailing slash after the path.
+		{"trailing slash", "https://oidc.eks.us-east-1.amazonaws.com/id/EXAMPLECLUSTERONE/", "oidc.eks.us-east-1.amazonaws.com/id/EXAMPLECLUSTERONE"},
+		// Synthetic: host and scheme in upper case; the path keeps its case.
+		{"host case", "HTTPS://OIDC.EKS.us-east-1.AmazonAWS.com/id/ExampleClusterOne", "oidc.eks.us-east-1.amazonaws.com/id/ExampleClusterOne"},
+		// Synthetic: an issuer that is a host alone, with a trailing slash.
+		{"host only", "https://Token.Actions.GithubUserContent.com/", "token.actions.githubusercontent.com"},
+		// Synthetic: a scheme with nothing after it.
+		{"scheme only", "https://", ""},
+		// Synthetic: no issuer.
+		{"empty", "", ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, normalizeOidcIssuer(tt.issuer))
+		})
+	}
+}
+
+func TestOidcProviderForIssuer(t *testing.T) {
+	const (
+		clusterOneArn = "arn:aws:iam::111122223333:oidc-provider/oidc.eks.us-east-1.amazonaws.com/id/EXAMPLECLUSTERONE"
+		clusterTwoArn = "arn:aws:iam::111122223333:oidc-provider/oidc.eks.us-east-1.amazonaws.com/id/EXAMPLECLUSTERTWO"
+	)
+	// Synthetic: an account with a provider that is no EKS issuer, a SAML
+	// ARN that must never match, and the providers of two clusters of one
+	// region, which share the host and differ in the path only.
+	providers := []*mqlAwsIamOidcProvider{
+		nil,
+		trustOidcProvider(trustGithubProvider),
+		trustOidcProvider("arn:aws:iam::111122223333:saml-provider/oidc.eks.us-east-1.amazonaws.com"),
+		trustOidcProvider(clusterOneArn),
+		trustOidcProvider(clusterTwoArn),
+	}
+
+	tests := []struct {
+		name    string
+		issuer  string
+		wantArn string
+	}{
+		// Synthetic: the issuer URL of the first cluster.
+		{"first cluster", "https://oidc.eks.us-east-1.amazonaws.com/id/EXAMPLECLUSTERONE", clusterOneArn},
+		// Synthetic: the second cluster has the same host; only the path
+		// tells the two providers apart.
+		{"second cluster", "https://oidc.eks.us-east-1.amazonaws.com/id/EXAMPLECLUSTERTWO", clusterTwoArn},
+		// Synthetic: a trailing slash and an upper-case host.
+		{"slash and host case", "https://OIDC.EKS.US-EAST-1.amazonaws.com/id/EXAMPLECLUSTERTWO/", clusterTwoArn},
+		// Synthetic: a provider that is a host alone.
+		{"host only", "https://token.actions.githubusercontent.com", trustGithubProvider},
+		// Synthetic: a cluster whose provider was never created.
+		{"no provider for the issuer", "https://oidc.eks.us-east-1.amazonaws.com/id/EXAMPLECLUSTERTHREE", ""},
+		// Synthetic: the path differs in letter case only, which is another issuer.
+		{"path case differs", "https://oidc.eks.us-east-1.amazonaws.com/id/exampleclusterone", ""},
+		// Synthetic: the host alone must not match a provider with a path,
+		// nor the SAML ARN that carries the host as its name.
+		{"host of a provider with a path", "https://oidc.eks.us-east-1.amazonaws.com", ""},
+		// Synthetic: the same path in another region.
+		{"other region", "https://oidc.eks.eu-west-1.amazonaws.com/id/EXAMPLECLUSTERONE", ""},
+		// Synthetic: a cluster that reports no issuer.
+		{"no issuer", "", ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := oidcProviderForIssuer(tt.issuer, providers)
+			if tt.wantArn == "" {
+				assert.Nil(t, got)
+				return
+			}
+			require.NotNil(t, got)
+			assert.Equal(t, tt.wantArn, got.Arn.Data)
+		})
+	}
+
+	// Synthetic: an account without OIDC providers.
+	assert.Nil(t, oidcProviderForIssuer("https://oidc.eks.us-east-1.amazonaws.com/id/EXAMPLECLUSTERONE", nil))
 }

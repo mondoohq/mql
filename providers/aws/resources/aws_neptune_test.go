@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -90,4 +90,16 @@ func TestNeptuneClusterSubnets(t *testing.T) {
 		}
 		assert.Equal(t, 1, calls)
 	})
+}
+
+func TestNeptuneInstancePort(t *testing.T) {
+	// Measured: a Neptune instance, us-west-2, 2026-12-30. describe-db-instances
+	// returns DbInstancePort 0 and the listening port on the endpoint.
+	assert.Equal(t, int32(8182), *neptuneInstancePort(neptune_types.DBInstance{
+		DbInstancePort: aws.Int32(0),
+		Endpoint:       &neptune_types.Endpoint{Port: aws.Int32(8182)},
+	}))
+	// Synthetic: an instance still being created has no endpoint; no target showed this.
+	assert.Nil(t, neptuneInstancePort(neptune_types.DBInstance{DbInstancePort: aws.Int32(0)}))
+	assert.Equal(t, int32(8183), *neptuneInstancePort(neptune_types.DBInstance{DbInstancePort: aws.Int32(8183)}))
 }

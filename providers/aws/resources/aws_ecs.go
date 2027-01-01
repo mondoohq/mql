@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -1620,8 +1620,8 @@ func createContainerDefinitionResource(runtime *plugin.Runtime, taskDefArn strin
 		"ulimits":                        llx.ArrayData(ulimits, types.Dict),
 		"dnsServers":                     llx.ArrayData(toAnySlice(cd.DnsServers), types.String),
 		"repositoryCredentialsParameter": llx.StringData(repositoryCredentialsParameter),
-		"startTimeout":                   llx.IntData(int64(convert.ToValue(cd.StartTimeout))),
-		"stopTimeout":                    llx.IntData(int64(convert.ToValue(cd.StopTimeout))),
+		"startTimeout":                   llx.IntDataPtr(cd.StartTimeout),
+		"stopTimeout":                    llx.IntDataPtr(cd.StopTimeout),
 		"pseudoTerminal":                 llx.BoolData(convert.ToValue(cd.PseudoTerminal)),
 		"interactive":                    llx.BoolData(convert.ToValue(cd.Interactive)),
 	}

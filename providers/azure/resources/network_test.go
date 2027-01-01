@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	network "github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/network/armnetwork/v12"
+	network "github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/network/armnetwork/v13"
 	trafficmanager "github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/trafficmanager/armtrafficmanager/v2"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -216,6 +216,8 @@ func TestFirewallHubFields(t *testing.T) {
 		got := firewallHubFields(nil)
 		assert.Equal(t, []any{}, got.publicIPs)
 		assert.Nil(t, got.privateIP)
+		assert.Equal(t, []any{}, got.publicIPv6s)
+		assert.Nil(t, got.privateIPv6)
 		assert.Empty(t, got.virtualHubID)
 		assert.Empty(t, got.ipGroupIDs)
 	})
@@ -232,6 +234,8 @@ func TestFirewallHubFields(t *testing.T) {
 		})
 		assert.Equal(t, []any{}, got.publicIPs)
 		assert.Nil(t, got.privateIP)
+		assert.Equal(t, []any{}, got.publicIPv6s)
+		assert.Nil(t, got.privateIPv6)
 		assert.Empty(t, got.virtualHubID)
 		assert.Equal(t, []string{"/subscriptions/s/resourceGroups/rg/providers/Microsoft.Network/ipGroups/g1"}, got.ipGroupIDs)
 	})
@@ -241,7 +245,9 @@ func TestFirewallHubFields(t *testing.T) {
 		got := firewallHubFields(&network.AzureFirewallPropertiesFormat{
 			VirtualHub: &network.SubResource{ID: &hubID},
 			HubIPAddresses: &network.HubIPAddresses{
-				PrivateIPAddress: ptr("10.0.64.4"),
+				PrivateIPAddress:   ptr("10.0.64.4"),
+				PrivateIPv6Address: ptr("fd00::4"),
+				PublicIPv6S:        &network.HubPublicIPAddresses{Addresses: []*network.AzureFirewallPublicIPAddress{nil, {Address: ptr("2001:db8::1")}}},
 				PublicIPs: &network.HubPublicIPAddresses{
 					Count:     ptr[int32](2),
 					Addresses: []*network.AzureFirewallPublicIPAddress{{Address: ptr("20.1.2.3")}, nil, {Address: ptr("20.1.2.4")}},
@@ -250,6 +256,8 @@ func TestFirewallHubFields(t *testing.T) {
 		})
 		assert.Equal(t, []any{"20.1.2.3", "20.1.2.4"}, got.publicIPs)
 		assert.Equal(t, "10.0.64.4", *got.privateIP)
+		assert.Equal(t, []any{"2001:db8::1"}, got.publicIPv6s)
+		assert.Equal(t, "fd00::4", *got.privateIPv6)
 		assert.Equal(t, hubID, got.virtualHubID)
 	})
 }

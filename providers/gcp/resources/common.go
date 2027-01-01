@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -129,6 +129,9 @@ func resolveServiceAccountRef(runtime *plugin.Runtime, raw, fallbackProjectId st
 	}
 	if projectId == "" || email == "" {
 		return nil, nil
+	}
+	if email == defaultServiceAccountAlias {
+		return projectDefaultServiceAccount(runtime, projectId)
 	}
 	res, err := NewResource(runtime, "gcp.project.iamService.serviceAccount", map[string]*llx.RawData{
 		"projectId": llx.StringData(projectId),
@@ -1201,4 +1204,22 @@ func resolveLocationScopedRef(ref, kind, defaultProject string, defaultProjectNu
 		}
 	}
 	return nil, nil
+}
+
+// projectDefaultServiceAccount resolves the project's Compute Engine default
+// service account, which is what GKE means by the "default" it reports for a
+// node pool or node auto-provisioning config that names no service account.
+// Nil when the project reports none.
+func projectDefaultServiceAccount(runtime *plugin.Runtime, projectId string) (*mqlGcpProjectIamServiceServiceAccount, error) {
+	obj, err := CreateResource(runtime, "gcp.project.computeService", map[string]*llx.RawData{
+		"projectId": llx.StringData(projectId),
+	})
+	if err != nil {
+		return nil, err
+	}
+	sa := obj.(*mqlGcpProjectComputeService).GetDefaultServiceAccount()
+	if sa.Error != nil {
+		return nil, sa.Error
+	}
+	return sa.Data, nil
 }

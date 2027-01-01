@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -303,6 +303,43 @@ func TestParseSnsDeliveryStatusLogging(t *testing.T) {
 			name: "a sample rate of 0 is a rate, not absent",
 			atts: map[string]string{"SQSSuccessFeedbackRoleArn": role, "SQSSuccessFeedbackSampleRate": "0"},
 			want: []snsDeliveryStatusLogging{{protocol: "sqs", successRoleArn: role, successSampleRate: rate(0)}},
+		},
+		{
+			// Measured: a standard topic with no delivery status logging,
+			// us-west-2, 2026-12-30. `aws sns get-topic-attributes` returns
+			// exactly these five feedback attributes.
+			name: "the default sample rates of a topic that logs nothing",
+			atts: map[string]string{
+				"ApplicationSuccessFeedbackSampleRate": "0",
+				"FirehoseSuccessFeedbackSampleRate":    "0",
+				"HTTPSuccessFeedbackSampleRate":        "0",
+				"LambdaSuccessFeedbackSampleRate":      "0",
+				"SQSSuccessFeedbackSampleRate":         "0",
+			},
+			want: []snsDeliveryStatusLogging{},
+		},
+		{
+			// Measured: a topic that logs HTTP deliveries (both roles, rate
+			// 50), successful Lambda deliveries (rate 100) and failed SQS
+			// deliveries, same region and date. The protocols without a
+			// success role keep their default rate of 0.
+			name: "configured protocols beside default sample rates",
+			atts: map[string]string{
+				"HTTPSuccessFeedbackRoleArn":           role,
+				"HTTPFailureFeedbackRoleArn":           failureRole,
+				"HTTPSuccessFeedbackSampleRate":        "50",
+				"LambdaSuccessFeedbackRoleArn":         role,
+				"LambdaSuccessFeedbackSampleRate":      "100",
+				"SQSFailureFeedbackRoleArn":            failureRole,
+				"SQSSuccessFeedbackSampleRate":         "0",
+				"ApplicationSuccessFeedbackSampleRate": "0",
+				"FirehoseSuccessFeedbackSampleRate":    "0",
+			},
+			want: []snsDeliveryStatusLogging{
+				{protocol: "http", successRoleArn: role, failureRoleArn: failureRole, successSampleRate: rate(50)},
+				{protocol: "lambda", successRoleArn: role, successSampleRate: rate(100)},
+				{protocol: "sqs", failureRoleArn: failureRole, successSampleRate: rate(0)},
+			},
 		},
 		{
 			name: "empty values are not configuration",

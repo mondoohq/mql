@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 import network
@@ -3107,6 +3107,11 @@ alicloud.oss {
   // own blockPublicAccess while this is off. Null when the account has no
   // block public access configuration.
   blockPublicAccess() bool
+  // Access points of the account in the scanned regions
+  //
+  // Collected region by region. A region that refuses the listing or has no
+  // Object Storage Service endpoint is left out.
+  accessPoints() []alicloud.oss.accessPoint
 }
 
 // Object Storage Service bucket
@@ -3184,6 +3189,38 @@ alicloud.oss.bucket {
   // The raw JSON bucket policy that grants cross-account or anonymous
   // permissions. Empty when no bucket policy is attached.
   policy() string
+  // Statements of the bucket policy
+  //
+  // The policy document decoded into statements, each with its effect,
+  // principals, actions, resources and condition. Empty when no bucket policy
+  // is attached. Null when the policy could not be read.
+  policyStatements() []alicloud.ram.policy.statement
+  // Whether the bucket policy grants access to a wildcard principal
+  //
+  // True when an Allow statement names `*` as a principal and has no
+  // condition that limits where requests come from. Two conditions count as
+  // such a limit: `IpAddress` on `acs:SourceIp` with address ranges that do
+  // not cover every address, and `StringEquals` on `acs:SourceVpc`. Any other
+  // condition, for example one on `acs:SecureTransport`, leaves the statement
+  // counted, and Deny statements are not evaluated. Only the policy document
+  // is read: policyAllowsPublicAccess is the verdict Object Storage Service
+  // gives on the same policy, and isPublic also weighs acl and
+  // blockPublicAccess. Null when no bucket policy is attached or the policy
+  // could not be read.
+  hasWildcardPolicy() bool
+  // Principals outside the owning account that the bucket policy grants access
+  //
+  // The principals of the Allow statements, as the policy writes them, that
+  // do not belong to the account in ownerId, sorted. A principal belongs to
+  // the owner when it is the owner ID itself, when it is a name of the form
+  // `acs:<service>:<region>:<account>:<relative-id>` (or the same with an
+  // `arn` prefix) that carries the owner ID as its account, or when it is the
+  // bare ID of a RAM user of the scanned account. Every other entry is
+  // listed, including one that names no account. The wildcard `*` is not
+  // listed, hasWildcardPolicy reports it. Conditions and Deny statements are
+  // not evaluated. Null when no bucket policy is attached, or when the policy
+  // or the owner could not be read.
+  externalPrincipals() []string
   // Bucket tags as key-value pairs
   tags() map[string]string
   // Block public access configuration
@@ -3286,6 +3323,8 @@ alicloud.oss.bucket {
   // previous versions and unfinished multipart uploads are kept until someone
   // deletes them.
   lifecycleRules() []alicloud.oss.bucket.lifecycleRule
+  // Access points configured for the bucket
+  accessPoints() []alicloud.oss.accessPoint
 }
 
 // OSS bucket lifecycle rule
@@ -3423,6 +3462,95 @@ alicloud.oss.bucket.replicationRule @defaults("id targetBucket targetLocation st
   //
   // Empty when the destination objects are not encrypted with a customer key.
   replicaKmsKeyId string
+}
+
+// Object Storage Service access point
+//
+// An access point configured for a bucket. Reports the alias, status and
+// network origin of the access point, the VPC a `vpc` origin names, the block
+// public access setting, and the access point policy with its statements,
+// its wildcard grants and the principals outside the account. Use it to find
+// access points with an `internet` network origin whose policy grants access
+// to a wildcard principal or to another account, for example
+// `alicloud.oss.accessPoints.where(networkOrigin == "internet" && hasWildcardPolicy)`.
+alicloud.oss.accessPoint @defaults("name region networkOrigin status") {
+  // Name of the access point
+  name string
+  // Region ID of the access point, for example cn-hangzhou
+  //
+  // The region of the bucket the access point is configured for. When that
+  // bucket is not among buckets of alicloud.oss, the region whose endpoint
+  // listed the access point.
+  region string
+  // Alias of the access point
+  alias string
+  // Status of the access point
+  status string
+  // Network origin of the access point
+  //
+  // Values include `vpc` and `internet`. With `vpc` only the VPC in vpc can
+  // use the access point. With `internet` its public and internal endpoints
+  // can be used.
+  networkOrigin string
+  // VPC named by the VPC configuration of the access point
+  //
+  // Looked up among the VPC networks of the access point's region. Null when
+  // the access point carries no VPC ID.
+  vpc() alicloud.vpc.network
+  // Bucket the access point is configured for
+  bucket() alicloud.oss.bucket
+  // ID of the account the access point belongs to
+  accountId string
+  // ARN of the access point
+  arn() string
+  // Time the access point was created
+  //
+  // Null when the access point details carry no creation time, or one that is
+  // not a Unix timestamp.
+  createdAt() time
+  // Public endpoint of the access point
+  publicEndpoint() string
+  // Internal endpoint of the access point
+  internalEndpoint() string
+  // Whether block public access is enabled for the access point
+  //
+  // Null when the access point details carry no block public access
+  // configuration.
+  blockPublicAccess() bool
+  // Access point policy document
+  //
+  // The raw JSON policy of the access point. Empty when no policy is
+  // attached.
+  policy() string
+  // Statements of the access point policy
+  //
+  // The policy document decoded into statements, each with its effect,
+  // principals, actions, resources and condition. Empty when no policy is
+  // attached.
+  policyStatements() []alicloud.ram.policy.statement
+  // Whether the access point policy grants access to a wildcard principal
+  //
+  // True when an Allow statement names `*` as a principal and has no
+  // condition that limits where requests come from. Two conditions count as
+  // such a limit: `IpAddress` on `acs:SourceIp` with address ranges that do
+  // not cover every address, and `StringEquals` on `acs:SourceVpc`. Any other
+  // condition leaves the statement counted, and Deny statements are not
+  // evaluated. Only the policy document is read: networkOrigin,
+  // blockPublicAccess and the policy of the bucket are not weighed. Null when
+  // no policy is attached.
+  hasWildcardPolicy() bool
+  // Principals outside the account that the access point policy grants access
+  //
+  // The principals of the Allow statements, as the policy writes them, that
+  // do not belong to the account in accountId, sorted. A principal belongs to
+  // that account when it is the account ID itself, when it is a name of the
+  // form `acs:<service>:<region>:<account>:<relative-id>` (or the same with
+  // an `arn` prefix) that carries the account ID as its account, or when it
+  // is the bare ID of a RAM user of the scanned account. Every other entry is
+  // listed, including one that names no account. The wildcard `*` is not
+  // listed, hasWildcardPolicy reports it. Conditions and Deny statements are
+  // not evaluated. Null when no policy is attached or accountId is unknown.
+  externalPrincipals() []string
 }
 
 // Server Load Balancer
@@ -7144,6 +7272,160 @@ alicloud.alb {
   // tls_cipher_policy_1_2_strict_with_1_3, with the TLS versions and cipher
   // suites each permits. One entry per policy and region.
   systemSecurityPolicies() []alicloud.alb.securityPolicy
+  // Access control lists across all enabled regions
+  //
+  // The lists of CIDR blocks that listeners allow or deny requests from.
+  acls() []alicloud.alb.acl
+  // Forwarding rules across all enabled regions
+  //
+  // The rules of every listener, of the Request and of the Response direction.
+  rules() []alicloud.alb.rule
+}
+
+// Application Load Balancer access control list
+//
+// A named list of CIDR blocks that ALB listeners allow or deny requests from,
+// keyed by aclId within its region. Exposes the entries, whether they add up
+// to every address, and the listeners the list is associated with. Use it to
+// find an allowlist that admits every address, or a list that no listener
+// uses.
+alicloud.alb.acl @defaults("name aclId status entryCount") {
+  // Region ID the list resides in, for example cn-hangzhou
+  regionId string
+  // Access control list ID, used as the lookup key within its region
+  aclId string
+  // Name of the access control list
+  name string
+  // Status of the access control list, for example Creating, Available, or Configuring
+  status string
+  // IP version of the entries, for example IPv4
+  addressIpVersion string
+  // Time the access control list was created
+  createdAt time
+  // Resource group that contains the list
+  resourceGroup() alicloud.resourceManager.resourceGroup
+  // Tags applied to the list
+  tags map[string]string
+  // CIDR blocks in the list
+  //
+  // Every entry the list holds, whatever its status. The status of each entry
+  // is in entryDetails.
+  entries() []string
+  // Entries of the list with their description and status
+  //
+  // Each item holds entry (the CIDR block), description, and status. The
+  // status values include Adding, Available, and Removing.
+  entryDetails() []dict
+  // Number of entries in the list
+  entryCount() int
+  // Whether the list covers every address
+  //
+  // True when the entries together hold every address of a family: 0.0.0.0/0,
+  // ::/0, or blocks that add up to it, such as 0.0.0.0/1 plus 128.0.0.0/1.
+  // Every entry counts, whatever its status. On a listener whose aclType is
+  // White such a list restricts nothing.
+  allowsAllAddresses() bool
+  // Listeners the list is associated with
+  //
+  // Empty for a list that no listener uses. A listener that is still being
+  // associated or dissociated is included. A listener whose load balancer is
+  // not in loadBalancers of alicloud.alb is left out.
+  listeners() []alicloud.alb.listener
+}
+
+// Application Load Balancer forwarding rule
+//
+// A forwarding rule of an ALB listener, keyed by ruleId within its region. A
+// rule pairs conditions that select requests, or responses, with the actions
+// taken on them. Exposes the conditions and actions, whether the rule
+// redirects to HTTPS, and the server groups it forwards to. Use it to find an
+// HTTP listener that has no rule redirecting to HTTPS, or to see where a rule
+// sends traffic.
+alicloud.alb.rule @defaults("name ruleId priority actionTypes") {
+  // Region ID the rule resides in, for example cn-hangzhou
+  regionId string
+  // Forwarding rule ID, used as the lookup key within its region
+  ruleId string
+  // Name of the forwarding rule
+  name string
+  // Priority of the rule within its listener
+  //
+  // A smaller value is a higher priority.
+  priority int
+  // Status of the rule, for example Provisioning, Configuring, or Available
+  status string
+  // Direction the rule applies to
+  //
+  // Values include Request (the rule matches requests sent from clients to the
+  // load balancer) and Response (the rule matches responses returned from the
+  // backend server groups).
+  direction string
+  // Tags applied to the rule
+  tags map[string]string
+  // Listener the rule belongs to
+  //
+  // Null when the load balancer of the listener is not in loadBalancers of
+  // alicloud.alb.
+  listener() alicloud.alb.listener
+  // Load balancer the rule belongs to
+  //
+  // Null when the load balancer is not in loadBalancers of alicloud.alb.
+  loadBalancer() alicloud.alb.loadBalancer
+  // Actions of the rule
+  //
+  // In the order the API lists them. Each item holds type and order (the
+  // position in which the action is executed, smallest first), and the
+  // settings of its type:
+  //
+  // - ForwardGroup: serverGroups (a list of serverGroupId and weight),
+  //   stickySessionEnabled, stickySessionTimeoutSeconds
+  // - Redirect: protocol, host, port, path, query, httpCode
+  // - FixedResponse: httpCode, contentType
+  // - Rewrite: host, path, query
+  // - InsertHeader: key, valueType, value
+  // - an action that removes a header: key
+  // - an action that limits traffic: qps, perIpQps
+  // - an action that mirrors traffic: targetType, serverGroups
+  // - an action that sets cross-origin resource sharing: allowOrigin,
+  //   allowMethods, allowHeaders, exposeHeaders, allowCredentials,
+  //   maxAgeSeconds
+  //
+  // A setting the API left out has no key. Left out on purpose: the content of
+  // a fixed response, and the value of an inserted header unless its valueType
+  // is SystemDefined or ReferenceHeader, where the value names a system
+  // variable or a request header.
+  actions []dict
+  // Conditions of the rule
+  //
+  // In the order the API lists them. Each item holds type, for example Host,
+  // Path, Header, QueryString, Method, Cookie, or SourceIp, and what the
+  // condition matches:
+  //
+  // - a host, path, method, source IP address or response status code
+  //   condition: values
+  // - a header or response header condition: key
+  // - a cookie or query string condition: keys
+  //
+  // The values a header, cookie or query string condition compares with are
+  // left out, since they can hold credentials.
+  conditions []dict
+  // Types of the actions, in the order the API lists them
+  //
+  // For example ForwardGroup, Redirect, FixedResponse, Rewrite, or
+  // InsertHeader. Null when the rule reports no actions.
+  actionTypes []string
+  // Whether the rule redirects to HTTPS
+  //
+  // True when a redirect action names HTTPS as its protocol. A redirect that
+  // keeps the protocol of the request (${protocol}) does not count. Null when
+  // the rule reports no actions.
+  redirectsToHttps bool
+  // Server groups the rule forwards requests to
+  //
+  // The server groups of the forward actions, without repeats. A server group
+  // that is not in serverGroups of alicloud.alb is left out. Server groups
+  // that only receive mirrored traffic are not included.
+  forwardServerGroups() []alicloud.alb.serverGroup
 }
 
 // Application Load Balancer TLS security policy
@@ -7274,8 +7556,10 @@ alicloud.alb.loadBalancer {
 //
 // A single listener on an ALB load balancer, keyed by listenerId. Exposes the
 // protocol and port it serves, the TLS security policy for HTTPS/QUIC
-// listeners, and the server groups it forwards to. Use it to audit whether an
-// HTTPS listener enforces a strong TLS policy and presents certificates.
+// listeners, the access control mode and lists that decide which clients are
+// served, and the server groups it forwards to. Use it to audit whether an
+// HTTPS listener enforces a strong TLS policy and presents certificates, and
+// which addresses a listener accepts requests from.
 alicloud.alb.listener {
   // Region ID the listener resides in
   regionId string
@@ -7331,8 +7615,25 @@ alicloud.alb.listener {
   certificates() []alicloud.cas.certificate
   // Whether mutual TLS (client certificate authentication) is enabled
   mutualTlsEnabled() bool
+  // Access control mode of the listener
+  //
+  // Values include White (only requests from the entries of the lists in acls
+  // are forwarded) and Black (requests from those entries are not forwarded).
+  // Null when the listener reports no access control mode.
+  aclType() string
+  // Access control lists associated with the listener
+  //
+  // The lists that aclType applies to, including a list that is still being
+  // associated or dissociated. Empty when the listener has no access control
+  // list.
+  acls() []alicloud.alb.acl
   // Server groups the listener forwards requests to
   serverGroups() []alicloud.alb.serverGroup
+  // Forwarding rules of the listener
+  //
+  // The rules in rules of alicloud.alb that belong to this listener. Empty for
+  // a listener without rules.
+  rules() []alicloud.alb.rule
 }
 
 // Application Load Balancer server group

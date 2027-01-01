@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -28,6 +28,7 @@ import (
 // with https://docs.digitalocean.com/platform/regional-availability/
 var knownSpacesRegions = []string{
 	"nyc3", "sfo2", "sfo3", "ams3", "sgp1", "fra1", "syd1", "tor1", "blr1",
+	"lon1", "atl1", "ric1",
 }
 
 // regionConcurrency caps the parallel ListBuckets sweep across Spaces

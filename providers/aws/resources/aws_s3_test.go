@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -691,5 +691,20 @@ func TestBucketReplicationReferences(t *testing.T) {
 		enableStructuredErrors(t)
 		b := newBucket(t, nil, awsAPIErr(403, "AccessDenied", "Access Denied"))
 		requireForbidden(t, b.GetReplicationIamRole().Error, "s3:GetReplicationConfiguration")
+	})
+}
+
+func TestS3AccessPointExternalAccountPrincipals(t *testing.T) {
+	// Synthetic: no target showed these policies; the cases are in
+	// checkExternalAccountPrincipals.
+	checkExternalAccountPrincipals(t, func(doc, account string) externalAccountsSubject {
+		r := &mqlAwsS3BucketAccessPoint{
+			MqlRuntime: testRuntime(),
+			Arn:        setString("arn:aws:s3:us-east-1:" + account + ":accesspoint/shared"),
+		}
+		// GetAccessPointPolicy already answered with doc.
+		r.policyOnce.Do(func() {})
+		r.policyDoc = doc
+		return externalAccountsSubject{r.externalAccountPrincipals, &r.ExternalAccountPrincipals, &r.PolicyStatements}
 	})
 }

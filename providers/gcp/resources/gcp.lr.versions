@@ -1,4 +1,4 @@
-# Copyright Mondoo, Inc. 2024, 2026
+# Copyright Mondoo, Inc. 2024, 2027
 # SPDX-License-Identifier: BUSL-1.1
 
 gcp.accessApprovalSettings 9.0.0
@@ -2285,18 +2285,30 @@ gcp.project.commonInstanceMetadata 9.0.0
 gcp.project.composer 13.15.1
 gcp.project.composerService 13.15.1
 gcp.project.composerService.environment 13.15.1
+gcp.project.composerService.environment.airflowConfigOverrideNames 14.25.1
+gcp.project.composerService.environment.bucket 14.25.1
 gcp.project.composerService.environment.config 13.15.1
 gcp.project.composerService.environment.createTime 13.15.1
+gcp.project.composerService.environment.environmentVariableNames 14.25.1
 gcp.project.composerService.environment.imageVersion 13.15.1
 gcp.project.composerService.environment.kmsKey 13.19.2
 gcp.project.composerService.environment.labels 13.15.1
+gcp.project.composerService.environment.masterAuthorizedNetworksCidrs 14.25.1
+gcp.project.composerService.environment.masterAuthorizedNetworksEnabled 14.25.1
 gcp.project.composerService.environment.name 13.15.1
+gcp.project.composerService.environment.network 14.25.1
+gcp.project.composerService.environment.privateEndpointEnabled 14.25.1
 gcp.project.composerService.environment.privateEnvironmentEnabled 13.18.1
 gcp.project.composerService.environment.projectId 13.15.1
+gcp.project.composerService.environment.pypiPackages 14.25.1
+gcp.project.composerService.environment.serviceAccount 14.25.1
+gcp.project.composerService.environment.serviceAccountEmail 14.25.1
 gcp.project.composerService.environment.state 13.15.1
+gcp.project.composerService.environment.subnetwork 14.25.1
 gcp.project.composerService.environment.updateTime 13.15.1
 gcp.project.composerService.environment.uuid 13.15.1
 gcp.project.composerService.environment.webServerAllowedIpRanges 13.18.1
+gcp.project.composerService.environment.webServerPluginsMode 14.25.1
 gcp.project.composerService.environments 13.15.1
 gcp.project.composerService.projectId 13.15.1
 gcp.project.compute 9.0.0

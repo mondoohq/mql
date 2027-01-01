@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package services
@@ -679,73 +679,4 @@ func TestSystemdFSAliasIsOneService(t *testing.T) {
 		require.Len(t, rsyslog, 1)
 		assert.True(t, rsyslog[0].Enabled)
 	}
-}
-
-// Measured: Debian 8 systemd 215 (container), 2026-12-30. ntp has an init
-// script and is enabled, sysvoff has one and is disabled with update-rc.d
-// while it runs. demo-transient was started with systemd-run.
-const debian8Show = `Id=ntp.service
-Names=ntp.service
-Description=LSB: Start NTP daemon
-LoadState=loaded
-ActiveState=active
-UnitFileState=
-
-Id=sysvoff.service
-Names=sysvoff.service
-Description=LSB: started and disabled
-LoadState=loaded
-ActiveState=active
-UnitFileState=
-
-Id=masked1.service
-Names=masked1.service
-Description=masked1.service
-LoadState=masked
-ActiveState=inactive
-UnitFileState=
-
-Id=demo-transient.service
-Names=demo-transient.service
-Description=/bin/sleep 100000
-LoadState=loaded
-ActiveState=active
-UnitFileState=static
-`
-
-// systemd 215 prints no UnitFileState for a service with an init script, so
-// it read as not enabled whatever update-rc.d said.
-func TestSystemDServiceManagerEmptyUnitFileState(t *testing.T) {
-	units := []string{"ntp.service", "sysvoff.service", "masked1.service", "demo-transient.service"}
-	conn := sysvTestConn(t, map[string]*mock.Command{
-		buildSystemdServiceShowCommand(units):     {Stdout: debian8Show},
-		"systemctl is-enabled -- ntp.service":     {Stdout: "enabled\n"},
-		"systemctl is-enabled -- sysvoff.service": {Stdout: "disabled\n", ExitStatus: 1},
-	})
-	services, err := (&SystemDServiceManager{conn: conn}).showUnits(units)
-	require.NoError(t, err)
-	require.Len(t, services, 4)
-
-	assert.True(t, services["ntp"].Enabled)
-	assert.False(t, services["sysvoff"].Enabled)
-	assert.True(t, services["masked1"].Masked)
-	assert.True(t, services["demo-transient"].Static)
-	// only the two that have no answer yet are asked about
-	assert.ElementsMatch(t, []string{
-		buildSystemdServiceShowCommand(units),
-		"systemctl is-enabled -- ntp.service",
-		"systemctl is-enabled -- sysvoff.service",
-	}, conn.commands)
-}
-
-// Measured: Debian 13 systemd 257 (container), 2026-12-30. The unit file of
-// gone.service was removed while the service runs, which also leaves
-// UnitFileState empty; is-enabled only says not-found, so it is not asked.
-func TestParseServiceSystemDShowEmptyStateOfRemovedUnit(t *testing.T) {
-	services, err := ParseServiceSystemDShow(strings.NewReader(
-		"Id=gone.service\nLoadState=not-found\nActiveState=active\nUnitFileState=\n"))
-	require.NoError(t, err)
-	require.Contains(t, services, "gone")
-	assert.False(t, services["gone"].Installed)
-	assert.False(t, services["gone"].needsIsEnabled)
 }

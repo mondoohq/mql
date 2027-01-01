@@ -250,7 +250,7 @@ The rest is in [DEVELOPMENT.md](DEVELOPMENT.md): full build matrix, `test/genera
   make test/generate    # once, for the mocks
   golangci-lint run --config=.github/.golangci.yaml --new-from-rev=origin/main ./providers/<p>/resources/...
   ```
-  Findings in files your PR never touched usually mean `main` is broken or the diff passed 300 files (then the action lints everything). Check `main` before changing your PR.
+  Findings in files your PR never touched usually mean `main` is broken. Check `main` before changing your PR.
 
 ## 4. Architecture (what provider work touches)
 

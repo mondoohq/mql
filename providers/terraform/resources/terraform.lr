@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 import core
@@ -220,6 +220,28 @@ terraform.rootModule @defaults("dir") @maturity("experimental") {
   moduleCalls() []terraform.moduleCall
   // Resource and data blocks the root module applies, its own and those of its local modules, to any depth
   blocks() []terraform.rootModule.block
+  // States applied from the root module
+  //
+  // Experimental: may change. The `terraform.state` of each state asset whose
+  // `hclRootModule` is this root module, read from the relationship that
+  // state asset stores. The records are on the state assets, so the list
+  // holds the ones that can be reached: the state the query came from, as in
+  // `terraform.state.hclRootModule.states`, and the state assets of a
+  // recording. Null where no other asset's records can be reached, for
+  // example on a scan of the configuration alone. Empty where they can be
+  // reached and none points at this root module.
+  states() @maturity("experimental") []terraform.state
+  // Plans created from the root module
+  //
+  // Experimental: may change. The `terraform.plan` of each plan asset whose
+  // `hclRootModule` is this root module, read from the relationship that plan
+  // asset stores. The records are on the plan assets, so the list holds the
+  // ones that can be reached: the plan the query came from, as in
+  // `terraform.plan.hclRootModule.plans`, and the plan assets of a recording.
+  // Null where no other asset's records can be reached, for example on a scan
+  // of the configuration alone. Empty where they can be reached and none
+  // points at this root module.
+  plans() @maturity("experimental") []terraform.plan
 }
 
 // Terraform module call within a root module
@@ -437,6 +459,17 @@ terraform.state {
   // scanned. Null when none was given: the state is then not tied to a
   // configuration.
   hclSource() @maturity("experimental") asset<terraform>
+  // Root module the state was applied from
+  //
+  // Experimental: may change. The `terraform.rootModule` named with
+  // `--hcl-source` (and `--root-module`), on the Terraform asset that
+  // `hclSource` leads to, for example `hclRootModule.dir` is `live/prod`. Null
+  // when none was given. Its fields are read on that asset: from the
+  // recording when the recording holds it, and otherwise by connecting to it,
+  // which this provider can do for a local directory. For a git URL or an MRN
+  // the root module is named, but reading a field of it fails unless a
+  // recording holds that asset, as reading through `hclSource` does.
+  hclRootModule() @maturity("experimental") terraform.rootModule
 }
 
 // Terraform state output value
@@ -584,6 +617,17 @@ terraform.plan {
   // scanned. Null when none was given: the plan is then not tied to a
   // configuration.
   hclSource() @maturity("experimental") asset<terraform>
+  // Root module the plan was created from
+  //
+  // Experimental: may change. The `terraform.rootModule` named with
+  // `--hcl-source` (and `--root-module`), on the Terraform asset that
+  // `hclSource` leads to, for example `hclRootModule.dir` is `live/prod`. Null
+  // when none was given. Its fields are read on that asset: from the
+  // recording when the recording holds it, and otherwise by connecting to it,
+  // which this provider can do for a local directory. For a git URL or an MRN
+  // the root module is named, but reading a field of it fails unless a
+  // recording holds that asset, as reading through `hclSource` does.
+  hclRootModule() @maturity("experimental") terraform.rootModule
 }
 
 // Terraform plan configuration

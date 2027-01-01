@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -228,11 +228,8 @@ func newMqlAwsCodebuildProject(runtime *plugin.Runtime, conn *connection.AwsConn
 	args["sourceVersion"] = llx.StringDataPtr(project.SourceVersion)
 	args["queuedTimeoutInMinutes"] = llx.IntDataDefault(project.QueuedTimeoutInMinutes, 480)
 
-	if project.ConcurrentBuildLimit != nil {
-		args["concurrentBuildLimit"] = llx.IntData(int64(*project.ConcurrentBuildLimit))
-	} else {
-		args["concurrentBuildLimit"] = llx.IntData(0)
-	}
+	// Null when the project sets no limit, which means unlimited, not 0.
+	args["concurrentBuildLimit"] = llx.IntDataPtr(project.ConcurrentBuildLimit)
 
 	// Artifacts
 	primaryArtifacts := project.Artifacts

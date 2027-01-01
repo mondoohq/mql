@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -427,6 +427,10 @@ type mqlOvhcloudMeInternal struct {
 	oauth2ClientsByURN lazyIndex[any]
 	applicationsByID   lazyIndex[any]
 	credentialsByAppID lazyIndex[[]any]
+
+	// Subscription ids of the audit and API logs, read once (log.go).
+	auditLogSubscriptionIDs lazyIDs
+	apiLogSubscriptionIDs   lazyIDs
 }
 
 func (r *mqlOvhcloudMe) identityUserIndex() (map[string]any, error) {

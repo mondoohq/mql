@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -19,6 +19,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
 
 func TestIsKeyRotateAction(t *testing.T) {
@@ -527,4 +528,34 @@ func TestKeyVaultIssuerErrorIsFinal(t *testing.T) {
 	assert.False(t, keyVaultIssuerErrorIsFinal(status(http.StatusTooManyRequests)))
 	assert.False(t, keyVaultIssuerErrorIsFinal(&url.Error{Op: "Get", URL: "https://vault.example", Err: errors.New("connection reset")}))
 	assert.False(t, keyVaultIssuerErrorIsFinal(fmt.Errorf("read issuer: %w", context.DeadlineExceeded)))
+}
+
+func TestCertificateRecoveryLevelFromBundle(t *testing.T) {
+	// Measured: a Key Vault certificate, centralus, 2026-12-30. The certificate
+	// list returns no recoveryLevel in attributes; the bundle (certificate
+	// show) returns "CustomizedRecoverable+Purgeable".
+	listed := &mqlAzureSubscriptionKeyVaultServiceCertificate{
+		RecoveryLevel: plugin.TValue[string]{State: plugin.StateIsSet | plugin.StateIsNull},
+	}
+	leaveCertificateRecoveryLevelToBundle(listed, &azcertificates.CertificateAttributes{})
+	assert.False(t, listed.RecoveryLevel.IsSet(), "an absent list value must leave the field to the accessor")
+
+	level := "CustomizedRecoverable+Purgeable"
+	bundle := &azcertificates.Certificate{Attributes: &azcertificates.CertificateAttributes{RecoveryLevel: &level}}
+	got := certificateBundleRecoveryLevel(bundle)
+	if assert.NotNil(t, got) {
+		assert.Equal(t, "CustomizedRecoverable+Purgeable", *got)
+	}
+
+	// Measured: the version list does return it, and that value is kept.
+	version := &mqlAzureSubscriptionKeyVaultServiceCertificate{
+		RecoveryLevel: plugin.TValue[string]{Data: "CustomizedRecoverable+Purgeable", State: plugin.StateIsSet},
+	}
+	leaveCertificateRecoveryLevelToBundle(version, &azcertificates.CertificateAttributes{RecoveryLevel: &level})
+	assert.Equal(t, "CustomizedRecoverable+Purgeable", version.RecoveryLevel.Data)
+	assert.True(t, version.RecoveryLevel.IsSet())
+
+	// Synthetic: a bundle without attributes reports no level; no target showed this.
+	assert.Nil(t, certificateBundleRecoveryLevel(&azcertificates.Certificate{}))
+	assert.Nil(t, certificateBundleRecoveryLevel(nil))
 }

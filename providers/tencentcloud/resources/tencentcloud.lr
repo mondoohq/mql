@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 import core
@@ -35,9 +35,11 @@ tencentcloud @root {
 //
 // Identity and access configuration for a Tencent Cloud account. Exposes the
 // CAM users, user groups, roles, and policies defined in the account, the
-// SAML identity providers it trusts, the account-wide console password
-// policy, and the number of users, groups, roles, policies, and identity
-// providers. The root account is on tencentcloud.cam.rootAccount.
+// SAML identity providers it trusts, the SAML and OIDC single sign-on
+// settings for CAM users, the account-wide console password policy, and the
+// number of users, groups, roles, policies, and identity providers. The root
+// account is on tencentcloud.cam.rootAccount, and an OIDC identity provider
+// for role-based single sign-on on tencentcloud.cam.oidcProvider.
 tencentcloud.cam {
   // CAM users in the account
   users() []tencentcloud.cam.user
@@ -58,6 +60,16 @@ tencentcloud.cam {
   // that provider asserts, so each provider extends the account's trust to an
   // external directory.
   samlProviders() []tencentcloud.cam.samlProvider
+  // SAML single sign-on settings for the CAM users of the account
+  //
+  // Null when the account has no SAML configuration for user-based single
+  // sign-on.
+  userSamlSso() tencentcloud.cam.samlUserSso
+  // OIDC single sign-on settings for the CAM users of the account
+  //
+  // Null when the account has no OIDC configuration for user-based single
+  // sign-on.
+  userOidcSso() tencentcloud.cam.oidcUserSso
   // Number of CAM users (sub-accounts) in the account
   userCount() int
   // Number of user groups in the account
@@ -270,6 +282,22 @@ tencentcloud.cam.role @defaults("name type") {
   // principal, also when the statement has a condition, because conditions
   // are not evaluated. Null for a role without a trust policy.
   trustsAnyPrincipal() bool
+  // SAML identity providers of the account that the trust policy names
+  //
+  // The entries of trustedFederatedPrincipals of the form
+  // `qcs::cam::uin/<account>:saml-provider/<name>` whose account is the
+  // account of the role, each resolved by its name. A principal of another
+  // account and a name that no SAML identity provider of the account has are
+  // left out. Null for a role without a trust policy.
+  samlProviders() []tencentcloud.cam.samlProvider
+  // OIDC identity providers of the account that the trust policy names
+  //
+  // The entries of trustedFederatedPrincipals of the form
+  // `qcs::cam::uin/<account>:oidc-provider/<name>` whose account is the
+  // account of the role, each resolved by its name. A principal of another
+  // account and a name that no OIDC identity provider of the account has are
+  // left out. Null for a role without a trust policy.
+  oidcProviders() []tencentcloud.cam.oidcProvider
 }
 
 // CAM policy
@@ -342,7 +370,9 @@ private tencentcloud.cam.consolePasswordPolicy {
 //
 // A SAML identity provider the account trusts for role-based single sign-on.
 // The `name` field selects the provider, for example
-// `tencentcloud.cam.samlProvider(name: "okta")`.
+// `tencentcloud.cam.samlProvider(name: "okta")`. Exposes the description, the
+// times it was created and last modified, whether a metadata document is
+// stored, and the entity ID that document declares.
 tencentcloud.cam.samlProvider @defaults("name") {
   // Provider name
   name string
@@ -352,6 +382,138 @@ tencentcloud.cam.samlProvider @defaults("name") {
   createdAt time
   // Time the provider was last modified
   updatedAt time
+  // Whether a SAML metadata document is stored for the provider
+  //
+  // The document itself is not exposed.
+  metadataPresent() bool
+  // Entity ID of the identity provider
+  //
+  // The entityID attribute of the first EntityDescriptor element of the SAML
+  // metadata document. Null when no document is stored, when it cannot be
+  // read as XML, or when it has no such attribute.
+  entityId() string
+}
+
+// CAM OIDC identity provider
+//
+// An OIDC identity provider the account trusts for role-based single sign-on.
+// The `name` field selects the provider, for example
+// `tencentcloud.cam.oidcProvider(name: "github")`. The providers are not
+// listed on tencentcloud.cam, so a provider is reached by its name or through
+// oidcProviders of a role whose trust policy names it. Exposes the state, the
+// host and scheme of the issuer URL, the client IDs, whether a signing public
+// key is stored, and whether that key is rotated automatically. The key
+// itself is not exposed.
+tencentcloud.cam.oidcProvider @defaults("name enabled") {
+  // Provider name
+  name string
+  // Description of the provider
+  description string
+  // Status code of the provider
+  //
+  // Values include 0 (not set), 11 (enabled), and 2 (disabled).
+  status int
+  // Whether the provider is enabled
+  //
+  // True when status is 11. Null when no status is reported.
+  enabled bool
+  // Host of the issuer URL of the identity provider
+  //
+  // Null when no URL is reported or it cannot be parsed.
+  issuerUrlHost string
+  // Scheme of the issuer URL of the identity provider, for example https
+  //
+  // Null when no URL is reported or it cannot be parsed.
+  issuerUrlScheme string
+  // Client IDs registered for the provider
+  clientIds []string
+  // Whether a signing public key is stored for the provider
+  signingKeyPresent bool
+  // Whether the signing public key is rotated automatically
+  //
+  // Null when the setting is not reported.
+  signingKeyRotationEnabled bool
+}
+
+// CAM SAML single sign-on settings for users
+//
+// The SAML configuration for user-based single sign-on of the account.
+// Exposes the state, the auxiliary domain, whether a metadata document is
+// stored, and the entity ID that document declares.
+private tencentcloud.cam.samlUserSso @defaults("enabled") {
+  // Status code of the configuration
+  //
+  // Values include 0 (not set), 11 (enabled), and 2 (disabled).
+  status int
+  // Whether SAML single sign-on for users is enabled
+  //
+  // True when status is 11. Null when no status is reported.
+  enabled bool
+  // Auxiliary domain of the configuration
+  auxiliaryDomain string
+  // Whether a SAML metadata document is stored
+  //
+  // The document itself is not exposed.
+  metadataPresent bool
+  // Entity ID of the identity provider
+  //
+  // The entityID attribute of the first EntityDescriptor element of the SAML
+  // metadata document. Null when no document is stored, when it cannot be
+  // read as XML, or when it has no such attribute.
+  entityId string
+}
+
+// CAM OIDC single sign-on settings for users
+//
+// The OIDC configuration for user-based single sign-on of the account.
+// Exposes the state, the host and scheme of the issuer URL and of the
+// authorization endpoint, the client ID, the scopes, response type, and
+// response mode of the authorization request, the mapping field, whether a
+// signing public key is stored, and whether that key is rotated
+// automatically. The key itself is not exposed.
+private tencentcloud.cam.oidcUserSso @defaults("enabled") {
+  // Status code of the configuration
+  //
+  // Values include 0 (not set), 11 (enabled), and 2 (disabled).
+  status int
+  // Whether OIDC single sign-on for users is enabled
+  //
+  // True when status is 11. Null when no status is reported.
+  enabled bool
+  // Description of the configuration
+  description string
+  // Host of the issuer URL of the identity provider
+  //
+  // Null when no URL is reported or it cannot be parsed.
+  issuerUrlHost string
+  // Scheme of the issuer URL of the identity provider, for example https
+  //
+  // Null when no URL is reported or it cannot be parsed.
+  issuerUrlScheme string
+  // Host of the authorization endpoint
+  //
+  // Null when no endpoint is reported or it cannot be parsed.
+  authorizationEndpointHost string
+  // Scheme of the authorization endpoint, for example https
+  //
+  // Null when no endpoint is reported or it cannot be parsed.
+  authorizationEndpointScheme string
+  // Client ID registered with the identity provider
+  clientId string
+  // Scopes of the authorization request
+  scopes []string
+  // Response type of the authorization request
+  responseType string
+  // Response mode of the authorization request
+  responseMode string
+  // Name of the mapping field
+  mappingField string
+  // Whether a signing public key is stored for the configuration
+  signingKeyPresent bool
+  // Whether the signing public key is rotated automatically
+  //
+  // Null when the setting is not reported.
+  signingKeyRotationEnabled bool
 }
 
 // Tencent Cloud Virtual Machine
@@ -735,7 +897,9 @@ tencentcloud.cbs.autoSnapshotPolicy @defaults("autoSnapshotPolicyId name enabled
 //
 // Network configuration of a Tencent Cloud account across the regions in
 // scope. Exposes the VPCs, subnets, security groups, network ACLs, elastic IP
-// addresses, and flow logs.
+// addresses, flow logs, and Private Link endpoints, as well as the paths out
+// of and between VPCs: route tables with their routes, NAT gateways, peering
+// connections, and VPN gateways.
 tencentcloud.vpc {
   // VPCs in the regions in scope
   vpcs() []tencentcloud.vpc.vpc
@@ -751,6 +915,14 @@ tencentcloud.vpc {
   flowLogs() []tencentcloud.vpc.flowLog
   // Private Link endpoints in the regions in scope
   endpoints() []tencentcloud.vpc.endpoint
+  // Route tables in the regions in scope
+  routeTables() []tencentcloud.vpc.routeTable
+  // NAT gateways in the regions in scope
+  natGateways() []tencentcloud.vpc.natGateway
+  // VPC peering connections in the regions in scope
+  peeringConnections() []tencentcloud.vpc.peeringConnection
+  // VPN gateways in the regions in scope
+  vpnGateways() []tencentcloud.vpc.vpnGateway
 }
 
 // VPC
@@ -827,6 +999,8 @@ tencentcloud.vpc.subnet @defaults("subnetId name cidrBlock zone") {
   vpc() tencentcloud.vpc.vpc
   // Network ACL bound to the subnet
   networkAcl() tencentcloud.vpc.networkAcl
+  // Route table the subnet is associated with
+  routeTable() tencentcloud.vpc.routeTable
 }
 
 // Security group
@@ -1093,6 +1267,218 @@ tencentcloud.vpc.endpoint @defaults("endpointId name state region") {
   securityGroups() []tencentcloud.vpc.securityGroup
 }
 
+// VPC route table
+//
+// A route table of a VPC. The `routeTableId` field selects the route table,
+// for example `tencentcloud.vpc.routeTable(routeTableId: "rtb-example1")`.
+// Exposes whether it is the default route table of its VPC, its routes with
+// their destinations and next hops, the subnets associated with it, the VPC
+// it belongs to, and tags.
+tencentcloud.vpc.routeTable @defaults("routeTableId name isDefault region") {
+  // Route table ID, for example rtb-example1
+  routeTableId string
+  // Route table name
+  name string
+  // Region of the route table
+  region string
+  // Whether this is the default route table of its VPC
+  //
+  // Null when the API does not report it.
+  isDefault bool
+  // Time the route table was created
+  createdAt time
+  // Tags on the route table
+  tags map[string]string
+  // Routes of the route table
+  routes []tencentcloud.vpc.routeTable.route
+  // VPC the route table belongs to
+  vpc() tencentcloud.vpc.vpc
+  // Subnets associated with the route table
+  subnets() []tencentcloud.vpc.subnet
+}
+
+// Route of a VPC route table
+//
+// One route: a destination CIDR block and the next hop that traffic to it is
+// sent to. The gatewayType field says what kind of next hop gatewayId names.
+private tencentcloud.vpc.routeTable.route @defaults("destinationCidrBlock gatewayType gatewayId enabled") {
+  // Unique ID of the route
+  routeItemId string
+  // IPv4 destination CIDR block
+  destinationCidrBlock string
+  // IPv6 destination CIDR block
+  destinationIpv6CidrBlock string
+  // Whether the destination is every address (0.0.0.0/0 or ::/0)
+  //
+  // Null when the route has no destination CIDR block.
+  isDefault bool
+  // Type of the next hop
+  //
+  // Values include CVM (a CVM instance that is a public gateway), VPN, DIRECTCONNECT, PEERCONNECTION, HAVIP, NAT (a public NAT gateway), NORMAL_CVM, EIP (the public IP of a CVM instance), LOCAL_GATEWAY, INTRANAT (a private NAT gateway), USER_CCN, and GWLB_ENDPOINT.
+  gatewayType string
+  // ID of the next hop
+  //
+  // What the ID names depends on gatewayType, and it is not always a resource ID: for NORMAL_CVM the API documents the private IP of the instance.
+  gatewayId string
+  // Whether the route is enabled
+  //
+  // Null when the API does not report it.
+  enabled bool
+  // Type of the route, for example USER (added by a user), NETD (network probe), or CCN (Cloud Connect Network)
+  routeType string
+  // Description of the route
+  description string
+  // Time the route was created
+  createdAt time
+  // NAT gateway the route sends traffic to, null unless gatewayType is NAT
+  natGateway() tencentcloud.vpc.natGateway
+  // VPN gateway the route sends traffic to, null unless gatewayType is VPN
+  vpnGateway() tencentcloud.vpc.vpnGateway
+  // Peering connection the route sends traffic to, null unless gatewayType is PEERCONNECTION
+  peeringConnection() tencentcloud.vpc.peeringConnection
+}
+
+// NAT gateway
+//
+// A NAT gateway of a VPC. The `natGatewayId` field selects the gateway, for
+// example `tencentcloud.vpc.natGateway(natGatewayId: "nat-example1")`.
+// Exposes the state, the public IP addresses and the elastic IPs behind
+// them, the outbound bandwidth and connection limits, deletion protection,
+// the VPC and subnet it belongs to, the security groups bound to it, and
+// tags.
+tencentcloud.vpc.natGateway @defaults("natGatewayId name state region") {
+  // NAT gateway ID, for example nat-example1
+  natGatewayId string
+  // NAT gateway name
+  name string
+  // Region of the NAT gateway
+  region string
+  // Availability zone of the NAT gateway
+  zone string
+  // State of the NAT gateway, for example PENDING, AVAILABLE, UPDATING, or DELETING
+  state string
+  // Network state of the NAT gateway
+  //
+  // Values include AVAILABLE, UNAVAILABLE, and INSUFFICIENT (service stopped because of overdue payment).
+  networkState string
+  // Whether the NAT gateway is blocked
+  //
+  // Null when the API does not report it.
+  restricted bool
+  // Public IP addresses bound to the NAT gateway
+  publicIpAddresses []string
+  // Maximum outbound bandwidth in Mbps
+  //
+  // Null when the API does not report it.
+  maxBandwidthOutMbps int
+  // Maximum number of concurrent connections
+  //
+  // Null when the API does not report it.
+  maxConcurrentConnections int
+  // Whether the NAT gateway is protected against deletion
+  //
+  // Null when the API does not report it.
+  deletionProtectionEnabled bool
+  // Time the NAT gateway was created
+  createdAt time
+  // Tags on the NAT gateway
+  tags map[string]string
+  // VPC the NAT gateway belongs to
+  vpc() tencentcloud.vpc.vpc
+  // Subnet the NAT gateway belongs to
+  subnet() tencentcloud.vpc.subnet
+  // Elastic IP addresses bound to the NAT gateway
+  //
+  // An address that is not in the elastic IP list is left out.
+  eips() []tencentcloud.vpc.eip
+  // Security groups bound to the NAT gateway
+  securityGroups() []tencentcloud.vpc.securityGroup
+}
+
+// VPC peering connection
+//
+// A peering connection between two VPCs. The `peeringConnectionId` field
+// selects the connection, for example
+// `tencentcloud.vpc.peeringConnection(peeringConnectionId: "pcx-example1")`.
+// Exposes the state, the VPC on this side, the VPC, region and account on
+// the peer side, whether the peer is another account, and tags.
+tencentcloud.vpc.peeringConnection @defaults("peeringConnectionId name state peerVpcId") {
+  // Peering connection ID, for example pcx-example1
+  peeringConnectionId string
+  // Peering connection name
+  name string
+  // Region the peering connection was listed in
+  region string
+  // State of the peering connection, for example PENDING, ACTIVE, REJECTED, EXPIRED, or ISOLATED
+  state string
+  // Type of the peering connection, for example VPC_PEER or VPC_BM_PEER
+  type string
+  // UIN of the account on this side of the connection
+  ownerUin string
+  // UIN of the account on the peer side of the connection
+  peerUin string
+  // Whether the peer side belongs to another account
+  //
+  // Compares the accounts of the two sides. Null when the API does not report both.
+  crossAccount bool
+  // Region of the VPC on the peer side
+  peerRegion string
+  // ID of the VPC on the peer side
+  //
+  // A VPC of another account cannot be resolved, so the ID is kept beside peerVpc.
+  peerVpcId string
+  // Time the peering connection was created
+  createdAt time
+  // Tags on the peering connection
+  tags map[string]string
+  // VPC on this side of the connection
+  vpc() tencentcloud.vpc.vpc
+  // VPC on the peer side, null when it is not among the VPCs in scope, for example a VPC of another account
+  peerVpc() tencentcloud.vpc.vpc
+}
+
+// VPN gateway
+//
+// A VPN gateway. The `vpnGatewayId` field selects the gateway, for example
+// `tencentcloud.vpc.vpnGateway(vpnGatewayId: "vpngw-example1")`. Exposes the
+// type, the state, the public IP address and whether it is blocked, the
+// outbound bandwidth, when a prepaid gateway expires, the VPC it belongs to,
+// and tags. VPN connections and their pre-shared keys are not read.
+tencentcloud.vpc.vpnGateway @defaults("vpnGatewayId name type state region") {
+  // VPN gateway ID, for example vpngw-example1
+  vpnGatewayId string
+  // VPN gateway name
+  name string
+  // Region of the VPN gateway
+  region string
+  // Availability zone of the VPN gateway
+  zone string
+  // Type of the VPN gateway
+  //
+  // Values include IPSEC, SSL, CCN (IPsec through a Cloud Connect Network), and SSL_CCN.
+  type string
+  // State of the VPN gateway, for example PENDING, AVAILABLE, or DELETING
+  state string
+  // Public IP address of the VPN gateway
+  publicIpAddress string
+  // Whether the public IP address is blocked
+  //
+  // Null when the API does not report it.
+  publicIpAddressBlocked bool
+  // Maximum outbound bandwidth in Mbps
+  //
+  // Null when the API does not report it.
+  maxBandwidthOutMbps int
+  // Time the VPN gateway was created
+  createdAt time
+  // Time a prepaid VPN gateway expires
+  expiresAt time
+  // Tags on the VPN gateway
+  tags map[string]string
+  // VPC the VPN gateway belongs to
+  vpc() tencentcloud.vpc.vpc
+}
+
 // Tencent Cloud Object Storage
 //
 // Cloud Object Storage (COS) buckets of the account in the regions in scope,
@@ -1108,8 +1494,9 @@ tencentcloud.cos {
 // A Cloud Object Storage bucket. The `name` field selects the bucket, with or
 // without the account's appId suffix, for example
 // `tencentcloud.cos.bucket(name: "logs-1250000000")`. Exposes the ACL grants
-// and the canned ACL they amount to, the bucket policy and whether it grants
-// anonymous access, versioning, default server-side encryption and its KMS key,
+// and the canned ACL they amount to, the bucket policy, its statements, whether
+// it grants access to every caller and which other accounts it names,
+// versioning, default server-side encryption and its KMS key,
 // access logging, CORS rules, static website hosting, hotlink protection,
 // replication, and lifecycle rules.
 tencentcloud.cos.bucket @defaults("name region") {
@@ -1137,6 +1524,37 @@ tencentcloud.cos.bucket @defaults("name region") {
   // (qcs::cam::anyone:anyone or *) and carries no condition. A condition,
   // such as a source IP restriction, is not judged and counts as not public.
   policyAllowsPublicAccess() bool
+  // Statements of the bucket policy
+  //
+  // One entry per statement of the bucket policy, with every value in one
+  // shape. Each entry has `effect` (allow or deny), `actions`, `resources`,
+  // `qcsPrincipals`, `servicePrincipals`, and `federatedPrincipals` (lists of
+  // strings, empty when the statement has none), and `condition` (a dict, or
+  // null without a condition). Empty for a policy without statements. Null
+  // when the bucket has no policy. An error when a statement does not have
+  // this structure.
+  policyStatements() []dict
+  // Whether the bucket policy grants access to every caller
+  //
+  // True when a statement with the effect allow names `*` or
+  // `qcs::cam::anyone:anyone` as a principal and its condition does not limit
+  // the address of the caller. One condition is read as such a limit: the
+  // `ip_equal` operator on the `qcs:ip` key, when every value is an address
+  // or a CIDR range with a prefix length above zero. A statement with any
+  // other condition, such as `ip_not_equal`, or with `0.0.0.0/0` as a value,
+  // counts as granting access to every caller. Actions and resources are not
+  // judged, and deny statements are not applied. Null when the bucket has no
+  // policy.
+  hasWildcardPolicy() bool
+  // Account UINs outside the scanned account that the bucket policy names as principals
+  //
+  // The accounts read from the qcs principals of the allow statements that
+  // have the form `qcs::cam::uin/<account>:...`, without the scanned account
+  // (ownerUin of tencentcloud), each once and sorted. Conditions and deny
+  // statements are not applied. The principal that stands for every caller
+  // names no account and is reported by hasWildcardPolicy. Service and
+  // federated principals are not read. Null when the bucket has no policy.
+  externalAccountPrincipals() []string
   // Versioning status: Enabled, Suspended, or empty when never enabled
   versioningStatus() string
   // Whether versioning is enabled
@@ -1224,7 +1642,8 @@ tencentcloud.clb {
 // for example `tencentcloud.clb.loadBalancer(loadBalancerId: "lb-example1")`.
 // Exposes whether it faces the internet, its addresses, the VPC, subnet, and
 // security groups it is placed in, whether backends bypass those security
-// groups, access logging, deletion protection, and its listeners.
+// groups, access logging, deletion protection, its listeners, and the
+// backends bound to them.
 tencentcloud.clb.loadBalancer @defaults("loadBalancerId name networkType region") {
   // Load balancer ID, for example lb-example1
   loadBalancerId string
@@ -1278,14 +1697,23 @@ tencentcloud.clb.loadBalancer @defaults("loadBalancerId name networkType region"
   securityGroups() []tencentcloud.vpc.securityGroup
   // Listeners of the load balancer
   listeners() []tencentcloud.clb.listener
+  // Backends bound to the listeners and forwarding rules of the load balancer
+  //
+  // One entry per binding: a backend bound to two listeners is listed twice. Empty for a load balancer without listeners.
+  targets() []tencentcloud.clb.target
+  // Number of backend bindings of the load balancer
+  //
+  // The number of entries in targets, so a backend bound to two listeners counts twice.
+  targetCount() int
 }
 
 // CLB listener
 //
 // A listener of a Cloud Load Balancer. Exposes the protocol and port, the TLS
 // authentication mode with the server certificates and the client CA
-// certificate, health check and scheduling settings, and for HTTP and HTTPS
-// listeners the forwarding rules with their redirects.
+// certificate, health check and scheduling settings, the backends bound to
+// it, and for HTTP and HTTPS listeners the forwarding rules with their
+// redirects.
 private tencentcloud.clb.listener @defaults("listenerId protocol port") {
   // Listener ID, for example lbl-example1
   listenerId string
@@ -1347,14 +1775,70 @@ private tencentcloud.clb.listener @defaults("listenerId protocol port") {
   deregisterTargetResetEnabled bool
   // Forwarding rules of an HTTP or HTTPS listener
   rules() []tencentcloud.clb.listener.rule
+  // Backends bound to the listener
+  //
+  // The backends bound to the listener itself and those bound to its forwarding rules. A backend bound through a forwarding rule has its rule set.
+  targets() []tencentcloud.clb.target
+}
+
+// Backend bound to a CLB listener or forwarding rule
+//
+// One binding of a backend to a listener, or to a forwarding rule of an HTTP
+// or HTTPS listener: the backend type, instance ID, port, weight and
+// addresses, the time it was bound, and the listener, forwarding rule and CVM
+// instance it refers to. A backend bound to several listeners or rules has
+// one entry for each.
+private tencentcloud.clb.target @defaults("type instanceId port weight") {
+  // Backend type
+  //
+  // Values include CVM, ENI, CCN, EVM, GLOBALROUTE, NAT, and SRV.
+  type string
+  // ID of the backend, for example ins-example1
+  //
+  // Reported beside instance because only a backend of type CVM is looked up in the CVM instance list.
+  instanceId string
+  // Name of the backend instance
+  instanceName string
+  // Port the backend receives traffic on
+  //
+  // 0 for a backend without a port of its own, which receives traffic on the port of the listener.
+  port int
+  // Forwarding weight of the backend, from 0 to 100
+  weight int
+  // Private IP addresses of the backend
+  privateIpAddresses []string
+  // Public IP addresses of the backend
+  publicIpAddresses []string
+  // Whether the backend has a public IP address
+  //
+  // True when publicIpAddresses holds an address, false when the API reports an empty address list. Null when the API reports no public address list for the backend.
+  hasPublicIpAddress bool
+  // ID of the elastic network interface of the backend, for example eni-example1
+  eniId string
+  // Tag of the backend
+  tag string
+  // Availability zone of the backend, for example ap-guangzhou-1
+  zone string
+  // Time the backend was bound
+  registeredAt time
+  // CVM instance of a backend of type CVM
+  //
+  // Null for another backend type, and for an instance outside the regions in scope.
+  instance() tencentcloud.cvm.instance
+  // Listener the backend is bound to
+  listener() tencentcloud.clb.listener
+  // Forwarding rule the backend is bound through
+  //
+  // Null for a backend bound to the listener itself.
+  rule() tencentcloud.clb.listener.rule
 }
 
 // CLB forwarding rule
 //
 // A forwarding rule of an HTTP or HTTPS listener: the domain and URL path it
 // matches, the protocol used towards the backends, HTTP/2 and QUIC, the TLS
-// authentication mode and certificates of the domain, and the rule it
-// redirects to.
+// authentication mode and certificates of the domain, the rule it redirects
+// to, and the backends bound to it.
 private tencentcloud.clb.listener.rule @defaults("locationId domain url") {
   // Rule ID, for example loc-example1
   locationId string
@@ -1426,6 +1910,8 @@ private tencentcloud.clb.listener.rule @defaults("locationId domain url") {
   redirectsTo() tencentcloud.clb.listener.rule
   // Time the rule was created
   createdAt time
+  // Backends bound to the rule
+  targets() []tencentcloud.clb.target
 }
 
 // Tencent Kubernetes Engine
@@ -1742,7 +2228,8 @@ tencentcloud.mysql {
 // A TencentDB for MySQL instance. The `instanceId` field selects the instance,
 // for example `tencentcloud.mysql.instance(instanceId: "cdb-example1")`.
 // Exposes the engine, size, state, whether it has an internet address, its VPC,
-// subnet, and security groups, backup retention, SSL, and encryption at rest.
+// subnet, and security groups, backup retention, SSL, encryption at rest,
+// database auditing, and the database accounts.
 tencentcloud.mysql.instance @defaults("instanceId name engineVersion region") {
   // Instance ID, for example cdb-example1
   instanceId string
@@ -1800,6 +2287,48 @@ tencentcloud.mysql.instance @defaults("instanceId name engineVersion region") {
   encrypted() bool
   // KMS key that encrypts the data
   kmsKey() tencentcloud.kms.key
+  // Database accounts of the instance
+  accounts() []tencentcloud.mysql.instance.account
+  // Whether database auditing is enabled
+  //
+  // Null when the audit service reports no status for the instance.
+  auditEnabled() bool
+  // Days audit logs are kept
+  //
+  // Null when the audit service reports no retention for the instance.
+  auditLogRetentionDays() int
+}
+
+// TencentDB for MySQL database account
+//
+// A database account of a MySQL instance, identified by `user` and `host`.
+// Exposes the host the account may connect from and whether that host is the
+// `%` wildcard, the description, the lock state, the connection limit, the
+// times the account and its password were last changed, and the global
+// privileges. Passwords are never read.
+private tencentcloud.mysql.instance.account @defaults("user host") {
+  // Account name
+  user string
+  // Host the account may connect from
+  host string
+  // Whether the host is the `%` wildcard, so the account may connect from any host
+  //
+  // Null when the host is not reported.
+  hostIsWildcard bool
+  // Description of the account
+  description string
+  // Lock state of the account
+  //
+  // Values include locked, normal, and not_supported (the instance does not support locking accounts).
+  lockStatus string
+  // Maximum number of connections of the account
+  maxUserConnections int
+  // Time the account was last modified
+  updatedAt time
+  // Time the password of the account was last changed
+  passwordChangedAt time
+  // Global privileges of the account, for example SELECT
+  globalPrivileges() []string
 }
 
 // TencentDB for PostgreSQL
@@ -1816,8 +2345,8 @@ tencentcloud.postgresql {
 // instance, for example
 // `tencentcloud.postgresql.instance(instanceId: "postgres-example1")`. Exposes
 // the engine, size, state, whether it has an internet address, its VPC, subnet,
-// and security groups, backup retention, SSL, encryption at rest, and deletion
-// protection.
+// and security groups, backup retention, SSL, encryption at rest, deletion
+// protection, and the database accounts.
 tencentcloud.postgresql.instance @defaults("instanceId name dbVersion region") {
   // Instance ID, for example postgres-example1
   instanceId string
@@ -1885,6 +2414,43 @@ tencentcloud.postgresql.instance @defaults("instanceId name dbVersion region") {
   sslEnabled() bool
   // KMS key that encrypts the data, null when the data is not encrypted
   kmsKey() tencentcloud.kms.key
+  // Database accounts of the instance
+  accounts() []tencentcloud.postgresql.instance.account
+}
+
+// TencentDB for PostgreSQL database account
+//
+// A database account of a PostgreSQL instance, identified by `name`. Exposes
+// the account type, the state, the description, the preset roles the account
+// joined, whether CAM authentication is enabled, and the times the account was
+// created and it and its password were last changed. Passwords are never read.
+private tencentcloud.postgresql.instance.account @defaults("name type") {
+  // Account name
+  name string
+  // Account type
+  //
+  // Values include normal and tencentDBSuper (an account with the pg_tencentdb_superuser role).
+  type string
+  // Account state
+  //
+  // Values include creating, normal, modifying, resetting-password, locked, and deleting.
+  state string
+  // Description of the account
+  description string
+  // Preset roles the account joined
+  presetRoles []string
+  // Whether CAM authentication is enabled for the account
+  camAuthenticationEnabled bool
+  // Time the account was created
+  //
+  // Null when no creation time is recorded.
+  createdAt time
+  // Time the account was last updated
+  updatedAt time
+  // Time the password of the account was last changed
+  //
+  // Null when no password change is recorded. Only changes made through the API or the console are recorded.
+  passwordChangedAt time
 }
 
 // Tencent Cloud Key Management Service

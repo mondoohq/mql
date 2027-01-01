@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -321,7 +321,23 @@ func (a *mqlAwsIamRole) trustedOidcProviders() ([]any, error) {
 	if len(trust.oidcProviderArns) == 0 {
 		return res, nil
 	}
-	iam, err := CreateResource(a.MqlRuntime, ResourceAwsIam, map[string]*llx.RawData{})
+	providers, err := accountOidcProviders(a.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	for _, p := range providers {
+		if slices.Contains(trust.oidcProviderArns, p.Arn.Data) {
+			res = append(res, p)
+		}
+	}
+	return res, nil
+}
+
+// accountOidcProviders returns the IAM OIDC providers of the account through
+// aws.iam.oidcProviders, so the list call runs once and is cached. A refused
+// list call is returned as its error.
+func accountOidcProviders(runtime *plugin.Runtime) ([]*mqlAwsIamOidcProvider, error) {
+	iam, err := CreateResource(runtime, ResourceAwsIam, map[string]*llx.RawData{})
 	if err != nil {
 		return nil, err
 	}
@@ -329,10 +345,49 @@ func (a *mqlAwsIamRole) trustedOidcProviders() ([]any, error) {
 	if providers.Error != nil {
 		return nil, providers.Error
 	}
+	res := make([]*mqlAwsIamOidcProvider, 0, len(providers.Data))
 	for _, raw := range providers.Data {
-		if p, ok := raw.(*mqlAwsIamOidcProvider); ok && slices.Contains(trust.oidcProviderArns, p.Arn.Data) {
+		if p, ok := raw.(*mqlAwsIamOidcProvider); ok {
 			res = append(res, p)
 		}
 	}
 	return res, nil
+}
+
+// normalizeOidcIssuer brings an OIDC issuer, with or without its scheme, to
+// the form two issuers are compared in: no scheme, no trailing slash, and the
+// host in lower case. The path keeps its case. The result is empty when
+// nothing is left.
+func normalizeOidcIssuer(issuer string) string {
+	issuer = strings.TrimSpace(issuer)
+	if i := strings.Index(issuer, "://"); i >= 0 {
+		issuer = issuer[i+len("://"):]
+	}
+	issuer = strings.TrimRight(issuer, "/")
+	host, path, hasPath := strings.Cut(issuer, "/")
+	host = strings.ToLower(host)
+	if !hasPath {
+		return host
+	}
+	return host + "/" + path
+}
+
+// oidcProviderForIssuer returns the provider among providers whose issuer, read
+// from its ARN, is issuerURL. It is nil when issuerURL is empty or no provider
+// has that issuer.
+func oidcProviderForIssuer(issuerURL string, providers []*mqlAwsIamOidcProvider) *mqlAwsIamOidcProvider {
+	want := normalizeOidcIssuer(issuerURL)
+	if want == "" {
+		return nil
+	}
+	for _, p := range providers {
+		if p == nil {
+			continue
+		}
+		issuer, ok := oidcIssuerFromProviderArn(p.Arn.Data)
+		if ok && normalizeOidcIssuer(issuer) == want {
+			return p
+		}
+	}
+	return nil
 }

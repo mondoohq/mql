@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -86,4 +86,25 @@ func TestAutoscaleHistoryArgs(t *testing.T) {
 	args, err = autoscaleHistoryArgs("pool-1", &e)
 	require.NoError(t, err)
 	assert.Nil(t, args["errorReason"].Value, "a successful event has no error reason")
+}
+
+func TestAutoscaleTemplateDict(t *testing.T) {
+	// Synthetic: the deprecated dict must not carry the user data script
+	// either, only whether there is one.
+	dict := autoscaleTemplateDict(&godo.DropletAutoscaleResourceTemplate{
+		Size:     "s-1vcpu-1gb",
+		Region:   "nyc3",
+		Tags:     []string{"web"},
+		UserData: "#!/bin/sh\nexport TOKEN=not-a-real-secret\n",
+	})
+	assert.Equal(t, "s-1vcpu-1gb", dict["size"])
+	assert.Equal(t, []any{"web"}, dict["tags"])
+	assert.Equal(t, true, dict["userDataConfigured"])
+	assert.NotContains(t, dict, "userData")
+	assert.NotContains(t, fmt.Sprint(dict), "not-a-real-secret")
+	assert.NotContains(t, dict, "publicNetworking", "unset stays absent")
+
+	// Synthetic: no script, and no template at all.
+	assert.Equal(t, false, autoscaleTemplateDict(&godo.DropletAutoscaleResourceTemplate{})["userDataConfigured"])
+	assert.Empty(t, autoscaleTemplateDict(nil))
 }

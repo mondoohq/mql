@@ -1,4 +1,4 @@
-# Copyright Mondoo, Inc. 2024, 2026
+# Copyright Mondoo, Inc. 2024, 2027
 # SPDX-License-Identifier: BUSL-1.1
 
 alicloud 13.0.0
@@ -146,7 +146,24 @@ alicloud.actiontrail.trail.trailRegion 13.0.1
 alicloud.actiontrail.trail.updateTime 13.0.1
 alicloud.actiontrail.trails 13.0.1
 alicloud.alb 13.0.1
+alicloud.alb.acl 14.14.1
+alicloud.alb.acl.aclId 14.14.1
+alicloud.alb.acl.addressIpVersion 14.14.1
+alicloud.alb.acl.allowsAllAddresses 14.14.1
+alicloud.alb.acl.createdAt 14.14.1
+alicloud.alb.acl.entries 14.14.1
+alicloud.alb.acl.entryCount 14.14.1
+alicloud.alb.acl.entryDetails 14.14.1
+alicloud.alb.acl.listeners 14.14.1
+alicloud.alb.acl.name 14.14.1
+alicloud.alb.acl.regionId 14.14.1
+alicloud.alb.acl.resourceGroup 14.14.1
+alicloud.alb.acl.status 14.14.1
+alicloud.alb.acl.tags 14.14.1
+alicloud.alb.acls 14.14.1
 alicloud.alb.listener 13.0.1
+alicloud.alb.listener.aclType 14.14.1
+alicloud.alb.listener.acls 14.14.1
 alicloud.alb.listener.certificateIds 13.0.1
 alicloud.alb.listener.certificates 14.10.2
 alicloud.alb.listener.connectTimeoutSeconds 14.12.5
@@ -162,6 +179,7 @@ alicloud.alb.listener.port 13.0.1
 alicloud.alb.listener.protocol 13.0.1
 alicloud.alb.listener.regionId 13.0.1
 alicloud.alb.listener.requestTimeout 13.0.1
+alicloud.alb.listener.rules 14.14.1
 alicloud.alb.listener.securityPolicy 13.5.1
 alicloud.alb.listener.securityPolicyId 13.0.1
 alicloud.alb.listener.serverGroups 13.0.1
@@ -198,6 +216,22 @@ alicloud.alb.loadBalancer.vpc 13.0.1
 alicloud.alb.loadBalancer.vswitches 13.0.1
 alicloud.alb.loadBalancer.zoneIds 14.11.3
 alicloud.alb.loadBalancers 13.0.1
+alicloud.alb.rule 14.14.1
+alicloud.alb.rule.actionTypes 14.14.1
+alicloud.alb.rule.actions 14.14.1
+alicloud.alb.rule.conditions 14.14.1
+alicloud.alb.rule.direction 14.14.1
+alicloud.alb.rule.forwardServerGroups 14.14.1
+alicloud.alb.rule.listener 14.14.1
+alicloud.alb.rule.loadBalancer 14.14.1
+alicloud.alb.rule.name 14.14.1
+alicloud.alb.rule.priority 14.14.1
+alicloud.alb.rule.redirectsToHttps 14.14.1
+alicloud.alb.rule.regionId 14.14.1
+alicloud.alb.rule.ruleId 14.14.1
+alicloud.alb.rule.status 14.14.1
+alicloud.alb.rule.tags 14.14.1
+alicloud.alb.rules 14.14.1
 alicloud.alb.securityPolicies 13.5.1
 alicloud.alb.securityPolicy 13.5.1
 alicloud.alb.securityPolicy.allowsLegacyTls 13.5.1
@@ -1763,8 +1797,28 @@ alicloud.nlb.serverGroup.vpc 13.0.1
 alicloud.nlb.serverGroups 13.0.1
 alicloud.nlb.systemSecurityPolicies 14.10.2
 alicloud.oss 13.0.0
+alicloud.oss.accessPoint 14.15.1
+alicloud.oss.accessPoint.accountId 14.15.1
+alicloud.oss.accessPoint.alias 14.15.1
+alicloud.oss.accessPoint.arn 14.15.1
+alicloud.oss.accessPoint.blockPublicAccess 14.15.1
+alicloud.oss.accessPoint.bucket 14.15.1
+alicloud.oss.accessPoint.createdAt 14.15.1
+alicloud.oss.accessPoint.externalPrincipals 14.15.1
+alicloud.oss.accessPoint.hasWildcardPolicy 14.15.1
+alicloud.oss.accessPoint.internalEndpoint 14.15.1
+alicloud.oss.accessPoint.name 14.15.1
+alicloud.oss.accessPoint.networkOrigin 14.15.1
+alicloud.oss.accessPoint.policy 14.15.1
+alicloud.oss.accessPoint.policyStatements 14.15.1
+alicloud.oss.accessPoint.publicEndpoint 14.15.1
+alicloud.oss.accessPoint.region 14.15.1
+alicloud.oss.accessPoint.status 14.15.1
+alicloud.oss.accessPoint.vpc 14.15.1
+alicloud.oss.accessPoints 14.15.1
 alicloud.oss.blockPublicAccess 14.13.1
 alicloud.oss.bucket 13.0.0
+alicloud.oss.bucket.accessPoints 14.15.1
 alicloud.oss.bucket.acl 13.0.0
 alicloud.oss.bucket.allowEmptyReferer 13.4.1
 alicloud.oss.bucket.blockPublicAccess 13.0.0
@@ -1781,7 +1835,9 @@ alicloud.oss.bucket.creationDate 13.0.0
 alicloud.oss.bucket.crossRegionReplication 13.0.0
 alicloud.oss.bucket.dataRedundancyType 13.0.0
 alicloud.oss.bucket.encryption 13.0.0
+alicloud.oss.bucket.externalPrincipals 14.14.1
 alicloud.oss.bucket.extranetEndpoint 13.0.0
+alicloud.oss.bucket.hasWildcardPolicy 14.14.1
 alicloud.oss.bucket.intranetEndpoint 13.0.0
 alicloud.oss.bucket.isPublic 13.2.5
 alicloud.oss.bucket.kmsKey 13.0.1
@@ -1810,6 +1866,7 @@ alicloud.oss.bucket.objectLockState 13.4.1
 alicloud.oss.bucket.ownerId 14.11.3
 alicloud.oss.bucket.policy 13.0.0
 alicloud.oss.bucket.policyAllowsPublicAccess 13.4.1
+alicloud.oss.bucket.policyStatements 14.14.1
 alicloud.oss.bucket.publicAccessBlock 13.0.0
 alicloud.oss.bucket.refererAllowList 13.4.1
 alicloud.oss.bucket.refererDenyList 13.4.1

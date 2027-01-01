@@ -1,13 +1,18 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
 
 import (
+	"os"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/providers-sdk/v1/inventory"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers/os/connection/mock"
+	"go.mondoo.com/mql/utils/syncx"
 )
 
 func TestParseBlockEntries(t *testing.T) {
@@ -421,4 +426,43 @@ func TestParseMountinfo(t *testing.T) {
 	assert.Equal(t, mountinfoMount{majMin: "0:21", mountPoint: "/", source: "overlay"}, mounts[0])
 	assert.Equal(t, mountinfoMount{majMin: "0:67", mountPoint: "/mnt/bind", source: "/dev/loop0"}, mounts[4])
 	assert.Equal(t, mountinfoMount{majMin: "8:3", mountPoint: "/mnt/with space", source: "/dev/sda3"}, mounts[5])
+}
+
+// Measured: CentOS 6.10, util-linux-ng 2.17.2, 2026-12-31: an ext4 LVM volume
+// on a LUKS loop device, beside the plain system disk.
+func TestLsblkRhel6(t *testing.T) {
+	legacy, err := os.ReadFile("testdata/lsblk_rhel6_legacy.txt")
+	require.NoError(t, err)
+	conn, err := mock.New(0, &inventory.Asset{Platform: &inventory.Platform{Name: "centos", Family: []string{"redhat", "linux"}}},
+		mock.WithData(&mock.TomlData{Commands: map[string]*mock.Command{
+			lsblkCommand:       {ExitStatus: 1, Stderr: "lsblk: unrecognized option '--json'\nlsblk: unknown column: PKNAME,TYPE,FSTYPE,LABEL,UUID,MOUNTPOINT,MAJ:MIN\n"},
+			lsblkLegacyCommand: {Stdout: string(legacy)},
+		}}))
+	require.NoError(t, err)
+	rt := &plugin.Runtime{Connection: conn, Resources: &syncx.Map[plugin.Resource]{}}
+
+	raw, err := CreateResource(rt, "lsblk", nil)
+	require.NoError(t, err)
+	list := raw.(*mqlLsblk).GetList()
+	require.NoError(t, list.Error)
+
+	encrypted := map[string]bool{}
+	for _, e := range list.Data {
+		entry := e.(*mqlLsblkEntry)
+		enc := entry.GetEncrypted()
+		require.NoError(t, enc.Error)
+		encrypted[entry.Name.Data] = enc.Data
+	}
+	assert.Equal(t, map[string]bool{"loop3": false, "auditcrypt": true, "avg-data": true, "sr0": false, "vda1": false, "vdb": false}, encrypted)
+
+	// Measured: the luks command fails on --paths before it gets to PKNAME.
+	assert.True(t, lsblkTooOld("lsblk: unrecognized option '--json'\nlsblk: unrecognized option '--paths'\n"))
+	// Measured: CentOS 7.9. Only --json is unknown there.
+	assert.False(t, lsblkTooOld("lsblk: unrecognized option '--json'\n"))
+
+	// Synthetic: an unused loop device that has a parent line only; no target
+	// showed this.
+	parsed, err := parseBlockEntries(append(legacy, []byte("KNAME=\"loop9\" PKNAME=\"vda\"\n")...))
+	require.NoError(t, err)
+	assert.NotContains(t, buildBlockTopology(parsed.Blockdevices).byKname, "loop9")
 }

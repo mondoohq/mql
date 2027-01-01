@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -360,8 +360,11 @@ type mqlTencentcloudClbListenerRuleInternal struct {
 	// rule redirects to; both are empty for a rule that does not redirect.
 	cacheRedirectListenerID string
 	cacheRedirectLocationID string
+	// cacheListenerID is the listener that listed the rule.
+	cacheListenerID string
 	// lb is the load balancer the rule belongs to. A redirect target is
-	// looked up in its listeners.
+	// looked up in its listeners, and the backends of the rule in its
+	// backend bindings.
 	lb *mqlTencentcloudClbLoadBalancer
 }
 
@@ -384,6 +387,7 @@ func (r *mqlTencentcloudClbListener) rules() ([]any, error) {
 			mr.cacheClientCaCertificateID = strVal(rule.Certificate.CertCaId)
 		}
 		mr.cacheRedirectListenerID, mr.cacheRedirectLocationID = clbRedirectTarget(rule.RewriteTarget)
+		mr.cacheListenerID = r.ListenerId.Data
 		mr.lb = r.lb
 		res = append(res, mr)
 	}

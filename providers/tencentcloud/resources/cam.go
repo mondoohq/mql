@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -59,6 +59,12 @@ type mqlTencentcloudCamInternal struct {
 
 	summaryLock sync.Mutex
 	summary     *cam.GetAccountSummaryResponseParams
+
+	// oidcProviders holds every OIDC identity provider looked up so far by
+	// name, with nil for a name no provider has, so a provider that several
+	// roles trust is read once.
+	oidcLock      sync.Mutex
+	oidcProviders map[string]*mqlTencentcloudCamOidcProvider
 }
 
 func (r *mqlTencentcloudCam) id() (string, error) {

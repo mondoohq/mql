@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package config
@@ -15,7 +15,7 @@ var Config = plugin.Provider{
 	// Every kind this provider hands out as its own asset is a root (ADR 031).
 	Root:    "terraform",
 	ID:      "go.mondoo.com/mql/providers/terraform",
-	Version: "14.3.0",
+	Version: "14.5.0",
 	// Every root carries `asset`, which core owns (ADR 042).
 	Requires: []plugin.ProviderDep{
 		{ID: "go.mondoo.com/mql/providers/core", Name: "core", MinVersion: "13.0.0"},
@@ -78,8 +78,9 @@ State and plan origin (experimental):
   A state or plan does not say which configuration it was applied from, or in
   which workspace. Name the root module with --hcl-source and the workspace
   with --workspace (default "default"). terraform.state.hclSource and
-  terraform.plan.hclSource then lead to the configuration asset, and the
-  root module is terraform.rootModules.where(dir == ...) on it.
+  terraform.plan.hclSource then lead to the configuration asset, and
+  terraform.state.hclRootModule and terraform.plan.hclRootModule to the root
+  module on it.
 
   --hcl-source takes the root module's directory. Inside a git checkout the
   configuration is the repository root and the root module is the directory's
@@ -149,8 +150,9 @@ State and plan origin (experimental):
   A state or plan does not say which configuration it was applied from, or in
   which workspace. Name the root module with --hcl-source and the workspace
   with --workspace (default "default"). terraform.state.hclSource and
-  terraform.plan.hclSource then lead to the configuration asset, and the
-  root module is terraform.rootModules.where(dir == ...) on it.
+  terraform.plan.hclSource then lead to the configuration asset, and
+  terraform.state.hclRootModule and terraform.plan.hclRootModule to the root
+  module on it.
 
   --hcl-source takes the root module's directory. Inside a git checkout the
   configuration is the repository root and the root module is the directory's
