@@ -309,6 +309,8 @@ func (m findFilesMatcher) matchesType(path string, entryType fs.FileMode) bool {
 			matches = resolvedType.IsDir()
 		case 'p':
 			matches = (resolvedType & fs.ModeNamedPipe) != 0
+		case 's':
+			matches = (resolvedType & fs.ModeSocket) != 0
 		case 'f':
 			matches = resolvedType.IsRegular()
 		case 'l':
@@ -386,7 +388,7 @@ func createFindFilesMatcher(iofs fs.FS, typeStr string, from string, r *regexp.R
 		}
 		firstChar := t[0]
 		switch firstChar {
-		case 'b', 'c', 'd', 'p', 'f', 'l':
+		case 'b', 'c', 'd', 'p', 'f', 'l', 's':
 			allowed = append(allowed, firstChar)
 		default:
 		}

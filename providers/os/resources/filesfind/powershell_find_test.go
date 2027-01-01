@@ -128,6 +128,20 @@ $items | Select-Object -ExpandProperty FullName
 `,
 		},
 		{
+			TestTitle: "a type Windows does not have matches nothing",
+			From:      "C:\\Links",
+			FileType:  "s",
+			ExpectedCmd: `$Path = 'C:\Links'
+
+$items = @(Get-Item -LiteralPath $Path -Force -ErrorAction SilentlyContinue)
+if ($items.Count -eq 1 -and $items[0].PSIsContainer) {
+  $items += @(Get-ChildItem -LiteralPath $Path -Force -ErrorAction SilentlyContinue -Recurse)
+}
+$items = $items | Where-Object { $false }
+$items | Select-Object -ExpandProperty FullName
+`,
+		},
+		{
 			TestTitle: "depth 0 is the path alone",
 			From:      "C:\\Temp",
 			Depth:     &depth0,

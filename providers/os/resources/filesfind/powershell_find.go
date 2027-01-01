@@ -68,7 +68,9 @@ func BuildPowershellCmd(from string, xdev bool, fileType string, regex string, p
 			filters = append(filters, "$_.PSIsContainer")
 		case "l":
 			filters = append(filters, "$_.LinkType -ne $null")
-			// Note: socket, block, char, fifo don't exist in Windows
+		case "b", "c", "p", "s":
+			// Windows has no files of these types, so nothing matches.
+			filters = append(filters, "$false")
 		}
 	}
 
