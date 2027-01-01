@@ -545,3 +545,29 @@ func TestSystemdTimerManagerListResolvesAliasRows(t *testing.T) {
 	assert.False(t, alias.Static)
 	assert.Equal(t, "g04 calendar timer", alias.Description)
 }
+
+// Older systemd releases do not say "masked" in the UnitFileState of a masked
+// timer, only in its LoadState. `systemctl is-enabled` prints masked for each.
+func TestSystemdTimerManagerGetMasked(t *testing.T) {
+	for name, unitFileState := range map[string]string{
+		// Measured: CentOS 7 and Debian 9 (containers), 2026-12-30.
+		"systemd 219 and 232": "bad",
+		// Measured: Debian 8 (container), 2026-12-30.
+		"systemd 215": "",
+		// Measured: Ubuntu 24.04 and Debian 13 (containers), 2026-12-30.
+		"systemd 255 and 257": "masked",
+	} {
+		t.Run(name, func(t *testing.T) {
+			conn := sysvTestConn(t, map[string]*mock.Command{
+				buildSystemdShowCommand([]string{"masked1.timer"}): {
+					Stdout: "Id=masked1.timer\nDescription=masked1.timer\nLoadState=masked\nActiveState=inactive\nUnitFileState=" + unitFileState + "\n",
+				},
+			})
+			timer, err := (&SystemdTimerManager{conn: conn}).Get("masked1")
+			require.NoError(t, err)
+			assert.True(t, timer.Masked)
+			assert.False(t, timer.Enabled)
+			assert.False(t, timer.Static)
+		})
+	}
+}

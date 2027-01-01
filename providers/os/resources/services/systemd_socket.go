@@ -193,7 +193,7 @@ func (m *SystemdSocketManager) Get(name string) (*SystemdSocket, error) {
 		Installed:   true,
 		Running:     props["ActiveState"] == "active",
 	}
-	applyUnitFileState(&socket.Enabled, &socket.Masked, &socket.Static, props["UnitFileState"])
+	applyShownUnitState(&socket.Enabled, &socket.Masked, &socket.Static, props)
 
 	return socket, nil
 }
