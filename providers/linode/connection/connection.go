@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package connection
@@ -14,6 +14,7 @@ import (
 
 	"github.com/go-resty/resty/v2"
 	"github.com/linode/linodego"
+	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers-sdk/v1/vault"
@@ -129,13 +130,29 @@ func (c *LinodeConnection) Verify() error {
 		c.account = account
 		return nil
 	}
-	if linodego.ErrHasStatus(err, http.StatusUnauthorized) {
-		return errors.New("invalid Linode personal access token; verify your credentials")
-	}
 	if linodego.ErrHasStatus(err, http.StatusForbidden) {
 		return nil
 	}
-	return fmt.Errorf("failed to verify Linode connection: %w", err)
+	return verifyError(err)
+}
+
+// verifyError classifies a failed Verify by the status the API answered with
+// (ADR 046). A failure without an answer stays unclassified.
+func verifyError(err error) error {
+	if linodego.ErrHasStatus(err, http.StatusUnauthorized) {
+		return llx.Unauthenticated(fmt.Errorf("invalid Linode personal access token; verify your credentials: %w", err),
+			llx.WithScope(llx.ErrorScope_ERROR_SCOPE_ASSET, ""))
+	}
+	wrapped := fmt.Errorf("failed to verify Linode connection: %w", err)
+	var apiErr *linodego.Error
+	if !errors.As(err, &apiErr) {
+		return wrapped
+	}
+	var header http.Header
+	if apiErr.Response != nil {
+		header = apiErr.Response.Header
+	}
+	return plugin.ClassifyHTTPStatus(wrapped, apiErr.StatusCode(), header)
 }
 
 func (c *LinodeConnection) Name() string               { return "linode" }

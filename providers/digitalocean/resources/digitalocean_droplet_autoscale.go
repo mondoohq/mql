@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -6,6 +6,7 @@ package resources
 import (
 	"context"
 	"strconv"
+	"strings"
 
 	"github.com/digitalocean/godo"
 	"go.mondoo.com/mql/llx"
@@ -52,32 +53,7 @@ func (r *mqlDigitalocean) dropletAutoscalePools() ([]any, error) {
 			currentMem = p.CurrentUtilization.Memory
 		}
 
-		template := map[string]any{}
-		if t := p.DropletTemplate; t != nil {
-			tags := make([]any, len(t.Tags))
-			for i, tag := range t.Tags {
-				tags[i] = tag
-			}
-			sshKeys := make([]any, len(t.SSHKeys))
-			for i, k := range t.SSHKeys {
-				sshKeys[i] = k
-			}
-			template = map[string]any{
-				"size":             t.Size,
-				"region":           t.Region,
-				"image":            t.Image,
-				"tags":             tags,
-				"sshKeys":          sshKeys,
-				"vpcUuid":          t.VpcUUID,
-				"projectId":        t.ProjectID,
-				"ipv6":             t.IPV6,
-				"withDropletAgent": t.WithDropletAgent,
-				"userData":         t.UserData,
-			}
-			if t.PublicNetworking != nil {
-				template["publicNetworking"] = *t.PublicNetworking
-			}
-		}
+		template := autoscaleTemplateDict(p.DropletTemplate)
 
 		res, err := CreateResource(r.MqlRuntime, "digitalocean.dropletAutoscalePool", map[string]*llx.RawData{
 			"id":                       llx.StringData(p.ID),
@@ -159,7 +135,8 @@ func (r *mqlDigitaloceanDropletAutoscalePool) vpc() (*mqlDigitaloceanVpc, error)
 
 // autoscaleTemplateArgs maps the droplet template of a pool. The user data
 // script is left out: bootstrap scripts routinely carry credentials, and the
-// droplet resource does not expose its user data either.
+// droplet resource does not expose its user data either. Only whether the
+// template has a script is reported.
 func autoscaleTemplateArgs(poolID string, t *godo.DropletAutoscaleResourceTemplate) (map[string]*llx.RawData, error) {
 	id, err := resourceID("digitalocean.dropletAutoscalePool.template", poolID)
 	if err != nil {
@@ -174,6 +151,9 @@ func autoscaleTemplateArgs(poolID string, t *godo.DropletAutoscaleResourceTempla
 		"ipv6":             llx.BoolData(t.IPV6),
 		"publicNetworking": llx.BoolDataPtr(t.PublicNetworking),
 		"withDropletAgent": llx.BoolData(t.WithDropletAgent),
+		// A script of nothing but whitespace runs nothing, so it does not
+		// count as configured.
+		"userDataConfigured": llx.BoolData(strings.TrimSpace(t.UserData) != ""),
 	}, nil
 }
 
@@ -323,4 +303,38 @@ func (r *mqlDigitaloceanDropletAutoscalePool) history() ([]any, error) {
 		out = append(out, res)
 	}
 	return out, nil
+}
+
+// autoscaleTemplateDict builds the deprecated dropletTemplate dict. Empty when
+// the API reports no template.
+func autoscaleTemplateDict(t *godo.DropletAutoscaleResourceTemplate) map[string]any {
+	if t == nil {
+		return map[string]any{}
+	}
+	tags := make([]any, len(t.Tags))
+	for i, tag := range t.Tags {
+		tags[i] = tag
+	}
+	sshKeys := make([]any, len(t.SSHKeys))
+	for i, k := range t.SSHKeys {
+		sshKeys[i] = k
+	}
+	template := map[string]any{
+		"size":             t.Size,
+		"region":           t.Region,
+		"image":            t.Image,
+		"tags":             tags,
+		"sshKeys":          sshKeys,
+		"vpcUuid":          t.VpcUUID,
+		"projectId":        t.ProjectID,
+		"ipv6":             t.IPV6,
+		"withDropletAgent": t.WithDropletAgent,
+		// The script itself often holds credentials, so only its presence is
+		// reported, as on the template resource.
+		"userDataConfigured": strings.TrimSpace(t.UserData) != "",
+	}
+	if t.PublicNetworking != nil {
+		template["publicNetworking"] = *t.PublicNetworking
+	}
+	return template
 }

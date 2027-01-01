@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -99,6 +99,7 @@ func (r *mqlAlicloudSlb) loadBalancers() ([]any, error) {
 	}
 
 	res := []any{}
+	sweep := newRegionSweep("CLB", "slb:DescribeLoadBalancers")
 	for _, region := range regions {
 		client, err := conn.SlbClient(region)
 		if err != nil {
@@ -107,7 +108,6 @@ func (r *mqlAlicloudSlb) loadBalancers() ([]any, error) {
 
 		pageNumber := int32(1)
 		pageSize := int32(100)
-		firstPage := true
 		for {
 			resp, err := client.DescribeLoadBalancers(&slbclient.DescribeLoadBalancersRequest{
 				RegionId:   new(region),
@@ -115,16 +115,12 @@ func (r *mqlAlicloudSlb) loadBalancers() ([]any, error) {
 				PageSize:   new(pageSize),
 			})
 			if err != nil {
-				// A first-page error means the region has no SLB or the
-				// credential lacks access there — skip it. A later-page error
-				// means the region is reachable and the failure is real; surface
-				// it rather than silently truncating the list (matches ALB/NLB).
-				if firstPage {
-					break
+				if err := sweep.failed(region, err); err != nil {
+					return nil, err
 				}
-				return nil, err
+				break
 			}
-			firstPage = false
+			sweep.answered(region)
 			if resp == nil || resp.Body == nil || resp.Body.LoadBalancers == nil {
 				break
 			}
@@ -153,7 +149,7 @@ func (r *mqlAlicloudSlb) loadBalancers() ([]any, error) {
 			pageNumber++
 		}
 	}
-	return res, nil
+	return sweep.result(res, &r.LoadBalancers)
 }
 
 // newSlbLoadBalancer builds a fully populated alicloud.slb.loadBalancer from a

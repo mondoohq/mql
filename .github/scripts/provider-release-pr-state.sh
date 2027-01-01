@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Copyright Mondoo, Inc. 2024, 2026
+# Copyright Mondoo, Inc. 2024, 2027
 # SPDX-License-Identifier: BUSL-1.1
 #
 # Decide what to do next with an open provider release PR: merge it, keep

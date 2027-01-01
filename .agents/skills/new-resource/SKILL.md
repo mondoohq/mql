@@ -99,7 +99,7 @@ Each of these is in AGENTS.md. Each still gets walked into, because the failure 
 | a generated accessor collides with an internal cache field | both named `directory` | prefix the cache field (`baseDir`, `cachePath`) |
 | your change has no effect, and the old behaviour is still there | `make providers/install/<p>` **copies from `dist/`, it does not build** — a failed or skipped build leaves the previous binary in place and install cheerfully ships it | always `make providers/build/<p>` **then** install, and check the `dist/` mtime |
 | `go test ./providers/<p>/...` fails in a worktree but passes in your main checkout | a generated mock is untracked and exists only where it was generated (`mock_volumemounter.go`) | not your change — confirm with `git ls-files --error-unmatch <file>` before investigating |
-| `license-check` fails with "N file(s) would be updated with new copyright years" | header written as `// Copyright (c) Mondoo, Inc.` | the accepted form carries years: `// Copyright Mondoo, Inc. 2024, 2026` |
+| `license-check` fails with "N file(s) would be updated with new copyright years" | header written as `// Copyright (c) Mondoo, Inc.` | the accepted form carries years: `// Copyright Mondoo, Inc. 2024, 2027` |
 
 **The install trap is worth dwelling on**, because it fails in the most misleading way available:
 

@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -41,6 +41,46 @@ func TestPrivateNetworkArgs(t *testing.T) {
 	assert.Equal(t, []any{"fd5f:519c:6d46:2728::/64"}, args["ipv6Subnets"].Value)
 	assert.Equal(t, true, args["dhcpEnabled"].Value)
 	assert.Equal(t, false, args["defaultRoutePropagationEnabled"].Value)
+}
+
+func TestVPCACLDicts(t *testing.T) {
+	// Synthetic: built from the field names of the SDK's GetACLResponse (vpc/v2, Get ACL rules of a VPC);
+	// no target showed this.
+	var resp vpc.GetACLResponse
+	require.NoError(t, json.Unmarshal([]byte(`{"rules":[
+		{"protocol":"TCP","source":"172.16.4.0/22","src_port_low":0,"src_port_high":65535,
+		 "destination":"172.16.8.0/22","dst_port_low":5432,"dst_port_high":5433,"action":"accept","description":"app to db"},
+		{"protocol":"ANY","source":"0.0.0.0/0","src_port_low":0,"src_port_high":0,
+		 "destination":"0.0.0.0/0","dst_port_low":0,"dst_port_high":0,"action":"drop","description":null}
+	],"default_policy":"drop"}`), &resp))
+	assert.Equal(t, "drop", enumString(resp.DefaultPolicy))
+
+	dicts := vpcACLDicts(resp.Rules)
+	require.Len(t, dicts, 2)
+	assert.Equal(t, map[string]any{
+		"protocol": "TCP", "action": "accept", "description": "app to db",
+		"source": "172.16.4.0/22", "sourcePortLow": int64(0), "sourcePortHigh": int64(65535),
+		"destination": "172.16.8.0/22", "destinationPortLow": int64(5432), "destinationPortHigh": int64(5433),
+	}, dicts[0])
+	second := dicts[1].(map[string]any)
+	assert.Equal(t, "ANY", second["protocol"], "the rules keep the API's order")
+	assert.Equal(t, "drop", second["action"])
+	assert.Equal(t, "", second["description"], "an absent description is empty")
+
+	// Synthetic: an IPv6 rule whose action the API does not name, between nil entries; no target showed this.
+	var v6 vpc.GetACLResponse
+	require.NoError(t, json.Unmarshal([]byte(`{"rules":[null,
+		{"protocol":"UDP","source":"fd5f:519c:6d46:2728::/64","destination":"::/0","action":"unknown_action"}
+	],"default_policy":"unknown_action"}`), &v6))
+	assert.Equal(t, "", enumString(v6.DefaultPolicy), "an unreported policy is empty, never accept or drop")
+	dicts = vpcACLDicts(v6.Rules)
+	require.Len(t, dicts, 1)
+	assert.Equal(t, "fd5f:519c:6d46:2728::/64", dicts[0].(map[string]any)["source"])
+	assert.Equal(t, "::/0", dicts[0].(map[string]any)["destination"])
+	assert.Equal(t, "", dicts[0].(map[string]any)["action"])
+
+	// Synthetic: a VPC without rules; no target showed this.
+	assert.Empty(t, vpcACLDicts(nil))
 }
 
 func TestSplitSubnetsWithoutIPv4(t *testing.T) {

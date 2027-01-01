@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package connection
@@ -13,7 +13,7 @@ import (
 )
 
 func clearOVHEnv(t *testing.T) {
-	for _, k := range []string{EnvEndpoint, EnvApplicationKey, EnvApplicationSecret, EnvConsumerKey, EnvClientID, EnvClientSecret} {
+	for _, k := range []string{EnvEndpoint, EnvApplicationKey, EnvApplicationSecret, EnvConsumerKey, EnvClientID, EnvClientSecret, EnvAccessToken} {
 		t.Setenv(k, "")
 	}
 }
@@ -37,6 +37,28 @@ func TestCredentialsValidate(t *testing.T) {
 
 	assert.Error(t, Credentials{ClientID: "id"}.Validate())
 	assert.Error(t, Credentials{ApplicationKey: "ak", ApplicationSecret: "as", ConsumerKey: "ck", ClientID: "id", ClientSecret: "s"}.Validate())
+
+	token := Credentials{AccessToken: "token"}
+	assert.NoError(t, token.Validate())
+	assert.Equal(t, AuthAccessToken, token.Method())
+	// An access token next to another method is refused, so it never
+	// silently wins over keys someone meant to use.
+	assert.Error(t, Credentials{AccessToken: "token", ClientID: "id", ClientSecret: "s"}.Validate())
+	assert.Error(t, Credentials{AccessToken: "token", ApplicationKey: "ak", ApplicationSecret: "as", ConsumerKey: "ck"}.Validate())
+}
+
+func TestCredentialsFromConfigAccessToken(t *testing.T) {
+	// Synthetic: the shape a hosted scan sends; no target showed this.
+	clearOVHEnv(t)
+	conf := &inventory.Config{
+		Options:     map[string]string{OptionEndpoint: "ovh-ca"},
+		Credentials: []*vault.Credential{vault.NewPasswordCredential(CredAccessToken, "token")},
+	}
+	assert.Equal(t, Credentials{Endpoint: "ovh-ca", AccessToken: "token"}, CredentialsFromConfig(conf))
+
+	t.Setenv(EnvAccessToken, "env-token")
+	assert.Equal(t, "token", CredentialsFromConfig(conf).AccessToken, "the credential wins over the environment")
+	assert.Equal(t, "env-token", CredentialsFromConfig(&inventory.Config{Options: map[string]string{}}).AccessToken)
 }
 
 func TestEndpointURL(t *testing.T) {

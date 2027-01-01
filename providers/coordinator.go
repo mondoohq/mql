@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package providers
@@ -725,6 +725,7 @@ func (c *coordinator) unsafeStartProvider(id string, update UpdateProvidersConfi
 	res.Version = provider.Version
 	res.Requires = provider.Requires
 	res.Root = provider.Root
+	res.FindingSources = provider.FindingSources
 	res.crashLog = crashLog
 	res.proc = procTracker
 	c.runningByID[res.ID] = res

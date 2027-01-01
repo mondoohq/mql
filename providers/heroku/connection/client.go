@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package connection
@@ -18,10 +18,13 @@ import (
 
 	heroku "github.com/heroku/heroku-go/v6"
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
 
 // OAuth scopes a call needs. An API key carries every scope; an OAuth token
-// may carry only some.
+// may carry only some. Account information (GET /account and its features)
+// needs identity: read and read-protected both exclude it
+// (devcenter.heroku.com/articles/oauth, Scopes).
 const (
 	ScopeRead          = "read"
 	ScopeReadProtected = "read-protected"
@@ -349,7 +352,7 @@ func Classify(err error, scopes ...string) error {
 	case code == http.StatusTooManyRequests:
 		return llx.TooManyRequests(err)
 	case code >= 500:
-		return llx.Unavailable(err)
+		return plugin.ClassifyHTTPStatus(err, code, nil)
 	default:
 		return err
 	}

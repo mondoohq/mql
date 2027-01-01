@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -76,19 +76,19 @@ func (r *mqlAlicloudVpc) vpnGateways() ([]any, error) {
 	}
 
 	res := []any{}
+	sweep := newRegionSweep("VPN gateway", "vpc:DescribeVpnGateways")
 	for _, region := range regions {
 		gateways, err := vpnGatewaysInRegion(r.MqlRuntime, conn, region, "")
 		if err != nil {
-			// a region may be un-activated or access-denied; skip it rather
-			// than failing the whole scan, but leave a trace so a region
-			// missing from the results can be explained
-			log.Debug().Err(err).Str("region", region).
-				Msg("alicloud: could not list VPN gateways in region")
+			if err := sweep.failed(region, err); err != nil {
+				return nil, err
+			}
 			continue
 		}
+		sweep.answered(region)
 		res = append(res, gateways...)
 	}
-	return res, nil
+	return sweep.result(res, &r.VpnGateways)
 }
 
 // vpnGateways lists the gateways attached to this VPC.
@@ -118,7 +118,7 @@ func vpnGatewaysInRegion(runtime *plugin.Runtime, conn *connection.AlicloudConne
 		}
 		resp, err := client.DescribeVpnGateways(req)
 		if err != nil {
-			return nil, err
+			return nil, pageError(pageNumber == 1, err)
 		}
 		if resp == nil || resp.Body == nil || resp.Body.VpnGateways == nil {
 			break
@@ -225,19 +225,19 @@ func (r *mqlAlicloudVpc) vpnConnections() ([]any, error) {
 	}
 
 	res := []any{}
+	sweep := newRegionSweep("VPN connection", "vpc:DescribeVpnConnections")
 	for _, region := range regions {
 		connections, err := vpnConnectionsInRegion(r.MqlRuntime, conn, region, "")
 		if err != nil {
-			// a region may be un-activated or access-denied; skip it rather
-			// than failing the whole scan, but leave a trace so a region
-			// missing from the results can be explained
-			log.Debug().Err(err).Str("region", region).
-				Msg("alicloud: could not list VPN connections in region")
+			if err := sweep.failed(region, err); err != nil {
+				return nil, err
+			}
 			continue
 		}
+		sweep.answered(region)
 		res = append(res, connections...)
 	}
-	return res, nil
+	return sweep.result(res, &r.VpnConnections)
 }
 
 // vpnConnectionsInRegion lists the VPN connections in one region, narrowed to a
@@ -261,7 +261,7 @@ func vpnConnectionsInRegion(runtime *plugin.Runtime, conn *connection.AlicloudCo
 		}
 		resp, err := client.DescribeVpnConnections(req)
 		if err != nil {
-			return nil, err
+			return nil, pageError(pageNumber == 1, err)
 		}
 		if resp == nil || resp.Body == nil || resp.Body.VpnConnections == nil {
 			break

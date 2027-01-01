@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -1167,6 +1167,9 @@ func initGcpProjectDiscoveryEngineServiceDataConnector(runtime *plugin.Runtime, 
 	name, scope, err := discoveryEngineInitName(runtime, args, "gcp.project.discoveryEngineService.dataConnector", "dataConnector")
 	if err != nil {
 		return nil, nil, err
+	}
+	if cached := cachedByResourceName(runtime, ResourceGcpProjectDiscoveryEngineServiceDataConnector, name); cached != nil {
+		return nil, cached, nil
 	}
 	ctx := context.Background()
 	opts, err := discoveryEngineClientOptions(runtime, discoveryEngineLocationFromName(name))

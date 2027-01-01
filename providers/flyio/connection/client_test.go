@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package connection
@@ -236,7 +236,7 @@ func TestClassify(t *testing.T) {
 	}{
 		{http.StatusUnauthorized, llx.ErrUnauthenticated},
 		{http.StatusForbidden, llx.ErrForbidden},
-		{http.StatusBadGateway, llx.ErrTargetUnavailable},
+		{http.StatusServiceUnavailable, llx.ErrTargetUnavailable},
 	}
 	for _, c := range cases {
 		err := Classify(&APIError{StatusCode: c.status, Path: "/v1/apps"})
@@ -283,4 +283,11 @@ func TestOversizedResponseIsRefused(t *testing.T) {
 	var out any
 	err := testConn(srv).Get(context.Background(), "/v1/apps", nil, &out)
 	assert.ErrorContains(t, err, "response exceeds")
+}
+
+// Synthetic: a 500 or a 502 gives the user nothing to act on.
+func TestClassifyServerErrors(t *testing.T) {
+	for _, code := range []int{500, 502} {
+		assert.Equal(t, llx.ErrorKind_ERROR_KIND_UNSPECIFIED, llx.KindOf(Classify(&APIError{StatusCode: code})), code)
+	}
 }

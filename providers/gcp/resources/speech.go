@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -217,8 +217,8 @@ func (g *mqlGcpProjectSpeechService) acrossLocations(kind string, fn func(locati
 		firstErr error
 		failed   int
 	)
-	for _, location := range locations {
-		locationItems, err := fn(location)
+	for i, r := range fanOut(locations, fn) {
+		location, locationItems, err := locations[i], r.items, r.err
 		if err != nil {
 			if classifyRefusal(err) == nil && isInapplicable(err) {
 				continue

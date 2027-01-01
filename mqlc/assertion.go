@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package mqlc
@@ -156,6 +156,9 @@ func compileAssertionMsg(msg string, c *compiler) (*llx.AssertionMessage, error)
 		// before changing it.
 
 		code = strings.Trim(code, " \t\n")
+		if code == "" {
+			return nil, errors.New("can't have empty calls to `${}` in comments")
+		}
 		if code[0] == '{' {
 			code = "_" + code
 		}

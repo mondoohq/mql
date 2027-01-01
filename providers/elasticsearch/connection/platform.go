@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package connection
@@ -18,7 +18,9 @@ const (
 	OptionTLSCA = "tls-ca"
 	// OptionTLSInsecure skips TLS certificate validation when "true".
 	OptionTLSInsecure = "tls-insecure"
-	// OptionAPIKey is the API key credential (base64 of id:api_key).
+	// OptionAPIKey is the API key (base64 of id:api_key) as older
+	// inventories carry it. ParseCLI sends --api-key as a bearer credential,
+	// which wins over this option.
 	OptionAPIKey = "api-key"
 )
 

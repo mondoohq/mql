@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package provider
@@ -92,6 +92,10 @@ func (s *Service) ParseCLI(req *plugin.ParseCLIReq) (*plugin.ParseCLIRes, error)
 	}
 	if tokenFile != "" {
 		conf.Options[connection.OptionIdentityTokenFile] = tokenFile
+	}
+	// HCP_GEOGRAPHY is read by the connection, so it is not copied here.
+	if geo := flagValue(connection.OptionGeography); geo != "" {
+		conf.Options[connection.OptionGeography] = geo
 	}
 	if clientSecret != "" {
 		conf.Credentials = append(conf.Credentials, vault.NewPasswordCredential(connection.CredentialClientSecret, clientSecret))

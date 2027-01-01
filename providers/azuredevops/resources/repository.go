@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -84,7 +84,7 @@ func initAzuredevopsRepository(runtime *plugin.Runtime, args map[string]*llx.Raw
 
 	repo, err := conn.Client().Repository(apiContext(), project, name)
 	if err != nil {
-		return nil, nil, fmt.Errorf("azure devops: cannot read repository %q in project %q: %w", name, project, err)
+		return nil, nil, connection.Classify(fmt.Errorf("azure devops: cannot read repository %q in project %q: %w", name, project, err))
 	}
 	if repo.Project.Name != "" {
 		project = repo.Project.Name
@@ -99,7 +99,7 @@ func (r *mqlAzuredevopsRepository) id() (string, error) {
 func (r *mqlAzuredevopsRepository) project() (*mqlAzuredevopsProject, error) {
 	p, err := connectionOf(r.MqlRuntime).Client().Project(apiContext(), r.ProjectName.Data)
 	if err != nil {
-		return nil, err
+		return nil, connection.Classify(err)
 	}
 	return newProject(r.MqlRuntime, *p)
 }
