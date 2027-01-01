@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -1045,6 +1045,13 @@ func initAwsBedrockAgentCoreRuntime(runtime *plugin.Runtime, args map[string]*ll
 	region, runtimeId, err := regionAndIdFromArn(arnVal, "bedrock-agentcore", "runtime")
 	if err != nil {
 		return nil, nil, err
+	}
+
+	// Checked before the API call: discovery and earlier references have
+	// usually built the resource already, and NewResource would discard this one
+	// in favour of it.
+	if cached := cachedByArn(runtime, ResourceAwsBedrockAgentCoreRuntime, arnVal); cached != nil {
+		return args, cached, nil
 	}
 
 	conn := runtime.Connection.(*connection.AwsConnection)

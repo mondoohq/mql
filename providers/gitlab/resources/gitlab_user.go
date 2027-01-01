@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -613,6 +613,16 @@ func (t *mqlGitlabUserPersonalAccessToken) id() (string, error) {
 	return "gitlab.user.personalAccessToken/" + strconv.FormatInt(t.Id.Data, 10), nil
 }
 
+// lastUsedIPsData maps the addresses a token was last used from. An instance
+// that does not report them omits the attribute, which must not read as a
+// token that was never used from any address.
+func lastUsedIPsData(ips []string) *llx.RawData {
+	if ips == nil {
+		return llx.NilData
+	}
+	return llx.ArrayData(convert.SliceAnyToInterface(ips), types.String)
+}
+
 // personalAccessTokens lists the user's personal access tokens. Requires an
 // admin token (to see other users' tokens) or self-access; a 404 returns an
 // empty list, a 403 is a refusal.
@@ -663,6 +673,7 @@ func (u *mqlGitlabUser) personalAccessTokens() ([]any, error) {
 			"createdAt":      llx.TimeDataPtr(t.CreatedAt),
 			"expiresAt":      llx.TimeDataPtr(expiresAt),
 			"lastUsedAt":     llx.TimeDataPtr(t.LastUsedAt),
+			"lastUsedIps":    lastUsedIPsData(t.LastUsedIPs),
 		})
 		if err != nil {
 			return nil, err
@@ -712,6 +723,7 @@ func (u *mqlGitlabUser) impersonationTokens() ([]any, error) {
 			"createdAt":      llx.TimeDataPtr(t.CreatedAt),
 			"expiresAt":      llx.TimeDataPtr(isoTimePtr(t.ExpiresAt)),
 			"lastUsedAt":     llx.TimeDataPtr(t.LastUsedAt),
+			"lastUsedIps":    lastUsedIPsData(t.LastUsedIPs),
 		})
 		if err != nil {
 			return nil, err

@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -149,6 +149,14 @@ func fetchCamUserMfaFlags(c *cam.Client, uin uint64) (*cam.DescribeSafeAuthFlagC
 	req := cam.NewDescribeSafeAuthFlagCollRequest()
 	req.SubUin = common.Uint64Ptr(uin)
 	resp, err := c.DescribeSafeAuthFlagColl(req)
+	if err != nil {
+		return nil, err
+	}
+	return resp.Response, nil
+}
+
+func fetchCamAccountSummary(c *cam.Client) (*cam.GetAccountSummaryResponseParams, error) {
+	resp, err := c.GetAccountSummary(cam.NewGetAccountSummaryRequest())
 	if err != nil {
 		return nil, err
 	}
@@ -326,6 +334,63 @@ func fetchCamSamlProviders(c *cam.Client) ([]*cam.SAMLProviderInfo, error) {
 		return nil, err
 	}
 	return nonNil(resp.Response.SAMLProviderSet), nil
+}
+
+// camIdentityNotExist is the code CAM answers when the identity provider or
+// single sign-on configuration asked for does not exist.
+const camIdentityNotExist = "ResourceNotFound.IdentityNotExist"
+
+// absentIdentity turns the answer "this identity provider does not exist"
+// into a nil result. Every other error is returned unchanged.
+func absentIdentity[T any](resp *T, err error) (*T, error) {
+	if code, ok := sdkErrorCode(err); ok && code == camIdentityNotExist {
+		return nil, nil
+	}
+	return resp, err
+}
+
+// fetchCamSamlProvider reads one SAML identity provider with its metadata
+// document. A provider that does not exist yields nil.
+func fetchCamSamlProvider(c *cam.Client, name string) (*cam.GetSAMLProviderResponseParams, error) {
+	req := cam.NewGetSAMLProviderRequest()
+	req.Name = common.StringPtr(name)
+	resp, err := c.GetSAMLProvider(req)
+	if err != nil {
+		return absentIdentity[cam.GetSAMLProviderResponseParams](nil, err)
+	}
+	return resp.Response, nil
+}
+
+// fetchCamOIDCProvider reads one OIDC identity provider for role-based single
+// sign-on. A provider that does not exist yields nil.
+func fetchCamOIDCProvider(c *cam.Client, name string) (*cam.DescribeOIDCConfigResponseParams, error) {
+	req := cam.NewDescribeOIDCConfigRequest()
+	req.Name = common.StringPtr(name)
+	resp, err := c.DescribeOIDCConfig(req)
+	if err != nil {
+		return absentIdentity[cam.DescribeOIDCConfigResponseParams](nil, err)
+	}
+	return resp.Response, nil
+}
+
+// fetchCamUserSamlConfig reads the SAML configuration for user-based single
+// sign-on. An account without one yields nil.
+func fetchCamUserSamlConfig(c *cam.Client) (*cam.DescribeUserSAMLConfigResponseParams, error) {
+	resp, err := c.DescribeUserSAMLConfig(cam.NewDescribeUserSAMLConfigRequest())
+	if err != nil {
+		return absentIdentity[cam.DescribeUserSAMLConfigResponseParams](nil, err)
+	}
+	return resp.Response, nil
+}
+
+// fetchCamUserOIDCConfig reads the OIDC configuration for user-based single
+// sign-on. An account without one yields nil.
+func fetchCamUserOIDCConfig(c *cam.Client) (*cam.DescribeUserOIDCConfigResponseParams, error) {
+	resp, err := c.DescribeUserOIDCConfig(cam.NewDescribeUserOIDCConfigRequest())
+	if err != nil {
+		return absentIdentity[cam.DescribeUserOIDCConfigResponseParams](nil, err)
+	}
+	return resp.Response, nil
 }
 
 func groupKey(g *cam.GroupInfo) string { return u64Key(g.GroupId) }

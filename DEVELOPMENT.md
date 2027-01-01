@@ -296,6 +296,7 @@ use (
    ./mql/providers/clickhousedb
    ./mql/providers/cloudflare
    ./mql/providers/cloudformation
+   ./mql/providers/cloudfoundry
    ./mql/providers/cockroachdb
    ./mql/providers/codesphere
    ./mql/providers/consul
@@ -307,6 +308,7 @@ use (
    ./mql/providers/doppler
    ./mql/providers/dropbox
    ./mql/providers/duo
+   ./mql/providers/ejbca
    ./mql/providers/elasticsearch
    ./mql/providers/env0
    ./mql/providers/exoscale
@@ -387,6 +389,7 @@ use (
    ./mql/providers/vsphere
    ./mql/providers/weaviate
    ./cnspec
+   ./mql/providers/wordpress
    ./mql/providers/workos
    ./mql/providers/yugabyte
    ./mql/providers/zendesk

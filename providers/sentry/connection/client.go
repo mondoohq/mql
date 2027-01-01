@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package connection
@@ -18,6 +18,7 @@ import (
 
 	"github.com/hashicorp/go-retryablehttp"
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
 
 const (
@@ -204,12 +205,12 @@ func (c *Client) do(ctx context.Context, path string, query url.Values, scope st
 
 	resp, err := c.http.Do(req)
 	if err != nil {
-		return nil, 0, nil, transportError(err)
+		return nil, 0, nil, plugin.ClassifyTransport(err)
 	}
 	defer resp.Body.Close()
 	data, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes+1))
 	if err != nil {
-		return nil, 0, nil, transportError(err)
+		return nil, 0, nil, plugin.ClassifyTransport(err)
 	}
 	if len(data) > maxResponseBytes {
 		return nil, 0, nil, fmt.Errorf("sentry API GET %s: response larger than %d MB", path, maxResponseBytes>>20)
@@ -362,7 +363,7 @@ func responseError(resp *http.Response, body []byte, scope string) error {
 		}
 		return llx.TooManyRequests(err, opts...)
 	case status >= 500:
-		return llx.Unavailable(err)
+		return plugin.ClassifyHTTPStatus(err, status, resp.Header)
 	default:
 		return err
 	}
@@ -375,14 +376,4 @@ func retryAfter(v string) (time.Duration, bool) {
 		return 0, false
 	}
 	return time.Duration(secs) * time.Second, true
-}
-
-// transportError classifies a request that never got a response. Timeouts,
-// refused connections and failed lookups mean the server is not reachable.
-func transportError(err error) error {
-	var netErr net.Error
-	if errors.As(err, &netErr) {
-		return llx.Unavailable(err)
-	}
-	return err
 }

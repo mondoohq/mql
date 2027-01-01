@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -80,6 +80,112 @@ func fetchMysqlSecurityGroupIDs(c *cdb.Client, id string) ([]string, error) {
 	return res, nil
 }
 
+// mysqlAccountPageSize is the documented maximum Limit of DescribeAccounts.
+const mysqlAccountPageSize = 100
+
+// mysqlAccountKey identifies an account within its instance. MySQL accounts
+// are unique by user and host.
+func mysqlAccountKey(a *cdb.AccountInfo) string {
+	return strVal(a.User) + "@" + strVal(a.Host)
+}
+
+func fetchMysqlAccounts(c *cdb.Client, id string) ([]*cdb.AccountInfo, error) {
+	return pageAll(mysqlAccountPageSize, mysqlAccountKey,
+		func(page, size uint64) ([]*cdb.AccountInfo, uint64, error) {
+			req := cdb.NewDescribeAccountsRequest()
+			req.InstanceId = common.StringPtr(id)
+			req.Offset, req.Limit = common.Int64Ptr(int64(offsetPage(page, size))), common.Int64Ptr(int64(size))
+			resp, err := c.DescribeAccounts(req)
+			if err != nil || resp.Response == nil {
+				return nil, 0, err
+			}
+			return nonNil(resp.Response.Items), i64(resp.Response.TotalCount), nil
+		})
+}
+
+// fetchMysqlGlobalPrivileges reads the global privileges of one account. The
+// database, table and column privileges of the answer are not read.
+func fetchMysqlGlobalPrivileges(c *cdb.Client, id, user, host string) ([]any, error) {
+	req := cdb.NewDescribeAccountPrivilegesRequest()
+	req.InstanceId, req.User, req.Host = common.StringPtr(id), common.StringPtr(user), common.StringPtr(host)
+	resp, err := c.DescribeAccountPrivileges(req)
+	if err != nil || resp.Response == nil {
+		return nil, err
+	}
+	return strSlice(resp.Response.GlobalPrivileges), nil
+}
+
+// fetchMysqlAudit reads the audit state of one instance from the audit
+// instance list, filtered to that instance. An instance the list does not
+// carry yields nil.
+func fetchMysqlAudit(c *cdb.Client, id string) (*cdb.InstanceDbAuditStatus, error) {
+	req := cdb.NewDescribeAuditInstanceListRequest()
+	req.Filters = []*cdb.AuditInstanceFilters{{
+		Name:       common.StringPtr("InstanceId"),
+		ExactMatch: common.BoolPtr(true),
+		Values:     []*string{common.StringPtr(id)},
+	}}
+	resp, err := c.DescribeAuditInstanceList(req)
+	if err != nil || resp.Response == nil {
+		return nil, err
+	}
+	for _, it := range resp.Response.Items {
+		if it != nil && strVal(it.InstanceId) == id {
+			return it, nil
+		}
+	}
+	return nil, nil
+}
+
+// mysqlAuditEnabled decodes AuditStatus: ON is enabled and OFF is not. No
+// record, or any other value, is unknown and reported as nil.
+func mysqlAuditEnabled(a *cdb.InstanceDbAuditStatus) *bool {
+	if a == nil {
+		return nil
+	}
+	switch strVal(a.AuditStatus) {
+	case "ON":
+		return common.BoolPtr(true)
+	case "OFF":
+		return common.BoolPtr(false)
+	}
+	return nil
+}
+
+// mysqlAuditLogRetentionDays returns LogExpireDay, or nil when no record or
+// no retention is reported.
+func mysqlAuditLogRetentionDays(a *cdb.InstanceDbAuditStatus) *int64 {
+	if a == nil || a.LogExpireDay == nil {
+		return nil
+	}
+	return common.Int64Ptr(u64Val(a.LogExpireDay))
+}
+
+// mysqlHostIsWildcard reports whether an account host is the % wildcard,
+// which lets the account connect from any host. An absent host is unknown.
+func mysqlHostIsWildcard(host *string) *bool {
+	if host == nil {
+		return nil
+	}
+	return common.BoolPtr(*host == "%")
+}
+
+// mysqlAccountArgs builds an account. scope is the region and instance ID,
+// which make the user and host unique across instances.
+func mysqlAccountArgs(scope string, a *cdb.AccountInfo) map[string]*llx.RawData {
+	return map[string]*llx.RawData{
+		"__id":               llx.StringData("tencentcloud.mysql.instance.account/" + scope + "/" + mysqlAccountKey(a)),
+		"user":               llx.StringDataPtr(a.User),
+		"host":               llx.StringDataPtr(a.Host),
+		"hostIsWildcard":     llx.BoolDataPtr(mysqlHostIsWildcard(a.Host)),
+		"description":        llx.StringDataPtr(a.Notes),
+		"lockStatus":         llx.StringDataPtr(nonEmpty(a.AccountLockStatus)),
+		"maxUserConnections": llx.IntDataPtr(a.MaxUserConnections),
+		"updatedAt":          llx.TimeDataPtr(parseTencentTime(a.ModifyTime)),
+		"passwordChangedAt":  llx.TimeDataPtr(parseTencentTime(a.ModifyPasswordTime)),
+	}
+}
+
 func (r *mqlTencentcloudMysql) id() (string, error) {
 	return "tencentcloud.mysql", nil
 }
@@ -92,6 +198,15 @@ type mqlTencentcloudMysqlInstanceInternal struct {
 	backupDone    bool
 	encryption    *cdb.DescribeDBInstanceInfoResponseParams
 	encDone       bool
+	audit         *cdb.InstanceDbAuditStatus
+	auditDone     bool
+}
+
+type mqlTencentcloudMysqlInstanceAccountInternal struct {
+	// cacheRegion and cacheInstanceID name the instance the account belongs
+	// to, which the privilege lookup needs.
+	cacheRegion     string
+	cacheInstanceID string
 }
 
 func (r *mqlTencentcloudMysql) instances() ([]any, error) {
@@ -314,6 +429,88 @@ func (r *mqlTencentcloudMysqlInstance) kmsKey() (*mqlTencentcloudKmsKey, error) 
 		keyID = strVal(e.KeyId)
 	}
 	return kmsKeyField(r.MqlRuntime, keyID, &r.KmsKey)
+}
+
+func (r *mqlTencentcloudMysqlInstance) accounts() ([]any, error) {
+	c, err := r.client()
+	if err != nil {
+		return nil, err
+	}
+	accounts, err := fetchMysqlAccounts(c, r.InstanceId.Data)
+	if err != nil {
+		return nil, classifyError(err, "cdb:DescribeAccounts")
+	}
+	scope := r.Region.Data + "/" + r.InstanceId.Data
+	res := make([]any, 0, len(accounts))
+	for _, a := range accounts {
+		created, err := CreateResource(r.MqlRuntime, "tencentcloud.mysql.instance.account", mysqlAccountArgs(scope, a))
+		if err != nil {
+			return nil, err
+		}
+		ma := created.(*mqlTencentcloudMysqlInstanceAccount)
+		ma.cacheRegion, ma.cacheInstanceID = r.Region.Data, r.InstanceId.Data
+		res = append(res, ma)
+	}
+	return res, nil
+}
+
+func (r *mqlTencentcloudMysqlInstanceAccount) globalPrivileges() ([]any, error) {
+	c, err := r.MqlRuntime.Connection.(*connection.TencentcloudConnection).CDB(r.cacheRegion)
+	if err != nil {
+		return nil, err
+	}
+	privs, err := fetchMysqlGlobalPrivileges(c, r.cacheInstanceID, r.User.Data, r.Host.Data)
+	if err != nil {
+		return nil, classifyError(err, "cdb:DescribeAccountPrivileges")
+	}
+	if privs == nil {
+		privs = []any{}
+	}
+	return privs, nil
+}
+
+func (r *mqlTencentcloudMysqlInstance) fetchAudit() (*cdb.InstanceDbAuditStatus, error) {
+	r.lock.Lock()
+	defer r.lock.Unlock()
+	if r.auditDone {
+		return r.audit, nil
+	}
+	c, err := r.client()
+	if err != nil {
+		return nil, err
+	}
+	a, err := fetchMysqlAudit(c, r.InstanceId.Data)
+	if err != nil {
+		return nil, classifyError(err, "cdb:DescribeAuditInstanceList")
+	}
+	r.audit, r.auditDone = a, true
+	return a, nil
+}
+
+func (r *mqlTencentcloudMysqlInstance) auditEnabled() (bool, error) {
+	a, err := r.fetchAudit()
+	if err != nil {
+		return false, err
+	}
+	on := mysqlAuditEnabled(a)
+	if on == nil {
+		r.AuditEnabled.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	return *on, nil
+}
+
+func (r *mqlTencentcloudMysqlInstance) auditLogRetentionDays() (int64, error) {
+	a, err := r.fetchAudit()
+	if err != nil {
+		return 0, err
+	}
+	days := mysqlAuditLogRetentionDays(a)
+	if days == nil {
+		r.AuditLogRetentionDays.State = plugin.StateIsSet | plugin.StateIsNull
+		return 0, nil
+	}
+	return *days, nil
 }
 
 // initTencentcloudMysqlInstance resolves an instance by instanceId through

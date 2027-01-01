@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -333,4 +333,19 @@ func TestSettingsAdministrators(t *testing.T) {
 			return gatedResult(newSettings(t, statusHandler(status).ServeHTTP).GetAdministrators())
 		})
 	})
+}
+
+func TestLastUsedIPsData(t *testing.T) {
+	decode := func(t *testing.T, payload string) any {
+		t.Helper()
+		token := &gitlab.PersonalAccessToken{}
+		require.NoError(t, json.Unmarshal([]byte(payload), token))
+		return lastUsedIPsData(token.LastUsedIPs).Value
+	}
+	// Synthetic: documentation addresses; no target showed this.
+	assert.Equal(t, []any{"192.0.2.10", "2001:db8::1"}, decode(t, `{"id":1,"last_used_ips":["192.0.2.10","2001:db8::1"]}`))
+	// Synthetic: a token that was never used; no target showed this.
+	assert.Equal(t, []any{}, decode(t, `{"id":1,"last_used_ips":[]}`))
+	// Synthetic: an instance that does not report addresses; no target showed this.
+	assert.Nil(t, decode(t, `{"id":1}`))
 }

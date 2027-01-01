@@ -1,10 +1,11 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 
@@ -343,6 +344,26 @@ func newMqlAwsDmsEndpoint(runtime *plugin.Runtime, region, accountID string, ep 
 		"isReadOnly":                llx.BoolDataPtr(ep.IsReadOnly),
 		"extraConnectionAttributes": llx.StringDataPtr(ep.ExtraConnectionAttributes),
 		"region":                    llx.StringData(region),
+		"mongoDbAuthType":           llx.NilData,
+		"neptuneIamAuthEnabled":     llx.NilData,
+		"redisSslSecurityProtocol":  llx.NilData,
+	}
+	if ep.MongoDbSettings != nil {
+		args["mongoDbAuthType"] = llx.StringDataPtr(nonEmptyEnum(ep.MongoDbSettings.AuthType))
+	}
+	if ep.NeptuneSettings != nil {
+		args["neptuneIamAuthEnabled"] = llx.BoolDataPtr(ep.NeptuneSettings.IamAuthEnabled)
+	}
+	if ep.RedisSettings != nil {
+		args["redisSslSecurityProtocol"] = llx.StringDataPtr(nonEmptyEnum(ep.RedisSettings.SslSecurityProtocol))
+		// A Redis endpoint carries its server and port only in the Redis
+		// settings, not at the top level.
+		if ep.ServerName == nil {
+			args["serverName"] = llx.StringDataPtr(ep.RedisSettings.ServerName)
+		}
+		if ep.Port == nil {
+			args["port"] = llx.IntData(int64(ep.RedisSettings.Port))
+		}
 	}
 
 	resource, err := CreateResource(runtime, "aws.dms.endpoint", args)
@@ -516,6 +537,7 @@ func newMqlAwsDmsReplicationTask(runtime *plugin.Runtime, region, accountID stri
 		"recoveryCheckpoint":          llx.StringDataPtr(task.RecoveryCheckpoint),
 		"region":                      llx.StringData(region),
 	}
+	args["loggingEnabled"], args["logComponentSeverities"] = dmsTaskLogging(convert.ToValue(task.ReplicationTaskSettings))
 
 	if task.ReplicationTaskStats != nil {
 		stats := task.ReplicationTaskStats
@@ -823,4 +845,36 @@ func (a *mqlAwsDmsReplicationTask) tags() (map[string]any, error) {
 		}
 		return tagsToMap(resp.TagList, func(t dmstypes.Tag) *string { return t.Key }, func(t dmstypes.Tag) *string { return t.Value }), nil
 	})
+}
+
+// dmsTaskLogging reads the logging section of the task settings, a JSON
+// document. A value that the document does not hold is null, never false or an
+// empty map.
+func dmsTaskLogging(settings string) (enabled, severities *llx.RawData) {
+	enabled, severities = llx.NilData, llx.NilData
+	if settings == "" {
+		return enabled, severities
+	}
+	var doc struct {
+		Logging struct {
+			EnableLogging *bool
+			LogComponents []struct {
+				Id       string
+				Severity string
+			}
+		}
+	}
+	if err := json.Unmarshal([]byte(settings), &doc); err != nil {
+		log.Warn().Err(err).Msg("could not parse the settings of a DMS replication task")
+		return enabled, severities
+	}
+	enabled = llx.BoolDataPtr(doc.Logging.EnableLogging)
+	if doc.Logging.LogComponents != nil {
+		byComponent := make(map[string]any, len(doc.Logging.LogComponents))
+		for _, component := range doc.Logging.LogComponents {
+			byComponent[component.Id] = component.Severity
+		}
+		severities = llx.MapData(byComponent, types.String)
+	}
+	return enabled, severities
 }

@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -59,18 +59,19 @@ func (r *mqlAlicloudEss) scalingGroups() ([]any, error) {
 	}
 
 	res := []any{}
+	sweep := newRegionSweep("scaling group", "ess:DescribeScalingGroups")
 	for _, region := range regions {
 		groups, err := essScalingGroupsInRegion(r.MqlRuntime, conn, region)
 		if err != nil {
-			// a region may be un-activated or access-denied; skip it rather
-			// than failing the whole scan
-			log.Debug().Err(err).Str("region", region).
-				Msg("alicloud: could not list scaling groups")
+			if err := sweep.failed(region, err); err != nil {
+				return nil, err
+			}
 			continue
 		}
+		sweep.answered(region)
 		res = append(res, groups...)
 	}
-	return res, nil
+	return sweep.result(res, &r.ScalingGroups)
 }
 
 // essScalingGroupsInRegion lists every scaling group in one region.
@@ -89,7 +90,7 @@ func essScalingGroupsInRegion(runtime *plugin.Runtime, conn *connection.Alicloud
 			PageSize:   new(essPageSize),
 		})
 		if err != nil {
-			return nil, err
+			return nil, pageError(pageNumber == 1, err)
 		}
 		if resp == nil || resp.Body == nil {
 			break
@@ -346,16 +347,19 @@ func (r *mqlAlicloudEss) scalingConfigurations() ([]any, error) {
 	}
 
 	res := []any{}
+	sweep := newRegionSweep("scaling configuration", "ess:DescribeScalingConfigurations")
 	for _, region := range regions {
 		configs, err := essScalingConfigurationsInRegion(r.MqlRuntime, conn, region, "")
 		if err != nil {
-			log.Debug().Err(err).Str("region", region).
-				Msg("alicloud: could not list scaling configurations")
+			if err := sweep.failed(region, err); err != nil {
+				return nil, err
+			}
 			continue
 		}
+		sweep.answered(region)
 		res = append(res, configs...)
 	}
-	return res, nil
+	return sweep.result(res, &r.ScalingConfigurations)
 }
 
 // essScalingConfigurationsInRegion lists the scaling configurations in one
@@ -379,7 +383,7 @@ func essScalingConfigurationsInRegion(runtime *plugin.Runtime, conn *connection.
 		}
 		resp, err := client.DescribeScalingConfigurations(req)
 		if err != nil {
-			return nil, err
+			return nil, pageError(pageNumber == 1, err)
 		}
 		if resp == nil || resp.Body == nil {
 			break

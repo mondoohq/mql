@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package connection
@@ -209,7 +209,7 @@ func (s *Settings) Dial() (*ldap.Conn, error) {
 	}
 	conn, err := ldap.DialURL(scheme+"://"+addr, opts...)
 	if err != nil {
-		return nil, llx.Unavailable(fmt.Errorf("cannot connect to %s: %w", addr, err))
+		return nil, plugin.ClassifyTransport(fmt.Errorf("cannot connect to %s: %w", addr, err))
 	}
 	conn.SetTimeout(requestTimeout)
 	if s.Transport == TransportStartTLS {
@@ -381,7 +381,7 @@ func (c *LdapConnection) MonitoredInfo() string {
 	}
 	entries, err := c.SearchOptional(monitor, ldap.ScopeBaseObject, "(objectClass=*)", []string{"monitoredInfo"})
 	if err != nil {
-		if errors.Is(err, llx.ErrTargetUnavailable) {
+		if errors.Is(err, llx.ErrTargetUnavailable) || ldap.IsErrorAnyOf(err, ldap.ErrorNetwork, ldap.LDAPResultTimeout) {
 			log.Debug().Err(err).Msg("monitor backend not reachable, retrying on the next read")
 			return ""
 		}
@@ -530,10 +530,10 @@ func ClassifyError(err error) error {
 		return llx.Forbidden(err)
 	case ldap.LDAPResultNoSuchObject:
 		return llx.NotFound(err)
-	case ldap.LDAPResultBusy, ldap.LDAPResultUnavailable, ldap.ErrorNetwork, ldap.LDAPResultTimeout:
+	case ldap.LDAPResultBusy, ldap.LDAPResultUnavailable:
 		return llx.Unavailable(err)
 	}
-	return err
+	return plugin.ClassifyTransport(err)
 }
 
 // HasValue reports whether values holds want, ignoring case.

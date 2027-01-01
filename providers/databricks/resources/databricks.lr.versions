@@ -1,4 +1,4 @@
-# Copyright Mondoo, Inc. 2024, 2026
+# Copyright Mondoo, Inc. 2024, 2027
 # SPDX-License-Identifier: BUSL-1.1
 
 databricks 13.0.0
@@ -20,6 +20,7 @@ databricks.app.appStatusMessage 14.1.4
 databricks.app.computeSize 14.1.4
 databricks.app.computeState 14.1.4
 databricks.app.computeStatusMessage 14.1.4
+databricks.app.computeType 14.7.1
 databricks.app.createTime 14.1.4
 databricks.app.createdByServicePrincipal 14.5.1
 databricks.app.createdByUser 14.5.1
@@ -48,6 +49,7 @@ databricks.app.deployment.statusMessage 14.1.4
 databricks.app.deployment.updateTime 14.1.4
 databricks.app.deployments 14.1.4
 databricks.app.description 14.1.4
+databricks.app.effectiveComputeType 14.7.1
 databricks.app.effectiveUserApiScopes 14.1.4
 databricks.app.forwardUserAccessToken 14.1.4
 databricks.app.id 14.1.4
@@ -476,6 +478,7 @@ databricks.job.schedulePauseStatus 13.1.4
 databricks.job.scheduleTimezoneId 13.1.4
 databricks.job.tags 13.1.4
 databricks.job.task 13.1.4
+databricks.job.task.acceleratorPoolId 14.7.1
 databricks.job.task.alertParameters 13.3.1
 databricks.job.task.dbtCommands 13.1.4
 databricks.job.task.dependsOn 13.1.4
@@ -978,6 +981,7 @@ databricks.workspaceAssignment.principalId 13.1.4
 databricks.workspaceAssignment.principalType 13.1.4
 databricks.workspaceAssignment.workspaceId 13.1.4
 databricks.workspaceConf 13.0.0
+databricks.workspaceConf.adminDomainCreationDisabled 14.7.1
 databricks.workspaceConf.automaticClusterUpdateEnabled 13.0.1
 databricks.workspaceConf.complianceSecurityProfileEnabled 13.0.1
 databricks.workspaceConf.complianceSecurityStandards 13.0.1

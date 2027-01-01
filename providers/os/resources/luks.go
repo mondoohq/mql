@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -38,13 +38,10 @@ func (l *mqlLuks) volumes() ([]any, error) {
 	// Run lsblk ourselves instead of reusing the `lsblk` resource:
 	// `cryptsetup luksDump` needs a device path, and only `--paths`
 	// yields the canonical `/dev/...` form.
-	o, err := CreateResource(l.MqlRuntime, "command", map[string]*llx.RawData{
-		"command": llx.StringData(luksLsblkCommand),
-	})
+	cmd, err := runLsblk(l.MqlRuntime, luksLsblkCommand)
 	if err != nil {
 		return nil, err
 	}
-	cmd := o.(*mqlCommand)
 	if exit := cmd.GetExitcode(); exit.Data != 0 {
 		return nil, errors.New("lsblk failed: " + cmd.Stderr.Data)
 	}
@@ -58,6 +55,7 @@ func (l *mqlLuks) volumes() ([]any, error) {
 
 	volumes := []any{}
 	for _, dev := range devices {
+		dev.Name = luksDevicePath(dev)
 		if !validDevicePath.MatchString(dev.Name) {
 			log.Warn().Str("device", dev.Name).Msg("luks: rejecting device with unexpected name")
 			continue
@@ -79,6 +77,19 @@ func (l *mqlLuks) volumes() ([]any, error) {
 		volumes = append(volumes, vol)
 	}
 	return volumes, nil
+}
+
+// luksDevicePath returns the device's path under /dev. lsblk prints it with
+// --paths; one without that option (see lsblkLegacyCommand) prints the bare
+// name, with a "!" for each slash in it, such as cciss!c0d0p1.
+func luksDevicePath(dev blockdevice) string {
+	if strings.HasPrefix(dev.Name, "/") {
+		return dev.Name
+	}
+	if strings.HasPrefix(dev.Kname, "dm-") {
+		return "/dev/mapper/" + dev.Name
+	}
+	return "/dev/" + strings.ReplaceAll(dev.Name, "!", "/")
 }
 
 // collectLuksDevices walks the lsblk tree depth-first and returns every

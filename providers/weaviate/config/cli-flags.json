@@ -13,7 +13,10 @@
         {
           "long": "ask-api-key",
           "type": "Bool",
-          "default": "false"
+          "default": "false",
+          "options": [
+            "AskInput"
+          ]
         },
         {
           "long": "host",

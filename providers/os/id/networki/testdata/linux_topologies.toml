@@ -1,0 +1,106 @@
+# Measured: Debian 13.8 (iproute2 6.15.0, kernel 6.12.123), 2026-12-31. The
+# output is copied from five network namespaces, one interface at a time, and
+# joined here, so interface numbers repeat.
+[files."/etc/os-release"]
+content = """
+PRETTY_NAME="Debian GNU/Linux 13 (trixie)"
+NAME="Debian GNU/Linux"
+VERSION_ID="13"
+ID=debian
+"""
+
+[commands."uname -s"]
+stdout = """
+Linux
+"""
+
+[commands."uname -m"]
+stdout = """
+aarch64
+"""
+
+[commands."uname -r"]
+stdout = """
+6.12.123+deb13-arm64
+"""
+
+[commands."ip addr show"]
+stdout = """
+25: gre1@NONE: <POINTOPOINT,NOARP,UP,LOWER_UP> mtu 1476 qdisc noqueue state UNKNOWN group default qlen 1000
+    link/gre 192.0.2.10 peer 192.0.2.20
+    inet 10.50.0.1 peer 10.50.0.2/32 scope global gre1
+       valid_lft forever preferred_lft forever
+    inet6 fd50::1 peer fd50::2/128 scope global
+       valid_lft forever preferred_lft forever
+    inet6 fe80::5efe:c000:20a/64 scope link proto kernel_ll
+       valid_lft forever preferred_lft forever
+26: tun0: <NO-CARRIER,POINTOPOINT,MULTICAST,NOARP,UP> mtu 1500 qdisc fq_codel state DOWN group default qlen 500
+    link/none
+    inet 10.8.0.1 peer 10.8.0.2/32 scope global tun0
+       valid_lft forever preferred_lft forever
+20: br0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc noqueue state UP group default qlen 1000
+    link/ether 6e:c5:47:7d:bd:73 brd ff:ff:ff:ff:ff:ff
+    inet 10.30.0.1/24 scope global br0
+       valid_lft forever preferred_lft forever
+    inet 10.30.0.2/24 scope global secondary br0:1
+       valid_lft forever preferred_lft forever
+    inet6 fec0::5/64 scope site nodad
+       valid_lft forever preferred_lft forever
+    inet6 fe80::6cc5:47ff:fe7d:bd73/64 scope link proto kernel_ll
+       valid_lft forever preferred_lft forever
+9: eth0@x0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc noqueue state UP group default qlen 1000
+    link/ether c2:c2:ba:bf:86:54 brd ff:ff:ff:ff:ff:ff
+    inet 10.70.0.5/24 scope global eth0
+       valid_lft forever preferred_lft forever
+    inet6 2001:db8:70::5/64 scope global nodad
+       valid_lft forever preferred_lft forever
+    inet6 fe80::c0c2:baff:febf:8654/64 scope link proto kernel_ll
+       valid_lft forever preferred_lft forever
+11: eth1@x1: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc noqueue state UP group default qlen 1000
+    link/ether 86:28:da:1a:80:5f brd ff:ff:ff:ff:ff:ff
+    inet 10.71.0.5/24 scope global eth1
+       valid_lft forever preferred_lft forever
+    inet6 2001:db8:71::5/64 scope global nodad
+       valid_lft forever preferred_lft forever
+    inet6 fe80::8428:daff:fe1a:805f/64 scope link proto kernel_ll
+       valid_lft forever preferred_lft forever
+11: ppp9: <BROADCAST,NOARP,UP,LOWER_UP> mtu 1500 qdisc noqueue state UNKNOWN group default qlen 1000
+    link/ether 6a:23:0a:cf:be:03 brd ff:ff:ff:ff:ff:ff
+    inet 100.64.0.9/32 scope global ppp9
+       valid_lft forever preferred_lft forever
+    inet6 fe80::6823:aff:fecf:be03/64 scope link proto kernel_ll
+       valid_lft forever preferred_lft forever
+29: dumdown: <BROADCAST,NOARP> mtu 1500 qdisc noop state DOWN group default qlen 1000
+    link/ether 56:3b:b4:12:b3:80 brd ff:ff:ff:ff:ff:ff
+    inet 10.60.0.1/24 scope global dumdown
+       valid_lft forever preferred_lft forever
+1: lo: <LOOPBACK,UP,LOWER_UP> mtu 65536 qdisc noqueue state UNKNOWN group default qlen 1000
+    link/loopback 00:00:00:00:00:00 brd 00:00:00:00:00:00
+    inet 127.0.0.1/8 scope host lo
+       valid_lft forever preferred_lft forever
+    inet6 ::1/128 scope host proto kernel_lo
+       valid_lft forever preferred_lft forever
+"""
+
+[commands."ip route show"]
+stdout = """
+default dev ppp9 scope link
+default proto static metric 100
+	nexthop via 10.70.0.1 dev eth0 weight 1
+	nexthop via 10.71.0.1 dev eth1 weight 1
+10.70.0.0/24 dev eth0 proto kernel scope link src 10.70.0.5
+10.71.0.0/24 dev eth1 proto kernel scope link src 10.71.0.5
+"""
+
+[commands."ip -6 route show"]
+stdout = """
+2001:db8:70::/64 dev eth0 proto kernel metric 256 pref medium
+2001:db8:71::/64 dev eth1 proto kernel metric 256 pref medium
+fe80::/64 dev eth0 proto kernel metric 256 pref medium
+fe80::/64 dev x0 proto kernel metric 256 pref medium
+fe80::/64 dev eth1 proto kernel metric 256 pref medium
+fe80::/64 dev x1 proto kernel metric 256 pref medium
+default metric 1024 pref medium
+	nexthop via 2001:db8:70::1 dev eth0 weight 1
+	nexthop via 2001:db8:71::1 dev eth1 weight 1
+"""

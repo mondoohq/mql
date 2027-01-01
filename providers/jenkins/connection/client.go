@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package connection
@@ -10,7 +10,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
 	"net/http/cookiejar"
 	"net/url"
@@ -19,6 +18,7 @@ import (
 	"time"
 
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers-sdk/v1/upstream"
 )
 
@@ -173,7 +173,7 @@ func (c *Client) do(ctx context.Context, httpClient *http.Client, method string,
 
 	resp, err := httpClient.Do(req)
 	if err != nil {
-		return nil, nil, transportError(err)
+		return nil, nil, plugin.ClassifyTransport(err)
 	}
 	defer resp.Body.Close()
 
@@ -184,7 +184,7 @@ func (c *Client) do(ctx context.Context, httpClient *http.Client, method string,
 
 	body, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes+1))
 	if err != nil {
-		return resp.Header, nil, transportError(err)
+		return resp.Header, nil, plugin.ClassifyTransport(err)
 	}
 	if len(body) > maxResponseBytes {
 		return resp.Header, nil, llx.MalformedData(fmt.Errorf("the answer of Jenkins for %s is larger than %d bytes", endpoint, maxResponseBytes))
@@ -193,9 +193,10 @@ func (c *Client) do(ctx context.Context, httpClient *http.Client, method string,
 }
 
 // AnonymousReadAllowed reports whether a request without credentials can read
-// the controller's root API. Redirects are not followed: a controller that
-// sends anonymous users to a login page (a SAML or OpenID Connect realm)
-// refuses them, and following the redirect would end at the identity
+// the controller's root API. A redirect that keeps the API path, as from http
+// to https, only moves the request and is followed. Any other redirect is not:
+// a controller that sends anonymous users to a login page (a SAML or OpenID
+// Connect realm) refuses them, and following it would end at the identity
 // provider's login form.
 func (c *Client) AnonymousReadAllowed(ctx context.Context) (bool, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.base+"/api/json?tree=useSecurity", nil)
@@ -204,13 +205,19 @@ func (c *Client) AnonymousReadAllowed(ctx context.Context) (bool, error) {
 	}
 	req.Header.Set("Accept", "application/json")
 
-	noRedirect := *c.http
-	noRedirect.CheckRedirect = func(*http.Request, []*http.Request) error {
-		return http.ErrUseLastResponse
+	probe := *c.http
+	probe.CheckRedirect = func(next *http.Request, via []*http.Request) error {
+		if !strings.HasSuffix(next.URL.Path, "/api/json") {
+			return http.ErrUseLastResponse
+		}
+		if len(via) >= 10 {
+			return errors.New("stopped after 10 redirects")
+		}
+		return nil
 	}
-	resp, err := noRedirect.Do(req)
+	resp, err := probe.Do(req)
 	if err != nil {
-		return false, transportError(err)
+		return false, plugin.ClassifyTransport(err)
 	}
 	defer resp.Body.Close()
 
@@ -221,7 +228,7 @@ func (c *Client) AnonymousReadAllowed(ctx context.Context) (bool, error) {
 		var root map[string]any
 		body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 		if err != nil {
-			return false, transportError(err)
+			return false, plugin.ClassifyTransport(err)
 		}
 		return json.Unmarshal(body, &root) == nil && root["_class"] != nil, nil
 	case status == http.StatusUnauthorized, status == http.StatusForbidden,
@@ -254,30 +261,10 @@ func responseError(resp *http.Response, endpoint string) error {
 		}
 		return llx.TooManyRequests(apiErr, opts...)
 	case status >= 500:
-		return llx.Unavailable(apiErr)
+		return plugin.ClassifyHTTPStatus(apiErr, status, resp.Header)
 	default:
 		return apiErr
 	}
-}
-
-// transportError classifies a request that got no answer. A timeout, a
-// refused connection or a failed lookup means the controller is not
-// reachable. A failed TLS handshake is not that: the server answered and its
-// certificate was not accepted, which the caller has to see as it is.
-func transportError(err error) error {
-	var netErr net.Error
-	if errors.As(err, &netErr) && netErr.Timeout() {
-		return llx.Unavailable(err)
-	}
-	var opErr *net.OpError
-	if errors.As(err, &opErr) {
-		return llx.Unavailable(err)
-	}
-	var dnsErr *net.DNSError
-	if errors.As(err, &dnsErr) {
-		return llx.Unavailable(err)
-	}
-	return err
 }
 
 // IsNotFound reports whether err is a 404 of the Jenkins API.

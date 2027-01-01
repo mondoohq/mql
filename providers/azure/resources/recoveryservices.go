@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -840,14 +840,18 @@ func (a *mqlAzureSubscriptionRecoveryServicesServiceVault) backupPolicies() ([]a
 
 			location, tags := vaultChildLocationAndTags(a.GetLocation(), policy.Location, policy.Tags)
 
+			vmPolicy, _ := policy.Properties.(*armrecoveryservicesbackup.AzureIaaSVMProtectionPolicy)
+			vmPolicy = orZero(vmPolicy)
 			mqlPolicy, err := CreateResource(a.MqlRuntime, ResourceAzureSubscriptionRecoveryServicesServiceVaultBackupPolicy,
 				map[string]*llx.RawData{
-					"id":         llx.StringDataPtr(policy.ID),
-					"name":       llx.StringDataPtr(policy.Name),
-					"location":   location,
-					"tags":       tags,
-					"type":       llx.StringDataPtr(policy.Type),
-					"properties": llx.DictData(properties),
+					"id":                           llx.StringDataPtr(policy.ID),
+					"name":                         llx.StringDataPtr(policy.Name),
+					"location":                     location,
+					"tags":                         tags,
+					"type":                         llx.StringDataPtr(policy.Type),
+					"properties":                   llx.DictData(properties),
+					"instantAccessSnapshotEnabled": llx.BoolDataPtr(vmPolicy.InstantAccessSnapshotEnabled),
+					"instantAccessDurationMinutes": llx.IntDataPtr(vmPolicy.InstantAccessDurationMinutes),
 				})
 			if err != nil {
 				return nil, err
