@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package connection
@@ -9,6 +9,7 @@ import (
 	"net/http"
 
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
 
 // ReadPermission is the Personal Access Token scope every read of this
@@ -36,7 +37,7 @@ func isEligibilityRefusal(code string) bool {
 // since every later call with the same credential fails the same way. 403 is
 // a refusal, Forbidden either way: an ineligible account carries the Domains
 // API access note, and any other 403 names the scope the call needs. 429 is
-// TooManyRequests with the server's retry hint, and a 5xx is Unavailable.
+// TooManyRequests with the server's retry hint, and a 503 is Unavailable.
 // Anything else, including transport failures, is returned unchanged, because
 // an unclassified error is better than a wrong kind.
 func ClassifyError(err error) error {
@@ -58,7 +59,7 @@ func ClassifyError(err error) error {
 		}
 		return llx.TooManyRequests(err, opts...)
 	case apiErr.Status >= 500:
-		return llx.Unavailable(err)
+		return plugin.ClassifyHTTPStatus(err, apiErr.Status, nil)
 	}
 	return err
 }

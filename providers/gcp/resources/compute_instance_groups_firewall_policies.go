@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -508,9 +508,16 @@ func mqlFirewallPolicyRules(runtime *plugin.Runtime, policyId string, rules []*c
 
 		var srcIpRanges, destIpRanges, srcAddressGroups, destAddressGroups []any
 		var layer4Configs []any
+		var srcFqdns, destFqdns, srcRegionCodes, destRegionCodes, srcThreatIntelligences, destThreatIntelligences []any
 		layer4Protocols := map[string]any{}
 		srcSecureTags := map[string]any{}
 		if r.Match != nil {
+			srcFqdns = convert.SliceAnyToInterface(r.Match.SrcFqdns)
+			destFqdns = convert.SliceAnyToInterface(r.Match.DestFqdns)
+			srcRegionCodes = convert.SliceAnyToInterface(r.Match.SrcRegionCodes)
+			destRegionCodes = convert.SliceAnyToInterface(r.Match.DestRegionCodes)
+			srcThreatIntelligences = convert.SliceAnyToInterface(r.Match.SrcThreatIntelligences)
+			destThreatIntelligences = convert.SliceAnyToInterface(r.Match.DestThreatIntelligences)
 			layer4Protocols = layer4ProtocolPorts(r.Match.Layer4Configs)
 			srcIpRanges = convert.SliceAnyToInterface(r.Match.SrcIpRanges)
 			destIpRanges = convert.SliceAnyToInterface(r.Match.DestIpRanges)
@@ -541,26 +548,33 @@ func mqlFirewallPolicyRules(runtime *plugin.Runtime, policyId string, rules []*c
 		}
 
 		mqlRule, err := CreateResource(runtime, "gcp.project.computeService.firewallPolicy.rule", map[string]*llx.RawData{
-			"id":                    llx.StringData(fmt.Sprintf("%s/rule/%d", policyId, r.Priority)),
-			"priority":              llx.IntData(int64(r.Priority)),
-			"action":                llx.StringData(r.Action),
-			"direction":             llx.StringData(r.Direction),
-			"description":           llx.StringData(r.Description),
-			"disabled":              llx.BoolData(r.Disabled),
-			"enableLogging":         llx.BoolData(r.EnableLogging),
-			"match":                 llx.DictData(match),
-			"targetResources":       llx.ArrayData(convert.SliceAnyToInterface(r.TargetResources), types.String),
-			"targetServiceAccounts": llx.ArrayData(convert.SliceAnyToInterface(r.TargetServiceAccounts), types.String),
-			"ruleName":              llx.StringData(r.RuleName),
-			"securityProfileGroup":  llx.StringData(r.SecurityProfileGroup),
-			"srcIpRanges":           llx.ArrayData(srcIpRanges, types.String),
-			"destIpRanges":          llx.ArrayData(destIpRanges, types.String),
-			"layer4Configs":         llx.ArrayData(layer4Configs, types.Dict),
-			"layer4Protocols":       llx.MapData(layer4Protocols, types.Array(types.String)),
-			"srcSecureTags":         llx.MapData(srcSecureTags, types.String),
-			"srcAddressGroups":      llx.ArrayData(srcAddressGroups, types.String),
-			"destAddressGroups":     llx.ArrayData(destAddressGroups, types.String),
-			"targetSecureTags":      llx.MapData(targetSecureTags, types.String),
+			"id":                      llx.StringData(fmt.Sprintf("%s/rule/%d", policyId, r.Priority)),
+			"priority":                llx.IntData(int64(r.Priority)),
+			"action":                  llx.StringData(r.Action),
+			"direction":               llx.StringData(r.Direction),
+			"description":             llx.StringData(r.Description),
+			"disabled":                llx.BoolData(r.Disabled),
+			"enableLogging":           llx.BoolData(r.EnableLogging),
+			"match":                   llx.DictData(match),
+			"targetResources":         llx.ArrayData(convert.SliceAnyToInterface(r.TargetResources), types.String),
+			"targetServiceAccounts":   llx.ArrayData(convert.SliceAnyToInterface(r.TargetServiceAccounts), types.String),
+			"ruleName":                llx.StringData(r.RuleName),
+			"securityProfileGroup":    llx.StringData(r.SecurityProfileGroup),
+			"srcIpRanges":             llx.ArrayData(srcIpRanges, types.String),
+			"destIpRanges":            llx.ArrayData(destIpRanges, types.String),
+			"layer4Configs":           llx.ArrayData(layer4Configs, types.Dict),
+			"layer4Protocols":         llx.MapData(layer4Protocols, types.Array(types.String)),
+			"srcSecureTags":           llx.MapData(srcSecureTags, types.String),
+			"srcAddressGroups":        llx.ArrayData(srcAddressGroups, types.String),
+			"destAddressGroups":       llx.ArrayData(destAddressGroups, types.String),
+			"targetSecureTags":        llx.MapData(targetSecureTags, types.String),
+			"srcFqdns":                llx.ArrayData(srcFqdns, types.String),
+			"destFqdns":               llx.ArrayData(destFqdns, types.String),
+			"srcRegionCodes":          llx.ArrayData(srcRegionCodes, types.String),
+			"destRegionCodes":         llx.ArrayData(destRegionCodes, types.String),
+			"srcThreatIntelligences":  llx.ArrayData(srcThreatIntelligences, types.String),
+			"destThreatIntelligences": llx.ArrayData(destThreatIntelligences, types.String),
+			"tlsInspectionEnabled":    llx.BoolData(r.TlsInspect),
 		})
 		if err != nil {
 			return nil, err
@@ -572,4 +586,128 @@ func mqlFirewallPolicyRules(runtime *plugin.Runtime, policyId string, rules []*c
 
 func (g *mqlGcpProjectComputeServiceFirewallPolicyRule) id() (string, error) {
 	return g.Id.Data, g.Id.Error
+}
+
+// policyRuleExposureInput is what the internet-exposure predicates read off a
+// firewall policy rule.
+type policyRuleExposureInput struct {
+	disabled  bool
+	direction string
+	action    string
+	// srcNetworkScope is the match's srcNetworkContext, or its srcNetworkType
+	// when the context is unset.
+	srcNetworkScope string
+	srcIpRanges     []any
+	// otherSources is true when the match names sources that are not CIDR
+	// ranges: address groups, FQDNs, region codes, threat intelligence lists or
+	// secure tags.
+	otherSources bool
+	// layer4 holds the match's layer 4 entries as {ipProtocol, ports} dicts.
+	layer4 []any
+}
+
+// policyRuleOpenToInternet mirrors the VPC firewall rule's openToInternet for
+// a firewall policy rule: enabled, ingress, an allowing action and source
+// ranges that admit the internet.
+//
+// apply_security_profile_group allows the traffic it inspects, so it counts as
+// allow (policyRuleAction). goto_next allows nothing itself and never counts,
+// nor does an action this code does not know. A source network scope of
+// INTERNET with no source of any kind is every internet address; any other set
+// scope (NON_INTERNET, INTRA_VPC, VPC_NETWORKS) matches no internet source.
+func policyRuleOpenToInternet(in policyRuleExposureInput) bool {
+	if in.disabled || !isIngress(in.direction) {
+		return false
+	}
+	if action, known := policyRuleAction(in.action); !known || action != fwAllow {
+		return false
+	}
+	switch strings.ToUpper(strings.TrimSpace(in.srcNetworkScope)) {
+	case "", "UNSPECIFIED":
+	case "INTERNET":
+		if len(in.srcIpRanges) == 0 && !in.otherSources {
+			return true
+		}
+	default:
+		return false
+	}
+	return firewallSourceRangesContainPublic(in.srcIpRanges)
+}
+
+// policyRuleOpenToInternetTcp narrows policyRuleOpenToInternet to one TCP
+// port. A match with no layer 4 entries reads as every protocol and port, as
+// the instance exposure evaluation reads an allow rule (layer4FromEntries).
+func policyRuleOpenToInternetTcp(in policyRuleExposureInput, port int) bool {
+	if !policyRuleOpenToInternet(in) {
+		return false
+	}
+	if len(in.layer4) == 0 {
+		return true
+	}
+	for _, raw := range in.layer4 {
+		entry, ok := raw.(map[string]any)
+		if !ok {
+			continue
+		}
+		if allowedRulePermitsPort(entry, port) {
+			return true
+		}
+	}
+	return false
+}
+
+// exposureInput gathers the fields the exposure predicates read. The source
+// network scope is only in the raw match.
+func (g *mqlGcpProjectComputeServiceFirewallPolicyRule) exposureInput() (policyRuleExposureInput, error) {
+	for _, err := range []error{
+		g.Disabled.Error, g.Direction.Error, g.Action.Error, g.Match.Error, g.SrcIpRanges.Error,
+		g.Layer4Configs.Error, g.SrcAddressGroups.Error, g.SrcFqdns.Error, g.SrcRegionCodes.Error,
+		g.SrcThreatIntelligences.Error, g.SrcSecureTags.Error,
+	} {
+		if err != nil {
+			return policyRuleExposureInput{}, err
+		}
+	}
+	scope := ""
+	if match, ok := g.Match.Data.(map[string]any); ok {
+		scope, _ = match["srcNetworkContext"].(string)
+		if scope == "" {
+			scope, _ = match["srcNetworkType"].(string)
+		}
+	}
+	return policyRuleExposureInput{
+		disabled:        g.Disabled.Data,
+		direction:       g.Direction.Data,
+		action:          g.Action.Data,
+		srcNetworkScope: scope,
+		srcIpRanges:     g.SrcIpRanges.Data,
+		otherSources: len(g.SrcAddressGroups.Data) > 0 || len(g.SrcFqdns.Data) > 0 ||
+			len(g.SrcRegionCodes.Data) > 0 || len(g.SrcThreatIntelligences.Data) > 0 ||
+			len(g.SrcSecureTags.Data) > 0,
+		layer4: g.Layer4Configs.Data,
+	}, nil
+}
+
+func (g *mqlGcpProjectComputeServiceFirewallPolicyRule) openToInternet() (bool, error) {
+	in, err := g.exposureInput()
+	if err != nil {
+		return false, err
+	}
+	return policyRuleOpenToInternet(in), nil
+}
+
+func (g *mqlGcpProjectComputeServiceFirewallPolicyRule) allowsSshFromInternet() (bool, error) {
+	in, err := g.exposureInput()
+	if err != nil {
+		return false, err
+	}
+	return policyRuleOpenToInternetTcp(in, 22), nil
+}
+
+func (g *mqlGcpProjectComputeServiceFirewallPolicyRule) allowsRdpFromInternet() (bool, error) {
+	in, err := g.exposureInput()
+	if err != nil {
+		return false, err
+	}
+	return policyRuleOpenToInternetTcp(in, 3389), nil
 }

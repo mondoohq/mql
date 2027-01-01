@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -78,6 +78,10 @@ func TestOciCompartmentUnreadableCoversEveryField(t *testing.T) {
 		assert.Nil(t, raw.Value, "field %q must be explicitly null when the compartment cannot be read", name)
 	}
 
-	assert.Len(t, args, len(ociCompartmentArgs(identity.Compartment{})),
-		"the denied path should set the same field set as the readable one, no more and no less")
+	// isAccessible is the one field the readable path leaves to its accessor
+	// when the record does not carry it, so the denied path adds it.
+	require.Contains(t, args, "isAccessible")
+	assert.Nil(t, args["isAccessible"].Value)
+	assert.Len(t, args, len(ociCompartmentArgs(identity.Compartment{}))+1,
+		"the denied path should set the readable field set plus isAccessible, no more and no less")
 }

@@ -1,4 +1,4 @@
-# Copyright Mondoo, Inc. 2024, 2026
+# Copyright Mondoo, Inc. 2024, 2027
 # SPDX-License-Identifier: BUSL-1.1
 
 talos 14.0.0
@@ -25,6 +25,17 @@ talos.resources.list 14.0.0
 talos.resources.namespace 14.0.0
 talos.resources.resolvedType 14.0.0
 talos.resources.type 14.0.0
+talos.securityState 14.1.7
+talos.securityState.bootedWithUki 14.1.7
+talos.securityState.fipsState 14.1.7
+talos.securityState.lockdownState 14.1.7
+talos.securityState.moduleSignatureEnforced 14.1.7
+talos.securityState.pcrSigningKeyFingerprint 14.1.7
+talos.securityState.secureBootAuthorityFingerprints 14.1.7
+talos.securityState.secureBootEnabled 14.1.7
+talos.securityState.selinuxCategoriesEnabled 14.1.7
+talos.securityState.selinuxState 14.1.7
+talos.securityState.ukiSigningKeyFingerprint 14.1.7
 talos.sideroLink 14.1.3
 talos.sideroLink.connected 14.1.3
 talos.sideroLink.grpcTunnelEnabled 14.1.3

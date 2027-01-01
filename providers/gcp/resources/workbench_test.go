@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -150,4 +150,177 @@ func TestWorkbenchGceSetupDict(t *testing.T) {
 	d, err = workbenchGceSetupDict(nil)
 	require.NoError(t, err)
 	assert.Nil(t, d)
+}
+
+func TestWorkbenchMetadataBool(t *testing.T) {
+	// Synthetic: no GCE setup, and a setup without metadata; no target showed this.
+	assert.Nil(t, workbenchMetadataBool(nil, "notebook-disable-root"))
+	assert.Nil(t, workbenchMetadataBool(&notebooksv2.GceSetup{}, "notebook-disable-root"))
+
+	// Synthetic: the values the Workbench documentation uses for these keys,
+	// plus a different case, an empty value and a value that is neither.
+	setup := &notebooksv2.GceSetup{Metadata: map[string]string{
+		"notebook-disable-root":      "true",
+		"notebook-disable-terminal":  "false",
+		"notebook-disable-downloads": " TRUE ",
+		"notebook-disable-nbconvert": "",
+		"proxy-mode":                 "service_account",
+	}}
+	v := workbenchMetadataBool(setup, "notebook-disable-root")
+	require.NotNil(t, v)
+	assert.True(t, *v)
+	v = workbenchMetadataBool(setup, "notebook-disable-terminal")
+	require.NotNil(t, v)
+	assert.False(t, *v)
+	v = workbenchMetadataBool(setup, "notebook-disable-downloads")
+	require.NotNil(t, v)
+	assert.True(t, *v)
+	assert.Nil(t, workbenchMetadataBool(setup, "notebook-disable-nbconvert"))
+	assert.Nil(t, workbenchMetadataBool(setup, "proxy-mode"))
+	assert.Nil(t, workbenchMetadataBool(setup, "absent-key"))
+}
+
+func TestWorkbenchIdleTimeoutSeconds(t *testing.T) {
+	// Synthetic: absent setup, absent key, a number and a value that is not one.
+	assert.Nil(t, workbenchIdleTimeoutSeconds(nil))
+	assert.Nil(t, workbenchIdleTimeoutSeconds(&notebooksv2.GceSetup{}))
+	assert.Nil(t, workbenchIdleTimeoutSeconds(&notebooksv2.GceSetup{Metadata: map[string]string{"idle-timeout-seconds": "soon"}}))
+
+	v := workbenchIdleTimeoutSeconds(&notebooksv2.GceSetup{Metadata: map[string]string{"idle-timeout-seconds": "10800"}})
+	require.NotNil(t, v)
+	assert.Equal(t, int64(10800), *v)
+}
+
+func TestWorkbenchShieldedSettings(t *testing.T) {
+	// Synthetic: the API returned no Shielded VM settings, so none are claimed.
+	sb, vt, im := workbenchShieldedSettings(nil)
+	assert.Nil(t, sb)
+	assert.Nil(t, vt)
+	assert.Nil(t, im)
+	sb, vt, im = workbenchShieldedSettings(&notebooksv2.GceSetup{})
+	assert.Nil(t, sb)
+	assert.Nil(t, vt)
+	assert.Nil(t, im)
+
+	// Synthetic: each setting is read from its own field, false included.
+	sb, vt, im = workbenchShieldedSettings(&notebooksv2.GceSetup{
+		ShieldedInstanceConfig: &notebooksv2.ShieldedInstanceConfig{EnableVtpm: true},
+	})
+	require.NotNil(t, sb)
+	require.NotNil(t, vt)
+	require.NotNil(t, im)
+	assert.False(t, *sb)
+	assert.True(t, *vt)
+	assert.False(t, *im)
+
+	sb, vt, im = workbenchShieldedSettings(&notebooksv2.GceSetup{
+		ShieldedInstanceConfig: &notebooksv2.ShieldedInstanceConfig{EnableSecureBoot: true, EnableIntegrityMonitoring: true},
+	})
+	assert.True(t, *sb)
+	assert.False(t, *vt)
+	assert.True(t, *im)
+}
+
+func TestWorkbenchKmsKeys(t *testing.T) {
+	const key = "projects/p1/locations/us-central1/keyRings/ml/cryptoKeys/notebooks"
+	const other = "projects/p1/locations/us-central1/keyRings/ml/cryptoKeys/data"
+
+	// Synthetic: no setup, and disks under Google-managed encryption.
+	assert.Empty(t, workbenchKmsKeys(nil))
+	assert.Empty(t, workbenchKmsKeys(&notebooksv2.GceSetup{
+		BootDisk:  &notebooksv2.BootDisk{DiskEncryption: "GMEK"},
+		DataDisks: []*notebooksv2.DataDisk{{DiskEncryption: "GMEK"}},
+	}))
+
+	// Synthetic: boot and data disk share a key, a second data disk has its
+	// own, and a nil entry is skipped; no target showed this.
+	assert.Equal(t, []string{key, other}, workbenchKmsKeys(&notebooksv2.GceSetup{
+		BootDisk:  &notebooksv2.BootDisk{DiskEncryption: "CMEK", KmsKey: key},
+		DataDisks: []*notebooksv2.DataDisk{{DiskEncryption: "CMEK", KmsKey: key}, nil, {KmsKey: other}},
+	}))
+
+	// Synthetic: only the data disk is CMEK encrypted.
+	assert.Equal(t, []string{other}, workbenchKmsKeys(&notebooksv2.GceSetup{
+		DataDisks: []*notebooksv2.DataDisk{{KmsKey: other}},
+	}))
+}
+
+func TestWorkbenchServiceAccountScopes(t *testing.T) {
+	// Synthetic: no setup gives an empty list, not null.
+	assert.Equal(t, []string{}, workbenchServiceAccountScopes(nil))
+
+	// Synthetic: two accounts sharing a scope, a nil entry and an empty scope.
+	assert.Equal(t,
+		[]string{"https://www.googleapis.com/auth/cloud-platform", "https://www.googleapis.com/auth/userinfo.email"},
+		workbenchServiceAccountScopes(&notebooksv2.GceSetup{ServiceAccounts: []*notebooksv2.ServiceAccount{
+			{Email: "nb@p1.iam.gserviceaccount.com", Scopes: []string{"https://www.googleapis.com/auth/cloud-platform", ""}},
+			nil,
+			{Scopes: []string{"https://www.googleapis.com/auth/cloud-platform", "https://www.googleapis.com/auth/userinfo.email"}},
+		}}))
+}
+
+func TestNewMqlWorkbenchInstanceHardening(t *testing.T) {
+	const name = "projects/p1/locations/us-central1-a/instances/nb"
+
+	t.Run("set", func(t *testing.T) {
+		// Synthetic: a hardened confidential instance with CMEK disks.
+		runtime := &plugin.Runtime{Resources: &syncx.Map[plugin.Resource]{}}
+		inst, err := newMqlWorkbenchInstance(runtime, "p1", &notebooksv2.Instance{
+			Name: name,
+			GceSetup: &notebooksv2.GceSetup{
+				Tags:                       []string{"notebook", "no-egress"},
+				ShieldedInstanceConfig:     &notebooksv2.ShieldedInstanceConfig{EnableSecureBoot: true, EnableVtpm: true},
+				ConfidentialInstanceConfig: &notebooksv2.ConfidentialInstanceConfig{ConfidentialInstanceType: "SEV"},
+				BootDisk:                   &notebooksv2.BootDisk{KmsKey: "projects/p1/locations/us-central1/keyRings/ml/cryptoKeys/notebooks"},
+				ServiceAccounts:            []*notebooksv2.ServiceAccount{{Scopes: []string{"https://www.googleapis.com/auth/cloud-platform"}}},
+				Metadata: map[string]string{
+					"notebook-disable-root":      "true",
+					"notebook-disable-terminal":  "true",
+					"notebook-disable-downloads": "false",
+					"idle-timeout-seconds":       "3600",
+				},
+			},
+		})
+		require.NoError(t, err)
+		assert.Equal(t, []any{"notebook", "no-egress"}, inst.NetworkTags.Data)
+		assert.Equal(t, []any{"https://www.googleapis.com/auth/cloud-platform"}, inst.ServiceAccountScopes.Data)
+		assert.True(t, inst.SecureBootEnabled.Data)
+		assert.True(t, inst.VtpmEnabled.Data)
+		assert.False(t, inst.IntegrityMonitoringEnabled.IsNull())
+		assert.False(t, inst.IntegrityMonitoringEnabled.Data)
+		assert.Equal(t, "SEV", inst.ConfidentialInstanceType.Data)
+		assert.True(t, inst.RootAccessDisabled.Data)
+		assert.True(t, inst.TerminalDisabled.Data)
+		assert.False(t, inst.FileDownloadsDisabled.IsNull())
+		assert.False(t, inst.FileDownloadsDisabled.Data)
+		assert.True(t, inst.NbconvertDisabled.IsNull())
+		assert.Equal(t, int64(3600), inst.IdleTimeoutSeconds.Data)
+		assert.Equal(t, []string{"projects/p1/locations/us-central1/keyRings/ml/cryptoKeys/notebooks"}, inst.cacheKmsKeys)
+	})
+
+	t.Run("unset", func(t *testing.T) {
+		// Synthetic: an instance whose API record carries no gceSetup. What the
+		// API did not say is null; lists are empty.
+		runtime := &plugin.Runtime{Resources: &syncx.Map[plugin.Resource]{}}
+		inst, err := newMqlWorkbenchInstance(runtime, "p1", &notebooksv2.Instance{Name: name})
+		require.NoError(t, err)
+		assert.True(t, inst.SecureBootEnabled.IsNull())
+		assert.True(t, inst.VtpmEnabled.IsNull())
+		assert.True(t, inst.IntegrityMonitoringEnabled.IsNull())
+		assert.True(t, inst.ConfidentialInstanceType.IsNull())
+		assert.True(t, inst.RootAccessDisabled.IsNull())
+		assert.True(t, inst.TerminalDisabled.IsNull())
+		assert.True(t, inst.FileDownloadsDisabled.IsNull())
+		assert.True(t, inst.NbconvertDisabled.IsNull())
+		assert.True(t, inst.IdleTimeoutSeconds.IsNull())
+		assert.False(t, inst.NetworkTags.IsNull())
+		assert.Empty(t, inst.NetworkTags.Data)
+		assert.False(t, inst.ServiceAccountScopes.IsNull())
+		assert.Empty(t, inst.ServiceAccountScopes.Data)
+		assert.Empty(t, inst.cacheKmsKeys)
+
+		keys, err := inst.kmsKeys()
+		require.NoError(t, err)
+		assert.Equal(t, []any{}, keys)
+	})
 }

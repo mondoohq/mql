@@ -1,0 +1,171 @@
+{
+  "format_version": "1.2",
+  "terraform_version": "1.13.14",
+  "planned_values": {
+    "root_module": {
+      "resources": [
+        {
+          "address": "terraform_data.smoke",
+          "mode": "managed",
+          "type": "terraform_data",
+          "name": "smoke",
+          "provider_name": "terraform.io/builtin/terraform",
+          "schema_version": 0,
+          "values": {
+            "input": "checked",
+            "triggers_replace": null
+          },
+          "sensitive_values": {}
+        }
+      ],
+      "child_modules": [
+        {
+          "address": "module.staging",
+          "child_modules": [
+            {
+              "resources": [
+                {
+                  "address": "module.staging.module.app.terraform_data.app",
+                  "mode": "managed",
+                  "type": "terraform_data",
+                  "name": "app",
+                  "provider_name": "terraform.io/builtin/terraform",
+                  "schema_version": 0,
+                  "values": {
+                    "input": "staging",
+                    "triggers_replace": null
+                  },
+                  "sensitive_values": {}
+                }
+              ],
+              "address": "module.staging.module.app"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "resource_changes": [
+    {
+      "address": "terraform_data.smoke",
+      "mode": "managed",
+      "type": "terraform_data",
+      "name": "smoke",
+      "provider_name": "terraform.io/builtin/terraform",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "input": "checked",
+          "triggers_replace": null
+        },
+        "after_unknown": {
+          "id": true,
+          "output": true
+        },
+        "before_sensitive": false,
+        "after_sensitive": {}
+      }
+    },
+    {
+      "address": "module.staging.module.app.terraform_data.app",
+      "module_address": "module.staging.module.app",
+      "mode": "managed",
+      "type": "terraform_data",
+      "name": "app",
+      "provider_name": "terraform.io/builtin/terraform",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "input": "staging",
+          "triggers_replace": null
+        },
+        "after_unknown": {
+          "id": true,
+          "output": true
+        },
+        "before_sensitive": false,
+        "after_sensitive": {}
+      }
+    }
+  ],
+  "configuration": {
+    "provider_config": {
+      "module.staging.module.app:terraform": {
+        "name": "terraform",
+        "full_name": "terraform.io/builtin/terraform",
+        "module_address": "module.staging.module.app"
+      },
+      "terraform": {
+        "name": "terraform",
+        "full_name": "terraform.io/builtin/terraform"
+      }
+    },
+    "root_module": {
+      "resources": [
+        {
+          "address": "terraform_data.smoke",
+          "mode": "managed",
+          "type": "terraform_data",
+          "name": "smoke",
+          "provider_config_key": "terraform",
+          "expressions": {
+            "input": {
+              "constant_value": "checked"
+            }
+          },
+          "schema_version": 0
+        }
+      ],
+      "module_calls": {
+        "staging": {
+          "source": "../../live/staging",
+          "module": {
+            "module_calls": {
+              "app": {
+                "source": "../../modules/app",
+                "expressions": {
+                  "env": {
+                    "constant_value": "staging"
+                  }
+                },
+                "module": {
+                  "resources": [
+                    {
+                      "address": "terraform_data.app",
+                      "mode": "managed",
+                      "type": "terraform_data",
+                      "name": "app",
+                      "provider_config_key": "module.staging.module.app:terraform",
+                      "expressions": {
+                        "input": {
+                          "references": [
+                            "var.env"
+                          ]
+                        }
+                      },
+                      "schema_version": 0
+                    }
+                  ],
+                  "variables": {
+                    "env": {
+                      "type": "string",
+                      "required": true
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "timestamp": "2026-12-29T20:11:07Z",
+  "errored": false
+}

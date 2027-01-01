@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -4714,6 +4714,20 @@ func (g *mqlGcpProjectComputeServiceInstance) hasFullCloudPlatformScope() (bool,
 	return false, nil
 }
 
+// guestAgentBoolKeys are the boolean metadata keys that the guest agent inside
+// the VM acts on. It parses them with Go's strconv.ParseBool and ignores a
+// value that does not parse, so "Y" or "Yes" leaves the setting off.
+var guestAgentBoolKeys = map[string]bool{
+	"block-project-ssh-keys": true,
+	"enable-oslogin":         true,
+	"enable-oslogin-2fa":     true,
+}
+
+// metadataBoolFlag reports whether a boolean metadata key is switched on.
+//
+// Compute Engine accepts TRUE, Y, Yes and 1 in any letter case, see
+// https://docs.cloud.google.com/compute/docs/metadata/setting-custom-metadata.
+// Keys that the guest agent reads accept fewer spellings (guestAgentBoolKeys).
 func metadataBoolFlag(metadata map[string]any, key string) bool {
 	v, ok := metadata[key]
 	if !ok {
@@ -4726,6 +4740,8 @@ func metadataBoolFlag(metadata map[string]any, key string) bool {
 	switch strings.ToLower(s) {
 	case "true", "1":
 		return true
+	case "y", "yes":
+		return !guestAgentBoolKeys[key]
 	}
 	return false
 }
@@ -4798,7 +4814,13 @@ func (g *mqlGcpProjectComputeServiceInstance) projectMetadataFlag(key string) (b
 	if projectId == "" {
 		return false, nil
 	}
-	projRes, err := NewResource(g.MqlRuntime, "gcp.project", map[string]*llx.RawData{
+	return projectMetadataBoolFlag(g.MqlRuntime, projectId, key)
+}
+
+// projectMetadataBoolFlag reads a boolean key from the commonInstanceMetadata
+// of the given project.
+func projectMetadataBoolFlag(runtime *plugin.Runtime, projectId, key string) (bool, error) {
+	projRes, err := NewResource(runtime, "gcp.project", map[string]*llx.RawData{
 		"id": llx.StringData(projectId),
 	})
 	if err != nil {

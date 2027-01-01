@@ -1,10 +1,11 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package connection
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -13,8 +14,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/linode/linodego"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/vault"
 )
@@ -122,6 +125,8 @@ func TestVerify(t *testing.T) {
 		err := c.Verify()
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "invalid Linode personal access token")
+		assert.Contains(t, err.Error(), "Invalid Token", "the API's own words are kept")
+		assert.ErrorIs(t, err, llx.ErrUnauthenticated)
 	})
 
 	// A token without the account:read_only scope still reads what its
@@ -223,4 +228,18 @@ func TestRetries(t *testing.T) {
 		require.Error(t, err)
 		assert.Equal(t, int32(1), n.Load())
 	})
+}
+
+// Synthetic: SDK errors by status, and a failure without an answer.
+func TestVerifyError(t *testing.T) {
+	throttled := verifyError(&linodego.Error{Code: 429, Response: &http.Response{Header: http.Header{"Retry-After": {"7"}}}})
+	var e *llx.Error
+	require.ErrorAs(t, throttled, &e)
+	assert.Equal(t, llx.ErrorKind_ERROR_KIND_TOO_MANY_REQUESTS, e.Kind)
+	assert.Equal(t, 7*time.Second, e.RetryAfter)
+
+	assert.Equal(t, llx.ErrorKind_ERROR_KIND_UNAVAILABLE, llx.KindOf(verifyError(&linodego.Error{Code: 503})))
+	for _, err := range []error{&linodego.Error{Code: 500}, errors.New("i/o timeout")} {
+		assert.Equal(t, llx.ErrorKind_ERROR_KIND_UNSPECIFIED, llx.KindOf(verifyError(err)), err)
+	}
 }

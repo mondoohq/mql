@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -85,7 +85,7 @@ func heldByAPerson(perms map[string]int64, bits int64) bool {
 func (b *mqlAzuredevopsBranchProtection) allowForcePushesEnabled() (bool, error) {
 	perms, known, err := b.repo.gitPermissions()
 	if err != nil {
-		return false, classifyForbidden(err)
+		return false, connection.Classify(err)
 	}
 	if !known {
 		return b.repo.unknownPermissions(&b.AllowForcePushesEnabled)
@@ -96,7 +96,7 @@ func (b *mqlAzuredevopsBranchProtection) allowForcePushesEnabled() (bool, error)
 func (b *mqlAzuredevopsBranchProtection) enforceAdminsEnabled() (bool, error) {
 	perms, known, err := b.repo.gitPermissions()
 	if err != nil {
-		return false, classifyForbidden(err)
+		return false, connection.Classify(err)
 	}
 	if !known {
 		return b.repo.unknownPermissions(&b.EnforceAdminsEnabled)
@@ -107,14 +107,14 @@ func (b *mqlAzuredevopsBranchProtection) enforceAdminsEnabled() (bool, error) {
 func (b *mqlAzuredevopsBranchProtection) blockCreations() (bool, error) {
 	perms, known, err := b.repo.gitPermissions()
 	if err != nil {
-		return false, classifyForbidden(err)
+		return false, connection.Classify(err)
 	}
 	if !known {
 		return b.repo.unknownPermissions(&b.BlockCreations)
 	}
 	group, err := connectionOf(b.MqlRuntime).Client().ProjectGroup(apiContext(), b.repo.ProjectName.Data, "Contributors")
 	if err != nil {
-		return false, classifyForbidden(err)
+		return false, connection.Classify(err)
 	}
 	if group == nil {
 		log.Warn().Msg("azure devops: no Contributors group found in project " + b.repo.ProjectName.Data + ", reporting branch creation as unknown")
@@ -152,7 +152,7 @@ func (b *mqlAzuredevopsBranchProtection) privilegedIdentities() ([]any, error) {
 	for i, token := range tokens {
 		acl, err := client.AccessControlList(apiContext(), token)
 		if err != nil {
-			return nil, classifyForbidden(err)
+			return nil, connection.Classify(err)
 		}
 		chain[i] = acl
 		if acl == nil {
@@ -184,7 +184,7 @@ func (b *mqlAzuredevopsBranchProtection) privilegedIdentities() ([]any, error) {
 		if connection.IsForbidden(err) {
 			return nil, llx.Forbidden(err, llx.WithPermissions("vso.identity"))
 		}
-		return nil, err
+		return nil, connection.Classify(err)
 	}
 
 	out := make([]any, 0, len(descriptors))

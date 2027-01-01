@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package upstream
@@ -37,6 +37,10 @@ func NewServiceAccountRangerPlugin(credentials *ServiceAccountCredentials) (rang
 	}
 	if credentials.Token != "" {
 		return statictoken.NewRangerPlugin(credentials.Token), nil
+	}
+
+	if credentials.PrivateKey == "" {
+		return nil, errors.New("the service account has no private key, set `private_key` in the configuration file")
 	}
 
 	// verify that we can read the private key

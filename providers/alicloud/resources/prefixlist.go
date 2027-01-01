@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -32,6 +32,7 @@ func (r *mqlAlicloudEcs) prefixLists() ([]any, error) {
 	}
 
 	res := []any{}
+	sweep := newRegionSweep("ECS prefix list", "ecs:DescribePrefixLists")
 	for _, region := range regions {
 		client, err := conn.EcsClient(region)
 		if err != nil {
@@ -39,7 +40,6 @@ func (r *mqlAlicloudEcs) prefixLists() ([]any, error) {
 		}
 
 		var nextToken *string
-		firstPage := true
 		for {
 			resp, err := client.DescribePrefixLists(&ecsclient.DescribePrefixListsRequest{
 				RegionId:   new(region),
@@ -47,15 +47,12 @@ func (r *mqlAlicloudEcs) prefixLists() ([]any, error) {
 				NextToken:  nextToken,
 			})
 			if err != nil {
-				// A first-page error means the region is unreachable for this
-				// credential; skip it. A later-page error is real, so surface it
-				// rather than silently truncating the list.
-				if firstPage {
-					break
+				if err := sweep.failed(region, err); err != nil {
+					return nil, err
 				}
-				return nil, err
+				break
 			}
-			firstPage = false
+			sweep.answered(region)
 			if resp == nil || resp.Body == nil || resp.Body.PrefixLists == nil {
 				break
 			}
@@ -77,7 +74,7 @@ func (r *mqlAlicloudEcs) prefixLists() ([]any, error) {
 			nextToken = resp.Body.NextToken
 		}
 	}
-	return res, nil
+	return sweep.result(res, &r.PrefixLists)
 }
 
 // mqlAlicloudEcsPrefixListInternal caches the region needed to rebuild a

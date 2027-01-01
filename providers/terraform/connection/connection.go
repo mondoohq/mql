@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package connection
@@ -36,6 +36,12 @@ type Connection struct {
 	plan            *Plan
 	closer          func()
 
+	// hclSource is the root module a state or plan was applied from, nil
+	// when the scan named none. workspace is the workspace of a state or
+	// plan, empty for other connections.
+	hclSource *HclSource
+	workspace string
+
 	// cloneRoot is the directory a git connection cloned into. It is empty for
 	// connections that read a path the user gave.
 	cloneRoot string
@@ -65,9 +71,21 @@ type Connection struct {
 	varCtx     map[string]*hcl.EvalContext
 	varCtxLock sync.Mutex
 
+	// moduleCalls holds the `module` blocks that call each module directory.
+	// Built on first use, guarded by varCtxLock.
+	moduleCalls map[string][]moduleCall
+
 	// moduleFiles memoizes ModuleFiles. Guarded by moduleFilesOnce.
 	moduleFiles     map[string]*hcl.File
 	moduleFilesOnce sync.Once
+
+	// namedRootModules are the root module directories the user named with
+	// OptionRootModules, sorted; nil when the rule decides.
+	namedRootModules []string
+
+	// rootModules memoizes RootModules. Guarded by rootModulesOnce.
+	rootModules     []*RootModule
+	rootModulesOnce sync.Once
 
 	// lockFileDir is the root module directory whose .terraform.lock.hcl is
 	// read. Empty for state and plan connections, which have no lock file.
@@ -266,4 +284,16 @@ func (c *Connection) State() (*State, error) {
 
 func (c *Connection) Plan() (*Plan, error) {
 	return c.plan, nil
+}
+
+// HclSource is the root module a state or plan was applied from, nil when the
+// scan named none.
+func (c *Connection) HclSource() *HclSource {
+	return c.hclSource
+}
+
+// Workspace is the workspace of a state or plan, empty for an HCL
+// configuration.
+func (c *Connection) Workspace() string {
+	return c.workspace
 }

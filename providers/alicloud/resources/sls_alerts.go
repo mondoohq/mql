@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -70,26 +70,19 @@ func (r *mqlAlicloudLogProject) alerts() ([]any, error) {
 
 	res := []any{}
 	offset := int32(0)
-	firstPage := true
 	for {
 		resp, err := client.ListAlerts(new(projectName), &slsclient.ListAlertsRequest{
 			Offset: new(offset),
 			Size:   new(slsAlertPageSize),
 		})
 		if err != nil {
-			// Same split as the logstore listing: a first-page failure means
-			// this project's rules cannot be read, so skip it rather than
-			// failing the whole scan. A later page failing is a real error and
-			// must not be reported as a shorter list of rules, which would read
-			// as "these are all the alerts" on an account that has more.
-			if firstPage {
-				log.Debug().Err(err).Str("project", projectName).
-					Msg("alicloud> could not list Log Service alert rules")
+			// the project's region may not offer this part of Log Service
+			if offset == 0 && alicloudNotOffered(err) {
+				log.Debug().Err(err).Str("project", projectName).Msg("alicloud> no alerts to list for the project")
 				break
 			}
-			return nil, err
+			return unreadField(err, &r.Alerts, "log:ListAlerts")
 		}
-		firstPage = false
 		if resp == nil || resp.Body == nil {
 			break
 		}

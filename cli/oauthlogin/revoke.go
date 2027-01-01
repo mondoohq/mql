@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package oauthlogin
@@ -20,9 +20,7 @@ func Revoke(ctx context.Context, client *http.Client, issuer, token string, inse
 	if token == "" {
 		return errors.New("no login token to revoke")
 	}
-	if client == nil {
-		client = http.DefaultClient
-	}
+	client = checkedClient(client, insecure)
 	md, err := DiscoverIssuer(ctx, client, issuer, insecure)
 	if err != nil {
 		return err

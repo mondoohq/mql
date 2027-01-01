@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -241,4 +241,277 @@ func TestBucketKmsKeyID(t *testing.T) {
 	assert.Equal(t, "key-1", bucketKmsKeyID(&cos.BucketEncryptionConfiguration{SSEAlgorithm: "kms", KMSMasterKeyID: "key-1"}))
 	assert.Equal(t, "", bucketKmsKeyID(&cos.BucketEncryptionConfiguration{SSEAlgorithm: "AES256", KMSMasterKeyID: "ignored"}))
 	assert.Equal(t, "", bucketKmsKeyID(nil))
+}
+
+func TestFetchCosCORS(t *testing.T) {
+	// Synthetic: XML shape of COS GET Bucket cors as decoded by cos-go-sdk-v5
+	// v0.7.77 (BucketGetCORSResult): one rule for a single site with a
+	// max age, one rule for every origin without a max age.
+	c := fakeCOS(t, map[string]cosAnswer{
+		"cors": {body: `<CORSConfiguration>
+			<CORSRule><ID>site</ID><AllowedOrigin>https://www.example.com</AllowedOrigin><AllowedMethod>GET</AllowedMethod><AllowedMethod>PUT</AllowedMethod>
+				<AllowedHeader>x-cos-meta-a</AllowedHeader><ExposeHeader>ETag</ExposeHeader><MaxAgeSeconds>600</MaxAgeSeconds></CORSRule>
+			<CORSRule><AllowedOrigin>*</AllowedOrigin><AllowedMethod>GET</AllowedMethod></CORSRule>
+			</CORSConfiguration>`},
+	})
+	rules, err := fetchCosCORS(c)
+	require.NoError(t, err)
+	dicts := cosCORSRuleDicts(rules)
+	require.Len(t, dicts, 2)
+	assert.Equal(t, map[string]any{
+		"id":             "site",
+		"allowedOrigins": []any{"https://www.example.com"},
+		"allowedMethods": []any{"GET", "PUT"},
+		"allowedHeaders": []any{"x-cos-meta-a"},
+		"exposeHeaders":  []any{"ETag"},
+		"maxAgeSeconds":  int64(600),
+	}, dicts[0])
+	second := dicts[1].(map[string]any)
+	assert.Equal(t, []any{"*"}, second["allowedOrigins"])
+	assert.Nil(t, second["maxAgeSeconds"], "a rule without a max age reports null, not 0")
+	assert.Equal(t, []any{}, second["allowedHeaders"])
+	assert.True(t, corsAllowsAnyOrigin(rules))
+}
+
+func TestCorsAllowsAnyOrigin(t *testing.T) {
+	// Synthetic: origin lists with and without the bare wildcard; no target showed this.
+	rule := func(origins ...string) []cos.BucketCORSRule {
+		return []cos.BucketCORSRule{{AllowedOrigins: []string{"https://a.example.com"}}, {AllowedOrigins: origins}}
+	}
+	assert.True(t, corsAllowsAnyOrigin(rule("https://b.example.com", "*")))
+	assert.False(t, corsAllowsAnyOrigin(rule("https://*.example.com")), "a wildcard inside a host name is not every origin")
+	assert.False(t, corsAllowsAnyOrigin(rule()))
+	assert.False(t, corsAllowsAnyOrigin(nil), "a bucket without CORS rules allows no origin")
+}
+
+// cosConfigReads names each configuration read by its sub-resource and
+// reduces its answer to whether anything is configured.
+var cosConfigReads = map[string]func(c *cos.Client) (bool, error){
+	"cors": func(c *cos.Client) (bool, error) {
+		v, err := fetchCosCORS(c)
+		return len(v) > 0, err
+	},
+	"website": fetchCosWebsiteEnabled,
+	"referer": func(c *cos.Client) (bool, error) {
+		v, err := fetchCosReferer(c)
+		return v != nil, err
+	},
+	"replication": func(c *cos.Client) (bool, error) {
+		v, err := fetchCosReplication(c)
+		return len(v) > 0, err
+	},
+	"lifecycle": func(c *cos.Client) (bool, error) {
+		v, err := fetchCosLifecycle(c)
+		return len(v) > 0, err
+	},
+}
+
+func TestCosConfigurationAbsence(t *testing.T) {
+	// Synthetic: the 404 error codes that the COS SDKs of Tencent Cloud
+	// (cos-nodejs-sdk-v5, cos-js-sdk-v5) test for on each read, written out
+	// here and not read from the implementation. No target showed the bodies.
+	absent := map[string]string{
+		"cors":        "NoSuchCORSConfiguration",
+		"website":     "NoSuchWebsiteConfiguration",
+		"referer":     "NoSuchRefererConfiguration",
+		"replication": "ReplicationConfigurationnotFoundError",
+		"lifecycle":   "NoSuchLifecycleConfiguration",
+	}
+	require.Len(t, cosConfigReads, len(absent))
+	errBody := func(code string) string { return `<Error><Code>` + code + `</Code><Message>m</Message></Error>` }
+	for sub, read := range cosConfigReads {
+		t.Run(sub, func(t *testing.T) {
+			configured, err := read(fakeCOS(t, map[string]cosAnswer{sub: {status: 404, body: errBody(absent[sub])}}))
+			require.NoError(t, err, "no configuration is an answer, not an error")
+			assert.False(t, configured)
+
+			// Synthetic: a bucket that vanished during the scan.
+			_, err = read(fakeCOS(t, map[string]cosAnswer{sub: {status: 404, body: errBody("NoSuchBucket")}}))
+			assert.Error(t, err, "a missing bucket is not a bucket without the configuration")
+
+			// Synthetic: a 404 with the absence code of another configuration.
+			other := "NoSuchBucketPolicy"
+			_, err = read(fakeCOS(t, map[string]cosAnswer{sub: {status: 404, body: errBody(other)}}))
+			assert.Error(t, err, "only the read's own absence code counts")
+
+			// Synthetic: a 404 without a COS error body, as a proxy answers.
+			_, err = read(fakeCOS(t, map[string]cosAnswer{sub: {status: 404, body: ""}}))
+			assert.Error(t, err)
+
+			// Synthetic: a refused read.
+			_, err = read(fakeCOS(t, map[string]cosAnswer{sub: {status: 403, body: errBody("AccessDenied")}}))
+			require.Error(t, err)
+			assert.Equal(t, llx.ErrorKind_ERROR_KIND_FORBIDDEN, llx.KindOf(classifyCosError(err, "cos:GetBucketCORS")))
+		})
+	}
+}
+
+func TestCosHasCode(t *testing.T) {
+	// Synthetic: the absence code on a status other than 404; no target showed this.
+	c := fakeCOS(t, map[string]cosAnswer{
+		"cors": {status: 400, body: `<Error><Code>NoSuchCORSConfiguration</Code></Error>`},
+	})
+	_, _, err := c.Bucket.GetCORS(t.Context())
+	require.Error(t, err)
+	assert.False(t, cosHasCode(err, "NoSuchCORSConfiguration"), "the code counts only on a 404")
+	assert.False(t, cosHasCode(assert.AnError, "NoSuchCORSConfiguration"), "a transport error is not an absence")
+}
+
+func TestFetchCosWebsiteEnabled(t *testing.T) {
+	// Synthetic: XML shape of COS GET Bucket website as decoded by
+	// cos-go-sdk-v5 v0.7.77 (BucketGetWebsiteResult).
+	c := fakeCOS(t, map[string]cosAnswer{
+		"website": {body: `<WebsiteConfiguration><IndexDocument><Suffix>index.html</Suffix></IndexDocument>
+			<ErrorDocument><Key>error.html</Key></ErrorDocument></WebsiteConfiguration>`},
+	})
+	enabled, err := fetchCosWebsiteEnabled(c)
+	require.NoError(t, err)
+	assert.True(t, enabled)
+
+	// Synthetic: an empty configuration document; no target showed this.
+	c = fakeCOS(t, map[string]cosAnswer{"website": {body: `<WebsiteConfiguration></WebsiteConfiguration>`}})
+	enabled, err = fetchCosWebsiteEnabled(c)
+	require.NoError(t, err)
+	assert.False(t, enabled)
+}
+
+func TestFetchCosReferer(t *testing.T) {
+	// Synthetic: XML shape of COS GET Bucket referer as decoded by
+	// cos-go-sdk-v5 v0.7.77 (BucketGetRefererResult): an allow list that
+	// also serves requests without a referer.
+	c := fakeCOS(t, map[string]cosAnswer{
+		"referer": {body: `<RefererConfiguration><Status>Enabled</Status><RefererType>White-List</RefererType>
+			<DomainList><Domain>*.example.com</Domain><Domain>www.example.org</Domain></DomainList>
+			<EmptyReferConfiguration>Allow</EmptyReferConfiguration></RefererConfiguration>`},
+	})
+	ref, err := fetchCosReferer(c)
+	require.NoError(t, err)
+	require.NotNil(t, ref)
+	assert.Equal(t, "White-List", ref.RefererType)
+	assert.Equal(t, []string{"*.example.com", "www.example.org"}, ref.DomainList)
+	assert.True(t, refererIsEnabled(ref))
+	assert.True(t, emptyRefererIsAllowed(ref))
+
+	// Synthetic: a bucket without the configuration answered with an empty
+	// document instead of a 404; no target showed this.
+	c = fakeCOS(t, map[string]cosAnswer{"referer": {body: `<RefererConfiguration></RefererConfiguration>`}})
+	ref, err = fetchCosReferer(c)
+	require.NoError(t, err)
+	assert.Nil(t, ref)
+}
+
+func TestEmptyRefererIsAllowed(t *testing.T) {
+	// Synthetic: hotlink protection states; no target showed this.
+	ref := func(status, empty string) *cos.BucketGetRefererResult {
+		return &cos.BucketGetRefererResult{Status: status, RefererType: "Black-List", EmptyReferConfiguration: empty}
+	}
+	assert.False(t, emptyRefererIsAllowed(ref("Enabled", "Deny")))
+	assert.False(t, emptyRefererIsAllowed(ref("Enabled", "")), "COS denies an empty referer unless the configuration allows it")
+	assert.True(t, emptyRefererIsAllowed(ref("Enabled", "Allow")))
+	assert.True(t, emptyRefererIsAllowed(ref("Disabled", "Deny")), "nothing is checked while protection is off")
+	assert.True(t, emptyRefererIsAllowed(nil))
+	assert.False(t, refererIsEnabled(ref("Disabled", "Deny")))
+	assert.False(t, refererIsEnabled(nil))
+}
+
+func TestFetchCosReplication(t *testing.T) {
+	// Synthetic: XML shape of COS GET Bucket replication as decoded by
+	// cos-go-sdk-v5 v0.7.77 (GetBucketReplicationResult): an enabled rule
+	// with a filter prefix, and a disabled rule with the older top-level
+	// prefix that names the same destination and one in another region.
+	c := fakeCOS(t, map[string]cosAnswer{
+		"replication": {body: `<ReplicationConfiguration><Role>qcs::cam::uin/100000000001:uin/100000000001</Role>
+			<Rule><ID>logs</ID><Status>Enabled</Status><Priority>1</Priority><Filter><Prefix>logs/</Prefix></Filter>
+				<Destination><Bucket>qcs::cos:ap-beijing::backup-1250000000</Bucket><StorageClass>STANDARD_IA</StorageClass></Destination></Rule>
+			<Rule><ID>old</ID><Status>Disabled</Status><Prefix>old/</Prefix>
+				<Destination><Bucket>qcs::cos:ap-beijing::backup-1250000000</Bucket></Destination></Rule>
+			<Rule><ID>far</ID><Status>Disabled</Status>
+				<Destination><Bucket>qcs::cos:ap-singapore::far-1250000002</Bucket></Destination></Rule>
+			</ReplicationConfiguration>`},
+	})
+	rules, err := fetchCosReplication(c)
+	require.NoError(t, err)
+	dicts := cosReplicationRuleDicts(rules)
+	require.Len(t, dicts, 3)
+	assert.Equal(t, map[string]any{
+		"id":                      "logs",
+		"status":                  "Enabled",
+		"priority":                int64(1),
+		"prefix":                  "logs/",
+		"destinationBucketName":   "backup-1250000000",
+		"destinationRegion":       "ap-beijing",
+		"destinationStorageClass": "STANDARD_IA",
+	}, dicts[0])
+	old := dicts[1].(map[string]any)
+	assert.Equal(t, "old/", old["prefix"])
+	assert.Nil(t, old["priority"])
+	assert.Nil(t, old["destinationStorageClass"])
+	assert.True(t, replicationIsEnabled(rules))
+	assert.Equal(t, []string{"backup-1250000000", "far-1250000002"}, replicationDestinationNames(rules), "each destination once, in rule order")
+}
+
+func TestReplicationIsEnabled(t *testing.T) {
+	// Synthetic: rule sets without an enabled rule; no target showed this.
+	assert.False(t, replicationIsEnabled([]cos.BucketReplicationRule{{Status: "Disabled"}}))
+	assert.False(t, replicationIsEnabled(nil))
+	assert.Empty(t, replicationDestinationNames([]cos.BucketReplicationRule{{Status: "Enabled"}}), "a rule without a destination names no bucket")
+}
+
+func TestParseCosBucketQCS(t *testing.T) {
+	// Synthetic: the two resource name forms that cos-go-sdk-v5 v0.7.77 uses
+	// in its own fixtures, and a bare bucket name; no target showed this.
+	region, name := parseCosBucketQCS("qcs::cos:ap-guangzhou::web-1250000000")
+	assert.Equal(t, "ap-guangzhou", region)
+	assert.Equal(t, "web-1250000000", name)
+	region, name = parseCosBucketQCS("qcs::cos:ap-chengdu:uid/1250000000:web-1250000000")
+	assert.Equal(t, "ap-chengdu", region)
+	assert.Equal(t, "web-1250000000", name)
+	region, name = parseCosBucketQCS("web-1250000000")
+	assert.Equal(t, "", region)
+	assert.Equal(t, "web-1250000000", name)
+}
+
+func TestFetchCosLifecycle(t *testing.T) {
+	// Synthetic: XML shape of COS GET Bucket lifecycle as decoded by
+	// cos-go-sdk-v5 v0.7.77 (BucketGetLifecycleResult): a rule with every
+	// age set, and a rule that only expires on a date and moves objects at
+	// once (zero days).
+	c := fakeCOS(t, map[string]cosAnswer{
+		"lifecycle": {body: `<LifecycleConfiguration>
+			<Rule><ID>tmp</ID><Status>Enabled</Status><Filter><Prefix>tmp/</Prefix></Filter>
+				<Transition><Days>30</Days><StorageClass>STANDARD_IA</StorageClass></Transition>
+				<Transition><Date>2027-01-01T00:00:00+08:00</Date><StorageClass>ARCHIVE</StorageClass></Transition>
+				<Expiration><Days>365</Days></Expiration>
+				<NoncurrentVersionExpiration><NoncurrentDays>90</NoncurrentDays></NoncurrentVersionExpiration>
+				<AbortIncompleteMultipartUpload><DaysAfterInitiation>7</DaysAfterInitiation></AbortIncompleteMultipartUpload></Rule>
+			<Rule><ID>dated</ID><Status>Disabled</Status><Filter><And><Prefix>a/</Prefix><Tag><Key>k</Key><Value>v</Value></Tag></And></Filter>
+				<Transition><Days>0</Days><StorageClass>STANDARD_IA</StorageClass></Transition>
+				<Expiration><Date>2028-01-01T00:00:00+08:00</Date></Expiration></Rule>
+			</LifecycleConfiguration>`},
+	})
+	rules, err := fetchCosLifecycle(c)
+	require.NoError(t, err)
+	dicts := cosLifecycleRuleDicts(rules)
+	require.Len(t, dicts, 2)
+	assert.Equal(t, map[string]any{
+		"id":             "tmp",
+		"status":         "Enabled",
+		"prefix":         "tmp/",
+		"expirationDays": int64(365),
+		"expirationDate": nil,
+		"transitions": []any{
+			map[string]any{"days": int64(30), "date": nil, "storageClass": "STANDARD_IA"},
+			map[string]any{"days": nil, "date": "2027-01-01T00:00:00+08:00", "storageClass": "ARCHIVE"},
+		},
+		"noncurrentVersionExpirationDays":    int64(90),
+		"abortIncompleteMultipartUploadDays": int64(7),
+	}, dicts[0])
+	dated := dicts[1].(map[string]any)
+	assert.Equal(t, "a/", dated["prefix"])
+	assert.Nil(t, dated["expirationDays"], "an expiration on a date has no age")
+	assert.Equal(t, "2028-01-01T00:00:00+08:00", dated["expirationDate"])
+	assert.Nil(t, dated["noncurrentVersionExpirationDays"], "an unset age is null, not 0")
+	assert.Nil(t, dated["abortIncompleteMultipartUploadDays"])
+	assert.Equal(t, []any{map[string]any{"days": int64(0), "date": nil, "storageClass": "STANDARD_IA"}}, dated["transitions"],
+		"zero days is a set age for a transition")
 }

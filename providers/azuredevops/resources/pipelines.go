@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -21,7 +21,7 @@ func optionalBool(v *bool, field *plugin.TValue[bool]) (bool, error) {
 func (r *mqlAzuredevopsProject) pipelineSetting(field *plugin.TValue[bool], pick func(*connection.PipelineSettings) *bool) (bool, error) {
 	settings, err := connectionOf(r.MqlRuntime).Client().PipelineSettings(apiContext(), r.Name.Data)
 	if err != nil {
-		return false, classifyForbidden(err)
+		return false, connection.Classify(err)
 	}
 	return optionalBool(pick(settings), field)
 }

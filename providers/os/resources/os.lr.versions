@@ -1,4 +1,4 @@
-# Copyright Mondoo, Inc. 2024, 2026
+# Copyright Mondoo, Inc. 2024, 2027
 # SPDX-License-Identifier: BUSL-1.1
 
 agentinstructions 14.19.1
@@ -907,6 +907,7 @@ chrome.extension.permissions 11.4.84
 chrome.extension.persistent 13.9.3
 chrome.extension.profile 11.4.84
 chrome.extension.profilePath 13.9.3
+chrome.extension.purl 14.82.1
 chrome.extension.referenced 13.9.3
 chrome.extension.state 13.9.3
 chrome.extension.uid 13.9.3
@@ -2207,6 +2208,7 @@ firefox.addon.native 13.9.3
 firefox.addon.path 11.4.86
 firefox.addon.permissions 13.9.3
 firefox.addon.profile 11.4.86
+firefox.addon.purl 14.82.1
 firefox.addon.sourceUri 11.4.86
 firefox.addon.type 11.4.86
 firefox.addon.uid 13.9.3
@@ -3709,6 +3711,7 @@ kernel.installed 9.0.0
 kernel.livepatch 14.6.1
 kernel.livepatch.active 14.6.1
 kernel.livepatch.cves 14.6.1
+kernel.livepatch.effectiveVersion 14.81.3
 kernel.livepatch.patch 14.6.1
 kernel.livepatch.patch.enabled 14.6.1
 kernel.livepatch.patch.name 14.6.1
@@ -4717,14 +4720,19 @@ network.primaryIPv6 13.0.2
 network.routes 11.3.42
 networkInterface 11.3.42
 networkInterface.active 11.3.42
+networkInterface.controller 14.81.3
 networkInterface.displayName 14.65.1
 networkInterface.flags 11.3.42
 networkInterface.ips 11.3.42
 networkInterface.mac 11.3.42
 networkInterface.mtu 11.3.42
 networkInterface.name 11.3.42
+networkInterface.parent 14.81.3
+networkInterface.ports 14.81.3
+networkInterface.type 14.81.3
 networkInterface.vendor 11.3.42
 networkInterface.virtual 11.3.42
+networkInterface.vlanId 14.81.3
 networkNeighbor 13.28.2
 networkNeighbor.interface 13.28.2
 networkNeighbor.ip 13.28.2
@@ -5471,6 +5479,23 @@ pf.table 14.18.2
 pf.table.addresses 14.18.2
 pf.table.name 14.18.2
 pf.tables 14.18.2
+php.config 14.80.1
+php.config.allowUrlFopenEnabled 14.80.1
+php.config.allowUrlIncludeEnabled 14.80.1
+php.config.disabledFunctions 14.80.1
+php.config.displayErrorsEnabled 14.80.1
+php.config.exposePhpEnabled 14.80.1
+php.config.file 14.80.1
+php.config.files 14.80.1
+php.config.logErrorsEnabled 14.80.1
+php.config.openBasedir 14.80.1
+php.config.params 14.80.1
+php.config.pool 14.80.1
+php.config.sapi 14.80.1
+php.config.scanDir 14.80.1
+php.config.version 14.80.1
+php.configs 14.80.1
+php.configs.list 14.80.1
 php.package 13.10.1
 php.package.cpes 13.10.1
 php.package.description 13.40.10
@@ -5810,25 +5835,25 @@ process 9.0.1
 process.command 9.0.1
 process.executable 9.0.1
 process.flags 9.0.1
-process.memoryRegion 14.79.1
-process.memoryRegion.address 14.79.1
-process.memoryRegion.deleted 14.79.1
-process.memoryRegion.device 14.79.1
-process.memoryRegion.file 14.79.1
-process.memoryRegion.inode 14.79.1
-process.memoryRegion.offset 14.79.1
-process.memoryRegion.path 14.79.1
-process.memoryRegion.permissions 14.79.1
-process.memoryRegion.sizeBytes 14.79.1
-process.memoryRegion.type 14.79.1
-process.memoryRegions 14.79.1
-process.openFile 14.79.1
-process.openFile.deleted 14.79.1
-process.openFile.fd 14.79.1
-process.openFile.file 14.79.1
-process.openFile.path 14.79.1
-process.openFile.type 14.79.1
-process.openFiles 14.79.1
+process.memoryRegion 14.82.1
+process.memoryRegion.address 14.82.1
+process.memoryRegion.deleted 14.82.1
+process.memoryRegion.device 14.82.1
+process.memoryRegion.file 14.82.1
+process.memoryRegion.inode 14.82.1
+process.memoryRegion.offset 14.82.1
+process.memoryRegion.path 14.82.1
+process.memoryRegion.permissions 14.82.1
+process.memoryRegion.sizeBytes 14.82.1
+process.memoryRegion.type 14.82.1
+process.memoryRegions 14.82.1
+process.openFile 14.82.1
+process.openFile.deleted 14.82.1
+process.openFile.fd 14.82.1
+process.openFile.file 14.82.1
+process.openFile.path 14.82.1
+process.openFile.type 14.82.1
+process.openFiles 14.82.1
 process.pid 9.0.1
 process.selinuxContext 14.68.2
 process.state 9.0.1
@@ -7076,6 +7101,7 @@ traefik.config 14.70.1
 traefik.config.accessLogEnabled 14.70.1
 traefik.config.accessLogFilePath 14.70.1
 traefik.config.accessLogFormat 14.70.1
+traefik.config.accessLogHeaders 14.79.1
 traefik.config.accessLogHeadersMode 14.70.1
 traefik.config.apiDashboard 14.70.1
 traefik.config.apiDebug 14.70.1
@@ -7138,6 +7164,7 @@ traefik.entryPoint.writeTimeout 14.70.1
 traefik.middleware 14.70.1
 traefik.middleware.container 14.70.1
 traefik.middleware.file 14.70.1
+traefik.middleware.middlewares 14.79.1
 traefik.middleware.name 14.70.1
 traefik.middleware.protocol 14.70.1
 traefik.middleware.provider 14.70.1
@@ -7166,6 +7193,7 @@ traefik.provider.tlsInsecureSkipVerify 14.70.1
 traefik.provider.watch 14.70.1
 traefik.router 14.70.1
 traefik.router.container 14.70.1
+traefik.router.effectiveMiddlewares 14.79.1
 traefik.router.entryPoints 14.70.1
 traefik.router.file 14.70.1
 traefik.router.middlewareNames 14.70.1

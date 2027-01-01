@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -375,18 +375,23 @@ func (o *mqlOciQueue) queues() ([]any, error) {
 					capabilities = append(capabilities, string(c))
 				}
 
+				contentDedup, dedupWindow, maxInflight := queueFifoSettings(q.FifoConfig)
 				mqlQueue, err := CreateResource(o.MqlRuntime, "oci.queue.queue", map[string]*llx.RawData{
-					"id":               llx.StringDataPtr(q.Id),
-					"name":             llx.StringDataPtr(q.DisplayName),
-					"messagesEndpoint": llx.StringDataPtr(q.MessagesEndpoint),
-					"capabilities":     llx.ArrayData(stringsToAny(capabilities), types.String),
-					"state":            llx.StringData(string(q.LifecycleState)),
-					"stateDetails":     llx.StringDataPtr(q.LifecycleDetails),
-					"created":          sdkTimeData(q.TimeCreated),
-					"updated":          sdkTimeData(q.TimeUpdated),
-					"freeformTags":     llx.MapData(strMapToAny(q.FreeformTags), types.String),
-					"definedTags":      llx.MapData(definedTagsToAny(q.DefinedTags), types.Any),
-					"systemTags":       llx.MapData(definedTagsToAny(q.SystemTags), types.Dict),
+					"type":                             llx.StringData(string(q.QueueType)),
+					"contentBasedDeduplicationEnabled": contentDedup,
+					"deduplicationWindowSeconds":       dedupWindow,
+					"maxInflightPerChannel":            maxInflight,
+					"id":                               llx.StringDataPtr(q.Id),
+					"name":                             llx.StringDataPtr(q.DisplayName),
+					"messagesEndpoint":                 llx.StringDataPtr(q.MessagesEndpoint),
+					"capabilities":                     llx.ArrayData(stringsToAny(capabilities), types.String),
+					"state":                            llx.StringData(string(q.LifecycleState)),
+					"stateDetails":                     llx.StringDataPtr(q.LifecycleDetails),
+					"created":                          sdkTimeData(q.TimeCreated),
+					"updated":                          sdkTimeData(q.TimeUpdated),
+					"freeformTags":                     llx.MapData(strMapToAny(q.FreeformTags), types.String),
+					"definedTags":                      llx.MapData(definedTagsToAny(q.DefinedTags), types.Any),
+					"systemTags":                       llx.MapData(definedTagsToAny(q.SystemTags), types.Dict),
 				})
 				if err != nil {
 					return nil, err
@@ -399,6 +404,22 @@ func (o *mqlOciQueue) queues() ([]any, error) {
 
 			return res, nil
 		})
+}
+
+// queueFifoSettings maps the settings only a FIFO queue has. All are null for
+// a standard queue, and a setting the API leaves out is null rather than off.
+func queueFifoSettings(cfg *queue.FifoQueueConfig) (contentDedup, dedupWindow, maxInflight *llx.RawData) {
+	if cfg == nil {
+		return llx.NilData, llx.NilData, llx.NilData
+	}
+	contentDedup = llx.NilData
+	switch cfg.IsContentBasedDedupEnabled {
+	case queue.FifoQueueConfigIsContentBasedDedupEnabledTrue:
+		contentDedup = llx.BoolData(true)
+	case queue.FifoQueueConfigIsContentBasedDedupEnabledFalse:
+		contentDedup = llx.BoolData(false)
+	}
+	return contentDedup, llx.IntDataPtr(cfg.DeduplicationWindowSeconds), llx.IntDataPtr(cfg.MaxInflightPerChannel)
 }
 
 // The queue listing omits the encryption key and every timer, so all five

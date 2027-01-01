@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package connection
@@ -82,7 +82,7 @@ func TestGetListFollowsNextPage(t *testing.T) {
 
 // Synthetic: an API that keeps answering has_more with the same cursor; no
 // target showed this.
-func TestGetListStopsOnStuckCursor(t *testing.T) {
+func TestGetListStuckCursorIsAnError(t *testing.T) {
 	calls := 0
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls++
@@ -91,13 +91,13 @@ func TestGetListStopsOnStuckCursor(t *testing.T) {
 	defer srv.Close()
 
 	got, err := GetList[item](context.Background(), testConn(srv), "/api/v2/groups", nil, "groups", ListOptions{})
-	require.NoError(t, err)
+	assert.ErrorIs(t, err, llx.ErrMalformedData, "the rest of the list cannot be reached")
+	assert.Nil(t, got)
 	assert.Equal(t, 2, calls, "the repeated cursor ends the walk after the second page")
-	assert.Len(t, got, 2)
 }
 
 // Synthetic: has_more without a cursor; no target showed this.
-func TestGetListStopsWithoutCursor(t *testing.T) {
+func TestGetListMissingCursorIsAnError(t *testing.T) {
 	calls := 0
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls++
@@ -106,8 +106,28 @@ func TestGetListStopsWithoutCursor(t *testing.T) {
 	defer srv.Close()
 
 	_, err := GetList[item](context.Background(), testConn(srv), "/api/v2/groups", nil, "groups", ListOptions{})
-	require.NoError(t, err)
+	assert.ErrorIs(t, err, llx.ErrMalformedData)
 	assert.Equal(t, 1, calls)
+
+	// The caller asked for one entry and has it, so nothing is missing.
+	got, err := GetList[item](context.Background(), testConn(srv), "/api/v2/groups", nil, "groups", ListOptions{MaxItems: 1})
+	require.NoError(t, err)
+	assert.Len(t, got, 1)
+}
+
+// Synthetic: an offset endpoint whose next_page names the same page forever;
+// no target showed this.
+func TestGetListRepeatedPageIsAnError(t *testing.T) {
+	calls := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		_, _ = io.WriteString(w, `{"clients":[{"id":1}],"next_page":"https://x.zendesk.com/api/v2/oauth/clients.json?page=2"}`)
+	}))
+	defer srv.Close()
+
+	_, err := GetList[item](context.Background(), testConn(srv), "/api/v2/oauth/clients.json", nil, "clients", ListOptions{NoCursor: true})
+	assert.ErrorIs(t, err, llx.ErrMalformedData)
+	assert.Equal(t, 2, calls)
 }
 
 // Synthetic: a cursor endpoint that never runs out of pages.
@@ -277,7 +297,7 @@ func TestServiceUnavailableIsRetried(t *testing.T) {
 	assert.Equal(t, 2, calls)
 }
 
-// Synthetic: a gateway that keeps failing is retried twice, then reported as unavailable.
+// Synthetic: a gateway that keeps failing is retried twice, then reported as is.
 func TestGatewayTimeoutGivesUp(t *testing.T) {
 	calls := 0
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -289,7 +309,7 @@ func TestGatewayTimeoutGivesUp(t *testing.T) {
 	var out map[string]any
 	err := testConn(srv).Get(context.Background(), "/api/v2/groups", nil, &out)
 	require.Error(t, err)
-	assert.Equal(t, llx.ErrorKind_ERROR_KIND_UNAVAILABLE, llx.KindOf(err))
+	assert.Equal(t, llx.ErrorKind_ERROR_KIND_UNSPECIFIED, llx.KindOf(err))
 	assert.Equal(t, 3, calls)
 }
 
@@ -390,8 +410,9 @@ func TestOAuthScope(t *testing.T) {
 // Synthetic: a next_page that is not a URL.
 func TestNextQueryOffsetBadURL(t *testing.T) {
 	bad := "://bad"
-	_, ok := nextQuery(pageEnvelope{NextPage: &bad}, url.Values{})
+	_, ok, err := nextQuery(pageEnvelope{NextPage: &bad}, url.Values{})
 	assert.False(t, ok)
+	assert.Error(t, err)
 }
 
 // Measured: api.zendesk.com responses for an unclaimed subdomain, 2026-12-18.

@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package vault
@@ -47,6 +47,12 @@ func (x *Secret) Credential() (*Credential, error) {
 
 	if err != nil {
 		return nil, errors.Wrap(err, "unknown secret format")
+	}
+
+	// The environment is read when an inventory is loaded. A stored secret holds
+	// the value itself.
+	if cred.Type == CredentialType_env {
+		return nil, errors.New("a stored secret cannot refer to an environment variable")
 	}
 
 	cred.SecretId = x.Key

@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -50,7 +50,7 @@ func classifyError(err error, permission string) error {
 	case code == http.StatusTooManyRequests:
 		return llx.TooManyRequests(err)
 	case code >= 500:
-		return llx.Unavailable(err)
+		return plugin.ClassifyHTTPStatus(err, code, nil)
 	}
 	return err
 }

@@ -1,10 +1,11 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	nethttp "net/http"
@@ -548,4 +549,41 @@ func TestEcrImageScanTimes(t *testing.T) {
 	testRefusedRead(t, "ecr:DescribeImageScanFindings", refuseAll, func(rt *plugin.Runtime) *plugin.TValue[*time.Time] {
 		return image(rt).GetVulnerabilitySourceUpdatedAt()
 	})
+}
+
+func TestEcrRepositoryExternalAccountPrincipals(t *testing.T) {
+	// Synthetic: no target showed these policies; the cases are in
+	// checkExternalAccountPrincipals.
+	checkExternalAccountPrincipals(t, func(doc, account string) externalAccountsSubject {
+		r := &mqlAwsEcrRepository{
+			MqlRuntime: testRuntime(),
+			Arn:        setString("arn:aws:ecr:us-east-1:" + account + ":repository/app"),
+		}
+		// The policy field holds the parsed document, and is null for a
+		// repository without one.
+		if doc == "" {
+			r.Policy = plugin.TValue[any]{State: plugin.StateIsSet | plugin.StateIsNull}
+		} else {
+			var parsed any
+			require.NoError(t, json.Unmarshal([]byte(doc), &parsed))
+			r.Policy = setDict(parsed)
+		}
+		return externalAccountsSubject{r.externalAccountPrincipals, &r.ExternalAccountPrincipals, &r.PolicyStatements}
+	})
+}
+
+func TestEcrRepositoryExternalAccountPrincipalsUnreadPolicy(t *testing.T) {
+	// Synthetic: a repository whose GetRepositoryPolicy was refused, as
+	// markPolicyUnreadable leaves it; no target showed this. Nothing is known
+	// about what the policy grants, so the answer is null and not empty.
+	repo := &mqlAwsEcrRepository{
+		MqlRuntime: testRuntime(),
+		Arn:        setString("arn:aws:ecr:us-east-1:111122223333:repository/app"),
+	}
+	_, err := repo.markPolicyUnreadable()
+	require.NoError(t, err)
+	got, err := repo.externalAccountPrincipals()
+	require.NoError(t, err)
+	assert.Nil(t, got)
+	assert.True(t, repo.ExternalAccountPrincipals.IsNull())
 }

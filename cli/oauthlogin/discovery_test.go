@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package oauthlogin
@@ -178,4 +178,26 @@ func TestLogin_RefusesAnIncompleteTokenResponse(t *testing.T) {
 	res, err := parseToken(tokenWith(map[string]any{"iss": "https://a.example.com", "mondoo_service_account": map[string]any{"mrn": testUserMrn, "scope_mrn": testSpaceMrn}}, "from-access-token"), "https://a.example.com", false)
 	require.NoError(t, err)
 	assert.Equal(t, "from-access-token", res.Credential.Token)
+}
+
+func TestCheckedClientChecksRedirects(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/local" {
+			http.Redirect(w, r, "/done", http.StatusFound)
+			return
+		}
+		if r.URL.Path != "/done" {
+			http.Redirect(w, r, "http://login.example.com/", http.StatusFound)
+		}
+	}))
+	t.Cleanup(srv.Close)
+
+	_, err := checkedClient(nil, false).Get(srv.URL)
+	require.ErrorContains(t, err, "refusing to use unencrypted http")
+	assert.Nil(t, http.DefaultClient.CheckRedirect)
+
+	resp, err := checkedClient(nil, false).Get(srv.URL + "/local")
+	require.NoError(t, err)
+	resp.Body.Close()
+	assert.Equal(t, http.StatusOK, resp.StatusCode)
 }

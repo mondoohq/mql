@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package connection
@@ -208,7 +208,8 @@ func TestIdentityExchangeErrorKinds(t *testing.T) {
 		{http.StatusForbidden, llx.ErrorKind_ERROR_KIND_FORBIDDEN},
 		{http.StatusNotFound, llx.ErrorKind_ERROR_KIND_UNSPECIFIED},
 		{http.StatusBadRequest, llx.ErrorKind_ERROR_KIND_UNSPECIFIED},
-		{http.StatusInternalServerError, llx.ErrorKind_ERROR_KIND_UNAVAILABLE},
+		{http.StatusInternalServerError, llx.ErrorKind_ERROR_KIND_UNSPECIFIED},
+		{http.StatusServiceUnavailable, llx.ErrorKind_ERROR_KIND_UNAVAILABLE},
 	}
 	for _, tc := range cases {
 		t.Run(http.StatusText(tc.status), func(t *testing.T) {

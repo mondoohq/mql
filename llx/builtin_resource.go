@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package llx
@@ -441,12 +441,18 @@ func BindResource(resource Resource, runtime Runtime) Resource {
 // lives in that same foreign tree, and the next chunk in the chain binds to that
 // value - so without this, a chain crosses into another asset and silently falls
 // back to the local runtime one hop later.
+//
+// A resource the foreign runtime already bound keeps its binding: that runtime
+// answered with a resource on yet another asset, and only it knew which.
 func bindResourceValues(value any, runtime Runtime) any {
 	if value == nil || runtime == nil {
 		return value
 	}
 	switch v := value.(type) {
 	case Resource:
+		if bound, ok := v.(RuntimeBoundResource); ok && bound.MqlRuntime() != nil {
+			return v
+		}
 		return BindResource(v, runtime)
 	case []any:
 		res := make([]any, len(v))

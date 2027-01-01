@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -83,7 +83,7 @@ func (r *mqlHerokuAccount) defaultTeam() (*mqlHerokuTeam, error) {
 func (r *mqlHerokuAccount) features() ([]any, error) {
 	features, err := herokuConn(r.MqlRuntime).Client().AccountFeatureList(context.Background(), connection.ListRange())
 	if err != nil {
-		return nil, connection.Classify(err, connection.ScopeRead)
+		return nil, connection.Classify(err, connection.ScopeIdentity)
 	}
 	res := make([]any, 0, len(features))
 	for i := range features {

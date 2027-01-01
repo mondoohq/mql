@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package connection
@@ -81,7 +81,7 @@ func TestClassify(t *testing.T) {
 		},
 		{
 			// Synthetic: a gateway in front of the API that answers with HTML.
-			name: "gateway error", status: 502, body: `<html>bad gateway</html>`,
+			name: "gateway error", status: 503, body: `<html>bad gateway</html>`,
 			kind: llx.ErrTargetUnavailable,
 		},
 	}
@@ -263,4 +263,11 @@ func TestLoginServerMustBeHTTPS(t *testing.T) {
 	conn.staticToken, conn.clientID, conn.clientSecret = "", "a", "b"
 	err := conn.Get(context.Background(), "/v3/apps", nil, nil)
 	assert.ErrorContains(t, err, "names no https login server")
+}
+
+// Synthetic: a 500 or a 502 gives the user nothing to act on.
+func TestClassifyServerErrors(t *testing.T) {
+	for _, code := range []int{500, 502} {
+		assert.Equal(t, llx.ErrorKind_ERROR_KIND_UNSPECIFIED, llx.KindOf(Classify(&APIError{StatusCode: code})), code)
+	}
 }

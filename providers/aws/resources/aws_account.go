@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -25,6 +25,13 @@ type mqlAwsAccountInternal struct {
 	descLock    sync.Mutex
 	descFetched atomic.Bool
 	descAccount *orgtypes.Account
+
+	mpaLock    sync.Mutex
+	mpaFetched bool
+	mpa        *account.GetMpaConfigurationOutput
+	// mpaDenied is the refusal fetchMpaConfiguration remembers when AWS did not
+	// allow GetMpaConfiguration.
+	mpaDenied error
 }
 
 // fetchOrgAccountDescription retrieves and caches the AWS Organizations
@@ -710,6 +717,95 @@ func (a *mqlAwsOrganizationDelegatedAdministrator) account() (*mqlAwsAccount, er
 		return nil, err
 	}
 	return mqlAccount.(*mqlAwsAccount), nil
+}
+
+// fetchMpaConfiguration reads the multi-party approval configuration once. The
+// API answers for the calling account only, so it is nil for any other account
+// of the organization.
+func (a *mqlAwsAccount) fetchMpaConfiguration() (*account.GetMpaConfigurationOutput, error) {
+	a.mpaLock.Lock()
+	defer a.mpaLock.Unlock()
+	if a.mpaFetched {
+		return a.mpa, a.mpaDenied
+	}
+	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
+	if a.Id.Data != conn.AccountId() {
+		a.mpaFetched = true
+		return nil, nil
+	}
+	out, err := conn.Account("").GetMpaConfiguration(context.Background(), &account.GetMpaConfigurationInput{})
+	if err != nil {
+		if Is400AccessDeniedError(err) {
+			a.mpaFetched, a.mpaDenied = true, err
+		}
+		return nil, err
+	}
+	a.mpaFetched, a.mpa = true, out
+	return out, nil
+}
+
+// mpaField answers a field from the multi-party approval configuration: null
+// when pick finds no value, when the account is not the calling one, or, while
+// structured errors are off, when AWS refused the call. AWS refuses it to every
+// account but the management account.
+func mpaField[T any](a *mqlAwsAccount, field *plugin.TValue[T], pick func(*account.GetMpaConfigurationOutput) *T) (T, error) {
+	cfg, err := a.fetchMpaConfiguration()
+	if err != nil {
+		return readError(err, "account:GetMpaConfiguration", field)
+	}
+	if cfg != nil {
+		if v := pick(cfg); v != nil {
+			return *v, nil
+		}
+	}
+	field.State = plugin.StateIsSet | plugin.StateIsNull
+	var zero T
+	return zero, nil
+}
+
+func (a *mqlAwsAccount) multiPartyApprovalEnabled() (bool, error) {
+	return mpaField(a, &a.MultiPartyApprovalEnabled, func(c *account.GetMpaConfigurationOutput) *bool {
+		return aws.Bool(aws.ToString(c.MpaApprovalTeamArn) != "")
+	})
+}
+
+func (a *mqlAwsAccount) multiPartyApprovalTeamArn() (string, error) {
+	return mpaField(a, &a.MultiPartyApprovalTeamArn, func(c *account.GetMpaConfigurationOutput) *string {
+		return c.MpaApprovalTeamArn
+	})
+}
+
+func (a *mqlAwsAccount) multiPartyApprovalProtectedActionsVersion() (string, error) {
+	return mpaField(a, &a.MultiPartyApprovalProtectedActionsVersion, func(c *account.GetMpaConfigurationOutput) *string {
+		return nonEmptyEnum(c.ProtectedActionsVersion)
+	})
+}
+
+func (a *mqlAwsAccount) multiPartyApprovalRequestOperation() (string, error) {
+	return mpaField(a, &a.MultiPartyApprovalRequestOperation, func(c *account.GetMpaConfigurationOutput) *string {
+		if c.ConfigurationRequest == nil {
+			return nil
+		}
+		return nonEmptyEnum(c.ConfigurationRequest.Operation)
+	})
+}
+
+func (a *mqlAwsAccount) multiPartyApprovalRequestStatus() (string, error) {
+	return mpaField(a, &a.MultiPartyApprovalRequestStatus, func(c *account.GetMpaConfigurationOutput) *string {
+		if c.ConfigurationRequest == nil {
+			return nil
+		}
+		return nonEmptyEnum(c.ConfigurationRequest.Status)
+	})
+}
+
+func (a *mqlAwsAccount) multiPartyApprovalRequestStartedAt() (*time.Time, error) {
+	return mpaField(a, &a.MultiPartyApprovalRequestStartedAt, func(c *account.GetMpaConfigurationOutput) **time.Time {
+		if c.ConfigurationRequest == nil || c.ConfigurationRequest.StartedAt == nil {
+			return nil
+		}
+		return &c.ConfigurationRequest.StartedAt
+	})
 }
 
 func (a *mqlAwsAccount) regionOptInStatus() (map[string]any, error) {

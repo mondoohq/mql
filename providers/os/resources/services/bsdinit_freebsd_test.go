@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package services
@@ -102,4 +102,50 @@ func TestManagerFreeBSDChecksStatus(t *testing.T) {
 	s, err := mm.Get("growfs")
 	require.NoError(t, err)
 	assert.False(t, s.Running)
+}
+
+// Measured: FreeBSD 15.2, 2026-12-31. pf, ipfw and snmpd were started by hand
+// and are not enabled in rc.conf.
+func TestParseFreeBSDServiceStatusDisabled(t *testing.T) {
+	list := ParseFreeBSDServiceStatus(strings.NewReader(freebsdStatusFixture(t, "freebsd15-service-status-root.txt")))
+	byName := servicesByName(list)
+
+	for _, name := range []string{"pf", "ipfw", "snmpd"} {
+		require.NotNil(t, byName[name], name)
+		assert.False(t, byName[name].Enabled, name)
+		assert.True(t, byName[name].Running, name)
+	}
+	for _, name := range []string{"mysql-server", "jail", "ipfw_netflow", "zfskeys"} {
+		s := byName[name]
+		require.NotNil(t, s, name)
+		assert.True(t, s.Installed, name)
+		assert.False(t, s.Enabled, name)
+		assert.False(t, s.Running, name)
+		assert.Equal(t, ServiceStopped, s.State, name)
+	}
+	assert.Equal(t, "/usr/local/etc/rc.d/mysql-server", byName["mysql-server"].Path)
+
+	assert.True(t, byName["nginx"].Enabled)
+	assert.True(t, byName["nginx"].Running)
+	assert.Nil(t, byName["NETWORKING"])
+}
+
+// Measured: the same host, scanned by an unprivileged user. snmpd refuses its
+// pidfile and is found by its process; pf cannot be asked at all.
+func TestParseFreeBSDServiceStatusDisabledUnprivileged(t *testing.T) {
+	list := ParseFreeBSDServiceStatus(strings.NewReader(freebsdStatusFixture(t, "freebsd15-service-status-user.txt")))
+	byName := servicesByName(list)
+
+	require.NotNil(t, byName["snmpd"])
+	assert.False(t, byName["snmpd"].Enabled)
+	assert.True(t, byName["snmpd"].Running)
+
+	require.NotNil(t, byName["pf"])
+	assert.False(t, byName["pf"].Running)
+	assert.Equal(t, ServiceUnknown, byName["pf"].State)
+
+	// enabled, so a refused pidfile keeps it running
+	require.NotNil(t, byName["cron"])
+	assert.True(t, byName["cron"].Enabled)
+	assert.True(t, byName["cron"].Running)
 }
