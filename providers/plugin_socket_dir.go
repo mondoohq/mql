@@ -10,6 +10,7 @@ import (
 	"sync"
 
 	"github.com/rs/zerolog/log"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
 
 // errNoSocketDir says why a provider cannot start on a host with no writable
@@ -86,6 +87,9 @@ func ensureWritableTempDir() error {
 	}
 	if dir != "" {
 		log.Debug().Str("dir", dir).Str("tmpdir", os.TempDir()).Msg("TMPDIR is not writable, providers use another directory for their sockets")
+		if err := os.Setenv(plugin.OriginalTempDirEnv, plugin.EncodeOriginalTempDir(os.LookupEnv("TMPDIR"))); err != nil {
+			return err
+		}
 		if err := os.Setenv("TMPDIR", dir); err != nil {
 			return err
 		}

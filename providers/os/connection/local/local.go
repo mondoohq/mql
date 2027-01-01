@@ -386,9 +386,10 @@ var pluginHandshakeEnv = map[string]struct{}{
 }
 
 // commandEnv returns the environment for a command run on the local system:
-// the provider's own environment without the go-plugin handshake variables, so
-// commands (and os.env) see what the user who started the scan has.
+// the provider's own environment without the go-plugin handshake variables and
+// with the user's TMPDIR, so commands (and os.env) see what the user who started the scan has.
 func commandEnv(environ []string) []string {
+	environ = plugin.RestoreTempDir(environ)
 	res := make([]string, 0, len(environ))
 	for _, kv := range environ {
 		key, _, _ := strings.Cut(kv, "=")

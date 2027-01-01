@@ -16,6 +16,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/os/resources/powershell"
 	"golang.org/x/text/encoding/unicode"
 )
@@ -94,6 +95,12 @@ func TestCommandEnvDropsPluginHandshake(t *testing.T) {
 		"EMPTY=",
 	})
 	assert.Equal(t, []string{"PATH=/usr/bin:/bin", "HOME=/home/user", "PLUGIN_PATH=/opt/plugins", "EMPTY="}, got)
+}
+
+// Synthetic: providers were started with another TMPDIR for their sockets.
+func TestCommandEnvRestoresTempDir(t *testing.T) {
+	got := commandEnv([]string{"TMPDIR=/dev/shm", plugin.OriginalTempDirEnv + "=" + plugin.EncodeOriginalTempDir("", false), "HOME=/h"})
+	assert.Equal(t, []string{"HOME=/h"}, got)
 }
 
 // Commands run on the local connection don't inherit the handshake variables
