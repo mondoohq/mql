@@ -139,7 +139,7 @@ func (r *mqlTerraformRootModule) buildCallsAndBlocks() error {
 
 	blocks := make([]any, 0, len(r.root.Blocks))
 	for _, applied := range r.root.Blocks {
-		block, err := newMqlHclBlock(r.MqlRuntime, applied.Block, sourceFile(conn, applied.Block.DefRange.Filename))
+		block, err := newMqlHclBlock(r.MqlRuntime, expandedBlock{block: applied.Block}, sourceFile(conn, applied.Block.DefRange.Filename))
 		if err != nil {
 			return err
 		}
@@ -242,7 +242,7 @@ func (m *mqlTerraformModuleCall) block() (*mqlTerraformBlock, error) {
 		return nil, nil
 	}
 	conn := m.MqlRuntime.Connection.(*connection.Connection)
-	b, err := newMqlHclBlock(m.MqlRuntime, m.call.Block, sourceFile(conn, m.call.Block.DefRange.Filename))
+	b, err := newMqlHclBlock(m.MqlRuntime, expandedBlock{block: m.call.Block}, sourceFile(conn, m.call.Block.DefRange.Filename))
 	if err != nil {
 		return nil, err
 	}
