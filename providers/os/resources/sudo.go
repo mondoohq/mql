@@ -213,6 +213,10 @@ func runSudoVersion(s *mqlSudo) (sudopkg.VersionInfo, bool, error) {
 	if exists, err := afs.Exists(p.Data); err != nil || !exists {
 		return sudopkg.VersionInfo{}, false, nil
 	}
+	// Nor run one another account can replace (see runnableBinary).
+	if runnableBinary(conn, p.Data) == "" {
+		return sudopkg.VersionInfo{}, false, nil
+	}
 
 	cmd, err := conn.RunCommand(buildSudoVCommand(p.Data))
 	if err != nil {
@@ -369,7 +373,9 @@ func (s *mqlSudo) validate() (*mqlSudoValidation, error) {
 		return nil, nil
 	}
 
-	visudo := resolveVisudoPath(conn)
+	// A visudo another account can replace is not run either (see
+	// runnableBinary).
+	visudo := runnableBinary(conn, resolveVisudoPath(conn))
 	if visudo == "" {
 		s.Validate = plugin.TValue[*mqlSudoValidation]{State: plugin.StateIsSet | plugin.StateIsNull}
 		return nil, nil

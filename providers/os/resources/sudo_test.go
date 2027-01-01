@@ -321,6 +321,21 @@ func (c *germanLocaleConn) RunCommand(command string) (*shared.Command, error) {
 	res := &shared.Command{Command: command, Stdout: &bytes.Buffer{}, Stderr: &bytes.Buffer{}}
 	cLocale := strings.HasPrefix(command, "env LC_ALL=C ")
 	switch {
+	// runnableBinary checks that no other account can replace sudo or visudo
+	case command == "id -u":
+		res.Stdout = bytes.NewBufferString("1000\n")
+	case command == "LC_ALL=C ls -ldn -- '/' '/usr' '/usr/bin' '/usr/bin/sudo'":
+		res.Stdout = bytes.NewBufferString(`dr-xr-xr-x. 17    0    0       224 Oct  2 23:58 /
+drwxr-xr-x. 13    0    0       155 Sep 30  2024 /usr
+dr-xr-xr-x.  2    0    0     40960 Oct  2 16:55 /usr/bin
+---s--x--x.  1    0    0    262256 Oct  2 16:55 /usr/bin/sudo
+`)
+	case command == "LC_ALL=C ls -ldn -- '/' '/usr' '/usr/sbin' '/usr/sbin/visudo'":
+		res.Stdout = bytes.NewBufferString(`dr-xr-xr-x. 17    0    0       224 Oct  2 23:58 /
+drwxr-xr-x. 13    0    0       155 Sep 30  2024 /usr
+dr-xr-xr-x.  2    0    0     20480 Oct  2 16:55 /usr/sbin
+-rwxr-xr-x.  1    0    0    232928 Oct  2 16:55 /usr/sbin/visudo
+`)
 	case strings.HasSuffix(command, "/usr/bin/sudo -V"):
 		out := sudoVOutputDE
 		if cLocale {
@@ -383,6 +398,49 @@ func TestSudoValidateUnderGermanLocaleNonRoot(t *testing.T) {
 	assert.Nil(t, validate.Data)
 }
 
+// Synthetic: a visudo that another account owns is not run.
+func TestSudoValidateSkipsAReplaceableVisudo(t *testing.T) {
+	fs := afero.NewMemMapFs()
+	require.NoError(t, afero.WriteFile(fs, "/usr/local/sbin/visudo", []byte("binary"), 0o755))
+	conn := &replaceableVisudoConn{sudoTestConn: sudoTestConn{fs: fs}}
+	s := &mqlSudo{MqlRuntime: &plugin.Runtime{Connection: conn, Resources: &syncx.Map[plugin.Resource]{}}}
+
+	validate := s.GetValidate()
+	require.NoError(t, validate.Error)
+	assert.True(t, validate.IsNull())
+	assert.False(t, conn.ran, "visudo was run")
+}
+
+type replaceableVisudoConn struct {
+	sudoTestConn
+	ran bool
+}
+
+// ID differs from the other test connections, since the uid commands run as is
+// cached per connection.
+func (c *replaceableVisudoConn) ID() uint32 { return 987601 }
+
+func (c *replaceableVisudoConn) RunCommand(command string) (*shared.Command, error) {
+	res := &shared.Command{Command: command, Stdout: &bytes.Buffer{}, Stderr: &bytes.Buffer{}}
+	switch {
+	case command == "id -u":
+		res.Stdout = bytes.NewBufferString("0\n")
+	case strings.HasPrefix(command, "LC_ALL=C ls -ldn -- "):
+		res.Stdout = bytes.NewBufferString(`drwxr-xr-x 17    0    0  224 Oct  2 23:58 /
+drwxr-xr-x 13    0    0  155 Sep 30  2024 /usr
+drwxr-xr-x 13    0    0  155 Sep 30  2024 /usr/local
+drwxr-xr-x  2 1000 1000  155 Sep 30  2024 /usr/local/sbin
+-rwxr-xr-x  1 1000 1000 2329 Oct  2 16:55 /usr/local/sbin/visudo
+`)
+	case strings.Contains(command, "visudo"):
+		c.ran = true
+		res.Stdout = bytes.NewBufferString("/etc/sudoers: parsed OK\n")
+	default:
+		res.ExitStatus = 127
+	}
+	return res, nil
+}
+
 func TestSudoPluginsOnAConnectionWithoutCommands(t *testing.T) {
 	conn, err := mock.New(0, &inventory.Asset{Platform: &inventory.Platform{Name: "debian", Family: []string{"debian", "linux", "unix"}}})
 	require.NoError(t, err)
@@ -428,8 +486,22 @@ type sudoVConn struct {
 	out string
 }
 
+// sudoTrustCheckOutput answers the commands runnableBinary runs to check that
+// no other account can replace bin.
+func sudoTrustCheckOutput(command, bin string) (string, bool) {
+	if command == "id -u" {
+		return "0\n", true
+	}
+	ls, out := rootOwnedLs(bin)
+	return out, command == ls
+}
+
 func (c *sudoVConn) RunCommand(command string) (*shared.Command, error) {
 	res := &shared.Command{Command: command, Stdout: &bytes.Buffer{}, Stderr: &bytes.Buffer{}}
+	if out, ok := sudoTrustCheckOutput(command, "/usr/bin/sudo"); ok {
+		res.Stdout = bytes.NewBufferString(out)
+		return res, nil
+	}
 	if strings.HasSuffix(command, "/usr/bin/sudo -V") {
 		res.Stdout = bytes.NewBufferString(c.out)
 		return res, nil
@@ -552,6 +624,10 @@ type multiSudoConn struct {
 func (c *multiSudoConn) RunCommand(command string) (*shared.Command, error) {
 	res := &shared.Command{Command: command, Stdout: &bytes.Buffer{}, Stderr: &bytes.Buffer{}}
 	for path, out := range c.out {
+		if trust, ok := sudoTrustCheckOutput(command, path); ok {
+			res.Stdout = bytes.NewBufferString(trust)
+			return res, nil
+		}
 		if command == buildSudoVCommand(path) {
 			res.Stdout = bytes.NewBufferString(out)
 			return res, nil

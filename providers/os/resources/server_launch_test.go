@@ -525,6 +525,10 @@ func aixRuntime(t *testing.T, files map[string]string, owners map[string]mock.Fi
 		"ps -o uid= -p 18940192": "64200\n",
 		serverlaunch.PsCommand:   aixPsWithDatabases,
 	}
+	for _, bin := range []string{"/opt/freeware/libexec/mysqld", "/opt/freeware/sbin/nginx"} {
+		ls, lsOut := rootOwnedLs(bin)
+		all[ls] = lsOut
+	}
 	maps0.Copy(all, commands)
 	for cmd, stdout := range all {
 		data.Commands[cmd] = &mock.Command{Command: cmd, Stdout: stdout}
