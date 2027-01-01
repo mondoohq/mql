@@ -589,6 +589,7 @@ func TestStreamRoutes_TruncatedOnDroppedEntries(t *testing.T) {
 func TestValidatePeer(t *testing.T) {
 	valid := []string{
 		"swp1", "192.0.2.1", "2001:db8::1", "fe80::1%swp1", "eth-dcgw1", "a",
+		"::1", "::ffff:192.0.2.1", "fe80::1%eth0",
 	}
 	for _, v := range valid {
 		assert.NoError(t, ValidatePeer(v), v)
@@ -599,6 +600,7 @@ func TestValidatePeer(t *testing.T) {
 	invalid := []string{
 		"", "-lead", "a b", "a;id", "a$(id)", "a`id`", "a|b", "a&b", "a'b",
 		"a(b", "a)b", "a*b", "a+b", "a,b", "a\"b", "a\nb",
+		"::1;id", "::1$(id)", "::1\nshow version", "::1\"", "::1'", "::1|id",
 		strings.Repeat("a", 65),
 	}
 	for _, v := range invalid {

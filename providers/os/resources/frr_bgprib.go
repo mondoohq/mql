@@ -40,13 +40,38 @@ func runVtyshStream(conn shared.Connection, command string) (io.Reader, bool, er
 		return nil, false, fmt.Errorf("cannot run %q, the connection returned no result", command)
 	}
 	if cmd.ExitStatus != 0 {
-		stderr, _ := io.ReadAll(cmd.Stderr)
+		stderr := readStderr(cmd)
+		if vtyshRefused(stderr) {
+			return nil, false, vtyshRefusalError(vtyshCommand(command), stderr)
+		}
+		msg := strings.TrimSpace(string(stderr))
+		if msg == "" && cmd.Stdout != nil {
+			out, _ := io.ReadAll(io.LimitReader(cmd.Stdout, 4096))
+			msg = strings.TrimSpace(string(out))
+		}
 		return nil, false, fmt.Errorf("%q failed with exit status %d: %s",
-			command, cmd.ExitStatus, strings.TrimSpace(string(stderr)))
+			command, cmd.ExitStatus, msg)
 	}
 
 	reader := bufio.NewReader(io.LimitReader(cmd.Stdout, frrRIBByteLimit))
-	if head, perr := reader.Peek(1); perr == nil && head[0] == '%' {
+	head, perr := reader.Peek(1)
+	if errors.Is(perr, io.EOF) {
+		// Nothing on stdout is either an empty answer or a PAM refusal,
+		// which only stderr tells apart.
+		stderr := readStderr(cmd)
+		if vtyshRefused(stderr) {
+			return nil, false, vtyshRefusalError(vtyshCommand(command), stderr)
+		}
+		return reader, false, nil
+	}
+	if perr != nil {
+		return nil, false, fmt.Errorf("cannot read output of %q: %w", command, perr)
+	}
+	if head[0] == '%' {
+		stderr := readStderr(cmd)
+		if vtyshRefused(stderr) {
+			return nil, false, vtyshRefusalError(vtyshCommand(command), stderr)
+		}
 		rest, _ := io.ReadAll(reader)
 		log.Debug().Str("command", command).
 			Str("answer", strings.TrimSpace(string(head)+string(rest))).
@@ -56,12 +81,18 @@ func runVtyshStream(conn shared.Connection, command string) (io.Reader, bool, er
 	return reader, false, nil
 }
 
-// createBGPRoutes turns parsed paths into resources.
+// createBGPRoutes turns parsed paths into resources. The resource id is built
+// from the path contents and uniqueFrrID, not from the list position, so a
+// route added or withdrawn elsewhere does not renumber the rest.
 func createBGPRoutes(runtime *plugin.Runtime, prefix string, routes []frr.BGPRoute) ([]any, error) {
 	res := make([]any, 0, len(routes))
+	seen := map[string]int{}
 	for i := range routes {
 		r := &routes[i]
-		id := fmt.Sprintf("%s/%d/%s/%s", prefix, i, r.Prefix, r.Nexthop)
+		key := fmt.Sprintf("%s/%s/%s/%s/%s/%s/%d/%d/%d/%d/%t/%t",
+			prefix, r.Prefix, r.Nexthop, r.Peer, r.ASPath, r.Origin,
+			r.PrefixLen, r.Metric, r.LocalPreference, r.Weight, r.Valid, r.BestPath)
+		id := uniqueFrrID(seen, key)
 		obj, err := CreateResource(runtime, "frr.bgp.route", map[string]*llx.RawData{
 			"__id":                llx.StringData(id),
 			"prefix":              llx.StringData(r.Prefix),
@@ -82,6 +113,19 @@ func createBGPRoutes(runtime *plugin.Runtime, prefix string, routes []frr.BGPRou
 		})
 		if err != nil {
 			return nil, err
+		}
+		route := obj.(*mqlFrrBgpRoute)
+		if !r.CommunitiesReported {
+			route.Communities.State = plugin.StateIsSet | plugin.StateIsNull
+		}
+		if !r.LargeCommunitiesReported {
+			route.LargeCommunities.State = plugin.StateIsSet | plugin.StateIsNull
+		}
+		if !r.ExtendedCommunitiesReported {
+			route.ExtendedCommunities.State = plugin.StateIsSet | plugin.StateIsNull
+		}
+		if !r.RouteTargetsReported {
+			route.RouteTargets.State = plugin.StateIsSet | plugin.StateIsNull
 		}
 		res = append(res, obj)
 	}
@@ -192,6 +236,9 @@ func (s *mqlFrrEvpnRouteTable) load() (*frr.EVPNRouteSet, error) {
 	if err != nil {
 		return nil, err
 	}
+	if vni.Data != 0 && !table.Known {
+		return nil, llx.NotFound(fmt.Errorf("EVPN VNI %d not found", vni.Data))
+	}
 	s.table = table
 	s.loaded = true
 	return s.table, nil
@@ -220,9 +267,10 @@ func (s *mqlFrrEvpnRouteTable) entries() ([]any, error) {
 	}
 
 	res := make([]any, 0, len(table.Routes))
+	seen := map[string]int{}
 	for i := range table.Routes {
 		r := &table.Routes[i]
-		id := fmt.Sprintf("%s/%d/%s/%s", s.__id, i, r.RD, r.Prefix)
+		id := uniqueFrrID(seen, fmt.Sprintf("%s/%s/%s", s.__id, r.RD, r.Prefix))
 		paths, err := createBGPRoutes(s.MqlRuntime, id, r.Paths)
 		if err != nil {
 			return nil, err
@@ -241,6 +289,9 @@ func (s *mqlFrrEvpnRouteTable) entries() ([]any, error) {
 		})
 		if err != nil {
 			return nil, err
+		}
+		if !r.RouteTargetsReported {
+			obj.(*mqlFrrEvpnRoute).RouteTargets.State = plugin.StateIsSet | plugin.StateIsNull
 		}
 		res = append(res, obj)
 	}
@@ -387,29 +438,34 @@ func (s *mqlFrrBgpPeerRoutes) load() (*frr.RouteSet, bool, error) {
 		return nil, false, fmt.Errorf("unsupported address family %q for frr.bgp.peerRoutes, use ipv4, ipv6 or l2vpn", afi.Data)
 	}
 
-	command := "show bgp"
+	base := "show bgp"
 	if vrf.Data != "" {
-		command += " vrf " + vrf.Data
+		base += " vrf " + vrf.Data
 	}
 	switch afi.Data {
 	case "ipv6":
-		command += " ipv6 unicast"
+		base += " ipv6 unicast"
 	case "l2vpn":
-		command += " l2vpn evpn"
+		base += " l2vpn evpn"
 	default:
-		command += " ipv4 unicast"
+		base += " ipv4 unicast"
 	}
-	command += " neighbor " + peer.Data + " " + direction.Data + "-routes json"
+	base += " neighbor " + peer.Data + " " + direction.Data + "-routes"
 
 	conn := s.MqlRuntime.Connection.(shared.Connection)
-	reader, refused, err := runVtyshStream(conn, command)
+	reader, refused, err := runVtyshStream(conn, base+" detail json")
+	if err != nil && isUnknownVtyshCommand(err) {
+		// Older FRR versions and the l2vpn family do not support the
+		// detail form. Its community fields are then reported as null.
+		reader, refused, err = runVtyshStream(conn, base+" json")
+	}
 	if err != nil {
 		return nil, false, err
 	}
 	if refused {
 		// Received routes need inbound soft reconfiguration on the session.
 		// Without it FRR has no copy of what the peer sent.
-		s.routes = &frr.RouteSet{FilteredCount: -1}
+		s.routes = &frr.RouteSet{FilteredCount: -1, Available: false}
 		s.answered = false
 		s.loaded = true
 		return s.routes, s.answered, nil
@@ -420,9 +476,18 @@ func (s *mqlFrrBgpPeerRoutes) load() (*frr.RouteSet, bool, error) {
 		return nil, false, err
 	}
 	s.routes = routes
-	s.answered = true
+	s.answered = routes.Available
 	s.loaded = true
 	return s.routes, s.answered, nil
+}
+
+// isUnknownVtyshCommand reports whether the command failed because this FRR
+// version does not know the form, which lets the caller retry without detail.
+func isUnknownVtyshCommand(err error) bool {
+	if err == nil {
+		return false
+	}
+	return strings.Contains(strings.ToLower(err.Error()), "unknown command")
 }
 
 func (s *mqlFrrBgpPeerRoutes) available() (bool, error) {

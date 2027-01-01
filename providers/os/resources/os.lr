@@ -6672,7 +6672,7 @@ private frr.evpn.route @defaults("prefix routeTypeName rd") {
   macAddress string
   // IP address or prefix the route advertises, empty when the type carries none
   ip string
-  // Route targets across every path of this prefix
+  // Route targets across every path of this prefix, null when no path could be read
   routeTargets []string
   // Paths that carry the prefix
   paths []frr.bgp.route
@@ -6744,13 +6744,13 @@ private frr.bgp.route @defaults("prefix nexthop asPath bestPath") {
   valid bool
   // Path is the best path for the prefix
   bestPath bool
-  // Standard communities of the path
+  // Standard communities of the path, null when the command does not report communities
   communities []string
-  // Large communities of the path
+  // Large communities of the path, null when the command does not report large communities
   largeCommunities []string
-  // Extended communities of the path, which include the route targets
+  // Extended communities of the path, which include the route targets, null when the command does not report them
   extendedCommunities []string
-  // Route targets of the path, taken from the extended communities
+  // Route targets of the path, taken from the extended communities, null when the command does not report extended communities
   routeTargets []string
 }
 

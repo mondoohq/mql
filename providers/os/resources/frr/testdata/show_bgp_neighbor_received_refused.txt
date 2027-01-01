@@ -1,1 +1,3 @@
-% Inbound soft reconfiguration not enabled
+{
+{ "warning": "Inbound soft reconfiguration not enabled" }
+}

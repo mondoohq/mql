@@ -9,10 +9,13 @@
 package frr
 
 import (
+	"bufio"
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"net/netip"
 	"regexp"
 	"strconv"
 	"strings"
@@ -45,6 +48,14 @@ type BGPRoute struct {
 	// RouteTargets holds the `RT:` extended communities, split out because
 	// they are what separates one tenant from another.
 	RouteTargets []string
+
+	// Reported flags say whether the command actually printed the community
+	// attribute. A non-detail route query omits them, so an absent attribute
+	// must read as null rather than as an empty list.
+	CommunitiesReported         bool
+	LargeCommunitiesReported    bool
+	ExtendedCommunitiesReported bool
+	RouteTargetsReported        bool
 }
 
 // EVPNRoute is one prefix of the EVPN table, with the paths that carry it.
@@ -63,6 +74,9 @@ type EVPNRoute struct {
 	Paths       []BGPRoute
 	// RouteTargets is the union of the route targets of every path.
 	RouteTargets []string
+	// RouteTargetsReported is true when at least one path reported its
+	// extended communities, even when none of them was a route target.
+	RouteTargetsReported bool
 }
 
 // RouteSet is the bounded result of one RIB query.
@@ -79,6 +93,9 @@ type RouteSet struct {
 	// says how many prefixes the policy dropped. It is -1 when the command
 	// does not report it.
 	FilteredCount int64
+	// Available is false when FRR declined the query without an error, for
+	// example received routes without inbound soft reconfiguration.
+	Available bool
 }
 
 // EVPNRouteSet is the bounded result of one EVPN table query.
@@ -90,6 +107,10 @@ type EVPNRouteSet struct {
 	// reported, either because the limit was reached or because a prefix
 	// could not be read.
 	Truncated bool
+	// Known is true when FRR printed a table or its counters. An empty `{}`
+	// response to a per VNI query means the VNI was not found, while a known
+	// VNI without routes still carries `numPrefix`.
+	Known bool
 }
 
 // DefaultRIBLimit bounds how many prefixes one RIB query turns into
@@ -132,7 +153,10 @@ func StreamEVPNRoutes(r io.Reader, limit int) (*EVPNRouteSet, error) {
 	}
 	res := &EVPNRouteSet{}
 
-	dec := json.NewDecoder(r)
+	// FRR stable/10.3 prints an empty EVPN table as
+	// `{,"numPrefix":0,"numPaths":0}`. Drop the stray comma after the
+	// opening brace so the empty table still decodes.
+	dec := json.NewDecoder(sanitizeEVPNInput(r))
 	tok, err := dec.Token()
 	if err != nil {
 		if errors.Is(err, io.EOF) {
@@ -150,6 +174,7 @@ func StreamEVPNRoutes(r io.Reader, limit int) (*EVPNRouteSet, error) {
 			return nil, fmt.Errorf("cannot read evpn key: %w", err)
 		}
 		key, _ := keyTok.(string)
+		res.Known = true
 
 		if evpnSummaryKeys[key] {
 			if err := skipValue(dec); err != nil {
@@ -189,6 +214,47 @@ func StreamEVPNRoutes(r io.Reader, limit int) (*EVPNRouteSet, error) {
 	}
 
 	return res, nil
+}
+
+// sanitizeEVPNInput removes a comma that some FRR versions print directly
+// after the opening brace of an empty EVPN table. It streams the input, only
+// holding the first few bytes so a large table is not buffered.
+func sanitizeEVPNInput(r io.Reader) io.Reader {
+	br := bufio.NewReader(r)
+	var prefix []byte
+	sawOpen := false
+	for {
+		b, err := br.ReadByte()
+		if err != nil {
+			return io.MultiReader(bytes.NewReader(prefix), br)
+		}
+		prefix = append(prefix, b)
+		switch b {
+		case ' ', '\t', '\r', '\n':
+			continue
+		}
+		sawOpen = b == '{'
+		break
+	}
+	if !sawOpen {
+		return io.MultiReader(bytes.NewReader(prefix), br)
+	}
+	for {
+		b, err := br.ReadByte()
+		if err != nil {
+			return io.MultiReader(bytes.NewReader(prefix), br)
+		}
+		switch b {
+		case ' ', '\t', '\r', '\n':
+			prefix = append(prefix, b)
+			continue
+		case ',':
+			continue
+		}
+		prefix = append(prefix, b)
+		break
+	}
+	return io.MultiReader(bytes.NewReader(prefix), br)
 }
 
 // streamEVPNSection walks one route distinguisher section. The section key
@@ -298,17 +364,56 @@ func (s *EVPNRouteSet) addEVPNPrefix(rd, prefix string, entry map[string]json.Ra
 	fillEVPNPrefixParts(&route)
 
 	if raw, ok := entry["paths"]; ok {
-		var paths []map[string]any
-		if json.Unmarshal(raw, &paths) == nil {
-			for i := range paths {
-				p := convertPath(paths[i])
-				p.Prefix = route.Prefix
-				route.Paths = append(route.Paths, p)
-				route.RouteTargets = appendMissing(route.RouteTargets, p.RouteTargets)
-			}
+		paths, readable := decodeEVPNPaths(raw)
+		if !readable {
+			s.Truncated = true
+		}
+		for i := range paths {
+			p := convertPath(paths[i])
+			p.Prefix = route.Prefix
+			// The EVPN table output reports extended communities but not
+			// standard or large communities, so the latter stay null.
+			p.CommunitiesReported = false
+			p.LargeCommunitiesReported = false
+			p.ExtendedCommunitiesReported = true
+			p.RouteTargetsReported = true
+			route.Paths = append(route.Paths, p)
+			route.RouteTargets = appendMissing(route.RouteTargets, p.RouteTargets)
+			route.RouteTargetsReported = true
 		}
 	}
 	s.Routes = append(s.Routes, route)
+}
+
+// decodeEVPNPaths reads the paths of an EVPN prefix. FRR prints a flat list
+// in some commands and wraps each path in its own array in others
+// (`"paths":[[{...}],[{...}]]`). Both shapes, and a mix of them, are accepted.
+// The bool is false when any element could not be read as a path.
+func decodeEVPNPaths(raw json.RawMessage) ([]map[string]any, bool) {
+	var items []json.RawMessage
+	if err := json.Unmarshal(raw, &items); err != nil {
+		paths := decodePaths(raw)
+		if len(paths) == 0 {
+			return nil, false
+		}
+		return paths, true
+	}
+	out := make([]map[string]any, 0, len(items))
+	readable := true
+	for _, item := range items {
+		var one map[string]any
+		if err := json.Unmarshal(item, &one); err == nil {
+			out = append(out, one)
+			continue
+		}
+		var nested []map[string]any
+		if err := json.Unmarshal(item, &nested); err == nil {
+			out = append(out, nested...)
+			continue
+		}
+		readable = false
+	}
+	return out, readable
 }
 
 // reEVPNField matches one bracketed field of an EVPN prefix.
@@ -345,14 +450,21 @@ func fillEVPNPrefixParts(route *EVPNRoute) {
 		}
 	}
 	ipIndex := -1
-	for i := 2; i < len(values); i++ {
+	start := 2
+	if route.RouteType == 1 {
+		// Type 1 prints `[1]:[EthTag]:[ESI]:[IPlen]:[VTEP-IP]:[Frag-id]`.
+		// The ESI contains colons, so start after it to avoid reading it as
+		// the IP address.
+		start = 4
+	}
+	for i := start; i < len(values); i++ {
 		v := values[i]
-		switch {
-		case reMAC.MatchString(v):
+		if reMAC.MatchString(v) {
 			route.MACAddress = v
-		case strings.Contains(v, ".") || strings.Contains(v, ":"):
-			// The IP field of a type 2, 3 or 5 route.
-			if route.IP == "" {
+			continue
+		}
+		if route.IP == "" {
+			if _, err := netip.ParseAddr(v); err == nil {
 				route.IP = v
 				ipIndex = i
 			}
@@ -386,17 +498,24 @@ func evpnRouteTypeName(t int64) string {
 }
 
 // StreamPeerRoutes decodes `show bgp neighbor <peer> advertised-routes json`
-// and its received-routes form. Both print a `routes` object that maps a
-// prefix to its path or paths.
+// and its received-routes form. FRR prints the routes under `advertisedRoutes`
+// or `receivedRoutes` (and older fixtures used `routes`), and each maps a
+// prefix to its path or paths. For l2vpn the routes sit one level deeper under
+// route distinguisher sections, which are walked as well.
 func StreamPeerRoutes(r io.Reader, limit int) (*RouteSet, error) {
 	if limit <= 0 {
 		limit = DefaultRIBLimit
 	}
-	res := &RouteSet{FilteredCount: -1}
+	res := &RouteSet{FilteredCount: -1, Available: true}
 
-	// The wrapper is small, only `routes` is large, so the object is read
-	// key by key and only `routes` is streamed.
-	dec := json.NewDecoder(r)
+	br := bufio.NewReader(r)
+	if warning, ok := peekPeerRoutesWarning(br); ok {
+		return peerRoutesWarning(res, warning)
+	}
+
+	// The wrapper is small, only the route map is large, so the object is
+	// read key by key and only the route map is streamed.
+	dec := json.NewDecoder(br)
 	tok, err := dec.Token()
 	if err != nil {
 		if errors.Is(err, io.EOF) {
@@ -416,10 +535,16 @@ func StreamPeerRoutes(r io.Reader, limit int) (*RouteSet, error) {
 		key, _ := keyTok.(string)
 
 		switch key {
-		case "routes":
+		case "routes", "advertisedRoutes", "receivedRoutes":
 			if err := streamRouteMap(dec, res, limit); err != nil {
 				return nil, err
 			}
+		case "warning":
+			var warning string
+			if err := dec.Decode(&warning); err != nil {
+				return nil, fmt.Errorf("cannot read peer route warning: %w", err)
+			}
+			return peerRoutesWarning(res, warning)
 		case "filteredPrefixCounter":
 			var v int64
 			if err := dec.Decode(&v); err == nil {
@@ -445,7 +570,38 @@ func StreamPeerRoutes(r io.Reader, limit int) (*RouteSet, error) {
 	return res, nil
 }
 
-// streamRouteMap walks the `routes` object of a peer route query.
+// rePeerRoutesWarning matches the warning object FRR prints for a query it
+// declined. Some versions wrap the warning in a second pair of braces, so the
+// optional inner opening brace is accepted as well.
+var rePeerRoutesWarning = regexp.MustCompile(`(?s)^\s*\{\s*\{?\s*"warning"\s*:\s*"([^"]*)"`)
+
+func peekPeerRoutesWarning(br *bufio.Reader) (string, bool) {
+	head, _ := br.Peek(512)
+	if len(head) == 0 {
+		return "", false
+	}
+	m := rePeerRoutesWarning.FindSubmatch(head)
+	if len(m) < 2 {
+		return "", false
+	}
+	return string(m[1]), true
+}
+
+// peerRoutesWarning maps the warning FRR prints for a declined query. Missing
+// inbound soft reconfiguration is a valid answer with available=false; any
+// other warning, such as an unknown neighbor, is an error.
+func peerRoutesWarning(res *RouteSet, warning string) (*RouteSet, error) {
+	lower := strings.ToLower(warning)
+	if strings.Contains(lower, "soft reconfiguration") || strings.Contains(lower, "soft-reconfiguration") {
+		res.Available = false
+		return res, nil
+	}
+	return nil, fmt.Errorf("cannot read peer routes: vtysh reported %q", warning)
+}
+
+// streamRouteMap walks the route map of a peer route query. For l2vpn the
+// map is keyed by route distinguisher, and each distinguisher section holds
+// the prefixes.
 func streamRouteMap(dec *json.Decoder, res *RouteSet, limit int) error {
 	tok, err := dec.Token()
 	if err != nil {
@@ -461,44 +617,22 @@ func streamRouteMap(dec *json.Decoder, res *RouteSet, limit int) error {
 		if err != nil {
 			return err
 		}
-		prefix, _ := keyTok.(string)
-		counted++
-
-		if len(res.Routes) >= limit {
-			res.Truncated = true
-			if err := skipValue(dec); err != nil {
+		key, _ := keyTok.(string)
+		if looksLikeRouteDistinguisher(key) {
+			n, err := streamRouteDistinguisherMap(dec, res, limit)
+			if err != nil {
 				return err
 			}
+			counted += n
 			continue
 		}
-
-		// A prefix holds either one path object or a list of them.
-		var raw json.RawMessage
-		if err := dec.Decode(&raw); err != nil {
-			return fmt.Errorf("cannot read the paths of a prefix: %w", err)
-		}
-		paths := decodePaths(raw)
-		if len(paths) == 0 {
-			// The prefix was printed but nothing could be read from it.
-			res.Truncated = true
-			continue
-		}
-		for _, path := range paths {
-			// A prefix with several paths must not push the result past the
-			// limit, so the check comes before the append.
-			if len(res.Routes) >= limit {
-				res.Truncated = true
-				break
-			}
-			route := convertPath(path)
-			if route.Prefix == "" {
-				route.Prefix = prefix
-			}
-			res.Routes = append(res.Routes, route)
+		counted++
+		if err := streamPrefixValue(dec, res, limit, key); err != nil {
+			return err
 		}
 	}
 
-	// Close the routes object.
+	// Close the route map object.
 	if _, err := dec.Token(); err != nil {
 		return err
 	}
@@ -508,30 +642,159 @@ func streamRouteMap(dec *json.Decoder, res *RouteSet, limit int) error {
 	return nil
 }
 
-// decodePaths reads the value of one prefix, which is a path object or a
-// list of path objects depending on the command and the FRR version.
-func decodePaths(raw json.RawMessage) []map[string]any {
+// looksLikeRouteDistinguisher recognizes the extra nesting level l2vpn adds:
+// an RD is `AS:NN` or `IP:NN` without a `/` and is not a bracketed EVPN
+// prefix.
+func looksLikeRouteDistinguisher(key string) bool {
+	return !strings.HasPrefix(key, "[") && !strings.Contains(key, "/") && strings.Contains(key, ":")
+}
+
+// streamRouteDistinguisherMap walks one route distinguisher section of an
+// l2vpn peer route map. The section has an `rd` member and a map of prefixes.
+func streamRouteDistinguisherMap(dec *json.Decoder, res *RouteSet, limit int) (int64, error) {
+	tok, err := dec.Token()
+	if err != nil {
+		return 0, err
+	}
+	if delim, ok := tok.(json.Delim); !ok || delim != '{' {
+		if err := skipRemainder(dec, tok); err != nil {
+			return 0, err
+		}
+		return 0, nil
+	}
+
+	var counted int64
+	for dec.More() {
+		keyTok, err := dec.Token()
+		if err != nil {
+			return 0, err
+		}
+		key, _ := keyTok.(string)
+		switch key {
+		case "rd", "numPrefix", "numPaths", "totalPrefix", "totalPaths":
+			if err := skipValue(dec); err != nil {
+				return 0, err
+			}
+			continue
+		}
+		counted++
+		if err := streamPrefixValue(dec, res, limit, key); err != nil {
+			return 0, err
+		}
+	}
+
+	// Close the RD section object.
+	if _, err := dec.Token(); err != nil {
+		return 0, err
+	}
+	return counted, nil
+}
+
+// streamPrefixValue reads one prefix and turns its paths into routes.
+func streamPrefixValue(dec *json.Decoder, res *RouteSet, limit int, prefix string) error {
+	if len(res.Routes) >= limit {
+		res.Truncated = true
+		return skipValue(dec)
+	}
+
+	var raw json.RawMessage
+	if err := dec.Decode(&raw); err != nil {
+		return fmt.Errorf("cannot read the paths of a prefix: %w", err)
+	}
+	paths, detail, ok := decodeRoutePaths(raw)
+	if !ok || len(paths) == 0 {
+		// The prefix was printed but nothing could be read from it.
+		res.Truncated = true
+		return nil
+	}
+	for _, path := range paths {
+		// A prefix with several paths must not push the result past the
+		// limit, so the check comes before the append.
+		if len(res.Routes) >= limit {
+			res.Truncated = true
+			break
+		}
+		route := convertPath(path)
+		if detail {
+			// The detail form reports the community attributes even when a
+			// route has none, so an absent key means an empty list.
+			route.CommunitiesReported = true
+			route.LargeCommunitiesReported = true
+			route.ExtendedCommunitiesReported = true
+			route.RouteTargetsReported = true
+		}
+		if route.Prefix == "" {
+			route.Prefix = prefix
+		}
+		if route.PrefixLen == 0 {
+			route.PrefixLen = prefixLenOf(route.Prefix)
+		}
+		res.Routes = append(res.Routes, route)
+	}
+	return nil
+}
+
+// decodeRoutePaths reads the value of one prefix. It returns the paths, a flag
+// for the detail form (which wraps them in a `paths` member), and whether the
+// value could be read.
+func decodeRoutePaths(raw json.RawMessage) ([]map[string]any, bool, bool) {
 	var list []map[string]any
 	if err := json.Unmarshal(raw, &list); err == nil {
-		return list
+		return list, false, true
 	}
 	var one map[string]any
 	if err := json.Unmarshal(raw, &one); err == nil {
-		// Some versions wrap the paths in a `paths` member.
+		// The detail form wraps the paths in a `paths` member.
 		if inner, ok := one["paths"]; ok {
-			if items, ok := inner.([]any); ok {
-				var out []map[string]any
-				for _, item := range items {
-					if m, ok := item.(map[string]any); ok {
-						out = append(out, m)
-					}
-				}
-				return out
+			items, ok := inner.([]any)
+			if !ok {
+				return nil, true, false
 			}
+			out := make([]map[string]any, 0, len(items))
+			readable := true
+			for _, item := range items {
+				switch v := item.(type) {
+				case map[string]any:
+					out = append(out, v)
+				case []any:
+					for _, sub := range v {
+						if m, ok := sub.(map[string]any); ok {
+							out = append(out, m)
+						} else {
+							readable = false
+						}
+					}
+				default:
+					readable = false
+				}
+			}
+			return out, true, readable
 		}
-		return []map[string]any{one}
+		return []map[string]any{one}, false, true
 	}
-	return nil
+	return nil, false, false
+}
+
+// decodePaths reads the value of one prefix, which is a path object or a
+// list of path objects depending on the command and the FRR version.
+func decodePaths(raw json.RawMessage) []map[string]any {
+	paths, _, ok := decodeRoutePaths(raw)
+	if !ok {
+		return nil
+	}
+	return paths
+}
+
+func prefixLenOf(prefix string) int64 {
+	i := strings.LastIndexByte(prefix, '/')
+	if i < 0 {
+		return 0
+	}
+	n, err := strconv.ParseInt(prefix[i+1:], 10, 64)
+	if err != nil || n < 0 || n > 128 {
+		return 0
+	}
+	return n
 }
 
 // convertPath reads the path object FRR prints for a route. Key names differ
@@ -541,10 +804,10 @@ func convertPath(path map[string]any) BGPRoute {
 	route := BGPRoute{}
 
 	route.Prefix = firstString(path, []string{"prefix", "network"})
-	if v, ok := firstInt(path, []string{"prefixLen", "prefixLength"}); ok {
+	if v, ok := firstInt(path, []string{"prefixLen", "prefixLength", "ipLen"}); ok {
 		route.PrefixLen = v
 	}
-	route.ASPath = firstString(path, []string{"path", "aspath", "asPath"})
+	route.ASPath = pathASPath(path)
 	route.Origin = firstString(path, []string{"origin"})
 	route.Peer = pathPeer(path)
 	if v, ok := firstInt(path, []string{"metric", "med"}); ok {
@@ -560,22 +823,63 @@ func convertPath(path map[string]any) BGPRoute {
 	route.BestPath = pathIsBest(path)
 	route.Nexthop = pathNexthop(path)
 
-	route.Communities = communityStrings(path, "community")
-	route.LargeCommunities = communityStrings(path, "largeCommunity")
-	route.ExtendedCommunities = communityStrings(path, "extendedCommunity")
-	for _, ec := range route.ExtendedCommunities {
-		if rt, ok := routeTargetOf(ec); ok {
-			route.RouteTargets = append(route.RouteTargets, rt)
+	route.Communities, route.CommunitiesReported = communityStrings(path, "community", splitCommunities)
+	route.LargeCommunities, route.LargeCommunitiesReported = communityStrings(path, "largeCommunity", splitCommunities)
+	route.ExtendedCommunities, route.ExtendedCommunitiesReported = communityStrings(path, "extendedCommunity", splitExtendedCommunities)
+	if route.ExtendedCommunitiesReported {
+		route.RouteTargetsReported = true
+		for _, ec := range route.ExtendedCommunities {
+			if rt, ok := routeTargetOf(ec); ok {
+				route.RouteTargets = append(route.RouteTargets, rt)
+			}
 		}
 	}
 	return route
 }
 
-func pathPeer(path map[string]any) string {
-	if peer, ok := path["peer"].(map[string]any); ok {
-		return firstString(peer, []string{"peerId", "routerId", "hostname"})
+// pathASPath reads the AS path from either the string spelling (`path` in the
+// temporary form) or the object spelling (`aspath.string` in the detail form).
+func pathASPath(path map[string]any) string {
+	for _, key := range []string{"path", "asPath"} {
+		if s, ok := path[key].(string); ok {
+			return normalizeASPath(s)
+		}
 	}
-	return firstString(path, []string{"peerId", "peer"})
+	if m, ok := path["aspath"].(map[string]any); ok {
+		if s, ok := m["string"].(string); ok {
+			return normalizeASPath(s)
+		}
+	}
+	if s, ok := path["aspath"].(string); ok {
+		return normalizeASPath(s)
+	}
+	return ""
+}
+
+func normalizeASPath(s string) string {
+	// The detail form prints a local path as "Local".
+	if strings.EqualFold(s, "Local") {
+		return ""
+	}
+	return s
+}
+
+func pathPeer(path map[string]any) string {
+	var peer string
+	if p, ok := path["peer"].(map[string]any); ok {
+		peer = firstString(p, []string{"peerId", "routerId", "hostname"})
+	} else {
+		peer = firstString(path, []string{"peerId", "peer"})
+	}
+	// FRR prints an unset peer with %pSU as "(unspec)", and local paths as
+	// 0.0.0.0. The documented value for a local path is empty.
+	if peer == "(unspec)" {
+		return ""
+	}
+	if peer == "0.0.0.0" && firstBool(path, []string{"local", "sourced"}) {
+		return ""
+	}
+	return peer
 }
 
 // pathIsBest reads the best path marker, which is a boolean in some versions
@@ -592,28 +896,31 @@ func pathIsBest(path map[string]any) bool {
 
 // pathNexthop returns the first next hop of a path.
 func pathNexthop(path map[string]any) string {
-	list, ok := path["nexthops"].([]any)
-	if !ok {
-		return firstString(path, []string{"nexthop", "nextHop"})
-	}
-	for _, item := range list {
-		hop, ok := item.(map[string]any)
-		if !ok {
-			continue
-		}
-		if ip := firstString(hop, []string{"ip", "address"}); ip != "" {
-			return ip
+	if list, ok := path["nexthops"].([]any); ok {
+		for _, item := range list {
+			hop, ok := item.(map[string]any)
+			if !ok {
+				continue
+			}
+			if ip := firstString(hop, []string{"ip", "address"}); ip != "" {
+				return ip
+			}
 		}
 	}
-	return ""
+	return firstString(path, []string{"nexthop", "nextHop", "nextHopGlobal"})
 }
 
 // communityStrings reads a community member, which FRR prints either as an
-// object with a `string` member and a `list`, or as a plain string.
-func communityStrings(path map[string]any, key string) []string {
-	switch v := path[key].(type) {
+// object with a `string` member and a `list`, or as a plain string. The bool
+// says whether the key was present in the path object at all.
+func communityStrings(path map[string]any, key string, split func(string) []string) ([]string, bool) {
+	raw, ok := path[key]
+	if !ok {
+		return nil, false
+	}
+	switch v := raw.(type) {
 	case string:
-		return splitCommunities(v)
+		return split(v), true
 	case map[string]any:
 		if list, ok := v["list"].([]any); ok {
 			var out []string
@@ -623,22 +930,54 @@ func communityStrings(path map[string]any, key string) []string {
 				}
 			}
 			if len(out) > 0 {
-				return out
+				return out, true
 			}
 		}
 		if s, ok := v["string"].(string); ok {
-			return splitCommunities(s)
+			return split(s), true
 		}
+		return nil, true
+	default:
+		return nil, true
 	}
-	return nil
 }
 
 func splitCommunities(in string) []string {
+	return strings.Fields(in)
+}
+
+// splitExtendedCommunities splits the space-separated extended communities of
+// FRR. Some community names contain spaces themselves: Default Gateway,
+// `MM:0, sticky MAC`, `ND:Router Flag` and `LB:<as>:<bw> (<rate> <unit>)`,
+// so strings.Fields would break them apart.
+func splitExtendedCommunities(in string) []string {
 	fields := strings.Fields(in)
 	if len(fields) == 0 {
 		return nil
 	}
-	return fields
+	out := make([]string, 0, len(fields))
+	for i := 0; i < len(fields); i++ {
+		f := fields[i]
+		switch {
+		case f == "Default" && i+1 < len(fields) && fields[i+1] == "Gateway":
+			out = append(out, "Default Gateway")
+			i++
+		case strings.HasPrefix(f, "MM:") && strings.HasSuffix(f, ",") &&
+			i+2 < len(fields) && fields[i+1] == "sticky" && fields[i+2] == "MAC":
+			out = append(out, f+" "+fields[i+1]+" "+fields[i+2])
+			i += 2
+		case f == "ND:Router" && i+1 < len(fields) && fields[i+1] == "Flag":
+			out = append(out, f+" "+fields[i+1])
+			i++
+		case strings.HasPrefix(f, "LB:") && i+2 < len(fields) &&
+			strings.HasPrefix(fields[i+1], "(") && strings.HasSuffix(fields[i+2], ")"):
+			out = append(out, f+" "+fields[i+1]+" "+fields[i+2])
+			i += 2
+		default:
+			out = append(out, f)
+		}
+	}
+	return out
 }
 
 // reRouteTarget matches the route target form of an extended community.

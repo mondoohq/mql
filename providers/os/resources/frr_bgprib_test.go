@@ -4,12 +4,14 @@
 package resources
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers/os/resources/frr"
 )
 
 func TestInitFrrEvpnRouteTable(t *testing.T) {
@@ -145,4 +147,193 @@ func TestFrrBgpPeerRoutesLoadValidates(t *testing.T) {
 			require.Error(t, err)
 		})
 	}
+}
+
+func newBGPRibRuntime() *plugin.Runtime {
+	return plugin.NewRuntime(nil, nil, false, nil, nil, nil, nil, nil)
+}
+
+func TestCreateBGPRoutesIDsAndUnreportedCommunities(t *testing.T) {
+	a := frr.BGPRoute{
+		Prefix: "10.0.0.0/8", PrefixLen: 8, Nexthop: "192.0.2.1",
+		Peer: "192.0.2.2", ASPath: "65000", Origin: "IGP",
+		Communities: []string{"65100:1"}, CommunitiesReported: true,
+		ExtendedCommunities: []string{"RT:65100:1"}, ExtendedCommunitiesReported: true,
+		RouteTargets: []string{"65100:1"}, RouteTargetsReported: true,
+	}
+	b := frr.BGPRoute{Prefix: "10.1.0.0/16", PrefixLen: 16, Nexthop: "192.0.2.3"}
+
+	full, err := createBGPRoutes(newBGPRibRuntime(), "base", []frr.BGPRoute{a, b})
+	require.NoError(t, err)
+	require.Len(t, full, 2)
+	id := func(r any) string { return r.(*mqlFrrBgpRoute).MqlID() }
+
+	// Removing a route before b must not change b's id.
+	after, err := createBGPRoutes(newBGPRibRuntime(), "base", []frr.BGPRoute{b})
+	require.NoError(t, err)
+	require.Len(t, after, 1)
+	assert.Equal(t, id(full[1]), id(after[0]))
+	assert.NotContains(t, id(full[1]), "/1/")
+
+	// Two identical routes still get distinct ids.
+	dup, err := createBGPRoutes(newBGPRibRuntime(), "base", []frr.BGPRoute{b, b})
+	require.NoError(t, err)
+	require.Len(t, dup, 2)
+	assert.NotEqual(t, id(dup[0]), id(dup[1]))
+
+	ra := full[0].(*mqlFrrBgpRoute)
+	assert.Zero(t, ra.Communities.State&plugin.StateIsNull)
+	assert.Zero(t, ra.ExtendedCommunities.State&plugin.StateIsNull)
+	assert.Zero(t, ra.RouteTargets.State&plugin.StateIsNull)
+
+	// A non-detail command does not report communities: they are null, not [].
+	rb := full[1].(*mqlFrrBgpRoute)
+	assert.NotZero(t, rb.Communities.State&plugin.StateIsNull)
+	assert.NotZero(t, rb.LargeCommunities.State&plugin.StateIsNull)
+	assert.NotZero(t, rb.ExtendedCommunities.State&plugin.StateIsNull)
+	assert.NotZero(t, rb.RouteTargets.State&plugin.StateIsNull)
+}
+
+func TestFrrBgpPeerRoutesLoad_DetailFallbackAndWarnings(t *testing.T) {
+	detailCmd := vtyshCommand("show bgp ipv4 unicast neighbor swp1 advertised-routes detail json")
+	plainCmd := vtyshCommand("show bgp ipv4 unicast neighbor swp1 advertised-routes json")
+	receivedDetailCmd := vtyshCommand("show bgp ipv4 unicast neighbor swp1 received-routes detail json")
+	load := func(t *testing.T, conn *frrCmdConn, args map[string]*llx.RawData) (*mqlFrrBgpPeerRoutes, error) {
+		t.Helper()
+		res, err := NewResource(frrCmdRuntime(conn), "frr.bgp.peerRoutes", args)
+		require.NoError(t, err)
+		r := res.(*mqlFrrBgpPeerRoutes)
+		_, _, err = r.load()
+		return r, err
+	}
+
+	t.Run("detail command is used", func(t *testing.T) {
+		conn := newFrrCmdConn()
+		conn.out[detailCmd] = `{"advertisedRoutes":{"10.0.0.0/8":{"prefix":"10.0.0.0/8","paths":[{"path":"65000","community":{"string":"65100:1","list":["65100:1"]}}]}}}`
+		r, err := load(t, conn, map[string]*llx.RawData{"peer": llx.StringData("swp1")})
+		require.NoError(t, err)
+		assert.Contains(t, conn.seen, detailCmd)
+		entries, err := r.entries()
+		require.NoError(t, err)
+		require.Len(t, entries, 1)
+		route := entries[0].(*mqlFrrBgpRoute)
+		assert.Equal(t, []any{"65100:1"}, route.Communities.Data)
+		assert.Zero(t, route.Communities.State&plugin.StateIsNull)
+	})
+
+	t.Run("falls back when detail is unknown", func(t *testing.T) {
+		conn := newFrrCmdConn()
+		conn.out[detailCmd] = "% Unknown command: detail\n"
+		conn.status[detailCmd] = 1
+		conn.out[plainCmd] = `{"advertisedRoutes":{"10.0.0.0/8":{"network":"10.0.0.0/8","nextHop":"192.0.2.1","valid":true}}}`
+		r, err := load(t, conn, map[string]*llx.RawData{"peer": llx.StringData("swp1")})
+		require.NoError(t, err)
+		assert.Equal(t, []string{detailCmd, plainCmd}, conn.seen)
+		available, err := r.available()
+		require.NoError(t, err)
+		assert.True(t, available)
+		entries, err := r.entries()
+		require.NoError(t, err)
+		require.Len(t, entries, 1)
+		route := entries[0].(*mqlFrrBgpRoute)
+		assert.NotZero(t, route.Communities.State&plugin.StateIsNull)
+		assert.NotZero(t, route.RouteTargets.State&plugin.StateIsNull)
+	})
+
+	t.Run("soft reconfiguration warning is unavailable", func(t *testing.T) {
+		conn := newFrrCmdConn()
+		conn.out[receivedDetailCmd] = `{"warning":"Inbound soft reconfiguration not enabled"}`
+		r, err := load(t, conn, map[string]*llx.RawData{
+			"peer": llx.StringData("swp1"), "direction": llx.StringData("received"),
+		})
+		require.NoError(t, err)
+		available, err := r.available()
+		require.NoError(t, err)
+		assert.False(t, available)
+	})
+
+	t.Run("unknown neighbor warning is an error", func(t *testing.T) {
+		conn := newFrrCmdConn()
+		conn.out[detailCmd] = `{"warning":"No such neighbor or address family"}`
+		_, err := load(t, conn, map[string]*llx.RawData{"peer": llx.StringData("swp1")})
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "No such neighbor")
+	})
+
+	t.Run("nonzero exit status is an error", func(t *testing.T) {
+		conn := newFrrCmdConn()
+		conn.status[detailCmd] = 1
+		conn.stderr[detailCmd] = "vtysh failed"
+		_, err := load(t, conn, map[string]*llx.RawData{"peer": llx.StringData("swp1")})
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "exit status 1")
+	})
+
+	t.Run("PAM refusal is forbidden", func(t *testing.T) {
+		conn := newFrrCmdConn()
+		conn.stderr[detailCmd] = frrPAMRefusalStderr
+		_, err := load(t, conn, map[string]*llx.RawData{"peer": llx.StringData("swp1")})
+		require.Error(t, err)
+		assert.True(t, errors.Is(err, llx.ErrForbidden), err.Error())
+	})
+}
+
+func TestFrrEvpnRouteTableLoad_VtyshRefusalAndUnknownVNI(t *testing.T) {
+	cmdAll := vtyshCommand("show bgp l2vpn evpn json")
+	cmdVNI := vtyshCommand("show bgp l2vpn evpn route vni 4001 json")
+	load := func(t *testing.T, conn *frrCmdConn, vni int64) (*mqlFrrEvpnRouteTable, error) {
+		t.Helper()
+		res, err := NewResource(frrCmdRuntime(conn), "frr.evpn.routeTable", map[string]*llx.RawData{
+			"vni": llx.IntData(vni), "limit": llx.IntData(5000),
+		})
+		require.NoError(t, err)
+		r := res.(*mqlFrrEvpnRouteTable)
+		_, err = r.load()
+		return r, err
+	}
+
+	t.Run("PAM refusal is forbidden", func(t *testing.T) {
+		conn := newFrrCmdConn()
+		conn.stderr[cmdAll] = frrPAMRefusalStderr
+		_, err := load(t, conn, 0)
+		require.Error(t, err)
+		assert.True(t, errors.Is(err, llx.ErrForbidden), err.Error())
+	})
+
+	t.Run("bare empty vni is not found", func(t *testing.T) {
+		conn := newFrrCmdConn()
+		conn.out[cmdVNI] = "{}"
+		_, err := load(t, conn, 4001)
+		require.Error(t, err)
+		assert.True(t, errors.Is(err, llx.ErrNotFound), err.Error())
+	})
+
+	t.Run("known empty vni is an empty table", func(t *testing.T) {
+		conn := newFrrCmdConn()
+		conn.out[cmdVNI] = `{"numPrefix":0,"numPaths":0}`
+		r, err := load(t, conn, 4001)
+		require.NoError(t, err)
+		total, err := r.total()
+		require.NoError(t, err)
+		assert.Equal(t, int64(0), total)
+	})
+
+	t.Run("malformed empty table is empty", func(t *testing.T) {
+		conn := newFrrCmdConn()
+		conn.out[cmdAll] = `{,"numPrefix":0,"numPaths":0}`
+		r, err := load(t, conn, 0)
+		require.NoError(t, err)
+		total, err := r.total()
+		require.NoError(t, err)
+		assert.Equal(t, int64(0), total)
+	})
+
+	t.Run("nonzero exit status is an error", func(t *testing.T) {
+		conn := newFrrCmdConn()
+		conn.status[cmdAll] = 1
+		conn.stderr[cmdAll] = "vtysh failed"
+		_, err := load(t, conn, 0)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "exit status 1")
+	})
 }
