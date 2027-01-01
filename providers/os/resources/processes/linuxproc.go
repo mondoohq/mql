@@ -250,6 +250,9 @@ func (lpm *LinuxProcManager) Process(pid int64) (*OSProcess, error) {
 		procs, err := lpm.dumpProcesses(pid)
 		if err == nil {
 			if len(procs) == 0 {
+				if hidden := lpm.hiddenProcesses(); hidden != nil {
+					return nil, hidden
+				}
 				return nil, errors.New("process " + strconv.FormatInt(pid, 10) + " does not exist: " + pidPath)
 			}
 			return procs[0], nil

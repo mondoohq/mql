@@ -147,6 +147,28 @@ func (c *scriptedConn) RunCommand(cmd string) (*shared.Command, error) {
 	return &shared.Command{Command: cmd, Stdout: bytes.NewBufferString(out), Stderr: bytes.NewBufferString("")}, nil
 }
 
+// dumpConn reads /proc with one command, like a running container.
+type dumpConn struct{ scriptedConn }
+
+func (c *dumpConn) Capabilities() shared.Capabilities {
+	return shared.Capability_File | shared.Capability_RunCommand
+}
+
+// Synthetic: the command prints nothing for a hidden pid, as for a missing one.
+func TestLinuxProcManager_HiddenPidIsNotMissingByCommand(t *testing.T) {
+	for status, isHidden := range map[string]bool{statusUser: true, statusRoot: false} {
+		fs := newHiddenLinuxProcManager(t, mountsInvisible, status).conn.FileSystem()
+		lpm := &LinuxProcManager{conn: &dumpConn{scriptedConn{
+			fakeProcConn: fakeProcConn{fs: fs},
+			out:          map[string]string{procDumpCommand(1): ""},
+		}}}
+		_, err := lpm.Process(1)
+		var hidden *HiddenProcessesError
+		require.Error(t, err)
+		assert.Equal(t, isHidden, errors.As(err, &hidden), "got %v", err)
+	}
+}
+
 // Over SSH the process list comes from ps, which hidepid restricts the same
 // way: as a non-root login, ps on Debian 11 printed only the user's own
 // processes.
