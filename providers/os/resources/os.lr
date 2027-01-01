@@ -2014,7 +2014,8 @@ package @defaults("name version") {
   // the backend emits rather than across platforms:
   //
   //   flatpak       the remote it was installed from, e.g. "flathub"
-  //   freebsd       the ports origin path, e.g. "security/sudo"
+  //   freebsd       the ports origin path, e.g. "security/sudo", or "base" for
+  //                 the base system (the packages FreeBSD and FreeBSD-kernel)
   //   netbsd        PKGPATH
   //   macOS         how the bundle was obtained, as classified by Gatekeeper:
   //                 "apple", "mac_app_store", "ios_app_store",

@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
+	"go.mondoo.com/mql/providers/os/connection/mock"
 )
 
 func freebsdPlatform() *inventory.Platform {
@@ -181,4 +182,87 @@ func TestParseFreeBSDFileList(t *testing.T) {
 	require.Len(t, files, 16)
 	assert.Equal(t, "/usr/local/bin/jq", files[0].Path)
 	assert.Contains(t, files, FileRecord{Path: "/usr/local/include/jv.h"})
+}
+
+func freebsdListWith(t *testing.T, platform *inventory.Platform, cmds map[string]*mock.Command) map[string]Package {
+	t.Helper()
+	pkgs, err := os.ReadFile("testdata/freebsd14-pkg-query.txt")
+	require.NoError(t, err)
+	cmds[freebsdPkgQuery] = &mock.Command{Stdout: string(pkgs)}
+
+	conn, err := mock.New(0, &inventory.Asset{Platform: platform}, mock.WithData(&mock.TomlData{Commands: cmds}))
+	require.NoError(t, err)
+	list, err := (&FreeBSDPkgManager{conn: conn, platform: platform}).List()
+	require.NoError(t, err)
+	m := freebsdByName(list)
+	require.Contains(t, m, "jq", "the pkg packages stay listed")
+	return m
+}
+
+// Synthetic: userland is patched and the running kernel is not, because the
+// update had no kernel part or the host was not rebooted since; no target
+// showed this.
+func TestFreeBSDBaseSystem(t *testing.T) {
+	m := freebsdListWith(t, freebsdPlatform(), map[string]*mock.Command{
+		freebsdUserlandVersionCommand: {Stdout: "14.5-RELEASE-p5\n"},
+		freebsdKernelVersionCommand:   {Stdout: "0\n14.5-RELEASE-p4\n"},
+	})
+	require.Len(t, m, 10)
+	assert.Equal(t, "14.5_5", m["FreeBSD"].Version)
+	assert.Equal(t, "pkg:generic/freebsd/FreeBSD@14.5_5?arch=amd64", m["FreeBSD"].PUrl)
+	assert.Equal(t, "base", m["FreeBSD"].Origin)
+	assert.Equal(t, FreebsdPkgFormat, m["FreeBSD"].Format)
+	assert.Equal(t, "14.5_4", m["FreeBSD-kernel"].Version)
+	assert.Equal(t, "pkg:generic/freebsd/FreeBSD-kernel@14.5_4?arch=amd64", m["FreeBSD-kernel"].PUrl)
+}
+
+// Synthetic: uname -r in a jail is the kernel of its host, whose finding it is;
+// no target showed this.
+func TestFreeBSDBaseSystemJail(t *testing.T) {
+	m := freebsdListWith(t, freebsdPlatform(), map[string]*mock.Command{
+		freebsdUserlandVersionCommand: {Stdout: "14.5-RELEASE\n"},
+		freebsdKernelVersionCommand:   {Stdout: "1\n14.5-RELEASE-p4\n"},
+	})
+	assert.Equal(t, "14.5", m["FreeBSD"].Version)
+	assert.NotContains(t, m, "FreeBSD-kernel")
+}
+
+// Synthetic: the command for the kernel version fails; no target showed this.
+func TestFreeBSDBaseSystemKernelUnreadable(t *testing.T) {
+	m := freebsdListWith(t, freebsdPlatform(), map[string]*mock.Command{
+		freebsdUserlandVersionCommand: {Stdout: "14.5-RELEASE-p5\n"},
+		freebsdKernelVersionCommand:   {ExitStatus: 1},
+	})
+	assert.Equal(t, "14.5_5", m["FreeBSD"].Version)
+	assert.NotContains(t, m, "FreeBSD-kernel")
+}
+
+// Synthetic: DragonFly BSD has pkg, but not the base system of FreeBSD; no
+// target showed this.
+func TestFreeBSDBaseSystemNotOnDragonFly(t *testing.T) {
+	m := freebsdListWith(t, &inventory.Platform{Name: "dragonflybsd"}, map[string]*mock.Command{
+		freebsdUserlandVersionCommand: {Stdout: "14.5-RELEASE\n"},
+		freebsdKernelVersionCommand:   {Stdout: "0\n14.5-RELEASE\n"},
+	})
+	assert.NotContains(t, m, "FreeBSD")
+	assert.NotContains(t, m, "FreeBSD-kernel")
+}
+
+// Synthetic: release, patched and development versions in the format of
+// freebsd-version(1); no target showed this.
+func TestFreeBSDBaseVersion(t *testing.T) {
+	for in, want := range map[string]string{
+		"14.4-RELEASE\n":     "14.4",
+		"14.4-RELEASE-p14\n": "14.4_14",
+		"15.1-RELEASE-p8":    "15.1_8",
+	} {
+		got, err := freebsdBaseVersion(in)
+		require.NoError(t, err, in)
+		assert.Equal(t, want, got)
+	}
+	// No patch level to compare with an advisory.
+	for _, in := range []string{"", "15.0-CURRENT", "14.4-STABLE", "15.1-BETA2", "15.1-RC1"} {
+		_, err := freebsdBaseVersion(in)
+		assert.Error(t, err, in)
+	}
 }
