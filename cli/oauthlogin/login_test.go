@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/http/cookiejar"
 	"net/http/httptest"
 	"net/url"
 	"strings"
@@ -166,8 +167,12 @@ func TestLoopbackFlow(t *testing.T) {
 	opts := testOptions(f, ModeBrowser)
 	var opened string
 	opts.OpenBrowser = func(u string) error {
-		opened = u
-		return f.authorize(u, nil)
+		assert.Regexp(t, `^http://127\.0\.0\.1:\d+/start/[\w-]+$`, u, "the opener's command line does not name the login request")
+		var err error
+		if opened, err = followStart(u); err != nil {
+			return err
+		}
+		return f.authorize(opened, nil)
 	}
 
 	res, err := Login(context.Background(), opts)
@@ -189,7 +194,7 @@ func TestLoopbackFlow_Output(t *testing.T) {
 	f := newFakeAS(t)
 	opts := testOptions(f, ModeBrowser)
 	out := opts.Out.(*bytes.Buffer)
-	opts.OpenBrowser = func(u string) error { return f.authorize(u, nil) }
+	opts.OpenBrowser = func(u string) error { return f.open(u, nil) }
 
 	_, err := Login(context.Background(), opts)
 	require.NoError(t, err)
@@ -217,6 +222,10 @@ func TestLoopbackFlow_BrowserOpenFailsUsesDeviceFlow(t *testing.T) {
 	}
 	var redirectURI string
 	opts.OpenBrowser = func(u string) error {
+		u, err := followStart(u)
+		if err != nil {
+			return err
+		}
 		parsed, err := url.Parse(u)
 		if err != nil {
 			return err
@@ -254,6 +263,10 @@ func TestLoopbackFlow_StateMismatchKeepsWaiting(t *testing.T) {
 	opts := testOptions(f, ModeBrowser)
 	var otherState, otherPath int
 	opts.OpenBrowser = func(u string) error {
+		u, err := followStart(u)
+		if err != nil {
+			return err
+		}
 		parsed, err := url.Parse(u)
 		if err != nil {
 			return err
@@ -293,7 +306,7 @@ func TestLoopbackFlow_StateMismatchTimesOut(t *testing.T) {
 	opts := testOptions(f, ModeBrowser)
 	opts.LoopbackTimeout = 500 * time.Millisecond
 	opts.OpenBrowser = func(u string) error {
-		return f.authorize(u, func(q url.Values) { q.Set("state", "other") })
+		return f.open(u, func(q url.Values) { q.Set("state", "other") })
 	}
 	_, err := Login(context.Background(), opts)
 	require.ErrorIs(t, err, errLoopbackTimeout)
@@ -304,7 +317,7 @@ func TestLoopbackFlow_IssuerMismatch(t *testing.T) {
 	f := newFakeAS(t)
 	opts := testOptions(f, ModeBrowser)
 	opts.OpenBrowser = func(u string) error {
-		return f.authorize(u, func(q url.Values) { q.Set("iss", "https://evil.example.com") })
+		return f.open(u, func(q url.Values) { q.Set("iss", "https://evil.example.com") })
 	}
 	_, err := Login(context.Background(), opts)
 	require.Error(t, err)
@@ -316,7 +329,7 @@ func TestLoopbackFlow_MissingIssuer(t *testing.T) {
 	f := newFakeAS(t)
 	opts := testOptions(f, ModeBrowser)
 	opts.OpenBrowser = func(u string) error {
-		return f.authorize(u, func(q url.Values) { q.Del("iss") })
+		return f.open(u, func(q url.Values) { q.Del("iss") })
 	}
 	_, err := Login(context.Background(), opts)
 	require.Error(t, err)
@@ -327,7 +340,7 @@ func TestLoopbackFlow_Denied(t *testing.T) {
 	f := newFakeAS(t)
 	opts := testOptions(f, ModeBrowser)
 	opts.OpenBrowser = func(u string) error {
-		return f.authorize(u, func(q url.Values) { q.Del("code"); q.Set("error", "access_denied") })
+		return f.open(u, func(q url.Values) { q.Del("code"); q.Set("error", "access_denied") })
 	}
 	_, err := Login(context.Background(), opts)
 	require.Error(t, err)
@@ -338,7 +351,7 @@ func TestLoopbackFlow_TokenIssuerMismatch(t *testing.T) {
 	f := newFakeAS(t)
 	f.tokenIssuer = "https://evil.example.com"
 	opts := testOptions(f, ModeBrowser)
-	opts.OpenBrowser = func(u string) error { return f.authorize(u, nil) }
+	opts.OpenBrowser = func(u string) error { return f.open(u, nil) }
 	_, err := Login(context.Background(), opts)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "issuer")
@@ -447,6 +460,10 @@ func TestLoopbackCallback_RejectsNonGET(t *testing.T) {
 	opts := testOptions(f, ModeBrowser)
 	posted := make(chan int, 1)
 	opts.OpenBrowser = func(u string) error {
+		u, err := followStart(u)
+		if err != nil {
+			return err
+		}
 		parsed, err := url.Parse(u)
 		if err != nil {
 			return err
@@ -465,6 +482,40 @@ func TestLoopbackCallback_RejectsNonGET(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, http.StatusMethodNotAllowed, <-posted)
 	assertResult(t, f, res)
+}
+
+// The page the browser is opened with serves one browser: it can reload the
+// page, and a second browser ends the login.
+func TestLoopbackStart_SecondBrowserEndsLogin(t *testing.T) {
+	f := newFakeAS(t)
+	opts := testOptions(f, ModeBrowser)
+	var reload, post, second int
+	opts.OpenBrowser = func(u string) error {
+		jar, err := cookiejar.New(nil)
+		if err != nil {
+			return err
+		}
+		first := &http.Client{Jar: jar, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+		status := func(resp *http.Response, err error) int {
+			if err != nil {
+				t.Error(err)
+				return 0
+			}
+			resp.Body.Close()
+			return resp.StatusCode
+		}
+		post = status(http.Post(u, "text/plain", nil))
+		status(first.Get(u))
+		reload = status(first.Get(u))
+		second = status(http.Get(u))
+		return nil
+	}
+	_, err := Login(context.Background(), opts)
+	require.ErrorIs(t, err, errStartedTwice)
+	assert.Equal(t, http.StatusMethodNotAllowed, post)
+	assert.Equal(t, http.StatusFound, reload)
+	assert.Equal(t, http.StatusConflict, second)
+	assert.Equal(t, 0, f.tokenCalls)
 }
 
 func TestTruncateUTF8(t *testing.T) {

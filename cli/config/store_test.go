@@ -5,13 +5,14 @@ package config_test
 
 import (
 	"encoding/json"
+	"os"
 	"path/filepath"
 	"testing"
 
 	subject "go.mondoo.com/mql/cli/config"
 	sigsyaml "sigs.k8s.io/yaml"
 
-	"github.com/spf13/afero"
+	"github.com/spf13/pflag"
 	"github.com/spf13/viper"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -19,31 +20,28 @@ import (
 )
 
 func TestStoreConfig(t *testing.T) {
-	fs := afero.NewMemMapFs()
-	viper.SetFs(fs)
-	tempDir := "/tmp/config_test"
-	configPath := filepath.Join(tempDir, "config.yaml")
+	viper.Reset()
+	t.Cleanup(viper.Reset)
+	configPath := filepath.Join(t.TempDir(), "config_test", "config.yaml")
 	viper.SetConfigFile(configPath)
 
 	t.Run("creates new config file when missing", func(t *testing.T) {
 		err := subject.StoreConfig()
 		require.NoError(t, err)
 
-		exists, err := afero.Exists(fs, configPath)
-		require.NoError(t, err)
-		assert.True(t, exists, "config file should be created")
+		assert.FileExists(t, configPath)
 	})
 
 	t.Run("writes to existing config file", func(t *testing.T) {
 		// Pre-create the config file
-		assert.NoError(t, afero.WriteFile(fs, configPath, []byte("initial data"), 0o644))
+		assert.NoError(t, os.WriteFile(configPath, []byte("initial data"), 0o644))
 
 		viper.Set("key", "value")
 		err := subject.StoreConfig()
 		require.NoError(t, err)
 
 		// Validate YAML format of the stored file
-		content, err := afero.ReadFile(fs, configPath)
+		content, err := os.ReadFile(configPath)
 		assert.NoError(t, err, "Should be able to read the config file")
 
 		var yamlData map[string]any
@@ -65,7 +63,7 @@ func TestStoreConfig(t *testing.T) {
 		require.NoError(t, err)
 
 		// Validate no force field is written to disk
-		content, err := afero.ReadFile(fs, configPath)
+		content, err := os.ReadFile(configPath)
 		assert.NoError(t, err)
 
 		var yamlData map[string]any
@@ -80,12 +78,105 @@ func TestStoreConfig(t *testing.T) {
 	})
 
 	t.Run("handles error when failing to write config file", func(t *testing.T) {
-		readOnlyFs := afero.NewReadOnlyFs(fs)
-		viper.SetFs(readOnlyFs)
+		// a directory at the config path
+		viper.SetConfigFile(filepath.Dir(configPath))
 
 		err := subject.StoreConfig()
 		assert.Error(t, err)
 	})
+}
+
+// Viper reports the default of the bound --auto-update flag as a value.
+func TestStoreConfig_AutoUpdate(t *testing.T) {
+	for _, tc := range []struct {
+		name, config string
+		args         []string
+		want         map[string]any
+	}{
+		{"flag default is not stored", "auto-update: false\n", nil, map[string]any{"auto-update": false}},
+		{"config file value is kept", "auto_update: false\n", nil, map[string]any{"auto_update": false}},
+		{"flag is stored", "", []string{"--auto-update=false"}, map[string]any{"auto_update": false}},
+	} {
+		// with a credential the config takes the owner-only path
+		for _, key := range []string{"api_endpoint", "private_key"} {
+			t.Run(tc.name+"/"+key, func(t *testing.T) {
+				viper.Reset()
+				t.Cleanup(viper.Reset)
+				path := filepath.Join(t.TempDir(), "mondoo.yml")
+				require.NoError(t, os.WriteFile(path, []byte(tc.config), 0o600))
+				viper.SetConfigFile(path)
+				require.NoError(t, viper.ReadInConfig())
+				flags := pflag.NewFlagSet("test", pflag.ContinueOnError)
+				flags.Bool("auto-update", true, "")
+				require.NoError(t, viper.BindPFlag(subject.KeyAutoUpdate, flags.Lookup("auto-update")))
+				require.NoError(t, flags.Parse(tc.args))
+				viper.Set(key, "dummy")
+
+				require.NoError(t, subject.StoreConfig())
+
+				data, err := os.ReadFile(path)
+				require.NoError(t, err)
+				got := map[string]any{}
+				require.NoError(t, sigsyaml.Unmarshal(data, &got))
+				tc.want[key] = "dummy"
+				assert.Equal(t, tc.want, got)
+				delete(tc.want, key)
+			})
+		}
+	}
+}
+
+func TestStoreConfig_KeysWithDots(t *testing.T) {
+	for _, key := range []string{"api_endpoint", "private_key"} {
+		t.Run(key, func(t *testing.T) {
+			viper.Reset()
+			t.Cleanup(viper.Reset)
+			viper.SetOptions(viper.KeyDelimiter("\\")) // as InitViperConfig does
+			path := filepath.Join(t.TempDir(), "mondoo.yml")
+			require.NoError(t, os.WriteFile(path, []byte("annotations:\n  example.com/team: a\n"), 0o600))
+			viper.SetConfigFile(path)
+			require.NoError(t, viper.ReadInConfig())
+			viper.Set(key, "dummy")
+
+			require.NoError(t, subject.StoreConfig())
+
+			data, err := os.ReadFile(path)
+			require.NoError(t, err)
+			got := map[string]any{}
+			require.NoError(t, sigsyaml.Unmarshal(data, &got))
+			assert.Equal(t, map[string]any{key: "dummy", "annotations": map[string]any{"example.com/team": "a"}}, got)
+		})
+	}
+}
+
+func TestRemoveConfigKeys(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "mondoo.yml")
+	require.NoError(t, os.WriteFile(path, []byte("Token: dummy\nauto_update: false\nauto-update: false\n"+
+		"providers_url: https://mirror.example.com/providers\nlabels:\n  Env: prod\nauth:\n  method: oauth\n"), 0o600))
+	require.NoError(t, subject.RemoveConfigKeys(path, subject.SessionKeys...))
+	data, err := os.ReadFile(path)
+	require.NoError(t, err)
+	got := map[string]any{}
+	require.NoError(t, sigsyaml.Unmarshal(data, &got))
+	assert.Equal(t, map[string]any{
+		"auto_update": false, "auto-update": false,
+		"providers_url": "https://mirror.example.com/providers",
+		"labels":        map[string]any{"Env": "prod"},
+	}, got)
+
+	path = filepath.Join(t.TempDir(), "mondoo.json")
+	require.NoError(t, os.WriteFile(path, []byte(`{"agent_mrn":"a","mrn":"b","auto_update":false}`), 0o600))
+	require.NoError(t, subject.RemoveConfigKeys(path, "agent_mrn"))
+	data, err = os.ReadFile(path)
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"mrn":"b","auto_update":false}`, string(data))
+
+	// a file that does not parse is left alone
+	require.NoError(t, os.WriteFile(path, []byte(`{"agent_mrn"`), 0o600))
+	require.Error(t, subject.RemoveConfigKeys(path, "agent_mrn"))
+	data, err = os.ReadFile(path)
+	require.NoError(t, err)
+	assert.Equal(t, `{"agent_mrn"`, string(data))
 }
 
 func TestMarshalConfig(t *testing.T) {

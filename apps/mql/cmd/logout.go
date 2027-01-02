@@ -114,19 +114,9 @@ ensure the credentials cannot be used in the future.
 		if err == nil {
 			log.Debug().Str("path", path).Msg("remove client information from config")
 
-			opts.AgentMrn = ""
-
-			// Preserve the on-disk serialization format: a config loaded from
-			// JSON must be written back as JSON, not silently converted to YAML.
-			// The file holds credentials, so it is written with group and other
-			// permissions removed and is never widened.
-			data, marshalErr := config.MarshalConfig(path, opts)
-			if marshalErr != nil {
-				// Don't write on a marshal failure; a nil payload would truncate
-				// the existing config file.
-				log.Error().Err(marshalErr).Msg("could not update Mondoo config")
-			} else if writeErr := config.WritePrivateFile(path, data); writeErr != nil {
-				log.Error().Err(writeErr).Msg("could not update Mondoo config")
+			// Every other setting stays in the file, in the file's format.
+			if err := config.RemoveConfigKeys(path, "agent_mrn"); err != nil {
+				log.Error().Err(err).Msg("could not update Mondoo config")
 			}
 		}
 
@@ -163,15 +153,9 @@ func logoutSession(opts *config.Config, insecure bool) error {
 	}
 
 	path := viper.ConfigFileUsed()
-	if fi, err := os.Stat(path); err == nil {
-		opts.ClearCredentials()
-		data, marshalErr := config.MarshalConfig(path, opts)
-		if marshalErr != nil {
-			log.Error().Err(marshalErr).Msg("could not update Mondoo config")
-			return cli_errors.ExitCode1WithoutError
-		}
-		if writeErr := os.WriteFile(path, data, fi.Mode()); writeErr != nil {
-			log.Error().Err(writeErr).Msg("could not update Mondoo config")
+	if _, err := os.Stat(path); err == nil {
+		if err := config.RemoveConfigKeys(path, config.SessionKeys...); err != nil {
+			log.Error().Err(err).Msg("could not update Mondoo config")
 			return cli_errors.ExitCode1WithoutError
 		}
 	}

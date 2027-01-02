@@ -7,7 +7,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"os"
 	"os/exec"
 	"runtime"
@@ -97,22 +96,20 @@ func newAwsSsmSessionConnectionContext(ctx context.Context, cfg aws.Config, prof
 		return nil, err
 	}
 
-	// proxyCommand := fmt.Sprintf("%s '%s' %s %s %s '%s'",
-	//	GetSsmPluginBinaryName(), string(sessJson), cfg.Region,
-	//	"StartSession", profile, string(paramsJson))
-
 	// start aws ssm session plugin as used by the aws cli
 	// https://github.com/aws/session-manager-plugin
 	binary := GetSsmPluginBinaryName()
-	args := []string{
-		fmt.Sprintf("'%s'", string(sessJson)),
-		cfg.Region,
-		"StartSession",
-		profile,
-		fmt.Sprintf("'%s'", string(paramsJson)),
-	}
 
-	log.Debug().Str("cmd", fmt.Sprintf("%s %s", binary, strings.Join(args, " "))).Msg("start aws session manager plugin")
+	// The arguments hold the token of the session, so they are not logged.
+	log.Debug().
+		Str("binary", binary).
+		Str("region", cfg.Region).
+		Str("profile", profile).
+		Str("instance", instance).
+		Str("session", aws.ToString(ssmSession.SessionId)).
+		Str("local-port", localPort).
+		Str("remote-port", remotePort).
+		Msg("start aws session manager plugin")
 
 	cmd := exec.Command(binary, string(sessJson), cfg.Region, "StartSession", profile, string(paramsJson))
 	cmd.Stderr = os.Stderr

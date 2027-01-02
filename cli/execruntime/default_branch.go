@@ -13,6 +13,10 @@ import (
 // don't expose it themselves: Azure Pipelines, CircleCI and Jenkins outside a
 // multibranch project. It has no effect on GitHub Actions and GitLab CI, which
 // report the default branch, or outside a detected CI platform.
+//
+// Only the name of the branch is compared with it. A Jenkins job outside a
+// multibranch project that also builds forks should not set it, because a fork's
+// branch can have the same name.
 const DefaultBranchEnv = "MONDOO_DEFAULT_BRANCH"
 
 // OnDefaultBranch reports whether this run builds the repository's default
@@ -29,17 +33,22 @@ func (c *RuntimeEnv) OnDefaultBranch() bool {
 
 	case GITHUB:
 		// GitHub Actions has no variable for the default branch; the event
-		// payload carries it. Pull request events build a merge ref and never
-		// count, whichever branch they target.
-		switch environmentProvider.Getenv("GITHUB_EVENT_NAME") {
-		case "pull_request", "pull_request_target", "merge_group":
-			return false
-		}
+		// payload carries it.
 		if environmentProvider.Getenv("GITHUB_REF_TYPE") != "branch" {
 			return false
 		}
+		event := readGithubEvent(environmentProvider.Getenv("GITHUB_EVENT_PATH"))
 		branch := environmentProvider.Getenv("GITHUB_REF_NAME")
-		return branch != "" && branch == githubDefaultBranch(environmentProvider.Getenv("GITHUB_EVENT_PATH"))
+		if branch == "" || branch != event.Repository.DefaultBranch {
+			return false
+		}
+		name := environmentProvider.Getenv("GITHUB_EVENT_NAME")
+		if name == "workflow_run" {
+			// It has the default branch as its ref whatever the run that
+			// started it was built from.
+			return buildsGithubRef(event.WorkflowRun.Event) && event.WorkflowRun.HeadBranch == branch
+		}
+		return buildsGithubRef(name)
 
 	case JENKINS:
 		// Multibranch projects set CHANGE_ID for change requests and TAG_NAME
@@ -90,21 +99,41 @@ func isConfiguredDefaultBranch(branch string) bool {
 	return want != "" && branch == want
 }
 
-func githubDefaultBranch(eventPath string) string {
+// buildsGithubRef reports whether a GitHub Actions event builds the branch the
+// run names as its ref. Other events either build a merge ref (pull_request) or
+// have the default branch as their ref while the workflow commonly checks out a
+// pull request (pull_request_target, issue_comment, repository_dispatch).
+func buildsGithubRef(event string) bool {
+	switch event {
+	case "push", "schedule", "workflow_dispatch":
+		return true
+	}
+	return false
+}
+
+// githubEvent holds the fields of the event payload that OnDefaultBranch reads.
+type githubEvent struct {
+	Repository struct {
+		DefaultBranch string `json:"default_branch"`
+	} `json:"repository"`
+	WorkflowRun struct {
+		Event      string `json:"event"`
+		HeadBranch string `json:"head_branch"`
+	} `json:"workflow_run"`
+}
+
+// readGithubEvent reads the event payload. It is empty when it cannot be read.
+func readGithubEvent(eventPath string) githubEvent {
 	if eventPath == "" {
-		return ""
+		return githubEvent{}
 	}
 	data, err := os.ReadFile(eventPath)
 	if err != nil {
-		return ""
+		return githubEvent{}
 	}
-	var event struct {
-		Repository struct {
-			DefaultBranch string `json:"default_branch"`
-		} `json:"repository"`
-	}
+	var event githubEvent
 	if err := json.Unmarshal(data, &event); err != nil {
-		return ""
+		return githubEvent{}
 	}
-	return event.Repository.DefaultBranch
+	return event
 }
