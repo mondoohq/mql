@@ -520,11 +520,21 @@ func dialTCP(proto, addr string, upgrade func(net.Conn) error) (net.Conn, error)
 
 // dialTLSClient completes Go's TLS client handshake over dialTCP. The deadline
 // dialTCP set covers the handshake, as the dialer's timeout does in tls.Dial.
+//
+// The handshake offers every version and suite Go implements, so a legacy
+// server's certificate and connection state can still be read and judged. Go
+// leaves RSA key exchange and 3DES out of a client's defaults, and since Go 1.27
+// no GODEBUG puts them back: they are offered only when the config lists them.
+// The server still picks what is negotiated, TLS 1.3 ignores the suite list, and
+// nothing secret is sent over these connections.
 func dialTLSClient(proto, addr string, conf *tls.Config, upgrade func(net.Conn) error) (*tls.Conn, error) {
 	raw, err := dialTCP(proto, addr, upgrade)
 	if err != nil {
 		return nil, err
 	}
+	conf = conf.Clone()
+	conf.MinVersion = tls.VersionTLS10                  // nosemgrep: go-insecure-tls
+	conf.CipherSuites = connection.LegacyCipherSuites() // nosemgrep: go-insecure-tls
 	conn := tls.Client(raw, conf)
 	if err := conn.Handshake(); err != nil {
 		raw.Close()
