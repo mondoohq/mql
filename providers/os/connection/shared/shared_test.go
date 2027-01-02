@@ -330,3 +330,11 @@ func TestBuildSudoCommand_WrapWithUserAndDoas(t *testing.T) {
 	assert.Equal(t, `doas sh -c 'a && b'`, BuildSudoCommand(d, "a && b"))
 	assert.Equal(t, `doas sh -c 'FOO=1 a | b'`, BuildSudoCommand(d, "FOO=1 a | b"))
 }
+
+func TestShellDoubleQuote(t *testing.T) {
+	assert.Equal(t, `"Authorization: Bearer abc.DEF=="`, ShellDoubleQuote("Authorization: Bearer abc.DEF=="))
+	// Synthetic: the shell expands these inside double quotes.
+	for _, c := range []string{`"`, "$", "`", `\`} {
+		assert.Equal(t, "'a"+c+"b'", ShellDoubleQuote("a"+c+"b"))
+	}
+}

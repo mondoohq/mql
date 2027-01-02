@@ -36,12 +36,25 @@ func parseShowProperties(input io.Reader) (map[string]string, error) {
 // buildShowPropertyCommand builds a "systemctl show --property=X unit" command
 // with custom properties, escaping all arguments for shell safety.
 func buildShowPropertyCommand(properties string, unit string) string {
-	args := []string{"systemctl", "show", "--property=" + properties, unit}
+	args := []string{"systemctl", "show", "--property=" + properties}
+	args = append(args, endOfOptions([]string{unit})...)
 	escaped := make([]string, len(args))
 	for i := range args {
 		escaped[i] = shared.ShellEscape(args[i])
 	}
 	return strings.Join(escaped, " ")
+}
+
+// endOfOptions puts "--" before the units when one of them starts with a dash,
+// which systemctl would read as an option. Other command lines keep their text,
+// which recordings are keyed on.
+func endOfOptions(units []string) []string {
+	for _, unit := range units {
+		if strings.HasPrefix(unit, "-") {
+			return append([]string{"--"}, units...)
+		}
+	}
+	return units
 }
 
 // applyUnitFileState sets enabled, masked, and static flags from a systemd

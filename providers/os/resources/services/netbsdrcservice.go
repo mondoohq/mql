@@ -87,7 +87,11 @@ func (s *NetBsdServiceManager) Get(name string) (*Service, error) {
 
 // checkServiceStatus checks if a service is currently running by executing service <name> status
 func (s *NetBsdServiceManager) checkServiceStatus(name string) (bool, error) {
-	cmd := "/usr/sbin/service " + name + " status"
+	// service reads such a name as an option, so it cannot run it
+	if strings.HasPrefix(name, "-") {
+		return false, nil
+	}
+	cmd := "/usr/sbin/service " + shared.ShellEscape(name) + " status"
 	c, err := s.conn.RunCommand(cmd)
 	if err != nil {
 		// Command execution failed (not just non-zero exit)

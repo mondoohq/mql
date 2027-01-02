@@ -84,3 +84,22 @@ func TestNetBsdServiceManager(t *testing.T) {
 	assert.Equal(t, ServiceStopped, ipfilter.State)
 	assert.Equal(t, "/etc/rc.d/ipfilter", ipfilter.Path)
 }
+
+func TestNetBsdCheckServiceStatusQuotesNames(t *testing.T) {
+	m, err := mock.New(0, &inventory.Asset{}, mock.WithData(&mock.TomlData{Commands: map[string]*mock.Command{
+		"/usr/sbin/service sshd status":       {},
+		"/usr/sbin/service 'my app;x' status": {},
+	}}))
+	require.NoError(t, err)
+	conn := &recordingConnection{Connection: m}
+	netbsd := NetBsdServiceManager{conn: conn}
+
+	// Synthetic: names of files in /etc/rc.d that a shell or service would not
+	// take as one name.
+	for name, want := range map[string]bool{"sshd": true, "my app;x": true, "-e": false} {
+		running, err := netbsd.checkServiceStatus(name)
+		require.NoError(t, err)
+		assert.Equal(t, want, running, name)
+	}
+	assert.ElementsMatch(t, []string{"/usr/sbin/service sshd status", "/usr/sbin/service 'my app;x' status"}, conn.commands)
+}

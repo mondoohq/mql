@@ -6,15 +6,18 @@ package awsec2
 import (
 	"fmt"
 	"strings"
+
+	"go.mondoo.com/mql/providers/os/connection/shared"
 )
 
 const (
-	baseUnix     = `-H "X-aws-ec2-metadata-token: %s" -v http://169.254.169.254/latest/%s`
+	baseUnix     = `-H %s -v %s`
 	tokenURLUnix = `-H "X-aws-ec2-metadata-token-ttl-seconds: 21600" -X PUT "http://169.254.169.254/latest/api/token"`
 )
 
 func unixCurlParams(token, path string) string {
-	return fmt.Sprintf(baseUnix, token, path)
+	return fmt.Sprintf(baseUnix, shared.ShellDoubleQuote("X-aws-ec2-metadata-token: "+token),
+		shared.ShellEscape("http://169.254.169.254/latest/"+path))
 }
 
 func unixTokenCmdString() string {

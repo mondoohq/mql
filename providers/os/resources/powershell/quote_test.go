@@ -38,3 +38,12 @@ func TestSingleQuote(t *testing.T) {
 		})
 	}
 }
+
+func TestDoubleQuote(t *testing.T) {
+	assert.Equal(t, `"C:\Windows\Microsoft.NET\it's"`, powershell.DoubleQuote(`C:\Windows\Microsoft.NET\it's`))
+	// Synthetic: PowerShell expands these inside double quotes, or ends the
+	// string at them.
+	for _, c := range []string{`"`, "$", "`", "\u201c", "\u201d", "\u201e"} {
+		assert.Equal(t, "'a"+c+"b'", powershell.DoubleQuote("a"+c+"b"))
+	}
+}

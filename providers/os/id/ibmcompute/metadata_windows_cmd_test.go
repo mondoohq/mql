@@ -16,3 +16,12 @@ func TestWindowsMetadataScriptsKeepNestedObjects(t *testing.T) {
 	assert.Contains(t, windowsCurlCmd("token", "metadata/v1/instance"), "ConvertTo-Json -Depth 100 -Compress")
 	assert.Contains(t, tokenURLWindows, "ConvertTo-Json -Depth 100 -Compress")
 }
+
+func TestWindowsCurlCmdQuoting(t *testing.T) {
+	cmd := windowsCurlCmd("abc.DEF_-", "metadata/v1/instance")
+	assert.Contains(t, cmd, `"Authorization" = "Bearer abc.DEF_-"`)
+
+	// Synthetic: PowerShell expands $ inside double quotes.
+	cmd = windowsCurlCmd("a$b", "metadata/v1/instance")
+	assert.Contains(t, cmd, `"Authorization" = 'Bearer a$b'`)
+}

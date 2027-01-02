@@ -734,7 +734,7 @@ func isSystemdUnitActive(runtime *plugin.Runtime, unit string) (bool, error) {
 		return false, nil
 	}
 	o, err := CreateResource(runtime, "command", map[string]*llx.RawData{
-		"command": llx.StringData("systemctl is-active -- " + shellQuoteUnit(unit)),
+		"command": llx.StringData("systemctl is-active -- " + shellQuote(unit)),
 	})
 	if err != nil {
 		return false, err

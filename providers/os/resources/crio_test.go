@@ -14,6 +14,7 @@ import (
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers/os/connection/mock"
 )
 
 func readCrioFixture(t *testing.T, name string) string {
@@ -697,4 +698,21 @@ func TestCrioSocket(t *testing.T) {
 		assert.Nil(t, f)
 		assert.True(t, c.Socket.IsNull())
 	})
+}
+
+func TestCrioVersionQuotesFilePath(t *testing.T) {
+	// Synthetic: a configured version_file with a space, readable only through
+	// a command.
+	const command = "cat '/opt/my crio/version'"
+	pf := &inventory.Platform{Name: "ubuntu", Family: []string{"debian", "linux", "unix"}}
+	c := &mqlCrio{MqlRuntime: sshdMockRuntime(t, pf, map[string]*mock.Command{
+		command: {Command: command, Stdout: `"1.37.2+585389f"`},
+	}, nil)}
+	c.Configuration = plugin.TValue[any]{Data: map[string]any{"crio": map[string]any{
+		"version_file": "/opt/my crio/version",
+	}}, State: plugin.StateIsSet}
+
+	version, err := c.version()
+	require.NoError(t, err)
+	assert.Equal(t, "1.37.2", version)
 }
