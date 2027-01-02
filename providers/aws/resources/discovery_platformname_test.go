@@ -33,6 +33,8 @@ var discoveredObjectShapes = []struct{ service, objectType string }{
 	{"cognito", "userpool"},
 	{"documentdb", "cluster"},
 	{"documentdb", "instance"},
+	{"dms", "endpoint"},
+	{"dms", "replicationinstance"},
 	{"ds", "directory"},
 	{"dynamodb", "globaltable"},
 	{"dynamodb", "table"},

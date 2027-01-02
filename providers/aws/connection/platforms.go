@@ -67,6 +67,8 @@ const (
 	PlatformCognitoUserpool             = "aws-cognito-userpool"
 	PlatformTransferServer              = "aws-transfer-server"
 	PlatformApigatewayv2Api             = "aws-apigatewayv2-api"
+	PlatformDmsReplicationinstance      = "aws-dms-replicationinstance"
+	PlatformDmsEndpoint                 = "aws-dms-endpoint"
 	PlatformAthenaWorkgroup             = "aws-athena-workgroup"
 	PlatformAppstreamFleet              = "aws-appstream-fleet"
 	PlatformBatchJobdefinition          = "aws-batch-jobdefinition"
@@ -140,6 +142,8 @@ var Platforms = []*plugin.PlatformInfo{
 	{Name: PlatformCognitoUserpool, Title: "AWS Cognito User Pool", Kind: []string{"aws-object"}, Runtime: []string{"aws"}},
 	{Name: PlatformTransferServer, Title: "AWS Transfer Family Server", Kind: []string{"aws-object"}, Runtime: []string{"aws"}},
 	{Name: PlatformApigatewayv2Api, Title: "AWS API Gateway V2 API", Kind: []string{"aws-object"}, Runtime: []string{"aws"}},
+	{Name: PlatformDmsReplicationinstance, Title: "AWS DMS Replication Instance", Kind: []string{"aws-object"}, Runtime: []string{"aws"}},
+	{Name: PlatformDmsEndpoint, Title: "AWS DMS Endpoint", Kind: []string{"aws-object"}, Runtime: []string{"aws"}},
 	{Name: PlatformAthenaWorkgroup, Title: "AWS Athena Workgroup", Kind: []string{"aws-object"}, Runtime: []string{"aws"}},
 	{Name: PlatformAppstreamFleet, Title: "AWS AppStream Fleet", Kind: []string{"aws-object"}, Runtime: []string{"aws"}},
 	{Name: PlatformBatchJobdefinition, Title: "AWS Batch Job Definition", Kind: []string{"aws-object"}, Runtime: []string{"aws"}},

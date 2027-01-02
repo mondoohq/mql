@@ -133,6 +133,8 @@ func getServiceName(platformName string) string {
 		return "transfer"
 	case "aws-apigatewayv2-api":
 		return "apigateway"
+	case "aws-dms-replicationinstance", "aws-dms-endpoint":
+		return "dms"
 	case "aws-athena-workgroup":
 		return "athena"
 	case "aws-appstream-fleet":

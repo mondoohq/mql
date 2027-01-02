@@ -10,6 +10,10 @@ import (
 	dmstypes "github.com/aws/aws-sdk-go-v2/service/databasemigrationservice/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers/aws/connection"
+	"go.mondoo.com/mql/utils/syncx"
 )
 
 func TestDmsEndpointSecuritySettings(t *testing.T) {
@@ -102,4 +106,42 @@ func TestDmsRedisEndpointServerAndPort(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "top.example", ep.ServerName.Data)
 	assert.Equal(t, int64(7000), ep.Port.Data)
+}
+
+func TestDmsReplicationInstanceInitResolvesTheScannedAsset(t *testing.T) {
+	// Synthetic: the connection cannot make a call, so the init has to answer
+	// from the resource the lister cached under the ARN of the asset.
+	const assetArn = "arn:aws:dms:us-east-1:123456789012:rep:ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+	runtime := testAwsIdentifierRuntime(connection.PlatformDmsReplicationinstance, "asset", []string{assetArn})
+	runtime.Resources = &syncx.Map[plugin.Resource]{}
+	listed, err := CreateResource(runtime, ResourceAwsDmsReplicationInstance, map[string]*llx.RawData{"__id": llx.StringData(assetArn), "arn": llx.StringData(assetArn)})
+	require.NoError(t, err)
+
+	_, got, err := initAwsDmsReplicationInstance(runtime, map[string]*llx.RawData{})
+	require.NoError(t, err)
+	assert.Same(t, listed, got)
+
+	// An asset of another platform does not lend its ARN.
+	other := testAwsIdentifierRuntime(connection.PlatformAccount, "asset", []string{assetArn})
+	_, _, err = initAwsDmsReplicationInstance(other, map[string]*llx.RawData{})
+	assert.ErrorContains(t, err, "required to fetch")
+}
+
+func TestDmsEndpointInitResolvesTheScannedAsset(t *testing.T) {
+	// Synthetic: the connection cannot make a call, so the init has to answer
+	// from the resource the lister cached under the ARN of the asset.
+	const assetArn = "arn:aws:dms:us-east-1:123456789012:endpoint:ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+	runtime := testAwsIdentifierRuntime(connection.PlatformDmsEndpoint, "asset", []string{assetArn})
+	runtime.Resources = &syncx.Map[plugin.Resource]{}
+	listed, err := CreateResource(runtime, ResourceAwsDmsEndpoint, map[string]*llx.RawData{"__id": llx.StringData(assetArn), "arn": llx.StringData(assetArn)})
+	require.NoError(t, err)
+
+	_, got, err := initAwsDmsEndpoint(runtime, map[string]*llx.RawData{})
+	require.NoError(t, err)
+	assert.Same(t, listed, got)
+
+	// An asset of another platform does not lend its ARN.
+	other := testAwsIdentifierRuntime(connection.PlatformAccount, "asset", []string{assetArn})
+	_, _, err = initAwsDmsEndpoint(other, map[string]*llx.RawData{})
+	assert.ErrorContains(t, err, "required to fetch")
 }
