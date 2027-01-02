@@ -38,6 +38,9 @@ type Command struct {
 // AttachCLIs will attempt to parse the current commandline and look for providers.
 // This step is done before cobra ever takes effect
 func AttachCLIs(rootCmd *cobra.Command, commands ...*Command) error {
+	// Features in the config decide which provider folders are accepted.
+	config.InitViperConfig()
+
 	existing, err := providers.ListActive()
 	if err != nil {
 		return err

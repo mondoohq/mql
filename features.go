@@ -158,9 +158,14 @@ const (
 	// status: new
 	VMExecutor Feature = 29
 
+	// On Windows, load the system config and the providers only from folders that no other user can change: the folder and its files have to belong to SYSTEM, Administrators, TrustedInstaller or the current user, and nobody else may write to them. A folder in ProgramData that inherits the default permissions does not pass, since those let every user add files. Set it with MONDOO_FEATURES to cover the system config too: set only in that config, it can be removed there by whoever can write to it.
+	// start:  v14.x
+	// status: new
+	WindowsPathPermissions Feature = 30
+
 	// Placeholder to indicate how many feature flags exist. This number
 	// is changing with every new feature and cannot be used as a featureflag itself.
-	MAX_FEATURES byte = 30
+	MAX_FEATURES byte = 31
 )
 
 var FeaturesValue = map[string]Feature{
@@ -193,6 +198,7 @@ var FeaturesValue = map[string]Feature{
 	"AssessmentLeafFields":         AssessmentLeafFields,
 	"PolicyFiltersV2":              PolicyFiltersV2,
 	"VMExecutor":                   VMExecutor,
+	"WindowsPathPermissions":       WindowsPathPermissions,
 }
 
 // DefaultFeatures are a set of default flags that are active
@@ -222,4 +228,5 @@ var AvailableFeatures = Features{
 	byte(AssessmentLeafFields),
 	byte(PolicyFiltersV2),
 	byte(VMExecutor),
+	byte(WindowsPathPermissions),
 }
