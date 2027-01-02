@@ -64,6 +64,8 @@ var discoveredObjectShapes = []struct{ service, objectType string }{
 	{"mq", "broker"},
 	{"msk", "cluster"},
 	{"neptune", "cluster"},
+	{"networkfirewall", "firewall"},
+	{"networkfirewall", "policy"},
 	{"opensearch", "domain"},
 	{"privateca", "certificateauthority"},
 	{"rds", "dbcluster"},

@@ -137,6 +137,8 @@ func getServiceName(platformName string) string {
 		return "athena"
 	case "aws-appstream-fleet":
 		return "appstream"
+	case "aws-networkfirewall-firewall", "aws-networkfirewall-policy":
+		return "networkfirewall"
 	case "aws-batch-jobdefinition":
 		return "batch"
 	case "aws-directoryservice-directory":

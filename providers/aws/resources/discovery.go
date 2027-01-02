@@ -87,6 +87,8 @@ const (
 	DiscoveryAPIGatewayV2APIs             = "apigatewayv2-apis"
 	DiscoveryAthenaWorkgroups             = "athena-workgroups"
 	DiscoveryAppStreamFleets              = "appstream-fleets"
+	DiscoveryNetworkFirewallFirewalls     = "networkfirewall-firewalls"
+	DiscoveryNetworkFirewallPolicies      = "networkfirewall-policies"
 	DiscoveryBatchJobDefinitions          = "batch-jobdefinitions"
 	DiscoveryDirectoryServiceDirectories  = "directoryservice-directories"
 	DiscoveryPrivateCAAuthorities         = "privateca-certificateauthorities"
@@ -160,6 +162,8 @@ var AllAPIResources = []string{
 	DiscoveryAPIGatewayV2APIs,
 	DiscoveryAthenaWorkgroups,
 	DiscoveryAppStreamFleets,
+	DiscoveryNetworkFirewallFirewalls,
+	DiscoveryNetworkFirewallPolicies,
 	DiscoveryBatchJobDefinitions,
 	DiscoveryDirectoryServiceDirectories,
 	DiscoveryPrivateCAAuthorities,
@@ -276,6 +280,8 @@ var discoveryGroups = map[string]string{
 	DiscoveryRoute53Domains:             "route53",
 	DiscoveryDocumentDBClusters:         "documentdb",
 	DiscoveryDocumentDBInstances:        "documentdb",
+	DiscoveryNetworkFirewallFirewalls:   "networkfirewall",
+	DiscoveryNetworkFirewallPolicies:    "networkfirewall",
 	DiscoveryBedrockAgents:              "bedrock",
 	DiscoveryBedrockGuardrails:          "bedrock",
 	DiscoveryBedrockKnowledgeBases:      "bedrock",
@@ -1892,6 +1898,56 @@ func discover(runtime *plugin.Runtime, awsAccount *mqlAwsAccount, target string,
 				awsObject: awsObject{
 					account: accountId, region: f.Region.Data, arn: f.Arn.Data,
 					id: f.ApiId.Data, service: "apigatewayv2", objectType: "api",
+				},
+			}
+			assetList = append(assetList, MqlObjectToAsset(accountId, obj, conn))
+		}
+	case DiscoveryNetworkFirewallFirewalls:
+		res, err := NewResource(runtime, ResourceAwsNetworkfirewall, map[string]*llx.RawData{})
+		if err != nil {
+			return nil, err
+		}
+
+		list := res.(*mqlAwsNetworkfirewall).GetFirewalls()
+		if list == nil {
+			return assetList, nil
+		}
+		if list.Error != nil {
+			return nil, list.Error
+		}
+
+		for i := range list.Data {
+			fw := list.Data[i].(*mqlAwsNetworkfirewallFirewall)
+			obj := mqlObject{
+				name: fw.Name.Data, labels: discoveryLabels(fw.GetTags(), fw.Arn.Data),
+				awsObject: awsObject{
+					account: accountId, region: fw.Region.Data, arn: fw.Arn.Data,
+					id: fw.Arn.Data, service: "networkfirewall", objectType: "firewall",
+				},
+			}
+			assetList = append(assetList, MqlObjectToAsset(accountId, obj, conn))
+		}
+	case DiscoveryNetworkFirewallPolicies:
+		res, err := NewResource(runtime, ResourceAwsNetworkfirewall, map[string]*llx.RawData{})
+		if err != nil {
+			return nil, err
+		}
+
+		list := res.(*mqlAwsNetworkfirewall).GetPolicies()
+		if list == nil {
+			return assetList, nil
+		}
+		if list.Error != nil {
+			return nil, list.Error
+		}
+
+		for i := range list.Data {
+			policy := list.Data[i].(*mqlAwsNetworkfirewallPolicy)
+			obj := mqlObject{
+				name: policy.Name.Data, labels: discoveryLabels(policy.GetTags(), policy.Arn.Data),
+				awsObject: awsObject{
+					account: accountId, region: policy.Region.Data, arn: policy.Arn.Data,
+					id: policy.Arn.Data, service: "networkfirewall", objectType: "policy",
 				},
 			}
 			assetList = append(assetList, MqlObjectToAsset(accountId, obj, conn))

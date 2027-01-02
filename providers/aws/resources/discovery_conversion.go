@@ -309,6 +309,13 @@ func getPlatformName(awsObject awsObject) string {
 		if awsObject.objectType == "workgroup" {
 			return "aws-athena-workgroup"
 		}
+	case "networkfirewall":
+		switch awsObject.objectType {
+		case "firewall":
+			return "aws-networkfirewall-firewall"
+		case "policy":
+			return "aws-networkfirewall-policy"
+		}
 	case "appstream":
 		if awsObject.objectType == "fleet" {
 			return "aws-appstream-fleet"

@@ -24,6 +24,7 @@ var discoveryPlatformNames = []string{
 	"aws-documentdb-cluster", "aws-dynamodb-table", "aws-ebs-snapshot", "aws-ebs-volume",
 	"aws-ec2-instance", "aws-ecr-image", "aws-ecr-repository", "aws-ecs-cluster",
 	"aws-ecs-container", "aws-ecs-instance", "aws-ecs-taskdefinition", "aws-efs-filesystem", "aws-eks-cluster",
+	"aws-networkfirewall-firewall", "aws-networkfirewall-policy",
 	"aws-elasticache-cluster", "aws-elb-loadbalancer", "aws-emr-cluster", "aws-es-domain",
 	"aws-gateway-restapi", "aws-iam-group", "aws-iam-user", "aws-kms-key",
 	"aws-privateca-certificateauthority",
@@ -80,6 +81,8 @@ func TestGetPlatformForObjectParity(t *testing.T) {
 	assert.Equal(t, []string{"aws", acc, "bedrock"}, GetPlatformForObject("aws-bedrock-agent", acc).TechnologyUrlSegments)
 	assert.Equal(t, []string{"aws", acc, "bedrock-agentcore"}, GetPlatformForObject("aws-bedrock-agentcore-gateway", acc).TechnologyUrlSegments)
 	assert.Equal(t, []string{"aws", acc, "bedrock-agentcore"}, GetPlatformForObject("aws-bedrock-agentcore-runtime", acc).TechnologyUrlSegments)
+	assert.Equal(t, []string{"aws", acc, "networkfirewall"}, GetPlatformForObject("aws-networkfirewall-firewall", acc).TechnologyUrlSegments)
+	assert.Equal(t, []string{"aws", acc, "networkfirewall"}, GetPlatformForObject("aws-networkfirewall-policy", acc).TechnologyUrlSegments)
 	for _, name := range []string{"aws-bedrock-guardrail", "aws-bedrock-knowledgebase", "aws-bedrock-custommodel", "aws-bedrock-importedmodel"} {
 		assert.Equal(t, []string{"aws", acc, "bedrock"}, GetPlatformForObject(name, acc).TechnologyUrlSegments, name)
 	}
