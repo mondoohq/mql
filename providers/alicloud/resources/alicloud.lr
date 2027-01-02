@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 import network
@@ -85,6 +85,45 @@ alicloud.ram {
   loginNetworkMasks() []string
   // Console session duration in hours before re-authentication is required
   loginSessionDuration() int
+  // Multi-factor authentication requirement for console sign-in
+  //
+  // Values include `mandatory` (every RAM user must pass MFA), `independent`
+  // (each user's own MFA setting applies, which is the default), and `adaptive`
+  // (MFA is demanded only for a sign-in rated as unusual). Anything other than
+  // `mandatory` leaves users who can sign in with a password alone, for example
+  // `alicloud.ram.mfaOperationForLogin == "mandatory"`. Null when the account
+  // does not report the setting.
+  mfaOperationForLogin() string
+  // Second-factor methods RAM users may verify with
+  //
+  // The methods the account accepts for MFA, as the API names them. Null when
+  // the account does not report the setting.
+  verificationTypes() []string
+  // Whether RAM users may sign in to the console with a passkey
+  //
+  // Null when the account does not report the setting.
+  allowUserToLoginWithPasskey() bool
+  // Whether RAM users may manage their own API keys (service credentials)
+  //
+  // These API keys are service credentials, separate from the access keys
+  // that allowUserToManageAccessKeys covers. Null when the account does not
+  // report the setting.
+  allowUserToManageServiceCredentials() bool
+  // Whether RAM users may bind and unbind their personal DingTalk account
+  //
+  // Null when the account does not report the setting.
+  allowUserToManagePersonalDingTalk() bool
+  // Number of days after which an unused access key is disabled
+  //
+  // An access key of a RAM user that has not been used for this many days is
+  // disabled automatically. Null when the account does not report the setting.
+  maxIdleDaysForAccessKeys() int
+  // Number of days after which an inactive RAM user loses console sign-in
+  //
+  // A RAM user with console access who has not signed in for this many days has
+  // console sign-in disabled automatically. Sign-ins through single sign-on do
+  // not count. Null when the account does not report the setting.
+  maxIdleDaysForUsers() int
   // Whether multi-factor authentication is enabled on the account's root identity
   //
   // The root identity is the Alibaba Cloud account itself rather than a RAM
@@ -693,6 +732,11 @@ alicloud.ecs {
   // With encryption by default on, every new cloud disk in the region is
   // encrypted even when the request that created it did not ask for it.
   diskEncryptionDefaults() []alicloud.ecs.diskEncryptionDefault
+  // Elastic network interfaces across all enabled regions
+  //
+  // Primary and secondary interfaces, including the ones that are attached to
+  // no instance.
+  networkInterfaces() []alicloud.ecs.networkInterface
 }
 
 // Elastic Compute Service launch template
@@ -1060,6 +1104,38 @@ alicloud.ecs.instance @defaults("instanceId instanceName status instanceType") {
   // True when the instance boots only firmware and boot loaders signed by a
   // trusted key. Null when the instance reports no security options.
   secureBootEnabled bool
+  // Whether the instance logs in as a non-root user
+  //
+  // True when the instance uses the ecs-user account for logon instead of
+  // root, as set by the image it runs. Null when the instance reports no image
+  // options.
+  nonRootLoginEnabled bool
+  // ID of the dedicated host the instance runs on, for example dh-bp1234567890abcdef
+  //
+  // Empty or null when the instance runs on shared hardware.
+  dedicatedHostId string
+  // Dedicated host tenancy of the instance
+  //
+  // Either default, where the instance may run on shared hardware, or host,
+  // where it runs only on a dedicated host. Null when the instance reports no
+  // dedicated instance attributes.
+  tenancy string
+  // IPv6 addresses assigned to the network interfaces of the instance
+  ipv6Addresses []string
+  // Disks attached to the instance
+  //
+  // The system disk and every data disk, including a disk shared with other
+  // instances through multi-attach. For example
+  // `alicloud.ecs.instances.where(disks.any(encrypted == false))` lists the
+  // instances that keep data on an unencrypted disk.
+  disks() []alicloud.ecs.disk
+  // Whether every disk attached to the instance is encrypted
+  //
+  // False when at least one attached disk is not encrypted. Null when no
+  // attached disk is visible, or when a disk does not report its encryption
+  // state, so an instance whose disks could not be read never counts as
+  // encrypted.
+  allDisksEncrypted() bool
   // Startup script and cloud-init data supplied to the instance
   //
   // The user data as plain text, decoded from the base64 form the API returns.
@@ -1068,6 +1144,132 @@ alicloud.ecs.instance @defaults("instanceId instanceName status instanceType") {
   // API keys, and private registry credentials end up. Empty when the instance
   // was launched without user data.
   userData() string
+  // Whether the instance metadata service accepts only requests that carry a session token
+  //
+  // True when metadataHttpTokens is required, false when it is optional. Null
+  // when the instance does not report the setting, so an instance whose
+  // metadata options could not be read never counts as hardened. For example
+  // `alicloud.ecs.instances.all(metadataEndpointEnabled == false || metadataTokensRequired)`
+  // checks that no instance hands out its RAM role credentials to a plain request.
+  metadataTokensRequired bool
+  // Whether the tags of the instance are readable through the instance metadata service
+  //
+  // True when any process on the instance that can reach the metadata service
+  // can read the instance tags, which matters when tags carry sensitive
+  // values. Null when the instance does not report the setting.
+  metadataTagsEnabled bool
+  // Reasons the instance is locked
+  //
+  // For example financial for an overdue payment or an expired subscription,
+  // security for an instance locked after a security incident, Recycling for a
+  // preemptible instance waiting to be released, dedicatedhostfinancial for a
+  // lock inherited from its dedicated host, or refunded. Empty when the
+  // instance is not locked. For example
+  // `alicloud.ecs.instances.where(operationLockReasons.contains("security"))`
+  // lists the instances locked for security reasons.
+  operationLockReasons []string
+  // Number of threads per CPU core
+  //
+  // A value of 1 means hyper-threading is disabled, so no two vCPUs of the
+  // instance share a physical core. Null when the instance reports no CPU
+  // options.
+  cpuThreadsPerCore int
+  // What happens to a preemptible instance when it is interrupted
+  //
+  // Values include Terminate, where the instance is released, and Stop, where
+  // it is stopped in economical mode and its disks are kept.
+  spotInterruptionBehavior string
+  // Elastic network interfaces attached to the instance
+  //
+  // The primary interface and every secondary interface that names this
+  // instance. For example
+  // `alicloud.ecs.instances.where(networkInterfaces.any(publicIpAddresses.length > 0))`
+  // lists the instances that have a public IP address on one of their
+  // interfaces.
+  networkInterfaces() []alicloud.ecs.networkInterface
+}
+
+// Elastic Compute Service elastic network interface
+//
+// A single elastic network interface (ENI), keyed by the composite region and
+// networkInterfaceId. Exposes the interface type and status, its MAC address,
+// its private, IPv6, and public IP addresses, the instance it is attached to,
+// the VPC and vSwitch it belongs to, and the security groups it is a member
+// of. For example
+// `alicloud.ecs.networkInterfaces.where(publicIpAddresses.length > 0)` lists
+// the interfaces that have a public IP address.
+alicloud.ecs.networkInterface @defaults("networkInterfaceId name type status") {
+  // Network interface ID, for example eni-bp1234567890abcdef
+  networkInterfaceId string
+  // Network interface name
+  name string
+  // Network interface description
+  description string
+  // Region ID of the network interface, for example cn-hangzhou
+  regionId string
+  // Zone ID of the network interface, for example cn-hangzhou-g
+  zoneId string
+  // Network interface type
+  //
+  // Values include Primary and Secondary.
+  type string
+  // Network interface status
+  //
+  // Values include Available, Attaching, InUse, Detaching, and Deleting.
+  status string
+  // MAC address of the network interface
+  macAddress string
+  // Private IP address of the network interface
+  privateIpAddress string
+  // Private IP addresses assigned to the network interface
+  privateIpAddresses []string
+  // IPv6 addresses assigned to the network interface
+  ipv6Addresses []string
+  // Public IP address associated with the network interface
+  //
+  // Null when the interface itself reports no public IP address. A public IP
+  // address associated with one of its private IP addresses is listed in
+  // publicIpAddresses.
+  publicIpAddress string
+  // Public IP addresses associated with the network interface
+  //
+  // The address associated with the interface itself and the addresses
+  // associated with each of its private IP addresses. Empty when there is
+  // none.
+  publicIpAddresses []string
+  // Elastic IP addresses associated with the network interface
+  //
+  // The elastic IP addresses behind publicIpAddresses. An address that is not
+  // among the elastic IP addresses the account lists is left out.
+  eips() []alicloud.vpc.eipAddress
+  // Whether the network interface is released together with its instance
+  //
+  // Null when the API does not report it.
+  deleteOnRelease bool
+  // Whether the network interface is used by an Alibaba Cloud service or a virtual network operator
+  //
+  // Null when the API does not report it.
+  serviceManaged bool
+  // ID of the virtual network operator that uses the network interface
+  serviceId int
+  // ID of the account that owns the network interface
+  ownerId string
+  // Time the network interface was created
+  createdAt time
+  // Tags on the network interface, as key-value pairs
+  tags map[string]string
+  // Instance the network interface is attached to
+  //
+  // Null when the interface names no instance.
+  instance() alicloud.ecs.instance
+  // Security groups the network interface is a member of
+  securityGroups() []alicloud.ecs.securitygroup
+  // VPC the network interface belongs to
+  vpc() alicloud.vpc.network
+  // vSwitch the network interface belongs to
+  vswitch() alicloud.vpc.vswitch
+  // Resource group that contains the network interface
+  resourceGroup() alicloud.resourceManager.resourceGroup
 }
 
 // Elastic Compute Service automatic snapshot policy
@@ -1442,6 +1644,12 @@ alicloud.ecs.securitygroup @defaults("securityGroupId securityGroupName security
   tags map[string]string
   // Inbound and outbound rules of the security group
   permissions() []alicloud.ecs.securitygroup.permission
+  // Policy for traffic between instances inside the security group
+  //
+  // One of Accept or Drop. Accept lets every instance in the group reach the
+  // others over the internal network on all ports, without a rule that says
+  // so. Drop isolates them, so only traffic that a rule allows gets through.
+  innerAccessPolicy() string
   // Instances the security group is applied to
   instances() []alicloud.ecs.instance
 }
@@ -2892,6 +3100,18 @@ alicloud.vpc.networkAcl.entry @defaults("direction policy protocol port") {
 alicloud.oss {
   // Buckets owned by the account across all regions
   buckets() []alicloud.oss.bucket
+  // Whether block public access is enabled for the whole account
+  //
+  // The account-wide setting, which overrides public ACLs and bucket
+  // policies on every bucket the account owns. A bucket can still turn on its
+  // own blockPublicAccess while this is off. Null when the account has no
+  // block public access configuration.
+  blockPublicAccess() bool
+  // Access points of the account in the scanned regions
+  //
+  // Collected region by region. A region that refuses the listing or has no
+  // Object Storage Service endpoint is left out.
+  accessPoints() []alicloud.oss.accessPoint
 }
 
 // Object Storage Service bucket
@@ -2969,6 +3189,38 @@ alicloud.oss.bucket {
   // The raw JSON bucket policy that grants cross-account or anonymous
   // permissions. Empty when no bucket policy is attached.
   policy() string
+  // Statements of the bucket policy
+  //
+  // The policy document decoded into statements, each with its effect,
+  // principals, actions, resources and condition. Empty when no bucket policy
+  // is attached. Null when the policy could not be read.
+  policyStatements() []alicloud.ram.policy.statement
+  // Whether the bucket policy grants access to a wildcard principal
+  //
+  // True when an Allow statement names `*` as a principal and has no
+  // condition that limits where requests come from. Two conditions count as
+  // such a limit: `IpAddress` on `acs:SourceIp` with address ranges that do
+  // not cover every address, and `StringEquals` on `acs:SourceVpc`. Any other
+  // condition, for example one on `acs:SecureTransport`, leaves the statement
+  // counted, and Deny statements are not evaluated. Only the policy document
+  // is read: policyAllowsPublicAccess is the verdict Object Storage Service
+  // gives on the same policy, and isPublic also weighs acl and
+  // blockPublicAccess. Null when no bucket policy is attached or the policy
+  // could not be read.
+  hasWildcardPolicy() bool
+  // Principals outside the owning account that the bucket policy grants access
+  //
+  // The principals of the Allow statements, as the policy writes them, that
+  // do not belong to the account in ownerId, sorted. A principal belongs to
+  // the owner when it is the owner ID itself, when it is a name of the form
+  // `acs:<service>:<region>:<account>:<relative-id>` (or the same with an
+  // `arn` prefix) that carries the owner ID as its account, or when it is the
+  // bare ID of a RAM user of the scanned account. Every other entry is
+  // listed, including one that names no account. The wildcard `*` is not
+  // listed, hasWildcardPolicy reports it. Conditions and Deny statements are
+  // not evaluated. Null when no bucket policy is attached, or when the policy
+  // or the owner could not be read.
+  externalPrincipals() []string
   // Bucket tags as key-value pairs
   tags() map[string]string
   // Block public access configuration
@@ -3065,6 +3317,92 @@ alicloud.oss.bucket {
   // Replication moves object data out of this bucket, and the destination can
   // be in another region or owned by another account.
   replicationRules() []alicloud.oss.bucket.replicationRule
+  // Lifecycle rules that expire objects or move them to another storage class
+  //
+  // Empty when the bucket has no lifecycle configuration, meaning objects,
+  // previous versions and unfinished multipart uploads are kept until someone
+  // deletes them.
+  lifecycleRules() []alicloud.oss.bucket.lifecycleRule
+  // Access points configured for the bucket
+  accessPoints() []alicloud.oss.accessPoint
+}
+
+// OSS bucket lifecycle rule
+//
+// One lifecycle rule of a bucket, keyed by its rule ID. Reports which objects
+// the rule covers (prefix, tags, size bounds, exclusions) and what it does to
+// them: when current objects, previous versions and unfinished multipart
+// uploads are deleted, and when objects move to a colder storage class. Use it
+// to audit retention, for example a rule that deletes audit logs too early or
+// a versioned bucket that never removes previous versions.
+alicloud.oss.bucket.lifecycleRule @defaults("id enabled prefix expirationDays") {
+  // Lifecycle rule ID, unique within the bucket
+  id string
+  // Whether the rule is applied
+  //
+  // False for a rule that is stored but ignored by Object Storage Service.
+  enabled bool
+  // Object name prefix the rule covers
+  //
+  // Empty when the rule covers the whole bucket.
+  prefix string
+  // Object tags the rule covers
+  //
+  // An object must carry all of these tags to match. Empty when the rule does
+  // not select by tag.
+  tags map[string]string
+  // Smallest object size the rule covers, in bytes
+  //
+  // Only objects larger than this match. Null when the rule sets no lower bound.
+  objectSizeGreaterThanBytes int
+  // Largest object size the rule covers, in bytes
+  //
+  // Only objects smaller than this match. Null when the rule sets no upper bound.
+  objectSizeLessThanBytes int
+  // Objects the rule leaves alone
+  //
+  // One entry per exclusion, with the prefix of the excluded object names and,
+  // when the exclusion also selects by tag, tagKey and tagValue. Empty when the
+  // rule excludes nothing.
+  exclusions []dict
+  // Days after the last modification when objects are deleted
+  //
+  // Null when the rule does not delete current objects by age.
+  expirationDays int
+  // Date before which objects must have been last modified to be deleted
+  //
+  // Null when the rule does not delete current objects by date.
+  expirationCreatedBeforeAt time
+  // Whether delete markers with no remaining versions are removed
+  //
+  // Applies to buckets with versioning. False when the rule does not say.
+  expiredDeleteMarkerRemovalEnabled bool
+  // Storage class changes for current objects
+  //
+  // One entry per change, with storageClass (for example IA, Archive,
+  // ColdArchive or DeepColdArchive), days or createdBeforeDate as the trigger,
+  // and isAccessTime, returnToStdWhenVisit and allowSmallFile when the rule
+  // sets them. Empty when the rule moves no objects.
+  transitions []dict
+  // Days after becoming a previous version when an object version is deleted
+  //
+  // Null when the rule does not delete previous versions, so a bucket with
+  // versioning keeps every overwritten and deleted object.
+  noncurrentVersionExpirationDays int
+  // Storage class changes for previous versions
+  //
+  // One entry per change, with storageClass, noncurrentDays as the trigger, and
+  // isAccessTime, returnToStdWhenVisit and allowSmallFile when the rule sets
+  // them. Empty when the rule moves no previous versions.
+  noncurrentVersionTransitions []dict
+  // Days after the start of a multipart upload when its unfinished parts are deleted
+  //
+  // Null when the rule does not remove unfinished multipart uploads by age.
+  abortMultipartUploadDays int
+  // Date before which a multipart upload must have started for its unfinished parts to be deleted
+  //
+  // Null when the rule does not remove unfinished multipart uploads by date.
+  abortMultipartUploadCreatedBeforeAt time
 }
 
 // OSS bucket cross-origin resource sharing rule
@@ -3124,6 +3462,95 @@ alicloud.oss.bucket.replicationRule @defaults("id targetBucket targetLocation st
   //
   // Empty when the destination objects are not encrypted with a customer key.
   replicaKmsKeyId string
+}
+
+// Object Storage Service access point
+//
+// An access point configured for a bucket. Reports the alias, status and
+// network origin of the access point, the VPC a `vpc` origin names, the block
+// public access setting, and the access point policy with its statements,
+// its wildcard grants and the principals outside the account. Use it to find
+// access points with an `internet` network origin whose policy grants access
+// to a wildcard principal or to another account, for example
+// `alicloud.oss.accessPoints.where(networkOrigin == "internet" && hasWildcardPolicy)`.
+alicloud.oss.accessPoint @defaults("name region networkOrigin status") {
+  // Name of the access point
+  name string
+  // Region ID of the access point, for example cn-hangzhou
+  //
+  // The region of the bucket the access point is configured for. When that
+  // bucket is not among buckets of alicloud.oss, the region whose endpoint
+  // listed the access point.
+  region string
+  // Alias of the access point
+  alias string
+  // Status of the access point
+  status string
+  // Network origin of the access point
+  //
+  // Values include `vpc` and `internet`. With `vpc` only the VPC in vpc can
+  // use the access point. With `internet` its public and internal endpoints
+  // can be used.
+  networkOrigin string
+  // VPC named by the VPC configuration of the access point
+  //
+  // Looked up among the VPC networks of the access point's region. Null when
+  // the access point carries no VPC ID.
+  vpc() alicloud.vpc.network
+  // Bucket the access point is configured for
+  bucket() alicloud.oss.bucket
+  // ID of the account the access point belongs to
+  accountId string
+  // ARN of the access point
+  arn() string
+  // Time the access point was created
+  //
+  // Null when the access point details carry no creation time, or one that is
+  // not a Unix timestamp.
+  createdAt() time
+  // Public endpoint of the access point
+  publicEndpoint() string
+  // Internal endpoint of the access point
+  internalEndpoint() string
+  // Whether block public access is enabled for the access point
+  //
+  // Null when the access point details carry no block public access
+  // configuration.
+  blockPublicAccess() bool
+  // Access point policy document
+  //
+  // The raw JSON policy of the access point. Empty when no policy is
+  // attached.
+  policy() string
+  // Statements of the access point policy
+  //
+  // The policy document decoded into statements, each with its effect,
+  // principals, actions, resources and condition. Empty when no policy is
+  // attached.
+  policyStatements() []alicloud.ram.policy.statement
+  // Whether the access point policy grants access to a wildcard principal
+  //
+  // True when an Allow statement names `*` as a principal and has no
+  // condition that limits where requests come from. Two conditions count as
+  // such a limit: `IpAddress` on `acs:SourceIp` with address ranges that do
+  // not cover every address, and `StringEquals` on `acs:SourceVpc`. Any other
+  // condition leaves the statement counted, and Deny statements are not
+  // evaluated. Only the policy document is read: networkOrigin,
+  // blockPublicAccess and the policy of the bucket are not weighed. Null when
+  // no policy is attached.
+  hasWildcardPolicy() bool
+  // Principals outside the account that the access point policy grants access
+  //
+  // The principals of the Allow statements, as the policy writes them, that
+  // do not belong to the account in accountId, sorted. A principal belongs to
+  // that account when it is the account ID itself, when it is a name of the
+  // form `acs:<service>:<region>:<account>:<relative-id>` (or the same with
+  // an `arn` prefix) that carries the account ID as its account, or when it
+  // is the bare ID of a RAM user of the scanned account. Every other entry is
+  // listed, including one that names no account. The wildcard `*` is not
+  // listed, hasWildcardPolicy reports it. Conditions and Deny statements are
+  // not evaluated. Null when no policy is attached or accountId is unknown.
+  externalPrincipals() []string
 }
 
 // Server Load Balancer
@@ -3951,6 +4378,106 @@ alicloud.rds.instance {
   // kept, spelled as the API returns it), or All (every backup set is kept).
   // Empty when the instance reports no policy.
   releasedBackupKeepPolicy() string
+  // Whether data backups are copied to another region
+  //
+  // Cross-region backup keeps a copy of the instance's backups in the region
+  // named by crossRegionBackupRegion, so the data survives the loss of the
+  // instance's own region. Null when the instance reports no cross-region
+  // backup setting.
+  crossRegionBackupEnabled() bool
+  // Whether log backups are copied to another region
+  //
+  // Without cross-region log backup, the copy in the destination region can
+  // only be restored to the time of a data backup, not to a point in between.
+  // Null when the instance reports no cross-region log backup setting.
+  crossRegionLogBackupEnabled() bool
+  // ID of the region that cross-region backups are copied to
+  //
+  // For example cn-shanghai. Null when the instance reports no destination
+  // region.
+  crossRegionBackupRegion() string
+  // Days that cross-region backups are retained
+  //
+  // Null when the instance reports no cross-region retention period.
+  crossRegionBackupRetentionDays() int
+  // Time cross-region backup was enabled
+  //
+  // Null when the instance reports no such time.
+  crossRegionBackupEnabledAt() time
+  // Whether the minor engine version is upgraded automatically
+  //
+  // When true, the instance moves to new minor engine versions, which carry
+  // the engine's security fixes, during its maintenance window. When false,
+  // the minor version changes only when someone upgrades it or the running
+  // version is retired. Null when the instance reports no upgrade method.
+  minorVersionAutoUpgradeEnabled() bool
+  // Window in which maintenance runs on the instance, in UTC, for example 18:00Z-22:00Z
+  //
+  // Null when the instance reports no maintenance window.
+  maintenanceWindow() string
+  // Read-only instances attached to the instance
+  //
+  // The read-only instances that replicate from this primary instance. Empty
+  // when the instance has none.
+  readOnlyInstances() []alicloud.rds.instance
+  // Database accounts of the instance
+  //
+  // The accounts that can log in to the databases on the instance, each with
+  // its type and the privileges it holds per database. Audits include
+  // `accounts.where(privileged)` to list the accounts with instance-wide
+  // rights, and `accounts.none(privilegesExceeded)`.
+  accounts() []alicloud.rds.instance.account
+  // Whether the cloud disks of the instance are encrypted
+  //
+  // Cloud disk encryption protects the data files, backups and snapshots of
+  // the instance at the storage layer, separately from Transparent Data
+  // Encryption. True when the instance reports a disk encryption key, false
+  // when it reports none. Null when the instance reports no encryption state.
+  storageEncrypted() bool
+  // Key Management Service key that encrypts the cloud disks of the instance
+  //
+  // Null when the disks are not encrypted, and when they are encrypted with a
+  // service-managed key that cannot be read as a key of the account, in which
+  // case storageEncrypted is still true. Traverse to the key to see its
+  // rotation state, deletion protection, and who is allowed to use it.
+  storageEncryptionKey() alicloud.kms.key
+}
+
+// ApsaraDB RDS database account
+//
+// A database account on an ApsaraDB RDS instance, keyed by the account name
+// within its instance. Reports the account type, whether the account is a
+// privileged one, its status, and the privilege it holds on each database.
+private alicloud.rds.instance.account @defaults("name type status") {
+  // Account name, for example app_user
+  name string
+  // Account type
+  //
+  // Values include Normal (a standard account), Super (a privileged account),
+  // and Sysadmin (an account with SA permissions, on SQL Server instances).
+  type string
+  // Whether the account is a privileged account
+  //
+  // True when type is Super or Sysadmin, false when it is Normal. Null when
+  // the instance reports another type or none.
+  privileged bool
+  // Account status
+  //
+  // Values include Available and Unavailable.
+  status string
+  // Account description
+  description string
+  // Whether the account holds more privileges than its type is meant to have
+  //
+  // Null when the instance does not report it.
+  privilegesExceeded bool
+  // Privileges of the account on each database
+  //
+  // Each entry has the keys database (the database name), privilege (values
+  // include ReadWrite, ReadOnly, DDLOnly, DMLOnly, DBOwner, and Custom), and
+  // privilegeDetail (the individual rights behind the privilege, as the
+  // engine reports them). Empty when the account is granted no database.
+  databasePrivileges []dict
 }
 
 // ApsaraDB for Redis
@@ -6595,8 +7122,20 @@ alicloud.cs.nodePool {
   systemDiskEncrypted bool
   // System disk encryption algorithm, for example aes-256 or sm4
   systemDiskEncryptAlgorithm string
-  // Key pair name used for node SSH access, empty when password or managed login is used
-  keyPair string
+  // Key pair name used for node SSH access
+  //
+  // Deprecated in favor of sshKeyPair. Empty when password or managed login is used.
+  keyPair @maturity("deprecated") @replaced_by("alicloud.cs.nodePool.sshKeyPair") string
+  // SSH key pair used for node access
+  //
+  // Null on a node pool that logs in with a password or managed login, and on
+  // one whose key pair has since been deleted.
+  sshKeyPair() alicloud.ecs.keypair
+  // Whether nodes log in as a non-root user
+  //
+  // True when nodes use the ecs-user account for logon instead of root. Null
+  // when the node pool reports no login user setting.
+  nonRootLoginEnabled bool
   // Image type used for nodes, for example AliyunLinux or ContainerOS
   imageType string
   // ID of the image used for nodes
@@ -6626,6 +7165,19 @@ alicloud.cs.nodePool {
   cisEnabled bool
   // Maximum outbound internet bandwidth in Mbps assigned to nodes, 0 when nodes have no public bandwidth
   internetMaxBandwidthOut int
+  // Whether nodes are given a public IP address
+  //
+  // True when the node pool assigns its nodes outbound internet bandwidth, which
+  // gives each node a public IPv4 address, or binds an elastic IP address to
+  // nodes it scales out. False when it reports zero bandwidth and no elastic IP
+  // binding. Null when the node pool does not report its bandwidth and binds no
+  // elastic IP.
+  publicIpEnabled bool
+  // RDS instances whose IP allowlists the nodes are added to
+  //
+  // Nodes of the pool are automatically admitted by the allowlist of each
+  // listed instance. Empty when the node pool names no RDS instance.
+  rdsInstances() []alicloud.rds.instance
   // Data disks attached to nodes
   //
   // Each entry lists the category, size, encrypted, kmsKeyId, performanceLevel,
@@ -6639,6 +7191,16 @@ alicloud.cs.nodePool {
   cmsEnabled bool
   // CPU management policy, either none or static
   cpuPolicy string
+  // Custom kubelet configuration of the nodes
+  //
+  // The kubelet parameters set on the node pool, keyed by their
+  // KubeletConfiguration names, for example readOnlyPort, serverTLSBootstrap,
+  // eventRecordQPS, serializeImagePulls, podPidsLimit, maxPods,
+  // allowedUnsafeSysctls, featureGates, and evictionHard. A parameter the node
+  // pool does not set is absent and reads as null, in which case the kubelet
+  // runs with the default of the cluster version. Null when the node pool
+  // reports no custom kubelet configuration.
+  kubeletConfiguration dict
   // Whether nodes are marked unschedulable
   unschedulable bool
   // Kubernetes labels applied to nodes
@@ -6710,6 +7272,160 @@ alicloud.alb {
   // tls_cipher_policy_1_2_strict_with_1_3, with the TLS versions and cipher
   // suites each permits. One entry per policy and region.
   systemSecurityPolicies() []alicloud.alb.securityPolicy
+  // Access control lists across all enabled regions
+  //
+  // The lists of CIDR blocks that listeners allow or deny requests from.
+  acls() []alicloud.alb.acl
+  // Forwarding rules across all enabled regions
+  //
+  // The rules of every listener, of the Request and of the Response direction.
+  rules() []alicloud.alb.rule
+}
+
+// Application Load Balancer access control list
+//
+// A named list of CIDR blocks that ALB listeners allow or deny requests from,
+// keyed by aclId within its region. Exposes the entries, whether they add up
+// to every address, and the listeners the list is associated with. Use it to
+// find an allowlist that admits every address, or a list that no listener
+// uses.
+alicloud.alb.acl @defaults("name aclId status entryCount") {
+  // Region ID the list resides in, for example cn-hangzhou
+  regionId string
+  // Access control list ID, used as the lookup key within its region
+  aclId string
+  // Name of the access control list
+  name string
+  // Status of the access control list, for example Creating, Available, or Configuring
+  status string
+  // IP version of the entries, for example IPv4
+  addressIpVersion string
+  // Time the access control list was created
+  createdAt time
+  // Resource group that contains the list
+  resourceGroup() alicloud.resourceManager.resourceGroup
+  // Tags applied to the list
+  tags map[string]string
+  // CIDR blocks in the list
+  //
+  // Every entry the list holds, whatever its status. The status of each entry
+  // is in entryDetails.
+  entries() []string
+  // Entries of the list with their description and status
+  //
+  // Each item holds entry (the CIDR block), description, and status. The
+  // status values include Adding, Available, and Removing.
+  entryDetails() []dict
+  // Number of entries in the list
+  entryCount() int
+  // Whether the list covers every address
+  //
+  // True when the entries together hold every address of a family: 0.0.0.0/0,
+  // ::/0, or blocks that add up to it, such as 0.0.0.0/1 plus 128.0.0.0/1.
+  // Every entry counts, whatever its status. On a listener whose aclType is
+  // White such a list restricts nothing.
+  allowsAllAddresses() bool
+  // Listeners the list is associated with
+  //
+  // Empty for a list that no listener uses. A listener that is still being
+  // associated or dissociated is included. A listener whose load balancer is
+  // not in loadBalancers of alicloud.alb is left out.
+  listeners() []alicloud.alb.listener
+}
+
+// Application Load Balancer forwarding rule
+//
+// A forwarding rule of an ALB listener, keyed by ruleId within its region. A
+// rule pairs conditions that select requests, or responses, with the actions
+// taken on them. Exposes the conditions and actions, whether the rule
+// redirects to HTTPS, and the server groups it forwards to. Use it to find an
+// HTTP listener that has no rule redirecting to HTTPS, or to see where a rule
+// sends traffic.
+alicloud.alb.rule @defaults("name ruleId priority actionTypes") {
+  // Region ID the rule resides in, for example cn-hangzhou
+  regionId string
+  // Forwarding rule ID, used as the lookup key within its region
+  ruleId string
+  // Name of the forwarding rule
+  name string
+  // Priority of the rule within its listener
+  //
+  // A smaller value is a higher priority.
+  priority int
+  // Status of the rule, for example Provisioning, Configuring, or Available
+  status string
+  // Direction the rule applies to
+  //
+  // Values include Request (the rule matches requests sent from clients to the
+  // load balancer) and Response (the rule matches responses returned from the
+  // backend server groups).
+  direction string
+  // Tags applied to the rule
+  tags map[string]string
+  // Listener the rule belongs to
+  //
+  // Null when the load balancer of the listener is not in loadBalancers of
+  // alicloud.alb.
+  listener() alicloud.alb.listener
+  // Load balancer the rule belongs to
+  //
+  // Null when the load balancer is not in loadBalancers of alicloud.alb.
+  loadBalancer() alicloud.alb.loadBalancer
+  // Actions of the rule
+  //
+  // In the order the API lists them. Each item holds type and order (the
+  // position in which the action is executed, smallest first), and the
+  // settings of its type:
+  //
+  // - ForwardGroup: serverGroups (a list of serverGroupId and weight),
+  //   stickySessionEnabled, stickySessionTimeoutSeconds
+  // - Redirect: protocol, host, port, path, query, httpCode
+  // - FixedResponse: httpCode, contentType
+  // - Rewrite: host, path, query
+  // - InsertHeader: key, valueType, value
+  // - an action that removes a header: key
+  // - an action that limits traffic: qps, perIpQps
+  // - an action that mirrors traffic: targetType, serverGroups
+  // - an action that sets cross-origin resource sharing: allowOrigin,
+  //   allowMethods, allowHeaders, exposeHeaders, allowCredentials,
+  //   maxAgeSeconds
+  //
+  // A setting the API left out has no key. Left out on purpose: the content of
+  // a fixed response, and the value of an inserted header unless its valueType
+  // is SystemDefined or ReferenceHeader, where the value names a system
+  // variable or a request header.
+  actions []dict
+  // Conditions of the rule
+  //
+  // In the order the API lists them. Each item holds type, for example Host,
+  // Path, Header, QueryString, Method, Cookie, or SourceIp, and what the
+  // condition matches:
+  //
+  // - a host, path, method, source IP address or response status code
+  //   condition: values
+  // - a header or response header condition: key
+  // - a cookie or query string condition: keys
+  //
+  // The values a header, cookie or query string condition compares with are
+  // left out, since they can hold credentials.
+  conditions []dict
+  // Types of the actions, in the order the API lists them
+  //
+  // For example ForwardGroup, Redirect, FixedResponse, Rewrite, or
+  // InsertHeader. Null when the rule reports no actions.
+  actionTypes []string
+  // Whether the rule redirects to HTTPS
+  //
+  // True when a redirect action names HTTPS as its protocol. A redirect that
+  // keeps the protocol of the request (${protocol}) does not count. Null when
+  // the rule reports no actions.
+  redirectsToHttps bool
+  // Server groups the rule forwards requests to
+  //
+  // The server groups of the forward actions, without repeats. A server group
+  // that is not in serverGroups of alicloud.alb is left out. Server groups
+  // that only receive mirrored traffic are not included.
+  forwardServerGroups() []alicloud.alb.serverGroup
 }
 
 // Application Load Balancer TLS security policy
@@ -6840,8 +7556,10 @@ alicloud.alb.loadBalancer {
 //
 // A single listener on an ALB load balancer, keyed by listenerId. Exposes the
 // protocol and port it serves, the TLS security policy for HTTPS/QUIC
-// listeners, and the server groups it forwards to. Use it to audit whether an
-// HTTPS listener enforces a strong TLS policy and presents certificates.
+// listeners, the access control mode and lists that decide which clients are
+// served, and the server groups it forwards to. Use it to audit whether an
+// HTTPS listener enforces a strong TLS policy and presents certificates, and
+// which addresses a listener accepts requests from.
 alicloud.alb.listener {
   // Region ID the listener resides in
   regionId string
@@ -6897,8 +7615,25 @@ alicloud.alb.listener {
   certificates() []alicloud.cas.certificate
   // Whether mutual TLS (client certificate authentication) is enabled
   mutualTlsEnabled() bool
+  // Access control mode of the listener
+  //
+  // Values include White (only requests from the entries of the lists in acls
+  // are forwarded) and Black (requests from those entries are not forwarded).
+  // Null when the listener reports no access control mode.
+  aclType() string
+  // Access control lists associated with the listener
+  //
+  // The lists that aclType applies to, including a list that is still being
+  // associated or dissociated. Empty when the listener has no access control
+  // list.
+  acls() []alicloud.alb.acl
   // Server groups the listener forwards requests to
   serverGroups() []alicloud.alb.serverGroup
+  // Forwarding rules of the listener
+  //
+  // The rules in rules of alicloud.alb that belong to this listener. Empty for
+  // a listener without rules.
+  rules() []alicloud.alb.rule
 }
 
 // Application Load Balancer server group

@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -73,6 +73,54 @@ func parseNodeCloud(providerID string, labels map[string]string) nodeCloud {
 	}
 	c.instanceType = firstLabel(labels, "node.kubernetes.io/instance-type", "beta.kubernetes.io/instance-type")
 	c.nodePool = firstLabel(labels, nodePoolLabels...)
+	return c
+}
+
+// nodeInstancePlatformIDPrefix begins the platform id that names a node by
+// the cloud instance it runs on.
+const nodeInstancePlatformIDPrefix = "//platformid.api.mondoo.app/runtime/k8s/node-instance/"
+
+// instancePlatformID names the node by its cloud instance, so the instance's
+// own asset can refer to the node without knowing the cluster. It is not the
+// instance's platform id: the node and the instance stay two assets. Empty
+// when the instance is unknown or its id is not unique on its own.
+func (c nodeCloud) instancePlatformID() string {
+	if c.instanceID == "" {
+		return ""
+	}
+	switch c.provider {
+	case "aws":
+		return nodeInstancePlatformIDPrefix + "aws/" + c.instanceID
+	case "gcp":
+		if c.account == "" || c.zone == "" {
+			return ""
+		}
+		return nodeInstancePlatformIDPrefix + "gcp/" + c.account + "/" + c.zone + "/" + c.instanceID
+	case "azure":
+		// Azure resource ids compare without case. The id starts with "/";
+		// the separator is written out so the result does not depend on it.
+		return nodeInstancePlatformIDPrefix + "azure/" + strings.ToLower(strings.TrimPrefix(c.instanceID, "/"))
+	}
+	return ""
+}
+
+// nodeInstancePlatformID builds the node's instance platform id from the
+// providerID alone. Labels are left out on purpose: a zone label can be
+// edited on the node object, and an id must not follow it away from the
+// instance the cloud controller manager recorded.
+func nodeInstancePlatformID(providerID string) string {
+	return parseNodeCloud(providerID, nil).instancePlatformID()
+}
+
+// nodeHost returns the identity of the instance the node runs on. Like
+// nodeInstancePlatformID it follows the providerID: an edited zone label must
+// not relate the node to an instance in another zone. The region label is used
+// only where the providerID names no region, as in "aws:////i-0123".
+func nodeHost(providerID string, labels map[string]string) nodeCloud {
+	c := parseNodeCloud(providerID, nil)
+	if c.region == "" {
+		c.region = parseNodeCloud(providerID, labels).region
+	}
 	return c
 }
 

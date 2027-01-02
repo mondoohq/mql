@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -370,7 +370,12 @@ type SELinuxModule struct {
 // disabled. semodule -l omits disabled modules and priorities since
 // policycoreutils 2.4 (RHEL 7 prints the module version instead), so it is
 // only the fallback for a semodule that predates --list-modules=full.
-const semoduleListCmd = "semodule --list-modules=full 2>/dev/null || semodule -l"
+// That one, which RHEL 6 ships, rejects the option with its usage text on
+// stdout, so the output of the first command only counts when it succeeded.
+const (
+	semoduleListCmd       = "semodule --list-modules=full"
+	semoduleLegacyListCmd = "semodule -l"
+)
 
 // ParseSemodule parses semodule module listings:
 //
@@ -416,14 +421,20 @@ func (s *mqlSelinux) modules() ([]any, error) {
 		return nil, nil
 	}
 
-	o, err := CreateResource(s.MqlRuntime, "command", map[string]*llx.RawData{
-		"command": llx.StringData(semoduleListCmd),
-	})
-	if err != nil {
-		return nil, err
+	var cmd *mqlCommand
+	for _, command := range []string{semoduleListCmd, semoduleLegacyListCmd} {
+		o, err := CreateResource(s.MqlRuntime, "command", map[string]*llx.RawData{
+			"command": llx.StringData(command),
+		})
+		if err != nil {
+			return nil, err
+		}
+		cmd = o.(*mqlCommand)
+		if cmd.GetExitcode().Data == 0 {
+			break
+		}
 	}
-	cmd := o.(*mqlCommand)
-	if exit := cmd.GetExitcode(); exit.Data != 0 {
+	if cmd.GetExitcode().Data != 0 {
 		return nil, nil
 	}
 

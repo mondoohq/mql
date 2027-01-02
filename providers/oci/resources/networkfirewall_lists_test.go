@@ -1,9 +1,10 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/oracle/oci-go-sdk/v65/networkfirewall"
@@ -57,6 +58,36 @@ func TestOciFirewallSelectByName(t *testing.T) {
 			ociFirewallSelectByName(items, []string{"corp"}, nameOfNamedItem)
 		})
 	})
+}
+
+func TestOciFirewallListMemberNames(t *testing.T) {
+	members := map[string][]any{
+		// Measured: us-sanjose-1, 2026-12-30. A security rule's condition
+		// names the service list mqlv0943-web, whose one member is the
+		// service mqlv0943-https.
+		"mqlv0943-web": {"mqlv0943-https"},
+		// Synthetic: a second list that shares a member; no target showed this.
+		"mqlv0943-admin": {"mqlv0943-ssh", "mqlv0943-https", 42},
+	}
+	membersOf := func(item any) *plugin.TValue[[]any] {
+		return &plugin.TValue[[]any]{Data: members[item.(string)], State: plugin.StateIsSet}
+	}
+
+	got, err := ociFirewallListMemberNames([]any{"mqlv0943-web"}, membersOf)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"mqlv0943-https"}, got)
+
+	got, err = ociFirewallListMemberNames([]any{"mqlv0943-web", "mqlv0943-admin"}, membersOf)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"mqlv0943-https", "mqlv0943-ssh"}, got)
+
+	// Synthetic: a list whose members could not be read fails the lookup
+	// rather than reading as a rule that matches no service.
+	boom := errors.New("list unreadable")
+	_, err = ociFirewallListMemberNames([]any{"x"}, func(any) *plugin.TValue[[]any] {
+		return &plugin.TValue[[]any]{Error: boom, State: plugin.StateIsSet}
+	})
+	assert.ErrorIs(t, err, boom)
 }
 
 func TestOciOptionalInt(t *testing.T) {

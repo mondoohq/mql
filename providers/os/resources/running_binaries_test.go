@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -228,4 +228,25 @@ func TestSplitPartialConnectionWithoutCommands(t *testing.T) {
 		_, failure := splitPartial(llx.NotApplicable(errors.New("unsupported platform")))
 		assert.ErrorIs(t, failure, llx.ErrNotApplicable)
 	})
+}
+
+func TestBinaryProcessArgs(t *testing.T) {
+	// Measured: Windows Server 2025 (fr-FR), 2026-12-05. runningBinaries
+	// reported conhost.exe's processes as "failed to retrieve process 5228"
+	// once the process had exited; the process resource's values for a
+	// running conhost.exe are executable "conhost" and command the path.
+	args := binaryProcessArgs(true, `C:\Windows\System32\conhost.exe`, 5228)
+	assert.Equal(t, int64(5228), args["pid"].Value)
+	assert.Equal(t, "conhost", args["executable"].Value)
+	assert.Equal(t, `C:\Windows\System32\conhost.exe`, args["command"].Value)
+	assert.Equal(t, "", args["state"].Value)
+	// initProcess takes more than two arguments as complete and does not
+	// look the pid up again.
+	assert.Len(t, args, 4)
+
+	// Synthetic: elsewhere the command line is not known from the listing,
+	// so the process resource reads it for the pid.
+	args = binaryProcessArgs(false, "/usr/sbin/sshd", 812)
+	assert.Equal(t, int64(812), args["pid"].Value)
+	assert.Len(t, args, 1)
 }

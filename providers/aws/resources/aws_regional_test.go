@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -11,7 +11,9 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/aws/connection"
 )
 
@@ -217,4 +219,37 @@ func toStrings(in []any) []string {
 		out = append(out, v.(string))
 	}
 	return out
+}
+
+// Synthetic: a listing refused in one region or in every region; no target showed this.
+func TestPerRegionOrRefused(t *testing.T) {
+	list := func(refused ...string) *plugin.TValue[[]any] {
+		conn := testConn("us-east-1", "eu-west-1")
+		field := &plugin.TValue[[]any]{}
+		field.Data, field.Error = perRegionOrRefused(conn, "dlm", "dlm:GetLifecyclePolicies", field, func(_ context.Context, region string) ([]any, error) {
+			for _, r := range refused {
+				if r == region {
+					return nil, awsAPIErr(403, "AccessDeniedException", "User is not authorized to perform: dlm:GetLifecyclePolicies")
+				}
+			}
+			return []any{region}, nil
+		})
+		return field
+	}
+
+	t.Run("one region keeps the other", func(t *testing.T) {
+		got := list("us-east-1")
+		require.NoError(t, got.Error)
+		assert.Equal(t, []any{"eu-west-1"}, got.Data)
+	})
+	t.Run("every region, structured errors off", func(t *testing.T) {
+		requireStructuredErrorsOff(t)
+		got := list("us-east-1", "eu-west-1")
+		require.NoError(t, got.Error)
+		assert.True(t, got.IsNull())
+	})
+	t.Run("every region, structured errors on", func(t *testing.T) {
+		enableStructuredErrors(t)
+		requireForbidden(t, list("us-east-1", "eu-west-1").Error, "dlm:GetLifecyclePolicies")
+	})
 }

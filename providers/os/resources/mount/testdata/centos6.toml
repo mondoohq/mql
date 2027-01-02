@@ -1,0 +1,30 @@
+# Measured: CentOS 6.10, 2026-12-31. /mnt/t1 was mounted noexec,nodev,nosuid and
+# then remounted with `mount -n -o remount,exec,dev,suid`; /mnt/t2 was mounted
+# with `mount -n`.
+[commands."mount"]
+stdout='''
+/dev/vda1 on / type ext4 (rw)
+proc on /proc type proc (rw)
+sysfs on /sys type sysfs (rw)
+devpts on /dev/pts type devpts (rw,gid=5,mode=620)
+tmpfs on /dev/shm type tmpfs (rw,rootcontext="system_u:object_r:tmpfs_t:s0")
+none on /proc/sys/fs/binfmt_misc type binfmt_misc (rw)
+t1 on /mnt/t1 type tmpfs (rw,noexec,nosuid,nodev,rootcontext="unconfined_u:object_r:mnt_t:s0")
+'''
+
+[commands."[ -f /etc/mtab ] && [ ! -L /etc/mtab ] && cat /proc/mounts"]
+stdout='''
+rootfs / rootfs rw 0 0
+proc /proc proc rw,relatime 0 0
+sysfs /sys sysfs rw,seclabel,relatime 0 0
+devtmpfs /dev devtmpfs rw,seclabel,relatime,size=498968k,nr_inodes=124742,mode=755 0 0
+devpts /dev/pts devpts rw,seclabel,relatime,gid=5,mode=620,ptmxmode=000 0 0
+tmpfs /dev/shm tmpfs rw,seclabel,relatime 0 0
+/dev/vda1 / ext4 rw,seclabel,relatime,barrier=1,data=ordered 0 0
+none /selinux selinuxfs rw,relatime 0 0
+devtmpfs /dev devtmpfs rw,seclabel,relatime,size=498968k,nr_inodes=124742,mode=755 0 0
+/proc/bus/usb /proc/bus/usb usbfs rw,relatime 0 0
+none /proc/sys/fs/binfmt_misc binfmt_misc rw,relatime 0 0
+t1 /mnt/t1 tmpfs rw,rootcontext=unconfined_u:object_r:mnt_t:s0,seclabel,relatime 0 0
+t2 /mnt/t2 tmpfs rw,rootcontext=unconfined_u:object_r:mnt_t:s0,seclabel,relatime 0 0
+'''

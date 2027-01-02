@@ -1,10 +1,11 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
 
 import (
 	"errors"
+	"slices"
 
 	"github.com/gophercloud/gophercloud/v2"
 	"github.com/gophercloud/gophercloud/v2/openstack/baremetal/v1/nodes"
@@ -106,18 +107,21 @@ func (o *mqlOpenstack) baremetalNodes() ([]any, error) {
 			"protectedReason":      llx.StringData(n.ProtectedReason),
 			// AutomatedClean is *bool in the API: absent means the node defers to the
 			// conductor default, which is neither on nor off, so it stays null.
-			"automatedClean":   llx.BoolDataPtr(n.AutomatedClean),
-			"retired":          llx.BoolData(n.Retired),
-			"retiredReason":    llx.StringData(n.RetiredReason),
-			"description":      llx.StringData(n.Description),
-			"consoleEnabled":   llx.BoolData(n.ConsoleEnabled),
-			"bootInterface":    llx.StringData(n.BootInterface),
-			"deployInterface":  llx.StringData(n.DeployInterface),
-			"networkInterface": llx.StringData(n.NetworkInterface),
-			"traits":           stringSliceData(n.Traits),
-			"instanceUuid":     llx.StringData(n.InstanceUUID),
-			"createdAt":        llx.TimeDataPtr(timePtr(n.CreatedAt)),
-			"updatedAt":        llx.TimeDataPtr(timePtr(n.UpdatedAt)),
+			"automatedClean":      llx.BoolDataPtr(n.AutomatedClean),
+			"retired":             llx.BoolData(n.Retired),
+			"retiredReason":       llx.StringData(n.RetiredReason),
+			"description":         llx.StringData(n.Description),
+			"consoleEnabled":      llx.BoolData(n.ConsoleEnabled),
+			"bootInterface":       llx.StringData(n.BootInterface),
+			"deployInterface":     llx.StringData(n.DeployInterface),
+			"networkInterface":    llx.StringData(n.NetworkInterface),
+			"managementInterface": llx.StringData(n.ManagementInterface),
+			"powerInterface":      llx.StringData(n.PowerInterface),
+			"driverInfoKeys":      stringSliceData(driverInfoKeys(n.DriverInfo)),
+			"traits":              stringSliceData(n.Traits),
+			"instanceUuid":        llx.StringData(n.InstanceUUID),
+			"createdAt":           llx.TimeDataPtr(timePtr(n.CreatedAt)),
+			"updatedAt":           llx.TimeDataPtr(timePtr(n.UpdatedAt)),
 		})
 		if err != nil {
 			return nil, err
@@ -128,6 +132,18 @@ func (o *mqlOpenstack) baremetalNodes() ([]any, error) {
 		out = append(out, mqlNode)
 	}
 	return out, nil
+}
+
+// driverInfoKeys returns the names of a node's driver_info settings, sorted.
+// The values hold the management controller's address and credentials
+// (ipmi_password, redfish_password), so only the names leave this function.
+func driverInfoKeys(driverInfo map[string]any) []string {
+	keys := make([]string, 0, len(driverInfo))
+	for k := range driverInfo {
+		keys = append(keys, k)
+	}
+	slices.Sort(keys)
+	return keys
 }
 
 func (r *mqlOpenstackBaremetalNode) owner() (*mqlOpenstackProject, error) {
@@ -185,7 +201,7 @@ func (r *mqlOpenstackBaremetalNode) ports() ([]any, error) {
 			"physicalNetwork":     llx.StringData(p.PhysicalNetwork),
 			"portgroupUuid":       llx.StringData(p.PortGroupUUID),
 			"isSmartNic":          llx.BoolData(p.IsSmartNIC),
-			"localLinkConnection": llx.DictData(p.LocalLinkConnection),
+			"localLinkConnection": dictData(p.LocalLinkConnection),
 			"createdAt":           llx.TimeDataPtr(timePtr(p.CreatedAt)),
 			"updatedAt":           llx.TimeDataPtr(timePtr(p.UpdatedAt)),
 		})

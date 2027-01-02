@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -14,6 +14,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/aws/arn"
 	"github.com/aws/aws-sdk-go-v2/service/kafka"
 	kafka_types "github.com/aws/aws-sdk-go-v2/service/kafka/types"
@@ -2704,4 +2705,83 @@ func (a *mqlAwsMskReplicatorLogDeliveryS3) bucket() (*mqlAwsS3Bucket, error) {
 		return nil, err
 	}
 	return mqlBucket.(*mqlAwsS3Bucket), nil
+}
+
+type mqlAwsMskInternal struct {
+	// kafkaVersionLists holds one kafkaVersionList per region.
+	kafkaVersionLists sync.Map
+}
+
+type kafkaVersionList struct {
+	once     sync.Once
+	versions []kafka_types.KafkaVersion
+	err      error
+}
+
+// kafkaVersionsIn lists the Apache Kafka versions of a region once. The root
+// field and the status of every cluster read from it.
+func (a *mqlAwsMsk) kafkaVersionsIn(ctx context.Context, region string) ([]kafka_types.KafkaVersion, error) {
+	entry, _ := a.kafkaVersionLists.LoadOrStore(region, &kafkaVersionList{})
+	list := entry.(*kafkaVersionList)
+	list.once.Do(func() {
+		conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
+		paginator := kafka.NewListKafkaVersionsPaginator(conn.Kafka(region), &kafka.ListKafkaVersionsInput{})
+		for paginator.HasMorePages() {
+			page, err := paginator.NextPage(ctx)
+			if err != nil {
+				list.err = err
+				return
+			}
+			list.versions = append(list.versions, page.KafkaVersions...)
+		}
+	})
+	return list.versions, list.err
+}
+
+func (a *mqlAwsMsk) kafkaVersions() ([]any, error) {
+	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
+	return perRegionOrRefused(conn, "kafka", "kafka:ListKafkaVersions", &a.KafkaVersions, func(ctx context.Context, region string) ([]any, error) {
+		versions, err := a.kafkaVersionsIn(ctx, region)
+		if err != nil {
+			return nil, err
+		}
+		res := make([]any, 0, len(versions))
+		for _, version := range versions {
+			mqlVersion, err := CreateResource(a.MqlRuntime, ResourceAwsMskKafkaVersion, map[string]*llx.RawData{
+				"__id":    llx.StringData("aws.msk.kafkaVersion/" + region + "/" + aws.ToString(version.Version)),
+				"version": llx.StringDataPtr(version.Version),
+				"status":  llx.StringDataPtr(nonEmptyEnum(version.Status)),
+				"region":  llx.StringData(region),
+			})
+			if err != nil {
+				return nil, err
+			}
+			res = append(res, mqlVersion)
+		}
+		return res, nil
+	})
+}
+
+func (a *mqlAwsMskCluster) kafkaVersionStatus() (string, error) {
+	version := a.GetKafkaVersion()
+	if version.Error != nil {
+		return "", version.Error
+	}
+	if version.Data != "" {
+		root, err := CreateResource(a.MqlRuntime, ResourceAwsMsk, map[string]*llx.RawData{})
+		if err != nil {
+			return "", err
+		}
+		versions, err := root.(*mqlAwsMsk).kafkaVersionsIn(context.Background(), a.region)
+		if err != nil {
+			return readError(err, "kafka:ListKafkaVersions", &a.KafkaVersionStatus)
+		}
+		for _, v := range versions {
+			if aws.ToString(v.Version) == version.Data && v.Status != "" {
+				return string(v.Status), nil
+			}
+		}
+	}
+	a.KafkaVersionStatus.State = plugin.StateIsSet | plugin.StateIsNull
+	return "", nil
 }

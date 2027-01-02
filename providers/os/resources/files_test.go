@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -22,7 +22,9 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/os/connection/fs"
+	"go.mondoo.com/mql/providers/os/connection/mock"
 	"go.mondoo.com/mql/providers/os/connection/shared"
+	"go.mondoo.com/mql/providers/os/resources/filesfind"
 	"go.mondoo.com/mql/providers/os/resources/mount"
 	"go.mondoo.com/mql/utils/syncx"
 )
@@ -421,4 +423,88 @@ func TestSplitFindOutput(t *testing.T) {
 	// result; no target showed these.
 	assert.Equal(t, []string{"/d/x\n\ny", "/d/last "}, splitFindOutput("/d/x\n\ny\n/d/last \n", "/d"))
 	assert.Empty(t, splitFindOutput("\n", "/d"))
+}
+
+func newFilesFind(t *testing.T, platform *inventory.Platform, mounts string, gnuFind bool) *mqlFilesFind {
+	t.Helper()
+	cmds := map[string]*mock.Command{}
+	if gnuFind {
+		cmds["find --version"] = &mock.Command{Stdout: "find (GNU findutils) 4.10.0\n"}
+	}
+	if mounts != "" {
+		cmds[procMountsCmd] = &mock.Command{Stdout: mounts}
+	}
+	cmds[realPathCmd("/srv/g05files")] = &mock.Command{Stdout: "/srv/g05files\n"}
+	cmds[realPathCmd("/srv//g05files/")] = &mock.Command{Stdout: "/srv/g05files\n"}
+	cmds[realPathCmd("/var/run")] = &mock.Command{Stdout: "/run\n"}
+	conn, err := mock.New(0, &inventory.Asset{Platform: platform}, mock.WithData(&mock.TomlData{Commands: cmds}))
+	require.NoError(t, err)
+	l := &mqlFilesFind{MqlRuntime: &plugin.Runtime{Connection: conn, Resources: &syncx.Map[plugin.Resource]{}}}
+	l.From = plugin.TValue[string]{Data: "/srv/g05files", State: plugin.StateIsSet}
+	l.Xdev = plugin.TValue[bool]{Data: false, State: plugin.StateIsSet}
+	l.Type = plugin.TValue[string]{Data: "file", State: plugin.StateIsSet}
+	l.Permissions = plugin.TValue[int64]{Data: 0o002, State: plugin.StateIsSet}
+	return l
+}
+
+// findCommand is the command of a search of the whole tree below from.
+func findCommand(l *mqlFilesFind) string {
+	cmd, _ := l.unixFindCommand(l.From.Data, nil, filesfind.FindFlavor{GNU: l.hasGNUFind()}, nil, filesfind.FileTests{})
+	return cmd
+}
+
+// A SLES 16 search for world-writable files below /srv/g05files, which holds
+// a Btrfs subvolume that is not mounted. -xdev would skip that subvolume.
+func TestFilesFindPrunesMountsOnBtrfs(t *testing.T) {
+	raw, err := os.ReadFile("filesfind/testdata/sles16-proc-mounts.txt")
+	require.NoError(t, err)
+	mounts := string(raw)
+	sles := &inventory.Platform{Name: "sles", Family: []string{"suse", "linux", "unix", "os"}}
+
+	l := newFilesFind(t, sles, mounts, true)
+	assert.Equal(t, `find -L '/srv/g05files' \( -path '/srv/g05files' -o -xtype l -prune -o -true \) -type f -perm -2 -print`, findCommand(l))
+
+	// Crossing filesystems was asked for: nothing to prune, no -xdev.
+	l = newFilesFind(t, sles, mounts, true)
+	l.Xdev.Data = true
+	assert.Equal(t, `find -L '/srv/g05files' \( -path '/srv/g05files' -o -xtype l -prune -o -true \) -type f -perm -2 -print`, findCommand(l))
+
+	// Without GNU find, or without a readable mount table, the search keeps -xdev.
+	l = newFilesFind(t, sles, mounts, false)
+	assert.Contains(t, findCommand(l), `find -H '/srv/g05files' -xdev `)
+	l = newFilesFind(t, sles, "", true)
+	assert.Equal(t, `find -L '/srv/g05files' -xdev \( -path '/srv/g05files' -o -xtype l -prune -o -true \) -type f -perm -2 -print`, findCommand(l))
+
+	// A link search never descends through a link either, so it prunes too.
+	l = newFilesFind(t, sles, mounts, true)
+	l.Type.Data = "link"
+	assert.Equal(t, `find -L '/srv/g05files' \( -path '/srv/g05files' -o -xtype l -prune -o -true \) -xtype l -perm -2 -print`, findCommand(l))
+
+	// Synthetic: /var/run is a link to /run, which has mounts below it that the
+	// mount table lists under /run. Only -xdev keeps the search out of them.
+	l = newFilesFind(t, sles, mounts, true)
+	l.From.Data = "/var/run"
+	assert.Contains(t, findCommand(l), `find -L '/var/run' -xdev `)
+
+	// Synthetic: the command gets the clean path, so the output has to be
+	// split on that one and not on the path as it was given.
+	l = newFilesFind(t, sles, mounts, true)
+	cmd, from := l.unixFindCommand("/srv//g05files/", nil, filesfind.FindFlavor{GNU: true}, nil, filesfind.FileTests{})
+	assert.Contains(t, cmd, `find -L '/srv/g05files' \( `)
+	assert.Equal(t, "/srv/g05files", from)
+
+	// The mount table is a Linux one, read only on Linux.
+	macos := &inventory.Platform{Name: "macos", Family: []string{"darwin", "bsd", "unix", "os"}}
+	l = newFilesFind(t, macos, mounts, true)
+	assert.Equal(t, `find -L '/srv/g05files' -xdev \( -path '/srv/g05files' -o -xtype l -prune -o -true \) -type f -perm -2 -print`, findCommand(l))
+}
+
+// On XFS, ext4 and every other filesystem without subvolumes the command is
+// unchanged.
+func TestFilesFindKeepsXdevWithoutSubvolumes(t *testing.T) {
+	raw, err := os.ReadFile("filesfind/testdata/sles15-proc-mounts.txt")
+	require.NoError(t, err)
+	mounts := string(raw)
+	l := newFilesFind(t, &inventory.Platform{Name: "sles", Family: []string{"suse", "linux", "unix", "os"}}, mounts, true)
+	assert.Equal(t, `find -L '/srv/g05files' -xdev \( -path '/srv/g05files' -o -xtype l -prune -o -true \) -type f -perm -2 -print`, findCommand(l))
 }

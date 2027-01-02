@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 // Package ports holds the per-platform socket listings that back the `ports`
@@ -32,8 +32,9 @@ type SockstatEntry struct {
 //	root     sshd       1718  7   tcp4   *:22            *:*              LISTEN
 //	ntpd     ntpd       1666  22  udp4   10.45.1.14:123  *:*
 //
-// Columns are whitespace separated and the command may be truncated, but never
-// contains a space, so splitting on fields is safe. The CONN STATE column is
+// Columns are whitespace separated, but the command is the name of the process
+// and can contain spaces ("web srv"), so a row is read from its PROTO column,
+// the first protocol that follows a pid and a descriptor. The CONN STATE column is
 // absent for udp rows before FreeBSD 15 (which prints "??" there instead) and
 // on releases whose sockstat has no -s flag, so a row is accepted with
 // anything from 7 fields up.
@@ -60,24 +61,24 @@ func ParseSockstat(r io.Reader) ([]SockstatEntry, error) {
 			continue
 		}
 
-		proto, ok := inetProtocol(fields[4])
-		if !ok {
+		col, proto := protocolColumn(fields)
+		if col < 0 || col+2 >= len(fields) {
 			// unix domain sockets and anything else sockstat may list
 			continue
 		}
 
-		pid, err := strconv.ParseInt(fields[2], 10, 64)
+		pid, err := strconv.ParseInt(fields[col-2], 10, 64)
 		if err != nil {
 			// a kernel socket has no pid ("?"); keep the row, report pid 0
 			pid = 0
 		}
 
-		localAddr, localPort := splitHostPort(fields[5])
-		remoteAddr, remotePort := splitHostPort(fields[6])
+		localAddr, localPort := splitHostPort(fields[col+1])
+		remoteAddr, remotePort := splitHostPort(fields[col+2])
 
 		state := ""
-		if len(fields) > 7 {
-			state = strings.Join(fields[7:], " ")
+		if len(fields) > col+3 {
+			state = strings.Join(fields[col+3:], " ")
 		}
 		if state == "??" {
 			// FreeBSD 15 prints ?? where a udp socket has no connection state;
@@ -87,7 +88,7 @@ func ParseSockstat(r io.Reader) ([]SockstatEntry, error) {
 
 		res = append(res, SockstatEntry{
 			User:          fields[0],
-			Command:       fields[1],
+			Command:       strings.Join(fields[1:col-2], " "),
 			Pid:           pid,
 			Protocol:      proto,
 			LocalAddress:  localAddr,
@@ -102,6 +103,30 @@ func ParseSockstat(r io.Reader) ([]SockstatEntry, error) {
 		return nil, err
 	}
 	return res, nil
+}
+
+// protocolColumn returns the index of the PROTO column of a row and the
+// protocol in it, or -1 for a row that is not an inet socket.
+func protocolColumn(fields []string) (int, string) {
+	for i := 4; i < len(fields); i++ {
+		if !isNumberOrUnknown(fields[i-1]) || !isNumberOrUnknown(fields[i-2]) {
+			continue
+		}
+		if proto, ok := inetProtocol(fields[i]); ok {
+			return i, proto
+		}
+	}
+	return -1, ""
+}
+
+// isNumberOrUnknown reports whether s is a pid or a descriptor as sockstat
+// prints it: a number, or "?" ("??" since FreeBSD 15) when there is none.
+func isNumberOrUnknown(s string) bool {
+	if s == "?" || s == "??" {
+		return true
+	}
+	_, err := strconv.ParseUint(s, 10, 64)
+	return err == nil
 }
 
 // inetProtocol reports whether a sockstat PROTO value is an inet socket and

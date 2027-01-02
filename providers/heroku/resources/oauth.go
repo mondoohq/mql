@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -57,7 +57,8 @@ func accessTokenExpiresAt(readAt time.Time, expiresIn int) time.Time {
 }
 
 // client resolves the client through the account's own client list. A client
-// someone else registered is built from what the authorization carries.
+// someone else registered is built from what the authorization carries. When
+// the list could not be read, the fields only the list has return its error.
 func (r *mqlHerokuOauthAuthorization) client() (*mqlHerokuOauthClient, error) {
 	if r.clientID == "" {
 		r.Client.State = plugin.StateIsSet | plugin.StateIsNull
@@ -67,7 +68,10 @@ func (r *mqlHerokuOauthAuthorization) client() (*mqlHerokuOauthClient, error) {
 	if err != nil {
 		return nil, err
 	}
-	if clients := root.GetOauthClients(); clients.Error == nil {
+	unknown := llx.NilData
+	if clients := root.GetOauthClients(); clients.Error != nil {
+		unknown = &llx.RawData{Error: clients.Error}
+	} else {
 		for _, x := range clients.Data {
 			if c := x.(*mqlHerokuOauthClient); c.Id.Data == r.clientID {
 				return c, nil
@@ -81,9 +85,9 @@ func (r *mqlHerokuOauthAuthorization) client() (*mqlHerokuOauthClient, error) {
 		"name":              llx.StringData(r.clientName),
 		"redirectUrlScheme": stringData(redirectScheme),
 		"redirectUrlHost":   stringData(redirectHost),
-		"ignoresDelinquent": llx.NilData,
-		"createdAt":         llx.NilData,
-		"updatedAt":         llx.NilData,
+		"ignoresDelinquent": unknown,
+		"createdAt":         unknown,
+		"updatedAt":         unknown,
 	})
 	if err != nil {
 		return nil, err

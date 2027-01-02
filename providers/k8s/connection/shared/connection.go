@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package shared
@@ -37,13 +37,17 @@ const (
 	// users: a user's --namespaces naming one namespace still runs the cluster
 	// stage, which emits that namespace as an asset.
 	OPTION_NAMESPACE_STAGE = "namespace-stage"
-	OPTION_IMAGES          = "images"
-	OPTION_IMAGES_EXCLUDE  = "images-exclude"
-	OPTION_ADMISSION       = "k8s-admission-review"
-	OPTION_OBJECT_KIND     = "object-kind"
-	OPTION_CONTEXT         = "context"
-	OPTION_KUBELOGIN       = "kubelogin"
-	IdPrefix               = "//platformid.api.mondoo.app/runtime/k8s/uid/"
+	// OPTION_NODES_DISCOVERED tells a namespace stage that the cluster stage
+	// discovered the nodes, so its pods are related to them. Internal transport,
+	// set by the provider itself, never by users.
+	OPTION_NODES_DISCOVERED = "nodes-discovered"
+	OPTION_IMAGES           = "images"
+	OPTION_IMAGES_EXCLUDE   = "images-exclude"
+	OPTION_ADMISSION        = "k8s-admission-review"
+	OPTION_OBJECT_KIND      = "object-kind"
+	OPTION_CONTEXT          = "context"
+	OPTION_KUBELOGIN        = "kubelogin"
+	IdPrefix                = "//platformid.api.mondoo.app/runtime/k8s/uid/"
 )
 
 type ConnectionType string

@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -98,10 +98,15 @@ func (r *mqlYugabyteCluster) health() (map[string]any, error) {
 }
 
 func healthDict(h connection.Health) map[string]any {
+	// Nil when the release does not report them, so "none" is not claimed.
+	var leaderless any
+	if h.LeaderlessTablets != nil {
+		leaderless = toAnySlice(h.LeaderlessTablets)
+	}
 	return map[string]any{
 		"deadNodes":              toAnySlice(h.DeadNodes),
 		"underReplicatedTablets": toAnySlice(h.UnderReplicatedTablets),
-		"leaderlessTablets":      toAnySlice(h.LeaderlessTablets),
+		"leaderlessTablets":      leaderless,
 		"mostRecentUptime":       h.MostRecentUptime,
 	}
 }

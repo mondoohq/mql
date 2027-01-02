@@ -1,0 +1,86 @@
+name: Update the Sigstore trust root
+
+# The self-update verifies release signatures with the public keys of Sigstore,
+# which cli/selfupdate embeds so that it works without a connection to Sigstore.
+# Sigstore changes them about once a year. This gets the current ones once a week
+# and opens a pull request when they changed.
+
+on:
+  schedule:
+    - cron: "55 8 * * 1" # every monday
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  update-sigstore-root:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      # https://github.com/peter-evans/create-pull-request/blob/main/docs/concepts-guidelines.md#push-using-ssh-deploy-keys
+      # The GITHUB_TOKEN is limited when creating PRs from a workflow; the ssh
+      # deploy key is not, which is how the other data-refresh workflows do it.
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ssh-key: ${{ secrets.CNQUERY_DEPLOY_KEY_PRIV }}
+
+      - name: Import environment variables from file
+        run: cat ".github/env" >> "$GITHUB_ENV"
+
+      - name: Install Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: "${{ env.golang-version }}"
+          check-latest: true
+          cache: false
+
+      # Verifies the trust root with Sigstore's TUF metadata. Fails when it cannot
+      # be fetched, or when it is older than the committed one.
+      - name: Update the trust root
+        working-directory: cli/selfupdate
+        run: |
+          go run ./trust/gen > "${RUNNER_TEMP}/summary.txt"
+          cat "${RUNNER_TEMP}/summary.txt"
+
+      # The tests verify a real release signature with the embedded trust root. If
+      # that fails, Sigstore may have withdrawn a key: look at it by hand.
+      - name: Test the self-update
+        run: go test ./cli/selfupdate/...
+
+      - name: Compose the pull request body
+        run: |
+          {
+            cat "${RUNNER_TEMP}/summary.txt"
+            echo
+            echo "These are the public keys and certificates that the self-update trusts for release signatures."
+            echo "Before merging, compare the change with the history of the source:"
+            echo "<https://github.com/sigstore/root-signing/commits/main/targets/trusted_root.json>"
+            echo
+            echo "Verified and written by \`cli/selfupdate/trust/gen\`, no hand edits."
+            echo "Workflow: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          } > "${RUNNER_TEMP}/pr-body.md"
+
+      # A no-op when nothing changed. The branch has no date, so that a pull
+      # request that is still open gets updated instead of a second one.
+      - name: Create pull request
+        id: cpr
+        uses: peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03 # v8.1.4
+        with:
+          base: main
+          labels: dependencies
+          committer: "Mondoo Tools <tools@mondoo.com>"
+          commit-message: "🧹 self-update: refresh the Sigstore trust root"
+          author: "Mondoo Tools <tools@mondoo.com>"
+          title: "🧹 self-update: refresh the Sigstore trust root"
+          branch: version/sigstore_root_update
+          body-path: ${{ runner.temp }}/pr-body.md
+
+      - name: PR infos
+        if: ${{ steps.cpr.outputs.pull-request-number }}
+        run: |
+          echo "Pull Request Number - ${{ steps.cpr.outputs.pull-request-number }}"
+          echo "Pull Request URL - ${{ steps.cpr.outputs.pull-request-url }}"

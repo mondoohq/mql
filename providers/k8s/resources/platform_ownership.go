@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -23,6 +23,10 @@ type KubernetesObjectInfo struct {
 
 // PlatformIdOwnershipIndex indexes kubernetes object relationships by their constructed platform id
 type PlatformIdOwnershipIndex struct {
+	// relateNodes is set when the scan discovered the nodes, so that relating a
+	// pod to its node does not make a node asset of its own.
+	relateNodes bool
+
 	// a map that contains the owners of each resolved k8s object
 	ownedBy map[string][]string
 	// a map that contains the k8s data for each object, both directly resolved and ones resolved via owner references

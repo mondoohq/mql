@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package processes
@@ -223,7 +223,7 @@ func (c *cmdProcConn) RunCommand(command string) (*shared.Command, error) {
 }
 
 // Over a connection that reads /proc with commands, listing processes takes
-// one command and does not touch file descriptors; their sockets take one
+// one command, after one that checks for hidepid, and does not touch file descriptors; their sockets take one
 // more, when asked. The filesystem holds no /proc at all, so nothing can have
 // come from it.
 func TestLinuxProcManagerByCommand(t *testing.T) {
@@ -242,7 +242,7 @@ func TestLinuxProcManagerByCommand(t *testing.T) {
 	list, err := lpm.List()
 	require.NoError(t, err)
 	assert.Len(t, list, 6)
-	assert.Equal(t, []string{procDumpCommand()}, conn.commands, "one command lists every process, and no fd is read")
+	assert.Equal(t, []string{"cat /proc/self/mounts /proc/self/status", procDumpCommand()}, conn.commands, "one command lists every process, and no fd is read")
 
 	conn.commands = nil
 	p, err := lpm.Process(17)

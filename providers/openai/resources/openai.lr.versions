@@ -1,4 +1,4 @@
-# Copyright Mondoo, Inc. 2024, 2026
+# Copyright Mondoo, Inc. 2024, 2027
 # SPDX-License-Identifier: BUSL-1.1
 
 openai 13.0.0
@@ -133,6 +133,7 @@ openai.apiKeyCreationServiceAccountKeysAllowed 14.4.2
 openai.apiKeyCreationUserOwnedProjectKeysAllowed 14.4.2
 openai.apiKeyMaxExpirySeconds 14.5.1
 openai.apiKeyProject 14.3.6
+openai.archivedProjects 14.6.1
 openai.auditLog 13.0.0
 openai.auditLog.actorAdminApiKey 14.3.6
 openai.auditLog.actorApiKey 14.3.6

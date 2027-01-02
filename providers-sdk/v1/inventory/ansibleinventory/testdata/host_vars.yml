@@ -1,0 +1,7 @@
+all:
+  hosts:
+    bool1: {ansible_become: true, ansible_become_exe: /opt/bin/sudo, ansible_become_password: secret}
+    port1: {ansible_port: "2222", ansible_user: null}
+    tmpl1: {ansible_become: "{{ needs_root }}"}
+    win1: {ansible_become: true, ansible_become_method: runas, ansible_connection: winrm}
+    bigpw: {ansible_password: 1234567890123456789}

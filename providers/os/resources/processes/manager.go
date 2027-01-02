@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package processes
@@ -13,8 +13,12 @@ import (
 )
 
 type OSProcess struct {
-	Pid        int64
-	Command    string
+	Pid     int64
+	Command string
+	// Argv is the process's argv split where the kernel separates it, empty
+	// for a kernel thread, or nil when the manager only has the space-joined
+	// Command.
+	Argv       []string
 	Executable string
 	State      string
 	// Uid is the effective user ID, nil where the manager does not read it

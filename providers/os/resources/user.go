@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -82,13 +82,25 @@ func initUser(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string
 	return nil, nil, errors.New("cannot find user, no search criteria provided")
 }
 
+// group resolves the user's primary group. It is null when no group has the
+// user's gid: a stale passwd entry, or Windows, where local accounts carry no
+// primary group ID (gid is -1) and no group can be matched to one.
 func (x *mqlUser) group(gid int64) (*mqlGroup, error) {
 	raw, err := CreateResource(x.MqlRuntime, "groups", nil)
 	if err != nil {
 		return nil, errors.New("cannot get groups info for user: " + err.Error())
 	}
 	groups := raw.(*mqlGroups)
-	return groups.findID(gid)
+	g, err := groups.findID(gid)
+	if err != nil {
+		var notFound resources.NotFoundError
+		if errors.As(err, &notFound) {
+			x.Group.State = plugin.StateIsSet | plugin.StateIsNull
+			return nil, nil
+		}
+		return nil, err
+	}
+	return g, nil
 }
 
 func (u *mqlUser) authorizedkeys(home string) (*mqlAuthorizedkeys, error) {
@@ -182,10 +194,10 @@ func (x *mqlUsers) list() ([]any, error) {
 }
 
 // userEnabledData is the enabled field of a listed user. An unknown state is
-// null: the account has no entry in a readable /etc/shadow (a directory
-// service account), the file does not exist, or v13 behavior is on. A shadow
-// file the scan may not read is a refusal (ADR 046), returned only with
-// structured errors on, since v13 returned null here.
+// null: the account has no entry in a readable /etc/shadow or, on a BSD,
+// /etc/master.passwd (a directory service account), the file does not exist,
+// or v13 behavior is on. A file the scan may not read is a refusal (ADR 046),
+// returned only with structured errors on, since v13 returned null here.
 func userEnabledData(u *users.User) *llx.RawData {
 	if !u.EnabledUnknown {
 		return llx.BoolData(u.Enabled)
@@ -229,7 +241,11 @@ func (x *mqlUsers) refreshCache(all []any) error {
 		// The first entry wins, as in getpw*/getgr*: an alias that shares an ID
 		// or name with an earlier entry (a second UID 0 account) must not
 		// rename the owner of every file with that ID.
-		if _, ok := x.usersByID[u.Uid.Data]; !ok {
+		//
+		// A negative ID is not an ID: Windows accounts have none and report -1,
+		// as do files whose owner could not be read. Indexing it would make
+		// every lookup of -1 return whichever account was listed first.
+		if _, ok := x.usersByID[u.Uid.Data]; !ok && u.Uid.Data >= 0 {
 			x.usersByID[u.Uid.Data] = u
 		}
 		if _, ok := x.usersByName[u.Name.Data]; !ok {

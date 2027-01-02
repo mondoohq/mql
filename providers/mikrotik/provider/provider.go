@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package provider
@@ -71,11 +71,26 @@ func (s *Service) ParseCLI(req *plugin.ParseCLIReq) (*plugin.ParseCLIRes, error)
 		}
 	}
 
-	// the --tls and --insecure flags carry no string value, so read them as bools
-	if x, ok := flags["tls"]; ok {
-		if v, ok := x.RawData().Value.(bool); ok && v {
-			conf.Options["tls"] = "true"
+	// the --tls, --plaintext and --insecure flags carry no string value, so
+	// read them as bools. TLS is the default transport, so --tls only records
+	// what the connection would do anyway.
+	boolFlag := func(name string) bool {
+		x, ok := flags[name]
+		if !ok {
+			return false
 		}
+		v, _ := x.RawData().Value.(bool)
+		return v
+	}
+	useTLS, plaintext := boolFlag("tls"), boolFlag("plaintext")
+	if useTLS && plaintext {
+		return nil, errors.New("--tls and --plaintext are mutually exclusive")
+	}
+	if useTLS {
+		conf.Options[connection.OptionTLS] = "true"
+	}
+	if plaintext {
+		conf.Options[connection.OptionPlaintext] = "true"
 	}
 	if x, ok := flags["insecure"]; ok {
 		if v, ok := x.RawData().Value.(bool); ok {

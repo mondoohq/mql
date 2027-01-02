@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -233,6 +233,7 @@ func discoverLegacy(runtime *plugin.Runtime, conn shared.Connection, invConfig *
 				Platform:    conn.Platform(),
 				Connections: []*inventory.Config{invConfig.Clone(inventory.WithoutDiscovery())}, // pass-in the parent connection config
 			}
+			addHostRelationship(root, clusterHostRelationship(conn.Distro()))
 			if stringx.ContainsAnyOf(invConfig.Discover.Targets, DiscoveryAuto, DiscoveryAll, DiscoveryClusters) && resFilters.IsEmpty() {
 				in.Spec.Assets = append(in.Spec.Assets, root)
 				cluster = root
@@ -241,7 +242,8 @@ func discoverLegacy(runtime *plugin.Runtime, conn shared.Connection, invConfig *
 			log.Warn().Err(err).Msg("failed to discover cluster asset")
 		}
 	}
-	if err := appendNodes(runtime, conn, invConfig, in, cluster, nsFilter, resFilters, labelFilters); err != nil {
+	hasNodes, err := appendNodes(runtime, conn, invConfig, in, cluster, nsFilter, resFilters, labelFilters)
+	if err != nil {
 		return nil, err
 	}
 	inheritKeys, err := inheritedLabelKeys(invConfig)
@@ -280,6 +282,7 @@ func discoverLegacy(runtime *plugin.Runtime, conn shared.Connection, invConfig *
 		nsFilter, _ = newFilterOpts([]string{ns.Name}, nil)
 
 		od := NewPlatformIdOwnershipIndex(ns.PlatformIds[0])
+		od.relateNodes = hasNodes
 
 		// We don't want to discover the namespaces again since we have already done this above
 		assets, err := discoverAssets(runtime, conn, invConfig, ns.PlatformIds[0], k8s, nsFilter, resFilters, labelFilters, od, imgFilter)
@@ -341,6 +344,7 @@ func discoverClusterStage(runtime *plugin.Runtime, conn shared.Connection, invCo
 				Platform:    conn.Platform(),
 				Connections: []*inventory.Config{invConfig.Clone(inventory.WithoutDiscovery())}, // pass-in the parent connection config
 			}
+			addHostRelationship(root, clusterHostRelationship(conn.Distro()))
 			if stringx.ContainsAnyOf(invConfig.Discover.Targets, DiscoveryAuto, DiscoveryAll, DiscoveryClusters) && resFilters.IsEmpty() {
 				in.Spec.Assets = append(in.Spec.Assets, root)
 				cluster = root
@@ -352,7 +356,8 @@ func discoverClusterStage(runtime *plugin.Runtime, conn shared.Connection, invCo
 
 	// Nodes belong to no namespace, so stage 1 emits them; no namespace
 	// stage would.
-	if err := appendNodes(runtime, conn, invConfig, in, cluster, nsFilter, resFilters, labelFilters); err != nil {
+	hasNodes, err := appendNodes(runtime, conn, invConfig, in, cluster, nsFilter, resFilters, labelFilters)
+	if err != nil {
 		return nil, err
 	}
 
@@ -410,6 +415,9 @@ func discoverClusterStage(runtime *plugin.Runtime, conn shared.Connection, invCo
 		nsConfig := invConfig.Clone() // Clone() copies Options, propagating OPTION_STAGED_DISCOVERY
 		nsConfig.Options[shared.OPTION_NAMESPACE] = ns.Name
 		nsConfig.Options[shared.OPTION_NAMESPACE_STAGE] = ""
+		if hasNodes {
+			nsConfig.Options[shared.OPTION_NODES_DISCOVERED] = ""
+		}
 		// The namespace filter already chose this namespace. An exclude list
 		// left on the config would only keep the connection from scoping its
 		// requests to the namespace.
@@ -488,6 +496,7 @@ func discoverNamespaceStage(runtime *plugin.Runtime, conn shared.Connection, inv
 	namespacePlatformId := shared.NewNamespacePlatformId(basePlatformId, nsName, string(nsObj.UID))
 
 	od := NewPlatformIdOwnershipIndex(namespacePlatformId)
+	_, od.relateNodes = invConfig.Options[shared.OPTION_NODES_DISCOVERED]
 
 	assets, err := discoverAssets(runtime, conn, invConfig, namespacePlatformId, k8s, nsFilter, resFilters, labelFilters, od, imgFilter)
 	if err != nil {
@@ -656,6 +665,18 @@ func discoverPods(
 		return []*inventory.Asset{}, nil
 	}
 
+	// A pod is related to the node it runs on when the scan discovers the
+	// nodes, so the relationship never makes a node asset of its own. A
+	// node's platform id builds on the cluster's (discoverNodes); clusterId
+	// is the namespace's in a namespace stage.
+	var nodeClusterId string
+	if od.relateNodes {
+		if nodeClusterId, err = conn.AssetId(); err != nil {
+			log.Debug().Err(err).Msg("cannot identify the cluster, relating no pod to its node")
+			nodeClusterId = ""
+		}
+	}
+
 	assetList := make([]*inventory.Asset, 0, len(pods.Data))
 	for _, p := range pods.Data {
 		pod := p.(*mqlK8sPod)
@@ -686,7 +707,7 @@ func discoverPods(
 		if err != nil {
 			return nil, err
 		}
-		assetList = append(assetList, &inventory.Asset{
+		asset := &inventory.Asset{
 			PlatformIds: []string{
 				shared.NewWorkloadPlatformId(basePlatformId, clusterId, "pod", pod.Namespace.Data, pod.Name.Data, pod.Uid.Data),
 			},
@@ -695,7 +716,13 @@ func discoverPods(
 			Labels:      labels,
 			Connections: []*inventory.Config{invConfig.Clone(inventory.WithoutDiscovery(), inventory.WithParentConnectionId(invConfig.Id))}, // pass-in the parent connection config
 			Category:    conn.Asset().Category,
-		})
+		}
+		if nodeClusterId != "" {
+			if spec, err := pod.podSpecTyped(); err == nil {
+				relateToNode(asset, spec.NodeName, basePlatformId, nodeClusterId, conn.Runtime())
+			}
+		}
+		assetList = append(assetList, asset)
 		od.Add(basePlatformId, pod.obj)
 	}
 	return assetList, nil
@@ -853,21 +880,21 @@ func appendNodes(
 	nsFilter FilterOpts,
 	resFilters *ResourceFilters,
 	labelFilters *LabelSelectorFilters,
-) error {
+) (bool, error) {
 	if !stringx.ContainsAnyOf(invConfig.Discover.Targets, DiscoveryNodes, DiscoveryAll) {
-		return nil
+		return false, nil
 	}
 	res, err := runtime.CreateResource(runtime, "k8s", nil)
 	if err != nil {
-		return err
+		return false, err
 	}
 	nodes, err := discoverNodes(conn, invConfig, res.(*mqlK8s), nsFilter, resFilters, labelFilters)
 	if err = skipRefusedDiscovery("nodes", err); err != nil {
-		return err
+		return false, err
 	}
 	relateToCluster(cluster, nodes)
 	in.Spec.Assets = append(in.Spec.Assets, nodes...)
-	return nil
+	return len(nodes) > 0, nil
 }
 
 // discoverNodes returns an asset for each of the cluster's nodes. A node
@@ -906,6 +933,8 @@ func discoverNodes(
 		return nil, nodes.Error
 	}
 
+	d := conn.Distro()
+
 	assetList := make([]*inventory.Asset, 0, len(nodes.Data))
 	for _, n := range nodes.Data {
 		node := n.(*mqlK8sNode)
@@ -925,16 +954,22 @@ func discoverNodes(
 		if err != nil {
 			return nil, err
 		}
-		assetList = append(assetList, &inventory.Asset{
-			PlatformIds: []string{
-				shared.NewWorkloadPlatformId(basePlatformId, clusterId, "node", "", node.Name.Data, node.Uid.Data),
-			},
+		platformIds := []string{
+			shared.NewWorkloadPlatformId(basePlatformId, clusterId, "node", "", node.Name.Data, node.Uid.Data),
+		}
+		if id := nodeInstancePlatformID(node.obj.Spec.ProviderID); id != "" {
+			platformIds = append(platformIds, id)
+		}
+		asset := &inventory.Asset{
+			PlatformIds: platformIds,
 			Name:        node.Name.Data,
 			Platform:    platform,
 			Labels:      labels,
 			Connections: []*inventory.Config{invConfig.Clone(inventory.WithoutDiscovery(), inventory.WithParentConnectionId(invConfig.Id))}, // pass-in the parent connection config
 			Category:    conn.Asset().Category,
-		})
+		}
+		addHostRelationship(asset, nodeHostRelationship(nodeHost(node.obj.Spec.ProviderID, node.obj.GetLabels()), d))
+		assetList = append(assetList, asset)
 	}
 	return assetList, nil
 }
@@ -1909,6 +1944,25 @@ func relateToNamespace(ns *inventory.Asset, assets []*inventory.Asset) {
 	for _, a := range assets {
 		a.RelatedAssets = append(a.RelatedAssets, ns)
 	}
+}
+
+// relateToNode relates a pod to the node it is scheduled on, named by the
+// platform id discoverNodes gives the node's asset; nothing when the pod is
+// not scheduled yet. Like relateToNamespace, the node is a reference that
+// holds no related assets of its own.
+func relateToNode(a *inventory.Asset, nodeName, basePlatformId, clusterId, runtime string) {
+	if nodeName == "" {
+		return
+	}
+	platform, err := createPlatformData("Node", runtime)
+	if err != nil {
+		return
+	}
+	a.RelatedAssets = append(a.RelatedAssets, &inventory.Asset{
+		PlatformIds: []string{shared.NewWorkloadPlatformId(basePlatformId, clusterId, "node", "", nodeName, "")},
+		Name:        nodeName,
+		Platform:    platform,
+	})
 }
 
 // relateToOwners relates each asset to the objects that own it (a pod to

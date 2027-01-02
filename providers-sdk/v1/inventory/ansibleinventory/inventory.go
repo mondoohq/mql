@@ -1,10 +1,14 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package ansibleinventory
 
 import (
+	"bytes"
+	"encoding/json"
 	"errors"
+	"fmt"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -76,18 +80,36 @@ func (i *Inventory) Decode(data []byte) error {
 
 	// parse json to map[string]any
 	var raw map[string]any
-	err := yaml.Unmarshal(data, &raw)
-	if err != nil {
-		return err
+	// Numbers keep all their digits: a password can be a number too.
+	// ansible-inventory prints JSON, which is read as such: the YAML parser
+	// makes a float of an integer beyond 64 bits.
+	d := json.NewDecoder(bytes.NewReader(data))
+	d.UseNumber()
+	if err := d.Decode(&raw); err != nil {
+		raw = nil
+		err := yaml.Unmarshal(data, &raw, func(d *json.Decoder) *json.Decoder {
+			d.UseNumber()
+			return d
+		})
+		if err != nil {
+			return err
+		}
 	}
 
 	var meta Meta
-	err = mapstructure.Decode(raw["_meta"], &meta)
+	err := mapstructure.Decode(raw["_meta"], &meta)
 	if err != nil {
 		return err
 	}
 	delete(raw, "_meta")
 	i.Meta = meta
+
+	// List cannot return an error, so invalid host variables are reported here
+	for _, alias := range slices.Sorted(maps.Keys(meta.HostVars)) {
+		if _, _, err := newHost(alias, meta.HostVars[alias]); err != nil {
+			return err
+		}
+	}
 
 	var all All
 	err = mapstructure.Decode(raw["all"], &all)
@@ -119,6 +141,9 @@ type Host struct {
 	Connection string // ansible_connection: ssh, local, docker
 	Groups     []string
 	Labels     []string
+
+	BecomeUser       string // ansible_become_user
+	BecomeExecutable string // ansible_become_exe, or derived from ansible_become_method
 }
 
 // withChildren returns the given groups and all groups nested below them, each
@@ -164,49 +189,13 @@ func (inventory *Inventory) List(groups ...string) []*Host {
 		for j := range hosts {
 			alias := hosts[j]
 
-			host := &Host{
-				Alias:      alias,
-				Host:       alias,
-				Connection: "ssh",
+			host, warning, err := newHost(alias, inventory.Meta.HostVars[alias])
+			if err != nil {
+				log.Error().Err(err).Msg("skip host of the ansible inventory")
+				continue
 			}
-
-			meta := inventory.Meta.HostVars[alias]
-
-			if d, ok := meta["ansible_host"]; ok {
-				host.Host = d.(string)
-			}
-
-			if f, ok := meta["ansible_port"]; ok {
-				s := strconv.FormatFloat(f.(float64), 'f', 0, 64)
-				host.Port = s
-			}
-
-			if d, ok := meta["ansible_user"]; ok {
-				host.User = d.(string)
-			}
-
-			if d, ok := meta["ansible_password"]; ok {
-				host.Password = d.(string)
-			}
-
-			if d, ok := meta["ansible_ssh_private_key_file"]; ok {
-				host.Identity = d.(string)
-			}
-
-			if d, ok := meta["ansible_connection"]; ok {
-				host.Connection = d.(string)
-			}
-
-			if d, ok := meta["tags"]; ok {
-				labels, ok := d.([]any)
-				if ok {
-					for i := range labels {
-						key, kok := labels[i].(string)
-						if kok {
-							host.Labels = append(host.Labels, key)
-						}
-					}
-				}
+			if warning != "" {
+				log.Warn().Str("host", alias).Msg(warning)
 			}
 
 			hostMap[alias] = host
@@ -220,6 +209,150 @@ func (inventory *Inventory) List(groups ...string) []*Host {
 	}
 
 	return res
+}
+
+// newHost reads the connection variables of a host. The warning is set when
+// privilege escalation is requested in a way that cannot be carried over.
+func newHost(alias string, vars map[string]any) (host *Host, warning string, err error) {
+	host = &Host{
+		Alias:      alias,
+		Host:       alias,
+		Connection: "ssh",
+	}
+
+	for _, v := range []struct {
+		name   string
+		target *string
+	}{
+		{"ansible_host", &host.Host},
+		{"ansible_port", &host.Port},
+		{"ansible_user", &host.User},
+		{"ansible_password", &host.Password},
+		{"ansible_ssh_private_key_file", &host.Identity},
+		{"ansible_connection", &host.Connection},
+	} {
+		if err := readString(alias, vars, v.name, v.target); err != nil {
+			return nil, "", err
+		}
+	}
+
+	if vars["ansible_port"] != nil {
+		if _, err := strconv.ParseUint(host.Port, 10, 16); err != nil {
+			return nil, "", fmt.Errorf("ansible host %q: ansible_port is not a port number: %q", alias, host.Port)
+		}
+	}
+
+	if warning, err = host.readBecome(vars); err != nil {
+		return nil, "", err
+	}
+
+	if labels, ok := vars["tags"].([]any); ok {
+		for i := range labels {
+			if key, ok := labels[i].(string); ok {
+				host.Labels = append(host.Labels, key)
+			}
+		}
+	}
+
+	return host, warning, nil
+}
+
+// readString stores a string or number variable in target. A variable that is
+// missing or null leaves target as it is. The error does not contain the
+// value, which can be a password.
+func readString(alias string, vars map[string]any, name string, target *string) error {
+	switch v := vars[name].(type) {
+	case nil:
+	case string:
+		*target = v
+	case json.Number:
+		*target = v.String()
+	case bool:
+		return fmt.Errorf("ansible host %q: %s must be a string, not a boolean", alias, name)
+	case map[string]any:
+		if _, ok := v["__ansible_vault"]; ok {
+			return fmt.Errorf("ansible host %q: %s is encrypted with Ansible Vault, which is not supported", alias, name)
+		}
+		return fmt.Errorf("ansible host %q: %s must be a string, not an object", alias, name)
+	default:
+		return fmt.Errorf("ansible host %q: %s must be a string, not a list", alias, name)
+	}
+	return nil
+}
+
+// readBecome reads the privilege escalation variables. Escalation that needs a
+// playbook run or a method other than the supported ones stays off, with a
+// warning.
+//
+// https://docs.ansible.com/projects/ansible/latest/playbook_guide/playbooks_privilege_escalation.html
+func (host *Host) readBecome(vars map[string]any) (warning string, err error) {
+	var become string
+	if v, ok := vars["ansible_become"].(bool); ok {
+		become = strconv.FormatBool(v)
+	} else if f, err := strconv.ParseFloat(fmt.Sprint(vars["ansible_become"]), 64); err == nil && (f == 0 || f == 1) {
+		// Ansible reads the number 1.0 like 1
+		become = strconv.FormatBool(f == 1)
+	} else if err := readString(host.Alias, vars, "ansible_become", &become); err != nil {
+		return "", err
+	}
+	if isTemplate(become) {
+		return "ansible_become is a template, connecting without privilege escalation", nil
+	}
+
+	// the values that Ansible accepts
+	switch strings.ToLower(strings.TrimSpace(become)) {
+	case "y", "yes", "on", "1", "true", "t":
+	case "n", "no", "off", "0", "false", "f":
+		return "", nil
+	default:
+		if vars["ansible_become"] == nil {
+			return "", nil
+		}
+		return "", fmt.Errorf("ansible host %q: ansible_become is not a boolean: %q", host.Alias, become)
+	}
+
+	var method, user, executable string
+	if err := readString(host.Alias, vars, "ansible_become_method", &method); err != nil {
+		return "", err
+	}
+	// plugins can be given by their full name, such as community.general.doas
+	plugin := method[strings.LastIndex(method, ".")+1:]
+	switch plugin {
+	case "", "sudo", "doas", "pfexec":
+	default:
+		return fmt.Sprintf("ansible_become_method %q is not supported, connecting without privilege escalation", method), nil
+	}
+
+	if err := readString(host.Alias, vars, "ansible_become_user", &user); err != nil {
+		return "", err
+	}
+	if err := readString(host.Alias, vars, "ansible_become_exe", &executable); err != nil {
+		return "", err
+	}
+	if isTemplate(user) || isTemplate(executable) {
+		return "ansible_become_user or ansible_become_exe is a template, connecting without privilege escalation", nil
+	}
+
+	host.Become = true
+	// Without a method, the connection picks sudo or doas from what the target has.
+	host.BecomeExecutable = plugin
+	if executable != "" {
+		host.BecomeExecutable = executable
+	}
+	// pfexec takes the user from the execution profile, Ansible ignores it too
+	if plugin != "pfexec" {
+		host.BecomeUser = user
+	}
+
+	if vars["ansible_become_password"] != nil || vars["ansible_become_pass"] != nil {
+		return "the ansible_become password is not used, privilege escalation must work without a password", nil
+	}
+	return "", nil
+}
+
+// isTemplate reports whether a value is only known once Ansible runs.
+func isTemplate(s string) bool {
+	return strings.Contains(s, "{{") || strings.Contains(s, "{%")
 }
 
 func Filter(vs []string, f func(string) bool) []string {
@@ -298,7 +431,9 @@ func ansibleConnections(host *Host) []*inventory.Config {
 		Host: host.Host,
 		Port: int32(port),
 		Sudo: &inventory.Sudo{
-			Active: host.Become,
+			Active:     host.Become,
+			User:       host.BecomeUser,
+			Executable: host.BecomeExecutable,
 		},
 	}
 

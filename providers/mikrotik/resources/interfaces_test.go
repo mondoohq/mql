@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -90,8 +90,9 @@ func mikrotikOn(t *testing.T, device fakeDevice) *mqlMikrotik {
 	host, port, err := net.SplitHostPort(listener.Addr().String())
 	require.NoError(t, err)
 	conn, err := connection.NewMikrotikConnection(1, &inventory.Asset{}, &inventory.Config{
-		Host:    host,
-		Options: map[string]string{"port": port},
+		Host: host,
+		// the fake device speaks the RouterOS API without TLS
+		Options: map[string]string{"port": port, connection.OptionPlaintext: "true"},
 	})
 	require.NoError(t, err)
 	t.Cleanup(conn.Close)

@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"time"
 
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
@@ -121,6 +122,15 @@ func cosmosContinuousBackupTier(policy cosmosdb.BackupPolicyClassification) *str
 		return nil
 	}
 	return stringEnumPtr(continuous.ContinuousModeProperties.Tier)
+}
+
+// cosmosBackupRetentionLock returns when the lock on the backup retention
+// expires, or nil when no lock is set. Both backup modes can carry it.
+func cosmosBackupRetentionLock(policy cosmosdb.BackupPolicyClassification) *time.Time {
+	if policy == nil {
+		return nil
+	}
+	return orZero(policy.GetBackupPolicy()).BackupRetentionLockExpirationTimestamp
 }
 
 func cosmosAccountToMql(runtime *plugin.Runtime, account *cosmosdb.DatabaseAccountGetResults) (plugin.Resource, error) {
@@ -252,48 +262,50 @@ func cosmosAccountToMql(runtime *plugin.Runtime, account *cosmosdb.DatabaseAccou
 
 	mqlCosmosDbAccount, err := CreateResource(runtime, "azure.subscription.cosmosDbService.account",
 		map[string]*llx.RawData{
-			"__id":                               llx.StringDataPtr(account.ID),
-			"id":                                 llx.StringDataPtr(account.ID),
-			"name":                               llx.StringDataPtr(account.Name),
-			"tags":                               llx.MapData(convert.PtrMapStrToInterface(account.Tags), types.String),
-			"location":                           llx.StringDataPtr(account.Location),
-			"kind":                               llx.StringDataPtr((*string)(account.Kind)),
-			"type":                               llx.StringDataPtr(account.Type),
-			"properties":                         llx.DictData(properties),
-			"publicNetworkAccess":                llx.StringDataPtr(publicNetworkAccess),
-			"disableLocalAuth":                   llx.BoolDataPtr(disableLocalAuth),
-			"isVirtualNetworkFilterEnabled":      llx.BoolDataPtr(isVirtualNetworkFilterEnabled),
-			"disableKeyBasedMetadataWriteAccess": llx.BoolDataPtr(disableKeyBasedMetadataWriteAccess),
-			"enableAutomaticFailover":            llx.BoolDataPtr(enableAutomaticFailover),
-			"enableMultipleWriteLocations":       llx.BoolDataPtr(enableMultipleWriteLocations),
-			"ipRangeFilter":                      llx.ArrayData(ipRangeFilter, types.String),
-			"minimalTlsVersion":                  llx.StringDataPtr(minimalTlsVersion),
-			"defaultIdentity":                    llx.StringDataPtr(defaultIdentity),
-			"backupType":                         llx.StringDataPtr(backupType),
-			"backupIntervalInMinutes":            llx.IntDataPtr(backupIntervalMinutes),
-			"backupRetentionIntervalInHours":     llx.IntDataPtr(backupRetentionHours),
-			"backupStorageRedundancy":            llx.StringDataPtr(backupRedundancy),
-			"defaultConsistencyLevel":            llx.StringDataPtr(defaultConsistencyLevel),
-			"networkAclBypass":                   llx.StringDataPtr(networkAclBypass),
-			"customerManagedKeyStatus":           llx.StringDataPtr(customerManagedKeyStatus),
-			"encryptionKeyVersion":               llx.StringDataPtr(encryptionKeyVersion),
-			"keysMetadata":                       llx.DictData(keysMetadata),
-			"masterKeyMetadata":                  masterKeyMetadata,
-			"capabilities":                       llx.ArrayData(capabilities, types.String),
-			"enableAnalyticalStorage":            llx.BoolDataPtr(enableAnalyticalStorage),
-			"analyticalStorageSchemaType":        llx.StringDataPtr(analyticalStorageSchemaType),
-			"enableFreeTier":                     llx.BoolDataPtr(enableFreeTier),
-			"enableBurstCapacity":                llx.BoolDataPtr(enableBurstCapacity),
-			"enablePartitionMerge":               llx.BoolDataPtr(enablePartitionMerge),
-			"networkAclBypassResourceIds":        llx.ArrayData(networkAclBypassResourceIds, types.String),
-			"backupContinuousTier":               llx.StringDataPtr(cosmosContinuousBackupTier(orZero(account.Properties).BackupPolicy)),
-			"documentEndpoint":                   llx.StringDataPtr(documentEndpoint),
-			"corsAllowedOrigins":                 llx.ArrayData(corsAllowedOrigins, types.String),
-			"locations":                          llx.ArrayData(locations, types.String),
-			"virtualNetworkRules":                llx.ArrayData(virtualNetworkRules, types.Resource("azure.subscription.cosmosDbService.account.virtualNetworkRule")),
-			"identityType":                       llx.StringDataPtr(identityType),
-			"principalId":                        llx.StringDataPtr(identityPrincipalId),
-			"tenantId":                           llx.StringDataPtr(identityTenantId),
+			"__id":                                 llx.StringDataPtr(account.ID),
+			"id":                                   llx.StringDataPtr(account.ID),
+			"name":                                 llx.StringDataPtr(account.Name),
+			"tags":                                 llx.MapData(convert.PtrMapStrToInterface(account.Tags), types.String),
+			"location":                             llx.StringDataPtr(account.Location),
+			"kind":                                 llx.StringDataPtr((*string)(account.Kind)),
+			"type":                                 llx.StringDataPtr(account.Type),
+			"properties":                           llx.DictData(properties),
+			"publicNetworkAccess":                  llx.StringDataPtr(publicNetworkAccess),
+			"disableLocalAuth":                     llx.BoolDataPtr(disableLocalAuth),
+			"isVirtualNetworkFilterEnabled":        llx.BoolDataPtr(isVirtualNetworkFilterEnabled),
+			"disableKeyBasedMetadataWriteAccess":   llx.BoolDataPtr(disableKeyBasedMetadataWriteAccess),
+			"enableAutomaticFailover":              llx.BoolDataPtr(enableAutomaticFailover),
+			"enableMultipleWriteLocations":         llx.BoolDataPtr(enableMultipleWriteLocations),
+			"ipRangeFilter":                        llx.ArrayData(ipRangeFilter, types.String),
+			"minimalTlsVersion":                    llx.StringDataPtr(minimalTlsVersion),
+			"defaultIdentity":                      llx.StringDataPtr(defaultIdentity),
+			"backupType":                           llx.StringDataPtr(backupType),
+			"backupIntervalInMinutes":              llx.IntDataPtr(backupIntervalMinutes),
+			"backupRetentionIntervalInHours":       llx.IntDataPtr(backupRetentionHours),
+			"backupStorageRedundancy":              llx.StringDataPtr(backupRedundancy),
+			"defaultConsistencyLevel":              llx.StringDataPtr(defaultConsistencyLevel),
+			"networkAclBypass":                     llx.StringDataPtr(networkAclBypass),
+			"customerManagedKeyStatus":             llx.StringDataPtr(customerManagedKeyStatus),
+			"encryptionKeyVersion":                 llx.StringDataPtr(encryptionKeyVersion),
+			"keysMetadata":                         llx.DictData(keysMetadata),
+			"masterKeyMetadata":                    masterKeyMetadata,
+			"capabilities":                         llx.ArrayData(capabilities, types.String),
+			"enableAnalyticalStorage":              llx.BoolDataPtr(enableAnalyticalStorage),
+			"analyticalStorageSchemaType":          llx.StringDataPtr(analyticalStorageSchemaType),
+			"enableFreeTier":                       llx.BoolDataPtr(enableFreeTier),
+			"enableBurstCapacity":                  llx.BoolDataPtr(enableBurstCapacity),
+			"enablePartitionMerge":                 llx.BoolDataPtr(enablePartitionMerge),
+			"networkAclBypassResourceIds":          llx.ArrayData(networkAclBypassResourceIds, types.String),
+			"backupContinuousTier":                 llx.StringDataPtr(cosmosContinuousBackupTier(orZero(account.Properties).BackupPolicy)),
+			"backupRetentionLockExpiresAt":         llx.TimeDataPtr(cosmosBackupRetentionLock(orZero(account.Properties).BackupPolicy)),
+			"perPartitionAutomaticFailoverEnabled": llx.BoolDataPtr(orZero(account.Properties).PerPartitionAutomaticFailoverEnabled),
+			"documentEndpoint":                     llx.StringDataPtr(documentEndpoint),
+			"corsAllowedOrigins":                   llx.ArrayData(corsAllowedOrigins, types.String),
+			"locations":                            llx.ArrayData(locations, types.String),
+			"virtualNetworkRules":                  llx.ArrayData(virtualNetworkRules, types.Resource("azure.subscription.cosmosDbService.account.virtualNetworkRule")),
+			"identityType":                         llx.StringDataPtr(identityType),
+			"principalId":                          llx.StringDataPtr(identityPrincipalId),
+			"tenantId":                             llx.StringDataPtr(identityTenantId),
 		})
 	if err != nil {
 		return nil, err

@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -114,6 +114,8 @@ type namespaceDiscoveryConnection struct {
 	namespaces []corev1.Namespace
 	pods       []corev1.Pod
 	nodes      []corev1.Node
+	// distro is what Distro reports; nil reports an unknown distribution.
+	distro *distro.Result
 	// forbidClusterWidePods makes a cluster-wide pod list come back empty, as the
 	// API connection does when namespace-scoped RBAC forbids it.
 	forbidClusterWidePods bool
@@ -165,6 +167,9 @@ func (c *namespaceDiscoveryConnection) ServerVersion() *version.Info {
 }
 
 func (c *namespaceDiscoveryConnection) Distro() *distro.Result {
+	if c.distro != nil {
+		return c.distro
+	}
 	return &distro.Result{Name: distro.Unknown}
 }
 

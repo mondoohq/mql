@@ -1,0 +1,24 @@
+# Captured from registry.suse.com/suse/sle-micro/base-5.5:latest. SLE Micro for Rancher 5.2
+# to 5.5 set ID=sle-micro-rancher.
+[commands."uname -s"]
+stdout = "Linux"
+
+[commands."uname -m"]
+stdout = "x86_64"
+
+[files."/etc/os-release"]
+content = """
+NAME="SLE Micro"
+VERSION="5.5"
+VERSION_ID="5.5"
+PRETTY_NAME="SUSE Linux Enterprise Micro for Rancher 5.5"
+ID="sle-micro-rancher"
+ID_LIKE="suse"
+ANSI_COLOR="0;32"
+CPE_NAME="cpe:/o:suse:sle-micro-rancher:5.5"
+IMAGE_REPO="registry.suse.com/suse/sle-micro/base-5.5"
+IMAGE_TAG="2.0.4-5.8.361"
+IMAGE="registry.suse.com/suse/sle-micro/base-5.5:2.0.4-5.8.361"
+TIMESTAMP=20261227174013
+GRUB_ENTRY_NAME="SLE Micro"
+"""

@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -668,7 +668,9 @@ func (u *mqlAivenOrganizationUser) groups() ([]any, error) {
 // permissions lists the grants naming the user directly, on the organization
 // and on each of its projects. The project grant lists are read a few at a
 // time. A project whose grants the token may not read is skipped and logged,
-// so one restricted project does not hide the grants of the others.
+// so one restricted project does not hide the grants of the others. When every
+// project refuses, the refusal is returned: the organization's grants alone
+// would read as the complete list.
 func (u *mqlAivenOrganizationUser) permissions() ([]any, error) {
 	conn := aivenConn(u.MqlRuntime)
 	orgPerms, err := listPermissions(conn, u.orgID, organization.ResourceTypeOrganization, u.orgID)
@@ -695,19 +697,28 @@ func (u *mqlAivenOrganizationUser) permissions() ([]any, error) {
 	forEachBounded(len(names), func(i int) {
 		perms[i], errs[i] = listPermissions(conn, u.orgID, organization.ResourceTypeProject, names[i])
 	})
+	var refusal error
+	answered := false
 	for i, name := range names {
 		if errs[i] != nil {
 			if errors.Is(errs[i], llx.ErrForbidden) {
+				if refusal == nil {
+					refusal = errs[i]
+				}
 				log.Debug().Err(errs[i]).Str("project", name).Msg("aiven> skipping project whose permissions cannot be read")
 				continue
 			}
 			return nil, errs[i]
 		}
+		answered = true
 		grants, err := newPermissions(u.MqlRuntime, u.orgID, string(organization.ResourceTypeProject), name, userGrants(perms[i], u.Id.Data))
 		if err != nil {
 			return nil, err
 		}
 		res = append(res, grants...)
+	}
+	if refusal != nil && !answered {
+		return nil, refusal
 	}
 	return res, nil
 }

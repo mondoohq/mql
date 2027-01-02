@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package admin
@@ -30,6 +30,7 @@ func GetPlatformForObject(platformName string) *inventory.Platform {
 	}
 }
 
+// PlatformID identifies the asset by the ID of its organization.
 func (a *AdminConnection) PlatformID() string {
-	return "//platformid.api.mondoo.app/runtime/atlassian/admin"
+	return "//platformid.api.mondoo.app/runtime/atlassian/admin/" + a.organization.ID
 }

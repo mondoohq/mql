@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package processes
@@ -145,6 +145,39 @@ func allocatedBytes(n int, f func()) uint64 {
 	return after.TotalAlloc - before.TotalAlloc
 }
 
+// Deriving the executable must not allocate a slice of every path segment.
+// Taking the last segment shares the memory of the argument and allocates
+// nothing, while splitting allocates one slice per call whatever the depth.
+//
+// The assertion is a bound on allocations per call rather than a comparison
+// of process-wide bytes. runtime.MemStats counts the whole process, so an
+// allocation by any other goroutine during the measurement lands in it. That
+// noise is a few objects, which is why the earlier byte comparison of a
+// shallow against a deep path failed on a loaded runner while the code was
+// correct. One allocation per call separates the two implementations by
+// construction: this one makes none, splitting makes one.
+func TestExecutableFromPathDoesNotAllocate(t *testing.T) {
+	paths := []struct {
+		name string
+		path string
+	}{
+		{"shallow", "/usrxlibxsystemdxbinxlibxexecxoptxvarxrunxsystemd"},
+		{"deep", "/usr/lib/systemd/bin/lib/exec/opt/var/run/systemd"},
+		{"no separator", "sshd"},
+		{"kernel thread", "[kworker/0:0H-i915_cleanup]"},
+	}
+
+	for _, p := range paths {
+		t.Run(p.name, func(t *testing.T) {
+			allocs := testing.AllocsPerRun(1000, func() {
+				stringSink = executableFromPath(p.path)
+			})
+			assert.Less(t, allocs, 1.0,
+				"executableFromPath allocated %v objects per call, so the path is being split", allocs)
+		})
+	}
+}
+
 // Linux ps STAT is the state letter followed by modifiers; the state must read
 // as the State line of /proc/<pid>/status.
 func TestLinuxProcessState(t *testing.T) {
@@ -171,3 +204,31 @@ func TestLinuxProcessState(t *testing.T) {
 		assert.Equal(t, test.want, linuxProcessState(test.stat), "stat %q", test.stat)
 	}
 }
+
+// TestExecutableFromPathMatchesToOSProcess compares the helper with the
+// executable ToOSProcess derives, so a change in command parsing or
+// kernel-thread handling is caught. Equal output does not establish allocation
+// behavior; TestExecutableFromPathDoesNotAllocate guards the helper and
+// TestToOSProcessDoesNotScaleWithPathDepth guards ToOSProcess itself. A
+// command without arguments is the whole path, which is what lets the two be
+// compared without repeating the shell splitting here.
+func TestExecutableFromPathMatchesToOSProcess(t *testing.T) {
+	paths := []string{
+		"/usr/lib/systemd/systemd",
+		"sshd",
+		"./bin/agent",
+		"/usr/bin/",
+		"/",
+		"",
+		"[kworker/0:0H-i915_cleanup]",
+	}
+
+	for _, path := range paths {
+		got := ProcessEntry{Pid: 1, Command: path}.ToOSProcess()
+		assert.Equal(t, executableFromPath(path), got.Executable, path)
+	}
+}
+
+// stringSink keeps the result reachable so the allocations are not optimized
+// away while measuring.
+var stringSink string

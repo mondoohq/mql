@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -134,19 +134,20 @@ func TestProcessesListLeavesSocketsToPorts(t *testing.T) {
 	list := procs.GetList()
 	require.NoError(t, list.Error)
 	assert.Len(t, list.Data, 6)
-	require.Len(t, conn.commands, 1, "one command lists the processes")
-	assert.Contains(t, conn.commands[0], "base64")
+	require.Len(t, conn.commands, 2, "one command lists the processes, after the hidepid check")
+	assert.Equal(t, "cat /proc/self/mounts /proc/self/status", conn.commands[0])
+	assert.Contains(t, conn.commands[1], "base64")
 
 	bySocket, err := procs.bySocket()
 	require.NoError(t, err)
 	require.Len(t, bySocket, 1)
 	assert.Equal(t, int64(1), bySocket[1424795].Pid.Data)
-	require.Len(t, conn.commands, 2, "sockets are read when ports asks")
-	assert.Contains(t, conn.commands[1], "ls -l")
+	require.Len(t, conn.commands, 3, "sockets are read when ports asks")
+	assert.Contains(t, conn.commands[2], "ls -l")
 
 	_, err = procs.bySocket()
 	require.NoError(t, err)
-	assert.Len(t, conn.commands, 2, "and only once")
+	assert.Len(t, conn.commands, 3, "and only once")
 }
 
 // Synthetic: a socket held by a process that started after the listing has
@@ -239,4 +240,25 @@ func TestProcessUser(t *testing.T) {
 			assert.True(t, user.IsNull())
 		})
 	}
+}
+
+// Over SSH the process list comes from ps, which joins argv with spaces.
+// flags reads the argv boundaries back from /proc/<pid>/cmdline (RHEL 9).
+func TestArgvForCommand(t *testing.T) {
+	cmdline := []byte("bash\x00-c\x00sleep 100000; : g04flags\x00--cfg=/etc/x.conf\x00operand1\x00-v\x002\x00--name\x00two words\x00--opt=a b\x00")
+	psCommand := "bash -c sleep 100000; : g04flags --cfg=/etc/x.conf operand1 -v 2 --name two words --opt=a b"
+
+	assert.Equal(t,
+		[]string{"bash", "-c", "sleep 100000; : g04flags", "--cfg=/etc/x.conf", "operand1", "-v", "2", "--name", "two words", "--opt=a b"},
+		argvForCommand(cmdline, psCommand))
+
+	// the pid now belongs to another process than the one ps listed
+	assert.Nil(t, argvForCommand(cmdline, "/usr/sbin/sshd -D"))
+	// a kernel thread, or a process that exited
+	assert.Nil(t, argvForCommand(nil, psCommand))
+
+	// Synthetic: an empty argument, which ps prints as two spaces.
+	assert.Equal(t,
+		[]string{"app", "", "-x"},
+		argvForCommand([]byte("app\x00\x00-x\x00"), "app  -x"))
 }

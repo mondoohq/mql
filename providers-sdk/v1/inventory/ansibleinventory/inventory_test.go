@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package ansibleinventory_test
@@ -403,6 +403,137 @@ func TestTagsAndGroups(t *testing.T) {
 	assert.Equal(t, "custom-user", cred.User)
 	assert.Equal(t, vault.CredentialType_private_key, cred.Type)
 	assert.Equal(t, "/home/custom-user/.ssh/id_rsa", cred.PrivateKeyPath)
+}
+
+// Measured: ansible-inventory [core 2.19.14], 2026-12-28.
+// ansible-inventory -i testdata/host_vars.ini -i testdata/host_vars.yml --list > testdata/host_vars.json
+func TestHostVars(t *testing.T) {
+	input, err := os.ReadFile("./testdata/host_vars.json")
+	require.NoError(t, err)
+
+	ansibleInventory, err := ansibleinventory.Parse(input)
+	require.NoError(t, err)
+	v1Inventory := ansibleInventory.ToV1Inventory()
+
+	off := &inventory.Sudo{}
+	sudo := map[string]*inventory.Sudo{
+		"on1":   {Active: true, User: "postgres"}, // "yes"
+		"on2":   {Active: true},                   // "true"
+		"on3":   {Active: true, Executable: "doas"},
+		"bool1": {Active: true, Executable: "/opt/bin/sudo"},
+		"off1":  off, // "no"
+		"off2":  off, // 0
+		"numpw": off,
+		"port1": off,
+		"bigpw": off,
+		// not known before a playbook runs
+		"tmpl1": off,
+		// runas has no counterpart in the sudo configuration
+		"win1": off,
+	}
+	assert.Len(t, v1Inventory.Spec.Assets, len(sudo))
+	for name, expected := range sudo {
+		a := findAsset(v1Inventory.Spec.Assets, name)
+		require.NotNil(t, a, name)
+		assert.Equal(t, expected, a.Connections[0].Sudo, name)
+	}
+
+	credential := func(name string) *vault.Credential {
+		a := findAsset(v1Inventory.Spec.Assets, name)
+		return v1Inventory.Spec.Credentials[a.Connections[0].Credentials[0].SecretId]
+	}
+	assert.Equal(t, vault.CredentialType_password, credential("numpw").Type)
+	assert.Equal(t, "12345", string(credential("numpw").Secret))
+	assert.Equal(t, "1234567890123456789", string(credential("bigpw").Secret))
+
+	assert.Equal(t, int32(2222), findAsset(v1Inventory.Spec.Assets, "numpw").Connections[0].Port)
+	assert.Equal(t, int32(2222), findAsset(v1Inventory.Spec.Assets, "port1").Connections[0].Port)
+	assert.Equal(t, "", credential("port1").User)
+}
+
+// Measured: ansible-inventory [core 2.19.14] prints `ansible_password=` followed
+// by these digits in an INI inventory as a bare JSON number, 2027-01-01. It is
+// larger than a uint64.
+func TestHostPasswordOfManyDigits(t *testing.T) {
+	inv, err := ansibleinventory.Parse(hostVarsInventory(`{"ansible_password": 12345678901234567890123}`))
+	require.NoError(t, err)
+	v1 := inv.ToV1Inventory()
+	a := findAsset(v1.Spec.Assets, "h1")
+	require.NotNil(t, a)
+	secret := v1.Spec.Credentials[a.Connections[0].Credentials[0].SecretId].Secret
+	assert.Equal(t, "12345678901234567890123", string(secret))
+}
+
+func hostVarsInventory(vars string) []byte {
+	return []byte(`{
+		"_meta": {"hostvars": {"h1": ` + vars + `}},
+		"all": {"children": ["ungrouped"]},
+		"ungrouped": {"hosts": ["h1"]}
+	}`)
+}
+
+// Synthetic: spellings of ansible_become that the measured inventory does not
+// have. The accepted values are those of BOOLEANS_TRUE and BOOLEANS_FALSE in
+// ansible/module_utils/parsing/convert_bool.py.
+func TestBecomeValues(t *testing.T) {
+	for value, expected := range map[string]bool{
+		`"y"`: true, `"on"`: true, `"1"`: true, `"t"`: true, `" Yes "`: true, `"TRUE"`: true, `1.0`: true,
+		`"n"`: false, `"off"`: false, `"0"`: false, `"f"`: false, `"No"`: false, `false`: false, `null`: false,
+	} {
+		inventory, err := ansibleinventory.Parse(hostVarsInventory(`{"ansible_become": ` + value + `}`))
+		require.NoError(t, err, value)
+		assert.Equal(t, expected, inventory.List()[0].Become, value)
+	}
+}
+
+func TestBecomeMethods(t *testing.T) {
+	for vars, expected := range map[string]*inventory.Sudo{
+		// Synthetic: no target showed these.
+		`"ansible_become_method": "sudo"`:                                   {Active: true, Executable: "sudo"},
+		`"ansible_become_method": "ansible.builtin.sudo"`:                   {Active: true, Executable: "sudo"},
+		`"ansible_become_method": "doas", "ansible_become_exe": "/bin/d"`:   {Active: true, Executable: "/bin/d"},
+		`"ansible_become_method": "pfexec", "ansible_become_user": "root"`:  {Active: true, Executable: "pfexec"},
+		`"ansible_become_method": "su"`:                                     {},
+		`"ansible_become_user": "{{ admin }}"`:                              {},
+		`"ansible_become_method": "su", "ansible_become_user": {"a": "b"}`:  {},
+		`"ansible_become_pass": {"__ansible_vault": "$ANSIBLE_VAULT;1.1;"}`: {Active: true},
+	} {
+		ansibleInventory, err := ansibleinventory.Parse(hostVarsInventory(`{"ansible_become": true, ` + vars + `}`))
+		require.NoError(t, err, vars)
+		assert.Equal(t, expected, ansibleInventory.ToV1Inventory().Spec.Assets[0].Connections[0].Sudo, vars)
+	}
+}
+
+func TestInvalidHostVars(t *testing.T) {
+	for _, tc := range []struct {
+		vars     string
+		variable string
+	}{
+		// Measured: ansible-inventory [core 2.19.14] prints an encrypted value like this.
+		{`{"ansible_password": {"__ansible_vault": "s3cret"}}`, "ansible_password"},
+		// Synthetic: no target showed the rest.
+		{`{"ansible_password": ["s3cret"]}`, "ansible_password"},
+		{`{"ansible_password": true}`, "ansible_password"},
+		{`{"ansible_host": ["192.0.2.1"]}`, "ansible_host"},
+		{`{"ansible_user": {}}`, "ansible_user"},
+		{`{"ansible_ssh_private_key_file": false}`, "ansible_ssh_private_key_file"},
+		{`{"ansible_connection": []}`, "ansible_connection"},
+		{`{"ansible_port": "ssh"}`, "ansible_port"},
+		{`{"ansible_port": 22.5}`, "ansible_port"},
+		{`{"ansible_port": 65536}`, "ansible_port"},
+		{`{"ansible_port": -1}`, "ansible_port"},
+		{`{"ansible_port": true}`, "ansible_port"},
+		{`{"ansible_become": "maybe"}`, "ansible_become"},
+		{`{"ansible_become": 2}`, "ansible_become"},
+		{`{"ansible_become": []}`, "ansible_become"},
+		{`{"ansible_become": true, "ansible_become_user": []}`, "ansible_become_user"},
+	} {
+		_, err := ansibleinventory.Parse(hostVarsInventory(tc.vars))
+		require.Error(t, err, tc.vars)
+		assert.Contains(t, err.Error(), `"h1"`, tc.vars)
+		assert.Contains(t, err.Error(), tc.variable+" ", tc.vars)
+		assert.NotContains(t, err.Error(), "s3cret", tc.vars)
+	}
 }
 
 func findAsset(assetList []*inventory.Asset, name string) *inventory.Asset {

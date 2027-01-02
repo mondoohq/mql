@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -345,10 +345,10 @@ func parseRuleLine(line string) (SavedRule, error) {
 			// blob remains informative for things we don't (yet) parse.
 			if name, ok := strings.CutPrefix(tok, "--"); ok {
 				if v, hasArg := peekArg(tokens, i); hasArg {
-					optionParts = append(optionParts, name+":"+v)
+					flushNegation(negated, name+":"+v)
 					i++
 				} else {
-					optionParts = append(optionParts, name)
+					flushNegation(negated, name)
 				}
 			}
 		}
@@ -360,17 +360,21 @@ func parseRuleLine(line string) (SavedRule, error) {
 
 // tokenize splits an iptables-save rule line into tokens, respecting
 // double-quoted strings for `--comment` arguments (which can contain spaces).
-// Backslash escapes inside quotes are honored for `\"` and `\\`.
+// Backslash escapes inside quotes are honored for `\"` and `\\`. An empty
+// quoted string is a token of its own, so `--comment "" -j DROP` keeps its
+// empty comment and its target.
 func tokenize(line string) ([]string, error) {
 	var tokens []string
 	var cur strings.Builder
 	inQuote := false
+	quoted := false // the current token has a quoted part, which may be empty
 	escape := false
 
 	flush := func() {
-		if cur.Len() > 0 {
+		if cur.Len() > 0 || quoted {
 			tokens = append(tokens, cur.String())
 			cur.Reset()
+			quoted = false
 		}
 	}
 
@@ -387,6 +391,7 @@ func tokenize(line string) ([]string, error) {
 			}
 		case r == '"':
 			inQuote = !inQuote
+			quoted = true
 		case inQuote:
 			cur.WriteRune(r)
 		case r == ' ' || r == '\t':
@@ -412,12 +417,13 @@ func nextArg(tokens []string, i *int) (string, bool) {
 }
 
 // peekArg returns the token at i+1 if it exists and doesn't look like a flag.
+// A "!" is not an argument either, it negates the option after it.
 func peekArg(tokens []string, i int) (string, bool) {
 	if i+1 >= len(tokens) {
 		return "", false
 	}
 	next := tokens[i+1]
-	if strings.HasPrefix(next, "-") {
+	if next == "!" || strings.HasPrefix(next, "-") {
 		return "", false
 	}
 	return next, true

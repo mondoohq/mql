@@ -1,9 +1,11 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package mount
 
 import (
+	"slices"
+
 	"github.com/cockroachdb/errors"
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/providers/os/connection/shared"
@@ -72,6 +74,9 @@ func (s *LinuxMountManager) List() ([]MountPoint, error) {
 	// images in particular. /proc/mounts lists the same mounts, so reach for it
 	// when the command cannot answer rather than failing the whole resource.
 	if s.conn.Capabilities().Has(shared.Capability_RunCommand) {
+		if mounts, ok := s.mountsBehindMtab(); ok {
+			return mounts, nil
+		}
 		mounts, err := s.mountsFromCommand()
 		if err == nil {
 			return mounts, nil
@@ -87,6 +92,28 @@ func (s *LinuxMountManager) List() ([]MountPoint, error) {
 	}
 
 	return nil, errors.New("mount not supported for provided transport")
+}
+
+// staleMtabCommand prints the kernel's mount table where /etc/mtab is a file of
+// its own (RHEL 6, Ubuntu 14.04) instead of a link to that table. The mount
+// command prints the file there, which mount only updates as it is used:
+// `mount -n` and the mounts the kernel or an initramfs makes are missing, and
+// after `mount -n -o remount,exec` it still says noexec.
+const staleMtabCommand = "[ -f /etc/mtab ] && [ ! -L /etc/mtab ] && cat /proc/mounts"
+
+// mountsBehindMtab returns the kernel's mount table on a host with such an
+// /etc/mtab, and false on every other host.
+func (s *LinuxMountManager) mountsBehindMtab() ([]MountPoint, bool) {
+	cmd, err := s.conn.RunCommand(staleMtabCommand)
+	if err != nil || cmd.ExitStatus != 0 {
+		return nil, false
+	}
+	mounts := ParseLinuxProcMount(cmd.Stdout)
+	// The kernel lists its initial rootfs below the real root. No tool shows it.
+	if slices.ContainsFunc(mounts, func(m MountPoint) bool { return m.MountPoint == "/" && m.FSType != "rootfs" }) {
+		mounts = slices.DeleteFunc(mounts, func(m MountPoint) bool { return m.MountPoint == "/" && m.FSType == "rootfs" })
+	}
+	return mounts, len(mounts) > 0
 }
 
 func (s *LinuxMountManager) mountsFromCommand() ([]MountPoint, error) {
@@ -126,7 +153,7 @@ func (s *UnixMountManager) List() ([]MountPoint, error) {
 		return nil, errors.Newf("the mount command exited with %d", cmd.ExitStatus)
 	}
 
-	return ParseUnixMountCmd(cmd.Stdout), nil
+	return unixMountParser(s.conn.Asset().Platform)(cmd.Stdout), nil
 }
 
 type SolarisMountManager struct {
