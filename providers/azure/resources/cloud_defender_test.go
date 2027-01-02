@@ -334,3 +334,41 @@ func TestDefenderPricings(t *testing.T) {
 		assert.Equal(t, []string{"GET", "GET/Api", "GET/Api"}, *calls)
 	})
 }
+
+func TestParseSuppressionRuleDates(t *testing.T) {
+	const ruleID = "/subscriptions/00000000-0000-0000-0000-000000000000/providers/Microsoft.Security/alertsSuppressionRules/ex-rule"
+	page := func(properties string) []byte {
+		return []byte(`{"value":[{"id":"` + ruleID + `","name":"ex-rule","properties":` + properties + `}]}`)
+	}
+	expiration := time.Date(2027, 6, 30, 0, 0, 0, 0, time.UTC)
+
+	// Measured: Azure Resource Manager list response, api-version 2019-01-01-preview, 2026-12-31.
+	t.Run("spelling the API returns", func(t *testing.T) {
+		dates, err := parseSuppressionRuleDates(page(`{"alertType":"VM_EICAR","comment":"Lab test","expirationDateUTC":"2027-06-30T00:00:00Z","lastModifiedUTC":"2026-12-31T16:08:31.780854Z","reason":"FalsePositive","state":"Enabled"}`))
+		require.NoError(t, err)
+		assert.Equal(t, &expiration, dates[ruleID].ExpirationDate)
+		lastModified := time.Date(2026, 12, 31, 16, 8, 31, 780854000, time.UTC)
+		assert.Equal(t, &lastModified, dates[ruleID].LastModified)
+	})
+
+	// Synthetic: the spelling of the API specification; no target showed this.
+	t.Run("documented spelling", func(t *testing.T) {
+		dates, err := parseSuppressionRuleDates(page(`{"expirationDateUtc":"2027-06-30T00:00:00Z","state":"Enabled"}`))
+		require.NoError(t, err)
+		assert.Equal(t, &expiration, dates[ruleID].ExpirationDate)
+	})
+
+	// Synthetic: a permanent rule must stay null, not become a zero date; no target showed this.
+	t.Run("no expiration", func(t *testing.T) {
+		dates, err := parseSuppressionRuleDates(page(`{"state":"Enabled"}`))
+		require.NoError(t, err)
+		require.Contains(t, dates, ruleID)
+		assert.Nil(t, dates[ruleID].ExpirationDate)
+	})
+
+	// Synthetic: a date that does not parse is an error, not a permanent rule; no target showed this.
+	t.Run("malformed date", func(t *testing.T) {
+		_, err := parseSuppressionRuleDates(page(`{"expirationDateUTC":"soon"}`))
+		assert.Error(t, err)
+	})
+}

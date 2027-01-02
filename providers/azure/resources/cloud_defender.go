@@ -5,6 +5,7 @@ package resources
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -21,6 +22,8 @@ import (
 
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore"
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore/arm"
+	"github.com/Azure/azure-sdk-for-go/sdk/azcore/policy"
+	azruntime "github.com/Azure/azure-sdk-for-go/sdk/azcore/runtime"
 	"github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/security/armsecurity"
 	security "github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/security/armsecurity"
 	"github.com/rs/zerolog/log"
@@ -2140,6 +2143,33 @@ func (a *mqlAzureSubscriptionCloudDefenderServiceJitNetworkAccessPolicyVirtualMa
 	return r.(*mqlAzureSubscriptionComputeServiceVm), nil
 }
 
+type suppressionRuleDates struct {
+	ExpirationDate *time.Time `json:"expirationDateUtc"`
+	LastModified   *time.Time `json:"lastModifiedUtc"`
+}
+
+// parseSuppressionRuleDates reads the dates of alert suppression rules, keyed by
+// rule ID. The API returns `expirationDateUTC` and `lastModifiedUTC`, while the
+// SDK only matches the documented `...Utc` spelling and drops both values, which
+// makes a rule with an expiration look permanent. encoding/json matches keys
+// without regard to case, so this accepts either spelling.
+func parseSuppressionRuleDates(body []byte) (map[string]suppressionRuleDates, error) {
+	var page struct {
+		Value []struct {
+			ID         string               `json:"id"`
+			Properties suppressionRuleDates `json:"properties"`
+		} `json:"value"`
+	}
+	if err := json.Unmarshal(body, &page); err != nil {
+		return nil, fmt.Errorf("could not parse alert suppression rules: %w", err)
+	}
+	dates := make(map[string]suppressionRuleDates, len(page.Value))
+	for _, rule := range page.Value {
+		dates[rule.ID] = rule.Properties
+	}
+	return dates, nil
+}
+
 // alertSuppressionRules lists the subscription's alert suppression rules — the
 // rules that auto-dismiss matching security alerts. A broad or non-expiring
 // rule is a detection blind spot worth auditing.
@@ -2156,13 +2186,22 @@ func (a *mqlAzureSubscriptionCloudDefenderService) alertSuppressionRules() ([]an
 	res := []any{}
 	pager := client.NewListPager(nil)
 	for pager.More() {
-		page, err := pager.NextPage(ctx)
+		var rawResp *http.Response
+		page, err := pager.NextPage(policy.WithCaptureResponse(ctx, &rawResp))
 		if err != nil {
 			var respErr *azcore.ResponseError
 			if errors.As(err, &respErr) && respErr.StatusCode == http.StatusForbidden {
 				log.Warn().Err(err).Msg("could not list alert suppression rules due to access denied")
 				return res, nil
 			}
+			return nil, err
+		}
+		body, err := azruntime.Payload(rawResp)
+		if err != nil {
+			return nil, err
+		}
+		ruleDates, err := parseSuppressionRuleDates(body)
+		if err != nil {
 			return nil, err
 		}
 		for _, rule := range page.Value {
@@ -2179,8 +2218,9 @@ func (a *mqlAzureSubscriptionCloudDefenderService) alertSuppressionRules() ([]an
 				if p.State != nil {
 					state = string(*p.State)
 				}
-				expirationDate = p.ExpirationDateUTC
-				lastModified = p.LastModifiedUTC
+				dates := ruleDates[convert.ToValue(rule.ID)]
+				expirationDate = dates.ExpirationDate
+				lastModified = dates.LastModified
 				if p.SuppressionAlertsScope != nil {
 					scope, err := convert.JsonToDictSlice(p.SuppressionAlertsScope.AllOf)
 					if err != nil {
