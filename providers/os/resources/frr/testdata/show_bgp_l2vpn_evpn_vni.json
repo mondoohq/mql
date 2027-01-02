@@ -1,0 +1,37 @@
+{
+  "[3]:[0]:[32]:[192.0.2.30]":{
+    "prefix":"[3]:[0]:[32]:[192.0.2.30]",
+    "prefixLen":352,
+    "paths":[
+      [
+        {
+          "valid":true,
+          "bestpath":true,
+          "selectionReason":"First path received",
+          "pathFrom":"external",
+          "routeType":3,
+          "ethTag":0,
+          "ipLen":32,
+          "ip":"192.0.2.30",
+          "weight":32768,
+          "peerId":"(unspec)",
+          "path":"",
+          "origin":"IGP",
+          "extendedCommunity":{
+            "string":"ET:8 RT:65100:4002"
+          },
+          "nexthops":[
+            {
+              "ip":"192.0.2.30",
+              "hostname":"b8f4c506c2c7",
+              "afi":"ipv4",
+              "used":true
+            }
+          ]
+        }
+      ]
+    ]
+  },
+  "numPrefix":1,
+  "numPaths":1
+}

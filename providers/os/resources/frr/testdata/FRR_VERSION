@@ -1,0 +1,17 @@
+Captured from vtysh in quay.io/frrouting/frr:10.3.4 (FRRouting 10.3.4_git)
+on 2027-01-01.
+
+show_bgp_l2vpn_evpn.json:
+  show bgp l2vpn evpn route json
+show_bgp_l2vpn_evpn_vni.json:
+  show bgp l2vpn evpn route vni 4002 json
+show_bgp_neighbor_advertised.json:
+  show bgp ipv4 unicast neighbor 172.30.0.3 advertised-routes detail json
+show_bgp_neighbor_received.json:
+  show bgp ipv4 unicast neighbor 172.30.0.2 received-routes detail json
+show_bgp_neighbor_l2vpn_advertised.json:
+  show bgp l2vpn evpn neighbor 172.30.0.3 advertised-routes json
+show_bgp_neighbor_received_refused.txt:
+  show bgp ipv4 unicast neighbor 172.30.0.3 received-routes json
+  (without soft-reconfiguration inbound; the double braces are what FRR
+  10.3.4 prints for this warning)
