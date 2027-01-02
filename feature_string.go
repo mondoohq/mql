@@ -37,16 +37,26 @@ func _() {
 	_ = x[AssessmentLeafFields-27]
 	_ = x[PolicyFiltersV2-28]
 	_ = x[VMExecutor-29]
+	_ = x[ElementErrors-32]
 }
 
-const _Feature_name = "MassQueriesPiperCodeBoolAssertionsK8sNodeDiscoveryMQLAssetContextErrorsAsFailuresStoreResourcesDataFineGrainedAssetsSerialNumberAsIDForceShellCompletionResourceContextFailIfNoEntryPointsUploadResultsV2AutoUpdateEngineBiosUUIDAsIDExchangeTokenForTokenTerraformResolveVarsScanContentModeShadowScanContentModeServerCompareScanContentModeClientCompareScanContentModeNoCompareUploadResourcesDataRootedNamespaceStructuredErrorsWindowsNativeRateLimitRetryAssessmentLeafFieldsPolicyFiltersV2VMExecutor"
+const (
+	_Feature_name_0 = "MassQueriesPiperCodeBoolAssertionsK8sNodeDiscoveryMQLAssetContextErrorsAsFailuresStoreResourcesDataFineGrainedAssetsSerialNumberAsIDForceShellCompletionResourceContextFailIfNoEntryPointsUploadResultsV2AutoUpdateEngineBiosUUIDAsIDExchangeTokenForTokenTerraformResolveVarsScanContentModeShadowScanContentModeServerCompareScanContentModeClientCompareScanContentModeNoCompareUploadResourcesDataRootedNamespaceStructuredErrorsWindowsNativeRateLimitRetryAssessmentLeafFieldsPolicyFiltersV2VMExecutor"
+	_Feature_name_1 = "ElementErrors"
+)
 
-var _Feature_index = [...]uint16{0, 11, 20, 34, 50, 65, 81, 99, 116, 132, 152, 167, 186, 201, 217, 229, 250, 270, 291, 319, 347, 371, 390, 405, 421, 434, 448, 468, 483, 493}
+var (
+	_Feature_index_0 = [...]uint16{0, 11, 20, 34, 50, 65, 81, 99, 116, 132, 152, 167, 186, 201, 217, 229, 250, 270, 291, 319, 347, 371, 390, 405, 421, 434, 448, 468, 483, 493}
+)
 
 func (i Feature) String() string {
-	if i < 1 || i > 29 {
+	switch {
+	case 1 <= i && i <= 29:
+		i -= 1
+		return _Feature_name_0[_Feature_index_0[i]:_Feature_index_0[i+1]]
+	case i == 32:
+		return _Feature_name_1
+	default:
 		return "Feature(" + strconv.FormatInt(int64(i), 10) + ")"
 	}
-	idx := uint64(i) - 1
-	return _Feature_name[_Feature_index[idx]:_Feature_index[idx+1]]
 }

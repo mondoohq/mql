@@ -114,6 +114,7 @@ func NewShell(runtime llx.Runtime, opts ...Option) *ShellProgram {
 	// Initialize the policy printer with the schema
 	schema := runtime.Schema()
 	s.printTheme.PolicyPrinter.SetSchema(schema)
+	s.printTheme.PolicyPrinter.SetElementErrors(s.features.IsActive(mql.ElementErrors))
 
 	return s
 }

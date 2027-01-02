@@ -484,6 +484,7 @@ func TestSurvey(t *testing.T) {
 
 // TestSurveyDifferential runs every query of MQL_SURVEY the vm accepts with
 // both executors on recorded systems and reports where they differ.
+// MQL_ELEMENT_ERRORS=1 runs both with the ElementErrors feature.
 func TestSurveyDifferential(t *testing.T) {
 	where := os.Getenv("MQL_SURVEY")
 	if where == "" {
@@ -528,7 +529,7 @@ func surveyDifferential(rt llx.Runtime, queries []surveyQuery) (report string, d
 	var out strings.Builder
 	conf := mqlc.NewConfigFrom(rt, mql.DefaultFeatures)
 	data := FromRuntime(rt)
-	machine := &Machine{}
+	machine := &Machine{ElementErrors: elementErrorsAsked()}
 
 	tally := map[string]int{}
 	answers := map[string]int{}
@@ -548,7 +549,7 @@ func surveyDifferential(rt llx.Runtime, queries []surveyQuery) (report string, d
 				usable = false
 				break
 			}
-			raw, err := exec.ExecuteCode(rt, bundle, nil, mql.DefaultFeatures)
+			raw, err := exec.ExecuteCode(rt, bundle, nil, differentialFeatures())
 			results := llx.ReturnValuesV2(bundle, func(checksum string) (*llx.RawResult, bool) {
 				res, ok := raw[checksum]
 				return res, ok
@@ -586,7 +587,7 @@ func surveyDifferential(rt llx.Runtime, queries []surveyQuery) (report string, d
 
 		// Everything the classic executor reports, by checksum.
 		runClassic := func() (map[string]*llx.RawData, error) {
-			raw, err := exec.ExecuteCode(rt, bundle, props, mql.DefaultFeatures)
+			raw, err := exec.ExecuteCode(rt, bundle, props, differentialFeatures())
 			if err != nil {
 				return nil, err
 			}

@@ -47,3 +47,17 @@ func TestScanContentMode(t *testing.T) {
 	f = Features{byte(ScanContentModeShadow), byte(ScanContentModeClientCompare)}
 	assert.Equal(t, ScanContentModeClientCompare, f.ScanContentMode())
 }
+
+// A feature that is not below MAX_FEATURES is dropped when a list of features
+// is read.
+func TestMaxFeaturesIsAboveEveryFeature(t *testing.T) {
+	for name, feature := range FeaturesValue {
+		assert.Less(t, byte(feature), MAX_FEATURES, name)
+		assert.Equal(t, name, feature.String())
+	}
+
+	features, err := InitFeatures("ElementErrors")
+	require.NoError(t, err)
+	assert.True(t, features.IsActive(ElementErrors))
+	assert.False(t, DefaultFeatures.IsActive(ElementErrors))
+}

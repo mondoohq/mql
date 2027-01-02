@@ -78,7 +78,11 @@ func ExecStrict(query string, runtime llx.Runtime, features mql.Features, props 
 	}
 
 	rawres := results[0]
-	res, err := rawres.Data.Dereference(rawres.CodeID, bundle)
+	deref := rawres.Data.Dereference
+	if features.IsActive(mql.ElementErrors) {
+		deref = rawres.Data.DereferenceWithErrors
+	}
+	res, err := deref(rawres.CodeID, bundle)
 	if err != nil {
 		return nil, err
 	}

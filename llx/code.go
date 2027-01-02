@@ -318,6 +318,35 @@ func (l *CodeV2) returnValues(bundle *CodeBundle, lookup func(s string) (*RawRes
 	return res
 }
 
+// failedIf returns an assessment item for the entrypoint at ref if it is an
+// `if` that failed: its block has an assertion that does not hold, or it has
+// an error. Every other `if` gives nil, including one of which no condition
+// held, and one whose block asserts nothing.
+//
+// The item is not an assertion itself, so a query of nothing but an `if` has
+// no assessment and its data is printed.
+func (l *CodeV2) failedIf(ref uint64, lookup func(s string) (*RawResult, bool)) *AssessmentItem {
+	if chunk := l.Chunk(ref); chunk == nil || chunk.Id != "if" {
+		return nil
+	}
+	checksum := l.Checksums[ref]
+	res, ok := lookup(checksum)
+	if !ok || res == nil || res.Data == nil {
+		return nil
+	}
+
+	item := &AssessmentItem{Checksum: checksum, Entrypoint: ref}
+	if res.Data.Error != nil {
+		item.Error = res.Data.Error.Error()
+		return item
+	}
+	if success, valid := res.Data.IsSuccess(); !valid || success {
+		return nil
+	}
+	item.Actual = res.Result().Data
+	return item
+}
+
 func (l *CodeV2) Entrypoint2Assessment(bundle *CodeBundle, ref uint64, lookup func(s string) (*RawResult, bool)) *AssessmentItem {
 	code := bundle.CodeV2
 	checksum := code.Checksums[ref]

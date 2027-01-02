@@ -63,7 +63,15 @@ func (print *Printer) Datas(bundle *llx.CodeBundle, results map[string]*llx.RawR
 // Results prints a full query with all data points
 // NOTE: ensure that results only contains results that match the bundle!
 func (print *Printer) Results(bundle *llx.CodeBundle, results map[string]*llx.RawResult) string {
-	assessment := llx.Results2Assessment(bundle, results)
+	var assessment *llx.Assessment
+	if print.elementErrors {
+		assessment = llx.Results2AssessmentWithElementErrors(bundle, func(s string) (*llx.RawResult, bool) {
+			r := results[s]
+			return r, r != nil
+		})
+	} else {
+		assessment = llx.Results2Assessment(bundle, results)
+	}
 
 	var body string
 	if assessment != nil {

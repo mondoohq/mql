@@ -24,6 +24,8 @@ type Printer struct {
 	Failed    func(...any) string
 	Success   func(...any) string
 	schema    resources.ResourcesSchema
+	// elementErrors is set by SetElementErrors.
+	elementErrors bool
 }
 
 // DefaultPrinter that can be used without additional configuration
@@ -56,6 +58,12 @@ var DefaultPrinter = Printer{
 
 func (p *Printer) SetSchema(schema resources.ResourcesSchema) {
 	p.schema = schema
+}
+
+// SetElementErrors sets whether Results follows the ElementErrors feature, so
+// that an `if` that failed is part of the assessment of a query.
+func (p *Printer) SetElementErrors(on bool) {
+	p.elementErrors = on
 }
 
 // PlainNoColorPrinter is a printer without colors

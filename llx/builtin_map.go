@@ -392,8 +392,9 @@ func _mapWhereV2(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64, inve
 
 	err = e.runFunctionBlocks(argsList, fref, ref, func(results []arrayBlockCallResult, errs []error) {
 		resMap := map[string]any{}
+		var unread []error
 		for i, res := range results {
-			if res.isTruthy() == !invert {
+			if e.keeps(res, invert, &unread) {
 				key := argsList[i][0].Value.(string)
 				resMap[key] = list[key]
 			}
@@ -401,6 +402,7 @@ func _mapWhereV2(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64, inve
 		data := &RawData{
 			Type:  bind.Type,
 			Value: resMap,
+			Error: e.filterError(ref, len(resMap), unread),
 		}
 		e.cache.Store(ref, &stepCache{
 			Result:   data,
@@ -1076,8 +1078,9 @@ func _dictArrayWhere(e *blockExecutor, list []any, chunk *Chunk, ref uint64, inv
 
 	err = e.runFunctionBlocks(argsList, fref, ref, func(results []arrayBlockCallResult, errs []error) {
 		resList := []any{}
+		var unread []error
 		for i, res := range results {
-			if res.isTruthy() == !invert {
+			if e.keeps(res, invert, &unread) {
 				key := argsList[i][0].Value.(int)
 				resList = append(resList, list[key])
 			}
@@ -1086,6 +1089,7 @@ func _dictArrayWhere(e *blockExecutor, list []any, chunk *Chunk, ref uint64, inv
 		data := &RawData{
 			Type:  types.Dict,
 			Value: resList,
+			Error: e.filterError(ref, len(resList), unread),
 		}
 		e.cache.Store(ref, &stepCache{
 			Result:   data,
@@ -1171,8 +1175,9 @@ func _dictWhere(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64, inver
 
 	err = e.runFunctionBlocks(argsList, fref, ref, func(results []arrayBlockCallResult, errs []error) {
 		resMap := map[string]any{}
+		var unread []error
 		for i, res := range results {
-			if res.isTruthy() == !invert {
+			if e.keeps(res, invert, &unread) {
 				key := argsList[i][0].Value.(string)
 				resMap[key] = list[key]
 			}
@@ -1180,6 +1185,7 @@ func _dictWhere(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64, inver
 		data := &RawData{
 			Type:  bind.Type,
 			Value: resMap,
+			Error: e.filterError(ref, len(resMap), unread),
 		}
 		e.cache.Store(ref, &stepCache{
 			Result:   data,
@@ -1229,7 +1235,7 @@ func dictSample(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64) (*Raw
 	return DictData(res), 0, nil
 }
 
-func filterList(e *blockExecutor, list []any, chunk *Chunk, ref uint64, invert bool) ([]any, uint64, error) {
+func filterList(e *blockExecutor, list []any, chunk *Chunk, ref uint64, invert bool, unread *[]error) ([]any, uint64, error) {
 	arg1 := chunk.Function.Args[1]
 	fref, ok := arg1.RefV2()
 	if !ok {
@@ -1259,7 +1265,7 @@ func filterList(e *blockExecutor, list []any, chunk *Chunk, ref uint64, invert b
 	err = e.runFunctionBlocks(argsList, fref, ref, func(results []arrayBlockCallResult, errs []error) {
 		resList := []any{}
 		for i, res := range results {
-			if res.isTruthy() == !invert {
+			if e.keeps(res, invert, unread) {
 				key := argsList[i][0].Value.(int)
 				resList = append(resList, list[key])
 			}
@@ -1288,6 +1294,7 @@ func _dictRecurse(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64, inv
 
 	remaining := []any{items.Value}
 	res := []any{}
+	var unread []error
 	var candidate any
 	for len(remaining) != 0 {
 		candidate = remaining[0]
@@ -1313,7 +1320,7 @@ func _dictRecurse(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64, inv
 			continue
 		}
 
-		partial, dref, err := filterList(e, list, chunk, ref, invert)
+		partial, dref, err := filterList(e, list, chunk, ref, invert, &unread)
 		if dref != 0 || err != nil {
 			return nil, dref, err
 		}
@@ -1335,6 +1342,7 @@ func _dictRecurse(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64, inv
 	data := &RawData{
 		Type:  types.Dict,
 		Value: res,
+		Error: e.filterError(ref, len(res), unread),
 	}
 	e.cache.Store(ref, &stepCache{
 		Result:   data,
@@ -1487,6 +1495,7 @@ func dictMapV2(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64) (*RawD
 	ct := items.Type.Child()
 	mappedType := types.Unset
 	resMap := map[int]any{}
+	unread := make([]error, len(list))
 	finishedResults := 0
 	l := sync.Mutex{}
 	for it := range list {
@@ -1503,6 +1512,7 @@ func dictMapV2(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64) (*RawD
 				if !ok {
 					finishedResults++
 					resMap[i] = res.Data.Value
+					unread[i] = res.Data.Error
 					mappedType = res.Data.Type
 				}
 
@@ -1523,6 +1533,9 @@ func dictMapV2(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64) (*RawD
 				data := &RawData{
 					Type:  types.Array(mappedType),
 					Value: resList,
+				}
+				if e.elementErrors {
+					data.Error = JoinElementErrors(unread)
 				}
 				e.cache.Store(ref, &stepCache{
 					Result:   data,

@@ -39,6 +39,14 @@ func ReportCounts() Counts {
 
 var ran, declined atomic.Uint64
 
+// ReportOption changes how Report runs code.
+type ReportOption func(*Machine)
+
+// ElementErrors sets Machine.ElementErrors for the run.
+func ElementErrors(on bool) ReportOption {
+	return func(m *Machine) { m.ElementErrors = on }
+}
+
 // Report runs compiled code on the vm against a runtime and reports the way
 // the classic executor does: every entrypoint and datapoint through send, by
 // its checksum. It is the one call a caller of llx.NewExecutorV2 replaces
@@ -53,7 +61,7 @@ var ran, declined atomic.Uint64
 // Code is compiled the first time it is seen and kept: a policy's checks are
 // compiled once, however many assets they run on. Report can be called from
 // several goroutines.
-func Report(code *llx.CodeV2, rt llx.Runtime, props map[string]*llx.Primitive, send llx.ResultCallback) bool {
+func Report(code *llx.CodeV2, rt llx.Runtime, props map[string]*llx.Primitive, send llx.ResultCallback, opts ...ReportOption) bool {
 	program := compiled.get(code, rt.Schema())
 	if program == nil {
 		declined.Add(1)
@@ -69,6 +77,10 @@ func Report(code *llx.CodeV2, rt llx.Runtime, props map[string]*llx.Primitive, s
 		machines.Put(machine)
 	}()
 	machine.Props, machine.letPanic = props, true
+	machine.ElementErrors = false
+	for _, opt := range opts {
+		opt(machine)
+	}
 	// The classic executor asks for fields under a name of its own and has
 	// the runtime forget the name when it is done. So does this.
 	watcher := "vm/" + strconv.FormatUint(reports.Add(1), 36)

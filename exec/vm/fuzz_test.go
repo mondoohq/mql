@@ -322,6 +322,19 @@ func fuzzShape(query string) string {
 	return fuzzLiteral.ReplaceAllString(shape, "·")
 }
 
+// elementErrorsAsked says whether the differential tests run with the
+// ElementErrors feature.
+func elementErrorsAsked() bool { return os.Getenv("MQL_ELEMENT_ERRORS") == "1" }
+
+// differentialFeatures are the features the differential tests run with.
+func differentialFeatures() mql.Features {
+	features := append(mql.Features{}, mql.DefaultFeatures...)
+	if elementErrorsAsked() {
+		features = append(features, byte(mql.ElementErrors))
+	}
+	return features
+}
+
 // fuzzRun runs a compiled query on both executors and says what came of it:
 // "same", or what differs.
 func fuzzRun(rt llx.Runtime, machine *Machine, bundle *llx.CodeBundle) (outcome, detail string) {
@@ -337,7 +350,7 @@ func fuzzRun(rt llx.Runtime, machine *Machine, bundle *llx.CodeBundle) (outcome,
 				wantErr = fmt.Errorf("panic: %v", r)
 			}
 		}()
-		want, wantErr = exec.ExecuteCode(rt, bundle, fuzzProps, mql.DefaultFeatures)
+		want, wantErr = exec.ExecuteCode(rt, bundle, fuzzProps, differentialFeatures())
 	}()
 	results, gotErr := machine.Run(program, FromRuntime(rt))
 	switch {
@@ -398,6 +411,7 @@ func fuzzRun(rt llx.Runtime, machine *Machine, bundle *llx.CodeBundle) (outcome,
 // again. Every difference fails the test, once per shape of query.
 // MQL_FUZZ_SYSTEM picks the recorded system the queries are asked of: linux
 // (the default), kubelet, kubelet-aks, kubelet-eks or windows.
+// MQL_ELEMENT_ERRORS=1 runs both executors with the ElementErrors feature.
 func TestFuzzDifferential(t *testing.T) {
 	count, _ := strconv.Atoi(os.Getenv("MQL_FUZZ"))
 	if count == 0 {
@@ -416,7 +430,7 @@ func TestFuzzDifferential(t *testing.T) {
 	f := &fuzzer{r: rand.New(rand.NewSource(seed)), sys: sys}
 	rt := sys.runtime()
 	conf := mqlc.NewConfigFrom(rt, mql.DefaultFeatures)
-	machine := &Machine{Props: fuzzProps}
+	machine := &Machine{Props: fuzzProps, ElementErrors: elementErrorsAsked()}
 	declared := mqlc.SimpleProps{}
 	for name, value := range fuzzProps {
 		declared[name] = &llx.Primitive{Type: value.Type}

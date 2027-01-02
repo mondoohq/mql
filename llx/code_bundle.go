@@ -31,6 +31,18 @@ func ReturnValuesV2(bundle *CodeBundle, f func(s string) (*RawResult, bool)) []*
 
 // Results2AssessmentLookup creates an assessment for a bundle using a lookup hook to get all results
 func Results2AssessmentLookupV2(bundle *CodeBundle, f func(s string) (*RawResult, bool)) *Assessment {
+	return results2Assessment(bundle, f, false)
+}
+
+// Results2AssessmentWithElementErrors is Results2AssessmentLookupV2 under the
+// ElementErrors feature: an `if` whose block failed an assertion or could not
+// be computed is part of the assessment. Without the feature it is left out,
+// and the assessment only says what the other entrypoints gave.
+func Results2AssessmentWithElementErrors(bundle *CodeBundle, f func(s string) (*RawResult, bool)) *Assessment {
+	return results2Assessment(bundle, f, true)
+}
+
+func results2Assessment(bundle *CodeBundle, f func(s string) (*RawResult, bool), elementErrors bool) *Assessment {
 	code := bundle.CodeV2
 
 	if code == nil {
@@ -47,6 +59,9 @@ func Results2AssessmentLookupV2(bundle *CodeBundle, f func(s string) (*RawResult
 	for i := range entrypoints {
 		ep := entrypoints[i]
 		cur := code.Entrypoint2Assessment(bundle, ep, f)
+		if cur == nil && elementErrors {
+			cur = code.failedIf(ep, f)
+		}
 		if cur == nil {
 			continue
 		}

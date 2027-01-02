@@ -154,6 +154,11 @@ func arrayBlockListV2(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64)
 		// item will have an entrypoint with an error
 		var anyError multierr.Errors
 		anyError.Add(errs...)
+		// Only there for a list of which not every element could be judged;
+		// see blockOnOpenFilter.
+		if e.elementErrors {
+			anyError.Add(bind.Error)
+		}
 
 		allResults := make([]any, len(arr))
 		for i, rd := range results {
@@ -269,11 +274,11 @@ func _arrayWhereV2(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64, in
 			},
 		}
 	}
-	err = e.runFunctionBlocks(argsList, fref, ref, func(results []arrayBlockCallResult, errors []error) {
+	err = e.runFunctionBlocks(argsList, fref, ref, func(results []arrayBlockCallResult, errs []error) {
 		resList := []any{}
+		var unread []error
 		for i, res := range results {
-			isTruthy := res.isTruthy()
-			if isTruthy == !invert {
+			if e.keeps(res, invert, &unread) {
 				resList = append(resList, list[i])
 			}
 		}
@@ -281,6 +286,7 @@ func _arrayWhereV2(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64, in
 		data := &RawData{
 			Type:  bind.Type,
 			Value: resList,
+			Error: e.filterError(ref, len(resList), unread),
 		}
 		e.cache.Store(ref, &stepCache{
 			Result:   data,
@@ -713,6 +719,16 @@ func arrayFieldDuplicatesV2(e *blockExecutor, bind *RawData, chunk *Chunk, ref u
 		}
 
 		data := fieldDuplicates(list, arr, items.Type, bind.Type)
+		if e.elementErrors && data.Error == nil {
+			var unread []error
+			for i := range arr {
+				if arr[i] != nil {
+					unread = append(unread, arr[i].Error)
+				}
+			}
+			found, _ := data.Value.([]any)
+			data.Error = e.filterError(ref, len(found), unread)
+		}
 		e.cache.Store(ref, &stepCache{
 			Result:   data,
 			IsStatic: false,
@@ -886,6 +902,10 @@ func anyArrayInStringArray(e *blockExecutor, bind *RawData, chunk *Chunk, ref ui
 }
 
 func anyArrayNotInStringArray(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64) (*RawData, uint64, error) {
+	if e.elementErrors {
+		return noElementInArray(e, bind, chunk, ref)
+	}
+
 	// mildly inefficient, but reduces complexity
 	res, ref, err := anyArrayInStringArray(e, bind, chunk, ref)
 	if res == BoolTrue {
@@ -895,6 +915,40 @@ func anyArrayNotInStringArray(e *blockExecutor, bind *RawData, chunk *Chunk, ref
 		return BoolTrue, ref, err
 	}
 	return res, ref, err
+}
+
+// noElementInArray is notIn on a list under the ElementErrors feature: true if
+// none of the elements is in the argument. Without the feature notIn is the
+// opposite of in, so one element that is not in the argument makes it true.
+func noElementInArray(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64) (*RawData, uint64, error) {
+	if bind.Value == nil {
+		return &RawData{Type: bind.Type, Error: bind.Error}, 0, nil
+	}
+	list, ok := bind.Value.([]any)
+	if !ok {
+		return nil, 0, errors.New("failed to typecast " + bind.Type.Label() + " into array")
+	}
+
+	arg, rref, err := e.resolveValue(chunk.Function.Args[0], ref)
+	if err != nil || rref > 0 {
+		return nil, rref, err
+	}
+	if arg.Value == nil {
+		return BoolTrue, 0, nil
+	}
+	excluded, ok := arg.Value.([]any)
+	if !ok {
+		return nil, 0, errors.New("failed to typecast " + arg.Type.Label() + " into array")
+	}
+
+	for i := range list {
+		for j := range excluded {
+			if dictValuesEqual(list[i], excluded[j]) {
+				return BoolFalse, 0, nil
+			}
+		}
+	}
+	return BoolTrue, 0, nil
 }
 
 func arrayContainsAll(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64) (*RawData, uint64, error) {

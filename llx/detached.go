@@ -196,6 +196,12 @@ func NewDetached() *Detached {
 	return d
 }
 
+// ReportElementErrors sets whether the builtins follow the ElementErrors
+// feature; see MQLExecutorV2.ReportElementErrors.
+func (d *Detached) ReportElementErrors(on bool) {
+	d.e.elementErrors = on
+}
+
 // Call runs the builtin on bind with the values of the steps the call names
 // in DetachedFunc.Args. An error of an argument travels in its RawData, as it
 // does in the executor; the builtin decides whether it looks at it.

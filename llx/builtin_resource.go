@@ -87,11 +87,13 @@ func _resourceWhereV2(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64,
 
 	err = e.runFunctionBlocks(argsList, blockRef, ref, func(results []arrayBlockCallResult, errs []error) {
 		resList := []*Primitive{}
+		kept := []any{}
+		var unread []error
 		for i, res := range results {
-			isTruthy := res.isTruthy()
-			if isTruthy == !invert {
+			if e.keeps(res, invert, &unread) {
 				prim := (&RawData{Value: list[i], Type: ct}).Result().Data
 				resList = append(resList, prim)
+				kept = append(kept, list[i])
 			}
 		}
 
@@ -122,6 +124,7 @@ func _resourceWhereV2(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64,
 			data = &RawData{
 				Type:  bind.Type,
 				Value: resResource,
+				Error: e.resourceFilterError(ref, &RawData{Type: items.Type, Value: kept}, unread),
 			}
 			e.cache.Store(ref, &stepCache{
 				Result:   data,
@@ -243,18 +246,23 @@ func resourceMapV2(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64) (*
 		resList := []any{}
 		f := e.ctx.code.Block(fref)
 		epChecksum := e.ctx.code.Checksums[f.Entrypoints[0]]
+		var unread []error
 
 		for _, res := range results {
 			if epValIface, ok := res.entrypoints[epChecksum]; ok {
 				epVal := epValIface.(*RawData)
 				mappedType = epVal.Type
 				resList = append(resList, epVal.Value)
+				unread = append(unread, epVal.Error)
 			}
 		}
 
 		data := &RawData{
 			Type:  types.Array(mappedType),
 			Value: resList,
+		}
+		if e.elementErrors {
+			data.Error = JoinElementErrors(unread)
 		}
 
 		e.cache.Store(ref, &stepCache{

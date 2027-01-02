@@ -40,6 +40,8 @@ type GraphBuilder struct {
 	queryTimeout time.Duration
 	// vm runs the queries on the vm where it takes them (WithFeatures).
 	vm bool
+	// elementErrors is the ElementErrors feature (WithFeatures).
+	elementErrors bool
 }
 
 func NewBuilder() *GraphBuilder {
@@ -87,6 +89,7 @@ func (b *GraphBuilder) WithProgressReporter(r ProgressReporter) {
 // on the vm where it takes them.
 func (b *GraphBuilder) WithFeatures(features mql.Features) {
 	b.vm = features.IsActive(mql.VMExecutor)
+	b.elementErrors = features.IsActive(mql.ElementErrors)
 }
 
 // WithQueryTimeout sets the query timeout for the graph executor
@@ -112,6 +115,8 @@ func (b *GraphBuilder) Build(schema resources.ResourcesSchema, runtime llx.Runti
 		resultChan: resultChan,
 		doneChan:   make(chan struct{}),
 	}
+
+	ge.executionManager.elementErrors = b.elementErrors
 
 	ge.nodes[DatapointCollectorID] = &Node{
 		id:       DatapointCollectorID,
