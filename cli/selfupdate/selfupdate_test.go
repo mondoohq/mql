@@ -4,9 +4,22 @@
 package selfupdate
 
 import (
+	"archive/tar"
+	"archive/zip"
+	"bytes"
+	"compress/gzip"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"runtime"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestCheckAndUpdate_EnvVarBehavior(t *testing.T) {
@@ -228,4 +241,86 @@ func TestConfigRegisterVersion(t *testing.T) {
 		Config{BinaryName: "example", SkipRegisteredVersion: true}.registerVersion("1.2.3")
 		assert.Empty(t, registered)
 	})
+}
+
+// releaseArchive packs content as the mql binary, in this platform's format.
+func releaseArchive(t *testing.T, content string) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	if runtime.GOOS == "windows" {
+		w := zip.NewWriter(&buf)
+		f, err := w.Create("mql.exe")
+		require.NoError(t, err)
+		_, err = f.Write([]byte(content))
+		require.NoError(t, err)
+		require.NoError(t, w.Close())
+		return buf.Bytes()
+	}
+	gz := gzip.NewWriter(&buf)
+	w := tar.NewWriter(gz)
+	require.NoError(t, w.WriteHeader(&tar.Header{Name: "mql", Typeflag: tar.TypeReg, Mode: 0o755, Size: int64(len(content))}))
+	_, err := w.Write([]byte(content))
+	require.NoError(t, err)
+	require.NoError(t, w.Close())
+	require.NoError(t, gz.Close())
+	return buf.Bytes()
+}
+
+// Synthetic: an archive made here, served by a local server.
+func TestDownloadAndInstall_Archive(t *testing.T) {
+	archive := releaseArchive(t, "the new binary")
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write(archive)
+	}))
+	t.Cleanup(srv.Close)
+
+	ext := "tar.gz"
+	if runtime.GOOS == "windows" {
+		ext = "zip"
+	}
+	sum := sha256.Sum256(archive)
+	release := func(hash string) *Release {
+		name := "mql_2.0.0_" + runtime.GOOS + "_" + runtime.GOARCH + "." + ext
+		return &Release{Version: "2.0.0", Files: []ReleaseFile{{Filename: name, Url: srv.URL + "/" + name, Hash: hash}}}
+	}
+	size := int64(len(archive))
+
+	for name, test := range map[string]struct {
+		hash  string
+		limit int64
+		want  string // part of the error, or empty if installed
+	}{
+		"exactly at the limit":  {hex.EncodeToString(sum[:]), size, ""},
+		"larger than the limit": {hex.EncodeToString(sum[:]), size - 1, "release archive exceeds"},
+		"without a checksum":    {"", size, ""},
+		"another checksum":      {strings.Repeat("0", 64), size, "checksum mismatch"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dest := t.TempDir()
+			path, err := downloadAndInstallLimit(context.Background(), release(test.hash), dest, "mql", false, test.limit)
+			if test.want != "" {
+				require.ErrorContains(t, err, test.want)
+				entries, err := os.ReadDir(dest)
+				require.NoError(t, err)
+				assert.Empty(t, entries)
+				return
+			}
+			require.NoError(t, err)
+			content, err := os.ReadFile(path)
+			require.NoError(t, err)
+			assert.Equal(t, "the new binary", string(content))
+		})
+	}
+}
+
+// Synthetic: a valid manifest followed by more white space than is read.
+func TestGetLatestRelease_ManifestSize(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(manifest))
+		_, _ = w.Write(bytes.Repeat([]byte(" "), int(maxManifestSize)))
+	}))
+	t.Cleanup(srv.Close)
+
+	_, err := getLatestRelease(context.Background(), srv.URL)
+	assert.ErrorContains(t, err, "input exceeds")
 }
