@@ -125,6 +125,7 @@ Notes:
 				resources.DiscoveryDirectoryServiceDirectories,
 				resources.DiscoveryDocumentDBInstances,
 				resources.DiscoverySnsTopics,
+				resources.DiscoveryStepFunctionsStateMachines,
 				resources.DiscoverySqsQueues,
 				resources.DiscoveryBedrockAgents,
 				resources.DiscoveryBedrockAgentCoreGateways,

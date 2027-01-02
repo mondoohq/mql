@@ -5508,7 +5508,7 @@ func init() {
 			Create: createAwsSfn,
 		},
 		"aws.sfn.stateMachine": {
-			// to override args, implement: initAwsSfnStateMachine(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Init:   initAwsSfnStateMachine,
 			Create: createAwsSfnStateMachine,
 		},
 		"aws.sfn.stateMachineVersion": {
@@ -6124,7 +6124,7 @@ func init() {
 			Create: createAwsStepfunctions,
 		},
 		"aws.stepfunctions.stateMachine": {
-			// to override args, implement: initAwsStepfunctionsStateMachine(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Init:   initAwsStepfunctionsStateMachine,
 			Create: createAwsStepfunctionsStateMachine,
 		},
 		"aws.stepfunctions.stateMachine.loggingConfiguration": {

@@ -90,6 +90,7 @@ const (
 	DiscoveryDirectoryServiceDirectories  = "directoryservice-directories"
 	DiscoveryDocumentDBInstances          = "documentdb-instances"
 	DiscoverySnsTopics                    = "sns-topics"
+	DiscoveryStepFunctionsStateMachines   = "stepfunctions-statemachines"
 	DiscoverySqsQueues                    = "sqs-queues"
 	DiscoveryBedrockAgents                = "bedrock-agents"
 	DiscoveryBedrockAgentCoreGateways     = "bedrock-agentcore-gateways"
@@ -161,6 +162,7 @@ var AllAPIResources = []string{
 	DiscoveryDirectoryServiceDirectories,
 	DiscoveryDocumentDBInstances,
 	DiscoverySnsTopics,
+	DiscoveryStepFunctionsStateMachines,
 	DiscoverySqsQueues,
 	DiscoveryBedrockAgents,
 	DiscoveryBedrockAgentCoreGateways,
@@ -2075,6 +2077,31 @@ func discover(runtime *plugin.Runtime, awsAccount *mqlAwsAccount, target string,
 				awsObject: awsObject{
 					account: accountId, region: f.Region.Data, arn: f.Arn.Data,
 					id: f.Arn.Data, service: "sns", objectType: "topic",
+				},
+			}
+			assetList = append(assetList, MqlObjectToAsset(accountId, obj, conn))
+		}
+	case DiscoveryStepFunctionsStateMachines:
+		res, err := NewResource(runtime, ResourceAwsSfn, map[string]*llx.RawData{})
+		if err != nil {
+			return nil, err
+		}
+
+		list := res.(*mqlAwsSfn).GetStateMachines()
+		if list == nil {
+			return assetList, nil
+		}
+		if list.Error != nil {
+			return nil, list.Error
+		}
+
+		for i := range list.Data {
+			sm := list.Data[i].(*mqlAwsSfnStateMachine)
+			obj := mqlObject{
+				name: sm.Name.Data, labels: discoveryLabels(sm.GetTags(), sm.Arn.Data),
+				awsObject: awsObject{
+					account: accountId, region: sm.Region.Data, arn: sm.Arn.Data,
+					id: sm.Arn.Data, service: "stepfunctions", objectType: "statemachine",
 				},
 			}
 			assetList = append(assetList, MqlObjectToAsset(accountId, obj, conn))

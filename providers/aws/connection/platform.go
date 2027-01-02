@@ -145,6 +145,8 @@ func getServiceName(platformName string) string {
 		return "documentdb"
 	case "aws-sns-topic":
 		return "sns"
+	case "aws-stepfunctions-statemachine":
+		return "stepfunctions"
 	case "aws-sqs-queue":
 		return "sqs"
 	case "aws-bedrock-agent", "aws-bedrock-guardrail", "aws-bedrock-knowledgebase",
