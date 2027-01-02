@@ -316,3 +316,17 @@ func (g *mqlGcpProjectPubsubService) read() {
 		"pubsub.subscriptions.getIamPolicy",
 	}, got)
 }
+
+// A client method that is missing from the map drops every permission that is
+// read through an `svc := conn.<Method>(region)` assignment.
+func TestAwsConnectionMethodToService(t *testing.T) {
+	for method, service := range map[string]string{
+		"AppMesh":           "appmesh",
+		"DocumentDBElastic": "docdbelastic",
+		"Securitylake":      "securitylake",
+	} {
+		if got := awsConnectionMethodToService(method); got != service {
+			t.Errorf("awsConnectionMethodToService(%q) = %q, want %q", method, got, service)
+		}
+	}
+}
