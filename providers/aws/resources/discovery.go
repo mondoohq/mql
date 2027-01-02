@@ -86,6 +86,8 @@ const (
 	DiscoveryFsxFilesystems               = "fsx-filesystems"
 	DiscoveryTransferServers              = "transfer-servers"
 	DiscoveryAPIGatewayV2APIs             = "apigatewayv2-apis"
+	DiscoveryDmsReplicationInstances      = "dms-replicationinstances"
+	DiscoveryDmsEndpoints                 = "dms-endpoints"
 	DiscoveryAthenaWorkgroups             = "athena-workgroups"
 	DiscoveryAppStreamFleets              = "appstream-fleets"
 	DiscoveryNetworkFirewallFirewalls     = "networkfirewall-firewalls"
@@ -162,6 +164,8 @@ var AllAPIResources = []string{
 	DiscoveryFsxFilesystems,
 	DiscoveryTransferServers,
 	DiscoveryAPIGatewayV2APIs,
+	DiscoveryDmsReplicationInstances,
+	DiscoveryDmsEndpoints,
 	DiscoveryAthenaWorkgroups,
 	DiscoveryAppStreamFleets,
 	DiscoveryNetworkFirewallFirewalls,
@@ -272,6 +276,8 @@ var discoveryGroups = map[string]string{
 	DiscoveryIAMGroups:                  "iam",
 	DiscoveryDynamoDBTables:             "dynamodb",
 	DiscoveryDynamoDBGlobalTables:       "dynamodb",
+	DiscoveryDmsReplicationInstances:    "dms",
+	DiscoveryDmsEndpoints:               "dms",
 	DiscoverySagemakerNotebookInstances: "sagemaker",
 	DiscoverySagemakerProcessingJobs:    "sagemaker",
 	DiscoverySagemakerTrainingJobs:      "sagemaker",
@@ -1871,6 +1877,56 @@ func discover(runtime *plugin.Runtime, awsAccount *mqlAwsAccount, target string,
 				awsObject: awsObject{
 					account: accountId, region: f.Region.Data, arn: f.Arn.Data,
 					id: f.Id.Data, service: "cognito", objectType: "userpool",
+				},
+			}
+			assetList = append(assetList, MqlObjectToAsset(accountId, obj, conn))
+		}
+	case DiscoveryDmsReplicationInstances:
+		res, err := NewResource(runtime, ResourceAwsDms, map[string]*llx.RawData{})
+		if err != nil {
+			return nil, err
+		}
+
+		list := res.(*mqlAwsDms).GetReplicationInstances()
+		if list == nil {
+			return assetList, nil
+		}
+		if list.Error != nil {
+			return nil, list.Error
+		}
+
+		for i := range list.Data {
+			inst := list.Data[i].(*mqlAwsDmsReplicationInstance)
+			obj := mqlObject{
+				name: inst.ReplicationInstanceIdentifier.Data, labels: discoveryLabels(inst.GetTags(), inst.Arn.Data),
+				awsObject: awsObject{
+					account: accountId, region: inst.Region.Data, arn: inst.Arn.Data,
+					id: inst.Arn.Data, service: "dms", objectType: "replicationinstance",
+				},
+			}
+			assetList = append(assetList, MqlObjectToAsset(accountId, obj, conn))
+		}
+	case DiscoveryDmsEndpoints:
+		res, err := NewResource(runtime, ResourceAwsDms, map[string]*llx.RawData{})
+		if err != nil {
+			return nil, err
+		}
+
+		list := res.(*mqlAwsDms).GetEndpoints()
+		if list == nil {
+			return assetList, nil
+		}
+		if list.Error != nil {
+			return nil, list.Error
+		}
+
+		for i := range list.Data {
+			ep := list.Data[i].(*mqlAwsDmsEndpoint)
+			obj := mqlObject{
+				name: ep.EndpointIdentifier.Data, labels: discoveryLabels(ep.GetTags(), ep.Arn.Data),
+				awsObject: awsObject{
+					account: accountId, region: ep.Region.Data, arn: ep.Arn.Data,
+					id: ep.Arn.Data, service: "dms", objectType: "endpoint",
 				},
 			}
 			assetList = append(assetList, MqlObjectToAsset(accountId, obj, conn))

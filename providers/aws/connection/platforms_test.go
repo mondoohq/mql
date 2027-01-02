@@ -23,6 +23,7 @@ var discoveryPlatformNames = []string{
 	"aws-fsx-filesystem",
 	"aws-cloudfront-distribution", "aws-cloudtrail-trail", "aws-cloudwatch-loggroup",
 	"aws-documentdb-cluster", "aws-dynamodb-table", "aws-ebs-snapshot", "aws-ebs-volume",
+	"aws-dms-replicationinstance", "aws-dms-endpoint",
 	"aws-ec2-instance", "aws-ecr-image", "aws-ecr-repository", "aws-ecs-cluster",
 	"aws-ecs-container", "aws-ecs-instance", "aws-ecs-taskdefinition", "aws-efs-filesystem", "aws-eks-cluster",
 	"aws-networkfirewall-firewall", "aws-networkfirewall-policy",
@@ -81,6 +82,8 @@ func TestGetPlatformForObjectParity(t *testing.T) {
 
 	// Bedrock agents and AgentCore objects resolve to the service prefix their ARNs carry
 	assert.Equal(t, []string{"aws", acc, "bedrock"}, GetPlatformForObject("aws-bedrock-agent", acc).TechnologyUrlSegments)
+	assert.Equal(t, []string{"aws", acc, "dms"}, GetPlatformForObject("aws-dms-replicationinstance", acc).TechnologyUrlSegments)
+	assert.Equal(t, []string{"aws", acc, "dms"}, GetPlatformForObject("aws-dms-endpoint", acc).TechnologyUrlSegments)
 	assert.Equal(t, []string{"aws", acc, "bedrock-agentcore"}, GetPlatformForObject("aws-bedrock-agentcore-gateway", acc).TechnologyUrlSegments)
 	assert.Equal(t, []string{"aws", acc, "bedrock-agentcore"}, GetPlatformForObject("aws-bedrock-agentcore-runtime", acc).TechnologyUrlSegments)
 	assert.Equal(t, []string{"aws", acc, "networkfirewall"}, GetPlatformForObject("aws-networkfirewall-firewall", acc).TechnologyUrlSegments)

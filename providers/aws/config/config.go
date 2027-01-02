@@ -120,6 +120,8 @@ Notes:
 				resources.DiscoverySSMInstanceAPI,
 				resources.DiscoveryTransferServers,
 				resources.DiscoveryAPIGatewayV2APIs,
+				resources.DiscoveryDmsReplicationInstances,
+				resources.DiscoveryDmsEndpoints,
 				resources.DiscoveryAthenaWorkgroups,
 				resources.DiscoveryAppStreamFleets,
 				resources.DiscoveryNetworkFirewallFirewalls,

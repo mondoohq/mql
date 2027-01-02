@@ -305,6 +305,13 @@ func getPlatformName(awsObject awsObject) string {
 		if awsObject.objectType == "server" {
 			return "aws-transfer-server"
 		}
+	case "dms":
+		switch awsObject.objectType {
+		case "replicationinstance":
+			return "aws-dms-replicationinstance"
+		case "endpoint":
+			return "aws-dms-endpoint"
+		}
 	case "apigatewayv2":
 		if awsObject.objectType == "api" {
 			return "aws-apigatewayv2-api"
