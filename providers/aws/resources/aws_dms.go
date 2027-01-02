@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/databasemigrationservice"
 	dmstypes "github.com/aws/aws-sdk-go-v2/service/databasemigrationservice/types"
 	"github.com/rs/zerolog/log"
@@ -123,6 +124,9 @@ func (a *mqlAwsDms) getReplicationInstances(conn *connection.AwsConnection) []*j
 					res = append(res, mqlInst)
 				}
 			}
+			res = filterByTags(ctx, conn.Filters.General, res, func(item any) (map[string]any, error) {
+				return item.(*mqlAwsDmsReplicationInstance).tags()
+			})
 			return jobpool.JobResult(res), nil
 		}
 		tasks = append(tasks, jobpool.NewJob(f))
@@ -228,9 +232,16 @@ func (a *mqlAwsDmsReplicationInstance) subnetGroup() (*mqlAwsDmsReplicationSubne
 	return mqlSg.(*mqlAwsDmsReplicationSubnetGroup), nil
 }
 
+// initAwsDmsReplicationInstance resolves an instance from its ARN. A discovered
+// aws-dms-replicationinstance asset supplies the ARN itself.
 func initAwsDmsReplicationInstance(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
 	if len(args) > 2 {
 		return args, nil, nil
+	}
+	if len(args) == 0 {
+		if assetArn := getAssetIdentifier(runtime, connection.PlatformDmsReplicationinstance); assetArn != "" {
+			args["arn"] = llx.StringData(assetArn)
+		}
 	}
 	if args["arn"] == nil {
 		return nil, nil, errors.New("arn required to fetch DMS replication instance")
@@ -239,25 +250,32 @@ func initAwsDmsReplicationInstance(runtime *plugin.Runtime, args map[string]*llx
 	if !ok || arnVal == "" {
 		return nil, nil, errors.New("arn required to fetch DMS replication instance")
 	}
-
-	dms, err := dmsGetParent(runtime)
+	if cached := cachedByArn(runtime, ResourceAwsDmsReplicationInstance, arnVal); cached != nil {
+		return nil, cached, nil
+	}
+	region, err := GetRegionFromArn(arnVal)
 	if err != nil {
 		return nil, nil, err
 	}
-	all := dms.GetReplicationInstances()
-	if all.Error != nil {
-		return nil, nil, all.Error
-	}
-	for _, raw := range all.Data {
-		inst := raw.(*mqlAwsDmsReplicationInstance)
-		if inst.Arn.Data == arnVal {
-			return args, inst, nil
+
+	conn := runtime.Connection.(*connection.AwsConnection)
+	resp, err := conn.Dms(region).DescribeReplicationInstances(context.Background(), &databasemigrationservice.DescribeReplicationInstancesInput{
+		Filters: []dmstypes.Filter{{Name: aws.String("replication-instance-arn"), Values: []string{arnVal}}},
+	})
+	if err != nil {
+		if Is400AccessDeniedError(err) {
+			return nil, nil, llx.Forbidden(err, llx.WithPermissions("dms:DescribeReplicationInstances"))
 		}
+		return nil, nil, err
 	}
-	// Returning (args, nil, nil) here would let the runtime create a resource
-	// whose fields are all unset, which surfaces as malformed nil data when
-	// those fields are queried.
-	return nil, nil, fmt.Errorf("aws.dms.replicationInstance with arn %q not found", arnVal)
+	if len(resp.ReplicationInstances) == 0 {
+		return nil, nil, fmt.Errorf("aws.dms.replicationInstance with arn %q not found", arnVal)
+	}
+	mqlRes, err := newMqlAwsDmsReplicationInstance(runtime, region, conn.AccountId(), resp.ReplicationInstances[0])
+	if err != nil {
+		return nil, nil, err
+	}
+	return nil, mqlRes, nil
 }
 
 // ===== aws.dms.endpoint =====
@@ -321,6 +339,9 @@ func (a *mqlAwsDms) getEndpoints(conn *connection.AwsConnection) []*jobpool.Job 
 					res = append(res, mqlEp)
 				}
 			}
+			res = filterByTags(ctx, conn.Filters.General, res, func(item any) (map[string]any, error) {
+				return item.(*mqlAwsDmsEndpoint).tags()
+			})
 			return jobpool.JobResult(res), nil
 		}
 		tasks = append(tasks, jobpool.NewJob(f))
@@ -422,9 +443,16 @@ func (a *mqlAwsDmsEndpoint) serviceAccessIamRole() (*mqlAwsIamRole, error) {
 	return mqlRole.(*mqlAwsIamRole), nil
 }
 
+// initAwsDmsEndpoint resolves an endpoint from its ARN. A discovered
+// aws-dms-endpoint asset supplies the ARN itself.
 func initAwsDmsEndpoint(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
 	if len(args) > 2 {
 		return args, nil, nil
+	}
+	if len(args) == 0 {
+		if assetArn := getAssetIdentifier(runtime, connection.PlatformDmsEndpoint); assetArn != "" {
+			args["arn"] = llx.StringData(assetArn)
+		}
 	}
 	if args["arn"] == nil {
 		return nil, nil, errors.New("arn required to fetch DMS endpoint")
@@ -433,25 +461,32 @@ func initAwsDmsEndpoint(runtime *plugin.Runtime, args map[string]*llx.RawData) (
 	if !ok || arnVal == "" {
 		return nil, nil, errors.New("arn required to fetch DMS endpoint")
 	}
-
-	dms, err := dmsGetParent(runtime)
+	if cached := cachedByArn(runtime, ResourceAwsDmsEndpoint, arnVal); cached != nil {
+		return nil, cached, nil
+	}
+	region, err := GetRegionFromArn(arnVal)
 	if err != nil {
 		return nil, nil, err
 	}
-	all := dms.GetEndpoints()
-	if all.Error != nil {
-		return nil, nil, all.Error
-	}
-	for _, raw := range all.Data {
-		ep := raw.(*mqlAwsDmsEndpoint)
-		if ep.Arn.Data == arnVal {
-			return args, ep, nil
+
+	conn := runtime.Connection.(*connection.AwsConnection)
+	resp, err := conn.Dms(region).DescribeEndpoints(context.Background(), &databasemigrationservice.DescribeEndpointsInput{
+		Filters: []dmstypes.Filter{{Name: aws.String("endpoint-arn"), Values: []string{arnVal}}},
+	})
+	if err != nil {
+		if Is400AccessDeniedError(err) {
+			return nil, nil, llx.Forbidden(err, llx.WithPermissions("dms:DescribeEndpoints"))
 		}
+		return nil, nil, err
 	}
-	// Returning (args, nil, nil) here would let the runtime create a resource
-	// whose fields are all unset, which surfaces as malformed nil data when
-	// those fields are queried.
-	return nil, nil, fmt.Errorf("aws.dms.endpoint with arn %q not found", arnVal)
+	if len(resp.Endpoints) == 0 {
+		return nil, nil, fmt.Errorf("aws.dms.endpoint with arn %q not found", arnVal)
+	}
+	mqlRes, err := newMqlAwsDmsEndpoint(runtime, region, conn.AccountId(), resp.Endpoints[0])
+	if err != nil {
+		return nil, nil, err
+	}
+	return nil, mqlRes, nil
 }
 
 // ===== aws.dms.replicationTask =====

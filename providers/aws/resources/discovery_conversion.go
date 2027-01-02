@@ -289,17 +289,36 @@ func getPlatformName(awsObject awsObject) string {
 		if awsObject.objectType == "cluster" {
 			return "aws-memorydb-cluster"
 		}
+	case "autoscaling":
+		if awsObject.objectType == "group" {
+			return "aws-autoscaling-group"
+		}
 	case "codebuild":
 		if awsObject.objectType == "project" {
 			return "aws-codebuild-project"
+		}
+	case "backup":
+		if awsObject.objectType == "vault" {
+			return "aws-backup-vault"
 		}
 	case "cognito":
 		if awsObject.objectType == "userpool" {
 			return "aws-cognito-userpool"
 		}
+	case "fsx":
+		if awsObject.objectType == "filesystem" {
+			return "aws-fsx-filesystem"
+		}
 	case "transfer":
 		if awsObject.objectType == "server" {
 			return "aws-transfer-server"
+		}
+	case "dms":
+		switch awsObject.objectType {
+		case "replicationinstance":
+			return "aws-dms-replicationinstance"
+		case "endpoint":
+			return "aws-dms-endpoint"
 		}
 	case "apigatewayv2":
 		if awsObject.objectType == "api" {
@@ -309,9 +328,20 @@ func getPlatformName(awsObject awsObject) string {
 		if awsObject.objectType == "workgroup" {
 			return "aws-athena-workgroup"
 		}
+	case "networkfirewall":
+		switch awsObject.objectType {
+		case "firewall":
+			return "aws-networkfirewall-firewall"
+		case "policy":
+			return "aws-networkfirewall-policy"
+		}
 	case "appstream":
 		if awsObject.objectType == "fleet" {
 			return "aws-appstream-fleet"
+		}
+	case "privateca":
+		if awsObject.objectType == "certificateauthority" {
+			return "aws-privateca-certificateauthority"
 		}
 	case "batch":
 		if awsObject.objectType == "jobdefinition" {
@@ -324,6 +354,10 @@ func getPlatformName(awsObject awsObject) string {
 	case "sns":
 		if awsObject.objectType == "topic" {
 			return "aws-sns-topic"
+		}
+	case "stepfunctions":
+		if awsObject.objectType == "statemachine" {
+			return "aws-stepfunctions-statemachine"
 		}
 	case "sqs":
 		if awsObject.objectType == "queue" {

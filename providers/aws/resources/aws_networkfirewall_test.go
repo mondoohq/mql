@@ -12,6 +12,8 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers/aws/connection"
+	"go.mondoo.com/mql/utils/syncx"
 )
 
 // ===== natGateways =====
@@ -193,4 +195,42 @@ func TestRuleGroupContextSets(t *testing.T) {
 		"us-east-1")
 	require.NoError(t, err)
 	assert.Equal(t, map[string]any{}, empty.ContextSets.Data)
+}
+
+func TestNetworkfirewallFirewallInitResolvesTheScannedAsset(t *testing.T) {
+	// Synthetic: the connection cannot make a call, so the init has to answer
+	// from the resource the lister cached under the ARN of the asset.
+	const assetArn = "arn:aws:network-firewall:us-east-1:123456789012:firewall/edge"
+	runtime := testAwsIdentifierRuntime(connection.PlatformNetworkfirewallFirewall, "asset", []string{assetArn})
+	runtime.Resources = &syncx.Map[plugin.Resource]{}
+	listed, err := CreateResource(runtime, ResourceAwsNetworkfirewallFirewall, map[string]*llx.RawData{"__id": llx.StringData(assetArn), "arn": llx.StringData(assetArn)})
+	require.NoError(t, err)
+
+	_, got, err := initAwsNetworkfirewallFirewall(runtime, map[string]*llx.RawData{})
+	require.NoError(t, err)
+	assert.Same(t, listed, got)
+
+	// An asset of another platform does not lend its ARN.
+	other := testAwsIdentifierRuntime(connection.PlatformAccount, "asset", []string{assetArn})
+	_, _, err = initAwsNetworkfirewallFirewall(other, map[string]*llx.RawData{})
+	assert.ErrorContains(t, err, "required to fetch")
+}
+
+func TestNetworkfirewallPolicyInitResolvesTheScannedAsset(t *testing.T) {
+	// Synthetic: the connection cannot make a call, so the init has to answer
+	// from the resource the lister cached under the ARN of the asset.
+	const assetArn = "arn:aws:network-firewall:us-east-1:123456789012:firewall-policy/edge"
+	runtime := testAwsIdentifierRuntime(connection.PlatformNetworkfirewallPolicy, "asset", []string{assetArn})
+	runtime.Resources = &syncx.Map[plugin.Resource]{}
+	listed, err := CreateResource(runtime, ResourceAwsNetworkfirewallPolicy, map[string]*llx.RawData{"__id": llx.StringData(assetArn), "arn": llx.StringData(assetArn)})
+	require.NoError(t, err)
+
+	_, got, err := initAwsNetworkfirewallPolicy(runtime, map[string]*llx.RawData{})
+	require.NoError(t, err)
+	assert.Same(t, listed, got)
+
+	// An asset of another platform does not lend its ARN.
+	other := testAwsIdentifierRuntime(connection.PlatformAccount, "asset", []string{assetArn})
+	_, _, err = initAwsNetworkfirewallPolicy(other, map[string]*llx.RawData{})
+	assert.ErrorContains(t, err, "required to fetch")
 }

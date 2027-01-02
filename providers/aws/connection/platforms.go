@@ -60,19 +60,28 @@ const (
 	PlatformElasticacheCluster          = "aws-elasticache-cluster"
 	PlatformCloudfrontDistribution      = "aws-cloudfront-distribution"
 	PlatformNeptuneCluster              = "aws-neptune-cluster"
+	PlatformAutoscalingGroup            = "aws-autoscaling-group"
 	PlatformEmrCluster                  = "aws-emr-cluster"
 	PlatformDocumentdbCluster           = "aws-documentdb-cluster"
 	PlatformMemorydbCluster             = "aws-memorydb-cluster"
+	PlatformBackupVault                 = "aws-backup-vault"
 	PlatformCodebuildProject            = "aws-codebuild-project"
 	PlatformCognitoUserpool             = "aws-cognito-userpool"
+	PlatformFsxFilesystem               = "aws-fsx-filesystem"
 	PlatformTransferServer              = "aws-transfer-server"
 	PlatformApigatewayv2Api             = "aws-apigatewayv2-api"
+	PlatformDmsReplicationinstance      = "aws-dms-replicationinstance"
+	PlatformDmsEndpoint                 = "aws-dms-endpoint"
 	PlatformAthenaWorkgroup             = "aws-athena-workgroup"
 	PlatformAppstreamFleet              = "aws-appstream-fleet"
+	PlatformNetworkfirewallFirewall     = "aws-networkfirewall-firewall"
+	PlatformNetworkfirewallPolicy       = "aws-networkfirewall-policy"
 	PlatformBatchJobdefinition          = "aws-batch-jobdefinition"
 	PlatformDirectoryserviceDirectory   = "aws-directoryservice-directory"
+	PlatformPrivatecaAuthority          = "aws-privateca-certificateauthority"
 	PlatformDocumentdbInstance          = "aws-documentdb-instance"
 	PlatformSnsTopic                    = "aws-sns-topic"
+	PlatformStepfunctionsStatemachine   = "aws-stepfunctions-statemachine"
 	PlatformSqsQueue                    = "aws-sqs-queue"
 	PlatformBedrockAgent                = "aws-bedrock-agent"
 	PlatformBedrockAgentcoreGateway     = "aws-bedrock-agentcore-gateway"
@@ -133,19 +142,28 @@ var Platforms = []*plugin.PlatformInfo{
 	{Name: PlatformElasticacheCluster, Title: "AWS ElastiCache Cluster", Kind: []string{"aws-object"}, Runtime: []string{"aws"}},
 	{Name: PlatformCloudfrontDistribution, Title: "AWS CloudFront Distribution", Kind: []string{"aws-object"}, Runtime: []string{"aws"}},
 	{Name: PlatformNeptuneCluster, Title: "AWS Neptune Cluster", Kind: []string{"aws-object"}, Runtime: []string{"aws"}},
+	{Name: PlatformAutoscalingGroup, Title: "AWS Auto Scaling Group", Kind: []string{"aws-object"}, Runtime: []string{"aws"}},
 	{Name: PlatformEmrCluster, Title: "AWS EMR Cluster", Kind: []string{"aws-object"}, Runtime: []string{"aws"}},
 	{Name: PlatformDocumentdbCluster, Title: "AWS DocumentDB Cluster", Kind: []string{"aws-object"}, Runtime: []string{"aws"}},
 	{Name: PlatformMemorydbCluster, Title: "AWS MemoryDB Cluster", Kind: []string{"aws-object"}, Runtime: []string{"aws"}},
+	{Name: PlatformBackupVault, Title: "AWS Backup Vault", Kind: []string{"aws-object"}, Runtime: []string{"aws"}},
 	{Name: PlatformCodebuildProject, Title: "AWS CodeBuild Project", Kind: []string{"aws-object"}, Runtime: []string{"aws"}},
 	{Name: PlatformCognitoUserpool, Title: "AWS Cognito User Pool", Kind: []string{"aws-object"}, Runtime: []string{"aws"}},
+	{Name: PlatformFsxFilesystem, Title: "AWS FSx Filesystem", Kind: []string{"aws-object"}, Runtime: []string{"aws"}},
 	{Name: PlatformTransferServer, Title: "AWS Transfer Family Server", Kind: []string{"aws-object"}, Runtime: []string{"aws"}},
 	{Name: PlatformApigatewayv2Api, Title: "AWS API Gateway V2 API", Kind: []string{"aws-object"}, Runtime: []string{"aws"}},
+	{Name: PlatformDmsReplicationinstance, Title: "AWS DMS Replication Instance", Kind: []string{"aws-object"}, Runtime: []string{"aws"}},
+	{Name: PlatformDmsEndpoint, Title: "AWS DMS Endpoint", Kind: []string{"aws-object"}, Runtime: []string{"aws"}},
 	{Name: PlatformAthenaWorkgroup, Title: "AWS Athena Workgroup", Kind: []string{"aws-object"}, Runtime: []string{"aws"}},
 	{Name: PlatformAppstreamFleet, Title: "AWS AppStream Fleet", Kind: []string{"aws-object"}, Runtime: []string{"aws"}},
+	{Name: PlatformNetworkfirewallFirewall, Title: "AWS Network Firewall", Kind: []string{"aws-object"}, Runtime: []string{"aws"}},
+	{Name: PlatformNetworkfirewallPolicy, Title: "AWS Network Firewall Policy", Kind: []string{"aws-object"}, Runtime: []string{"aws"}},
 	{Name: PlatformBatchJobdefinition, Title: "AWS Batch Job Definition", Kind: []string{"aws-object"}, Runtime: []string{"aws"}},
 	{Name: PlatformDirectoryserviceDirectory, Title: "AWS Directory Service Directory", Kind: []string{"aws-object"}, Runtime: []string{"aws"}},
+	{Name: PlatformPrivatecaAuthority, Title: "AWS Private CA Certificate Authority", Kind: []string{"aws-object"}, Runtime: []string{"aws"}},
 	{Name: PlatformDocumentdbInstance, Title: "AWS DocumentDB Instance", Kind: []string{"aws-object"}, Runtime: []string{"aws"}},
 	{Name: PlatformSnsTopic, Title: "AWS SNS Topic", Kind: []string{"aws-object"}, Runtime: []string{"aws"}},
+	{Name: PlatformStepfunctionsStatemachine, Title: "AWS Step Functions State Machine", Kind: []string{"aws-object"}, Runtime: []string{"aws"}},
 	{Name: PlatformSqsQueue, Title: "AWS SQS Queue", Kind: []string{"aws-object"}, Runtime: []string{"aws"}},
 	{Name: PlatformBedrockAgent, Title: "AWS Bedrock Agent", Kind: []string{"aws-object"}, Runtime: []string{"aws"}},
 	{Name: PlatformBedrockAgentcoreGateway, Title: "AWS Bedrock AgentCore Gateway", Kind: []string{"aws-object"}, Runtime: []string{"aws"}},

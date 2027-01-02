@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/aws/aws-sdk-go-v2/aws/arn"
+	acmpcatypes "github.com/aws/aws-sdk-go-v2/service/acmpca/types"
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
@@ -71,6 +72,7 @@ const (
 	DiscoveryElasticacheClusters          = "elasticache-clusters"
 	DiscoveryCloudfrontDistributions      = "cloudfront-distributions"
 	DiscoveryNeptuneClusters              = "neptune-clusters"
+	DiscoveryAutoscalingGroups            = "autoscaling-groups"
 	DiscoveryEMRClusters                  = "emr-clusters"
 	DiscoveryDocumentDBClusters           = "documentdb-clusters"
 	DiscoveryMskClusters                  = "msk-clusters"
@@ -80,16 +82,24 @@ const (
 	DiscoveryRoute53HostedZones           = "route53-hostedzones"
 	DiscoveryEcrRepositories              = "ecr-repositories"
 	DiscoveryMemorydbClusters             = "memorydb-clusters"
+	DiscoveryBackupVaults                 = "backup-vaults"
 	DiscoveryCodebuildProjects            = "codebuild-projects"
 	DiscoveryCognitoUserPools             = "cognito-userpools"
+	DiscoveryFsxFilesystems               = "fsx-filesystems"
 	DiscoveryTransferServers              = "transfer-servers"
 	DiscoveryAPIGatewayV2APIs             = "apigatewayv2-apis"
+	DiscoveryDmsReplicationInstances      = "dms-replicationinstances"
+	DiscoveryDmsEndpoints                 = "dms-endpoints"
 	DiscoveryAthenaWorkgroups             = "athena-workgroups"
 	DiscoveryAppStreamFleets              = "appstream-fleets"
+	DiscoveryNetworkFirewallFirewalls     = "networkfirewall-firewalls"
+	DiscoveryNetworkFirewallPolicies      = "networkfirewall-policies"
 	DiscoveryBatchJobDefinitions          = "batch-jobdefinitions"
 	DiscoveryDirectoryServiceDirectories  = "directoryservice-directories"
+	DiscoveryPrivateCAAuthorities         = "privateca-certificateauthorities"
 	DiscoveryDocumentDBInstances          = "documentdb-instances"
 	DiscoverySnsTopics                    = "sns-topics"
+	DiscoveryStepFunctionsStateMachines   = "stepfunctions-statemachines"
 	DiscoverySqsQueues                    = "sqs-queues"
 	DiscoveryBedrockAgents                = "bedrock-agents"
 	DiscoveryBedrockAgentCoreGateways     = "bedrock-agentcore-gateways"
@@ -142,6 +152,7 @@ var AllAPIResources = []string{
 	DiscoveryElasticacheClusters,
 	DiscoveryCloudfrontDistributions,
 	DiscoveryNeptuneClusters,
+	DiscoveryAutoscalingGroups,
 	DiscoveryEMRClusters,
 	DiscoveryDocumentDBClusters,
 	DiscoveryMskClusters,
@@ -151,16 +162,24 @@ var AllAPIResources = []string{
 	DiscoveryRoute53HostedZones,
 	DiscoveryEcrRepositories,
 	DiscoveryMemorydbClusters,
+	DiscoveryBackupVaults,
 	DiscoveryCodebuildProjects,
 	DiscoveryCognitoUserPools,
+	DiscoveryFsxFilesystems,
 	DiscoveryTransferServers,
 	DiscoveryAPIGatewayV2APIs,
+	DiscoveryDmsReplicationInstances,
+	DiscoveryDmsEndpoints,
 	DiscoveryAthenaWorkgroups,
 	DiscoveryAppStreamFleets,
+	DiscoveryNetworkFirewallFirewalls,
+	DiscoveryNetworkFirewallPolicies,
 	DiscoveryBatchJobDefinitions,
 	DiscoveryDirectoryServiceDirectories,
+	DiscoveryPrivateCAAuthorities,
 	DiscoveryDocumentDBInstances,
 	DiscoverySnsTopics,
+	DiscoveryStepFunctionsStateMachines,
 	DiscoverySqsQueues,
 	DiscoveryBedrockAgents,
 	DiscoveryBedrockAgentCoreGateways,
@@ -261,6 +280,8 @@ var discoveryGroups = map[string]string{
 	DiscoveryIAMGroups:                  "iam",
 	DiscoveryDynamoDBTables:             "dynamodb",
 	DiscoveryDynamoDBGlobalTables:       "dynamodb",
+	DiscoveryDmsReplicationInstances:    "dms",
+	DiscoveryDmsEndpoints:               "dms",
 	DiscoverySagemakerNotebookInstances: "sagemaker",
 	DiscoverySagemakerProcessingJobs:    "sagemaker",
 	DiscoverySagemakerTrainingJobs:      "sagemaker",
@@ -271,6 +292,8 @@ var discoveryGroups = map[string]string{
 	DiscoveryRoute53Domains:             "route53",
 	DiscoveryDocumentDBClusters:         "documentdb",
 	DiscoveryDocumentDBInstances:        "documentdb",
+	DiscoveryNetworkFirewallFirewalls:   "networkfirewall",
+	DiscoveryNetworkFirewallPolicies:    "networkfirewall",
 	DiscoveryBedrockAgents:              "bedrock",
 	DiscoveryBedrockGuardrails:          "bedrock",
 	DiscoveryBedrockKnowledgeBases:      "bedrock",
@@ -1761,6 +1784,31 @@ func discover(runtime *plugin.Runtime, awsAccount *mqlAwsAccount, target string,
 			}
 			assetList = append(assetList, MqlObjectToAsset(accountId, m, conn))
 		}
+	case DiscoveryAutoscalingGroups:
+		res, err := NewResource(runtime, ResourceAwsAutoscaling, map[string]*llx.RawData{})
+		if err != nil {
+			return nil, err
+		}
+
+		list := res.(*mqlAwsAutoscaling).GetGroups()
+		if list == nil {
+			return assetList, nil
+		}
+		if list.Error != nil {
+			return nil, list.Error
+		}
+
+		for i := range list.Data {
+			group := list.Data[i].(*mqlAwsAutoscalingGroup)
+			obj := mqlObject{
+				name: group.Name.Data, labels: discoveryLabels(group.GetTags(), group.Arn.Data),
+				awsObject: awsObject{
+					account: accountId, region: group.Region.Data, arn: group.Arn.Data,
+					id: group.Arn.Data, service: "autoscaling", objectType: "group",
+				},
+			}
+			assetList = append(assetList, MqlObjectToAsset(accountId, obj, conn))
+		}
 	case DiscoveryMemorydbClusters:
 		res, err := NewResource(runtime, "aws.memorydb", map[string]*llx.RawData{})
 		if err != nil {
@@ -1782,6 +1830,31 @@ func discover(runtime *plugin.Runtime, awsAccount *mqlAwsAccount, target string,
 				awsObject: awsObject{
 					account: accountId, region: f.Region.Data, arn: f.Arn.Data,
 					id: f.Name.Data, service: "memorydb", objectType: "cluster",
+				},
+			}
+			assetList = append(assetList, MqlObjectToAsset(accountId, obj, conn))
+		}
+	case DiscoveryBackupVaults:
+		res, err := NewResource(runtime, ResourceAwsBackup, map[string]*llx.RawData{})
+		if err != nil {
+			return nil, err
+		}
+
+		list := res.(*mqlAwsBackup).GetVaults()
+		if list == nil {
+			return assetList, nil
+		}
+		if list.Error != nil {
+			return nil, list.Error
+		}
+
+		for i := range list.Data {
+			vault := list.Data[i].(*mqlAwsBackupVault)
+			obj := mqlObject{
+				name: vault.Name.Data, labels: discoveryLabels(vault.GetTags(), vault.Arn.Data),
+				awsObject: awsObject{
+					account: accountId, region: vault.Region.Data, arn: vault.Arn.Data,
+					id: vault.Arn.Data, service: "backup", objectType: "vault",
 				},
 			}
 			assetList = append(assetList, MqlObjectToAsset(accountId, obj, conn))
@@ -1812,6 +1885,31 @@ func discover(runtime *plugin.Runtime, awsAccount *mqlAwsAccount, target string,
 			}
 			assetList = append(assetList, MqlObjectToAsset(accountId, obj, conn))
 		}
+	case DiscoveryFsxFilesystems:
+		res, err := NewResource(runtime, ResourceAwsFsx, map[string]*llx.RawData{})
+		if err != nil {
+			return nil, err
+		}
+
+		list := res.(*mqlAwsFsx).GetFileSystems()
+		if list == nil {
+			return assetList, nil
+		}
+		if list.Error != nil {
+			return nil, list.Error
+		}
+
+		for i := range list.Data {
+			fs := list.Data[i].(*mqlAwsFsxFilesystem)
+			obj := mqlObject{
+				name: fs.Id.Data, labels: discoveryLabels(fs.GetTags(), fs.Arn.Data),
+				awsObject: awsObject{
+					account: accountId, region: fs.Region.Data, arn: fs.Arn.Data,
+					id: fs.Arn.Data, service: "fsx", objectType: "filesystem",
+				},
+			}
+			assetList = append(assetList, MqlObjectToAsset(accountId, obj, conn))
+		}
 	case DiscoveryCognitoUserPools:
 		res, err := NewResource(runtime, "aws.cognito", map[string]*llx.RawData{})
 		if err != nil {
@@ -1833,6 +1931,56 @@ func discover(runtime *plugin.Runtime, awsAccount *mqlAwsAccount, target string,
 				awsObject: awsObject{
 					account: accountId, region: f.Region.Data, arn: f.Arn.Data,
 					id: f.Id.Data, service: "cognito", objectType: "userpool",
+				},
+			}
+			assetList = append(assetList, MqlObjectToAsset(accountId, obj, conn))
+		}
+	case DiscoveryDmsReplicationInstances:
+		res, err := NewResource(runtime, ResourceAwsDms, map[string]*llx.RawData{})
+		if err != nil {
+			return nil, err
+		}
+
+		list := res.(*mqlAwsDms).GetReplicationInstances()
+		if list == nil {
+			return assetList, nil
+		}
+		if list.Error != nil {
+			return nil, list.Error
+		}
+
+		for i := range list.Data {
+			inst := list.Data[i].(*mqlAwsDmsReplicationInstance)
+			obj := mqlObject{
+				name: inst.ReplicationInstanceIdentifier.Data, labels: discoveryLabels(inst.GetTags(), inst.Arn.Data),
+				awsObject: awsObject{
+					account: accountId, region: inst.Region.Data, arn: inst.Arn.Data,
+					id: inst.Arn.Data, service: "dms", objectType: "replicationinstance",
+				},
+			}
+			assetList = append(assetList, MqlObjectToAsset(accountId, obj, conn))
+		}
+	case DiscoveryDmsEndpoints:
+		res, err := NewResource(runtime, ResourceAwsDms, map[string]*llx.RawData{})
+		if err != nil {
+			return nil, err
+		}
+
+		list := res.(*mqlAwsDms).GetEndpoints()
+		if list == nil {
+			return assetList, nil
+		}
+		if list.Error != nil {
+			return nil, list.Error
+		}
+
+		for i := range list.Data {
+			ep := list.Data[i].(*mqlAwsDmsEndpoint)
+			obj := mqlObject{
+				name: ep.EndpointIdentifier.Data, labels: discoveryLabels(ep.GetTags(), ep.Arn.Data),
+				awsObject: awsObject{
+					account: accountId, region: ep.Region.Data, arn: ep.Arn.Data,
+					id: ep.Arn.Data, service: "dms", objectType: "endpoint",
 				},
 			}
 			assetList = append(assetList, MqlObjectToAsset(accountId, obj, conn))
@@ -1891,6 +2039,56 @@ func discover(runtime *plugin.Runtime, awsAccount *mqlAwsAccount, target string,
 			}
 			assetList = append(assetList, MqlObjectToAsset(accountId, obj, conn))
 		}
+	case DiscoveryNetworkFirewallFirewalls:
+		res, err := NewResource(runtime, ResourceAwsNetworkfirewall, map[string]*llx.RawData{})
+		if err != nil {
+			return nil, err
+		}
+
+		list := res.(*mqlAwsNetworkfirewall).GetFirewalls()
+		if list == nil {
+			return assetList, nil
+		}
+		if list.Error != nil {
+			return nil, list.Error
+		}
+
+		for i := range list.Data {
+			fw := list.Data[i].(*mqlAwsNetworkfirewallFirewall)
+			obj := mqlObject{
+				name: fw.Name.Data, labels: discoveryLabels(fw.GetTags(), fw.Arn.Data),
+				awsObject: awsObject{
+					account: accountId, region: fw.Region.Data, arn: fw.Arn.Data,
+					id: fw.Arn.Data, service: "networkfirewall", objectType: "firewall",
+				},
+			}
+			assetList = append(assetList, MqlObjectToAsset(accountId, obj, conn))
+		}
+	case DiscoveryNetworkFirewallPolicies:
+		res, err := NewResource(runtime, ResourceAwsNetworkfirewall, map[string]*llx.RawData{})
+		if err != nil {
+			return nil, err
+		}
+
+		list := res.(*mqlAwsNetworkfirewall).GetPolicies()
+		if list == nil {
+			return assetList, nil
+		}
+		if list.Error != nil {
+			return nil, list.Error
+		}
+
+		for i := range list.Data {
+			policy := list.Data[i].(*mqlAwsNetworkfirewallPolicy)
+			obj := mqlObject{
+				name: policy.Name.Data, labels: discoveryLabels(policy.GetTags(), policy.Arn.Data),
+				awsObject: awsObject{
+					account: accountId, region: policy.Region.Data, arn: policy.Arn.Data,
+					id: policy.Arn.Data, service: "networkfirewall", objectType: "policy",
+				},
+			}
+			assetList = append(assetList, MqlObjectToAsset(accountId, obj, conn))
+		}
 	case DiscoveryAthenaWorkgroups:
 		res, err := NewResource(runtime, "aws.athena", map[string]*llx.RawData{})
 		if err != nil {
@@ -1945,6 +2143,35 @@ func discover(runtime *plugin.Runtime, awsAccount *mqlAwsAccount, target string,
 				awsObject: awsObject{
 					account: accountId, region: f.Region.Data, arn: f.Arn.Data,
 					id: f.Name.Data, service: "appstream", objectType: "fleet",
+				},
+			}
+			assetList = append(assetList, MqlObjectToAsset(accountId, obj, conn))
+		}
+	case DiscoveryPrivateCAAuthorities:
+		res, err := NewResource(runtime, ResourceAwsPrivateca, map[string]*llx.RawData{})
+		if err != nil {
+			return nil, err
+		}
+
+		list := res.(*mqlAwsPrivateca).GetCertificateAuthorities()
+		if list == nil {
+			return assetList, nil
+		}
+		if list.Error != nil {
+			return nil, list.Error
+		}
+
+		for i := range list.Data {
+			ca := list.Data[i].(*mqlAwsPrivatecaCertificateAuthority)
+			// A deleted CA stays listed until its restoration period ends.
+			if ca.Status.Data == string(acmpcatypes.CertificateAuthorityStatusDeleted) {
+				continue
+			}
+			obj := mqlObject{
+				name: privatecaDisplayName(ca), labels: discoveryLabels(ca.GetTags(), ca.Arn.Data),
+				awsObject: awsObject{
+					account: accountId, region: ca.Region.Data, arn: ca.Arn.Data,
+					id: ca.Arn.Data, service: "privateca", objectType: "certificateauthority",
 				},
 			}
 			assetList = append(assetList, MqlObjectToAsset(accountId, obj, conn))
@@ -2075,6 +2302,31 @@ func discover(runtime *plugin.Runtime, awsAccount *mqlAwsAccount, target string,
 				awsObject: awsObject{
 					account: accountId, region: f.Region.Data, arn: f.Arn.Data,
 					id: f.Arn.Data, service: "sns", objectType: "topic",
+				},
+			}
+			assetList = append(assetList, MqlObjectToAsset(accountId, obj, conn))
+		}
+	case DiscoveryStepFunctionsStateMachines:
+		res, err := NewResource(runtime, ResourceAwsSfn, map[string]*llx.RawData{})
+		if err != nil {
+			return nil, err
+		}
+
+		list := res.(*mqlAwsSfn).GetStateMachines()
+		if list == nil {
+			return assetList, nil
+		}
+		if list.Error != nil {
+			return nil, list.Error
+		}
+
+		for i := range list.Data {
+			sm := list.Data[i].(*mqlAwsSfnStateMachine)
+			obj := mqlObject{
+				name: sm.Name.Data, labels: discoveryLabels(sm.GetTags(), sm.Arn.Data),
+				awsObject: awsObject{
+					account: accountId, region: sm.Region.Data, arn: sm.Arn.Data,
+					id: sm.Arn.Data, service: "stepfunctions", objectType: "statemachine",
 				},
 			}
 			assetList = append(assetList, MqlObjectToAsset(accountId, obj, conn))

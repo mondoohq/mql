@@ -747,6 +747,7 @@ func awsConnectionMethodToService(method string) string {
 		"ssm":                      "ssm",
 		"sts":                      "sts",
 		"acm":                      "acm",
+		"acmpca":                   "acmpca",
 		"elb":                      "elasticloadbalancing",
 		"elbv2":                    "elasticloadbalancingv2",
 		"route53":                  "route53",

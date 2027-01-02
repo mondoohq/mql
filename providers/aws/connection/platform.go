@@ -119,32 +119,46 @@ func getServiceName(platformName string) string {
 		return "cloudfront"
 	case "aws-neptune-cluster":
 		return "neptune"
+	case "aws-autoscaling-group":
+		return "autoscaling"
 	case "aws-emr-cluster":
 		return "emr"
 	case "aws-documentdb-cluster":
 		return "documentdb"
 	case "aws-memorydb-cluster":
 		return "memorydb"
+	case "aws-backup-vault":
+		return "backup"
 	case "aws-codebuild-project":
 		return "codebuild"
 	case "aws-cognito-userpool":
 		return "cognito"
+	case "aws-fsx-filesystem":
+		return "fsx"
 	case "aws-transfer-server":
 		return "transfer"
 	case "aws-apigatewayv2-api":
 		return "apigateway"
+	case "aws-dms-replicationinstance", "aws-dms-endpoint":
+		return "dms"
 	case "aws-athena-workgroup":
 		return "athena"
 	case "aws-appstream-fleet":
 		return "appstream"
+	case "aws-networkfirewall-firewall", "aws-networkfirewall-policy":
+		return "networkfirewall"
 	case "aws-batch-jobdefinition":
 		return "batch"
 	case "aws-directoryservice-directory":
 		return "ds"
+	case "aws-privateca-certificateauthority":
+		return "privateca"
 	case "aws-documentdb-instance":
 		return "documentdb"
 	case "aws-sns-topic":
 		return "sns"
+	case "aws-stepfunctions-statemachine":
+		return "stepfunctions"
 	case "aws-sqs-queue":
 		return "sqs"
 	case "aws-bedrock-agent", "aws-bedrock-guardrail", "aws-bedrock-knowledgebase",

@@ -16,18 +16,25 @@ import (
 // If discovery learns a new object type, add it here AND to Platforms.
 var discoveryPlatformNames = []string{
 	"aws-apigatewayv2-api", "aws-appstream-fleet", "aws-athena-workgroup",
+	"aws-autoscaling-group",
 	"aws-batch-jobdefinition", "aws-bedrock-agent", "aws-bedrock-agentcore-gateway",
 	"aws-bedrock-agentcore-runtime", "aws-bedrock-custommodel", "aws-bedrock-guardrail",
+	"aws-backup-vault",
 	"aws-bedrock-importedmodel", "aws-bedrock-knowledgebase",
 	"aws-directoryservice-directory", "aws-documentdb-instance",
+	"aws-fsx-filesystem",
 	"aws-cloudfront-distribution", "aws-cloudtrail-trail", "aws-cloudwatch-loggroup",
 	"aws-documentdb-cluster", "aws-dynamodb-table", "aws-ebs-snapshot", "aws-ebs-volume",
+	"aws-dms-replicationinstance", "aws-dms-endpoint",
 	"aws-ec2-instance", "aws-ecr-image", "aws-ecr-repository", "aws-ecs-cluster",
 	"aws-ecs-container", "aws-ecs-instance", "aws-ecs-taskdefinition", "aws-efs-filesystem", "aws-eks-cluster",
+	"aws-networkfirewall-firewall", "aws-networkfirewall-policy",
 	"aws-elasticache-cluster", "aws-elb-loadbalancer", "aws-emr-cluster", "aws-es-domain",
 	"aws-gateway-restapi", "aws-iam-group", "aws-iam-user", "aws-kms-key",
+	"aws-privateca-certificateauthority",
 	"aws-lambda-function", "aws-mq-broker", "aws-msk-cluster", "aws-neptune-cluster",
 	"aws-opensearch-domain", "aws-rds-dbcluster", "aws-rds-dbinstance", "aws-redshift-cluster",
+	"aws-stepfunctions-statemachine",
 	"aws-route53-hostedzone", "aws-s3-bucket", "aws-sagemaker-endpoint", "aws-sagemaker-notebookinstance",
 	"aws-sagemaker-processingjob", "aws-sagemaker-trainingjob", "aws-secretsmanager-secret",
 	"aws-elasticbeanstalk-environment", "aws-glue-job", "aws-kinesis-stream", "aws-route53-domain",
@@ -70,18 +77,27 @@ func TestGetPlatformForObjectParity(t *testing.T) {
 	assert.Equal(t, "aws", p.Runtime)
 	assert.Equal(t, []string{"aws", acc, "s3"}, p.TechnologyUrlSegments)
 
+	assert.Equal(t, []string{"aws", acc, "autoscaling"}, GetPlatformForObject("aws-autoscaling-group", acc).TechnologyUrlSegments)
+
 	// messaging objects resolve to their own service segment, not the "other" fallback
 	assert.Equal(t, []string{"aws", acc, "sns"}, GetPlatformForObject("aws-sns-topic", acc).TechnologyUrlSegments)
+	assert.Equal(t, []string{"aws", acc, "backup"}, GetPlatformForObject("aws-backup-vault", acc).TechnologyUrlSegments)
 	assert.Equal(t, []string{"aws", acc, "sqs"}, GetPlatformForObject("aws-sqs-queue", acc).TechnologyUrlSegments)
+	assert.Equal(t, []string{"aws", acc, "fsx"}, GetPlatformForObject("aws-fsx-filesystem", acc).TechnologyUrlSegments)
 
 	// Bedrock agents and AgentCore objects resolve to the service prefix their ARNs carry
 	assert.Equal(t, []string{"aws", acc, "bedrock"}, GetPlatformForObject("aws-bedrock-agent", acc).TechnologyUrlSegments)
+	assert.Equal(t, []string{"aws", acc, "dms"}, GetPlatformForObject("aws-dms-replicationinstance", acc).TechnologyUrlSegments)
+	assert.Equal(t, []string{"aws", acc, "dms"}, GetPlatformForObject("aws-dms-endpoint", acc).TechnologyUrlSegments)
 	assert.Equal(t, []string{"aws", acc, "bedrock-agentcore"}, GetPlatformForObject("aws-bedrock-agentcore-gateway", acc).TechnologyUrlSegments)
 	assert.Equal(t, []string{"aws", acc, "bedrock-agentcore"}, GetPlatformForObject("aws-bedrock-agentcore-runtime", acc).TechnologyUrlSegments)
+	assert.Equal(t, []string{"aws", acc, "networkfirewall"}, GetPlatformForObject("aws-networkfirewall-firewall", acc).TechnologyUrlSegments)
+	assert.Equal(t, []string{"aws", acc, "networkfirewall"}, GetPlatformForObject("aws-networkfirewall-policy", acc).TechnologyUrlSegments)
 	for _, name := range []string{"aws-bedrock-guardrail", "aws-bedrock-knowledgebase", "aws-bedrock-custommodel", "aws-bedrock-importedmodel"} {
 		assert.Equal(t, []string{"aws", acc, "bedrock"}, GetPlatformForObject(name, acc).TechnologyUrlSegments, name)
 	}
 	assert.Equal(t, []string{"aws", acc, "sagemaker"}, GetPlatformForObject("aws-sagemaker-endpoint", acc).TechnologyUrlSegments)
+	assert.Equal(t, []string{"aws", acc, "privateca"}, GetPlatformForObject("aws-privateca-certificateauthority", acc).TechnologyUrlSegments)
 
 	for name, service := range map[string]string{
 		"aws-elasticbeanstalk-environment": "elasticbeanstalk", "aws-glue-job": "glue",
@@ -92,6 +108,7 @@ func TestGetPlatformForObjectParity(t *testing.T) {
 
 	// ECS clusters share the ecs segment with containers, instances and task definitions
 	assert.Equal(t, []string{"aws", acc, "ecs"}, GetPlatformForObject("aws-ecs-cluster", acc).TechnologyUrlSegments)
+	assert.Equal(t, []string{"aws", acc, "stepfunctions"}, GetPlatformForObject("aws-stepfunctions-statemachine", acc).TechnologyUrlSegments)
 
 	// an unknown object name falls back to a generic AWS object
 	u := GetPlatformForObject("aws-brand-new-thing", acc)

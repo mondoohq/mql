@@ -5,6 +5,7 @@ package resources
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"time"
 
@@ -84,6 +85,9 @@ func (a *mqlAwsStepfunctions) getStateMachines(conn *connection.AwsConnection) [
 					res = append(res, mqlSm)
 				}
 			}
+			res = filterByTags(ctx, conn.Filters.General, res, func(item any) (map[string]any, error) {
+				return item.(*mqlAwsStepfunctionsStateMachine).tags()
+			})
 			return jobpool.JobResult(res), nil
 		}
 		tasks = append(tasks, jobpool.NewJob(f))
@@ -93,6 +97,45 @@ func (a *mqlAwsStepfunctions) getStateMachines(conn *connection.AwsConnection) [
 
 func (a *mqlAwsStepfunctionsStateMachine) id() (string, error) {
 	return a.Arn.Data, nil
+}
+
+// initAwsStepfunctionsStateMachine resolves a state machine from its ARN. A discovered
+// aws-stepfunctions-statemachine asset supplies the ARN itself.
+func initAwsStepfunctionsStateMachine(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
+	if len(args) > 2 {
+		return args, nil, nil
+	}
+	if len(args) == 0 {
+		if assetArn := getAssetIdentifier(runtime, connection.PlatformStepfunctionsStatemachine); assetArn != "" {
+			args["arn"] = llx.StringData(assetArn)
+		}
+	}
+	if args["arn"] == nil {
+		return nil, nil, errors.New("arn required to fetch aws.stepfunctions.stateMachine")
+	}
+	arnVal, ok := args["arn"].Value.(string)
+	if !ok {
+		return nil, nil, errors.New("wrong type for 'arn' in aws.stepfunctions.stateMachine initialization, it must be a string")
+	}
+	if cached := cachedByArn(runtime, ResourceAwsStepfunctionsStateMachine, arnVal); cached != nil {
+		return nil, cached, nil
+	}
+	region, resp, err := stateMachineMetadata(runtime, arnVal)
+	if err != nil {
+		return nil, nil, err
+	}
+	res, err := CreateResource(runtime, ResourceAwsStepfunctionsStateMachine, map[string]*llx.RawData{
+		"__id":      llx.StringData(arnVal),
+		"arn":       llx.StringData(arnVal),
+		"name":      llx.StringDataPtr(resp.Name),
+		"region":    llx.StringData(region),
+		"type":      llx.StringData(string(resp.Type)),
+		"createdAt": llx.TimeDataPtr(resp.CreationDate),
+	})
+	if err != nil {
+		return nil, nil, err
+	}
+	return nil, res, nil
 }
 
 type mqlAwsStepfunctionsStateMachineInternal struct {
