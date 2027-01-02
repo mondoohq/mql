@@ -109,6 +109,19 @@ build_bundle(){
           --alias "${TSIGN_ACCOUNT_NAME}/${TSIGN_CERT_PROFILE_NAME}" "${ARCH_DIST}/${PROVIDER_EXECUTABLE}"
   fi
 
+  # Sign the checksums of the files in the archive. In the release workflow
+  # cosign signs with the workflow's identity, so there is no key. A build
+  # without COSIGN is not signed.
+  local SIGNATURE_FILES=()
+  if [ -n "${COSIGN:-}" ]; then
+    echo "  - Signing the checksums of ${ARCH_SUFFIX}..."
+    (cd "${ARCH_DIST}" && shasum -a 256 "${PROVIDER_EXECUTABLE}") > "${ARCH_DIST}/${PROVIDER_NAME}.sha256"
+    (cd "${PROVIDER_DIST}" && shasum -a 256 "${PROVIDER_NAME}.json" "${PROVIDER_NAME}.resources.json") >> "${ARCH_DIST}/${PROVIDER_NAME}.sha256"
+    "${COSIGN}" sign-blob --yes --new-bundle-format \
+      --bundle "${ARCH_DIST}/${PROVIDER_NAME}.sigstore.json" "${ARCH_DIST}/${PROVIDER_NAME}.sha256"
+    SIGNATURE_FILES=("${PROVIDER_NAME}.sha256" "${PROVIDER_NAME}.sigstore.json")
+  fi
+
   # set linux flags that do not work on macos
   local TAR_FLAGS=""
   if uname -s | grep -q 'Linux'; then
@@ -118,7 +131,7 @@ build_bundle(){
   # Create the archive, pulling the binary from the arch dir and json files from the common dist dir
   tar -cf ${BUNDLE_DIST}/${PROVIDER_NAME}_${PROVIDER_VERSION}_${GOOS}_${GOARCH}.tar.xz \
     ${TAR_FLAGS} --use-compress-program="xz -${PROVIDER_XZ_LEVEL}v" \
-    -C ${ARCH_DIST} ${PROVIDER_EXECUTABLE} \
+    -C ${ARCH_DIST} ${PROVIDER_EXECUTABLE} "${SIGNATURE_FILES[@]}" \
     -C ${PROVIDER_DIST} ${PROVIDER_NAME}.json ${PROVIDER_NAME}.resources.json
 
   # Clean up the arch-specific directory

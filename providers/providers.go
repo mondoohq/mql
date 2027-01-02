@@ -1176,6 +1176,13 @@ func InstallIO(reader io.ReadCloser, conf InstallConf) ([]*Provider, error) {
 			binName = providerName + ".exe"
 		}
 
+		// A schema-only package has nothing to run and no signature.
+		if binName != "" {
+			if err = checkProviderSignature(tmpdir, providerName, binName, providerName+".json", providerName+".resources.json"); err != nil {
+				return nil, err
+			}
+		}
+
 		dstPath := filepath.Join(conf.Dst, providerName)
 		if err = os.MkdirAll(dstPath, 0o755); err != nil {
 			return nil, err
@@ -1207,6 +1214,22 @@ func InstallIO(reader io.ReadCloser, conf InstallConf) ([]*Provider, error) {
 			return os.Rename(srcMeta+".resources.json", dstMeta+".resources.json")
 		}, maxInstallConfRetries); err != nil {
 			return nil, err
+		}
+
+		// The signature belongs to exactly these files, so one that is left
+		// from another version goes away.
+		for _, suffix := range []string{checksumsSuffix, signatureSuffix} {
+			if _, ok := files[providerName+suffix]; !ok {
+				if err = os.Remove(dstMeta + suffix); err != nil && !os.IsNotExist(err) {
+					return nil, err
+				}
+				continue
+			}
+			if err = osRetry(func() error {
+				return os.Rename(srcMeta+suffix, dstMeta+suffix)
+			}, maxInstallConfRetries); err != nil {
+				return nil, err
+			}
 		}
 
 		// Flush the directory entries so the renames above are durable;
@@ -1342,6 +1365,15 @@ func findProviders(path string) ([]*Provider, error) {
 		return nil, errors.New("path is overly permissive, make sure it is not writable to others or the group: " + path)
 	}
 
+	checked := []string{path}
+	if path == SystemPath {
+		// whoever can change the parent folder can replace this one
+		checked = append(checked, filepath.Dir(path))
+	}
+	if err := config.CheckPathPermissions(checked...); err != nil {
+		return nil, err
+	}
+
 	log.Debug().Str("path", path).Msg("searching providers in path")
 	files, err := afero.ReadDir(config.AppFs, path)
 	if err != nil {
@@ -1359,6 +1391,10 @@ func findProviders(path string) ([]*Provider, error) {
 	var res []*Provider
 	for name := range candidates {
 		pdir := filepath.Join(path, name)
+		if err := checkProviderFiles(pdir); err != nil {
+			log.Error().Err(err).Str("path", pdir).Msg("refusing to load provider")
+			continue
+		}
 		provider, err := readProviderDir(pdir)
 		if err != nil {
 			return nil, err
@@ -1369,6 +1405,12 @@ func findProviders(path string) ([]*Provider, error) {
 	}
 
 	return res, nil
+}
+
+// checkProviderFiles checks the permissions of a provider's folder and files.
+func checkProviderFiles(pdir string) error {
+	file := filepath.Join(pdir, filepath.Base(pdir))
+	return config.CheckPathPermissions(pdir, file+".exe", file+".json", file+".resources.json")
 }
 
 func readProviderDir(pdir string) (*Provider, error) {

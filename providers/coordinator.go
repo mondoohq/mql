@@ -657,6 +657,10 @@ func (c *coordinator) unsafeStartProvider(id string, update UpdateProvidersConfi
 	var lastCmd *exec.Cmd
 
 	connectFunc := func() (pp.ProviderPlugin, *plugin.Client, error) {
+		if err := checkProviderSignature(provider.Path, provider.Name,
+			filepath.Base(provider.binPath()), provider.Name+".json", provider.Name+".resources.json"); err != nil {
+			return nil, nil, err
+		}
 		pluginCmd := exec.Command(provider.binPath(), []string{"run_as_plugin", "--log-level", zerolog.GlobalLevel().String()}...)
 		lastCmd = pluginCmd
 
