@@ -99,6 +99,7 @@ Notes:
 				resources.DiscoveryKMSKeys,
 				resources.DiscoveryLambdaFunctions,
 				resources.DiscoveryMemorydbClusters,
+				resources.DiscoveryBackupVaults,
 				resources.DiscoveryMqBrokers,
 				resources.DiscoveryMskClusters,
 				resources.DiscoveryNeptuneClusters,

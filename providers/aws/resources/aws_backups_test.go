@@ -11,6 +11,10 @@ import (
 	backuptypes "github.com/aws/aws-sdk-go-v2/service/backup/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers/aws/connection"
+	"go.mondoo.com/mql/utils/syncx"
 )
 
 func TestBackupVaultNameFromArn(t *testing.T) {
@@ -186,4 +190,23 @@ func TestBackupVaultExternalAccountPrincipals(t *testing.T) {
 		r.AccessPolicy = setString(doc)
 		return externalAccountsSubject{r.externalAccountPrincipals, &r.ExternalAccountPrincipals, &r.PolicyStatements}
 	})
+}
+
+func TestBackupVaultInitResolvesTheScannedAsset(t *testing.T) {
+	// Synthetic: the connection cannot make a call, so the init has to answer
+	// from the resource the lister cached under the ARN of the asset.
+	const assetArn = "arn:aws:backup:us-east-1:123456789012:backup-vault:prod"
+	runtime := testAwsIdentifierRuntime(connection.PlatformBackupVault, "asset", []string{assetArn})
+	runtime.Resources = &syncx.Map[plugin.Resource]{}
+	listed, err := CreateResource(runtime, ResourceAwsBackupVault, map[string]*llx.RawData{"__id": llx.StringData(assetArn), "arn": llx.StringData(assetArn)})
+	require.NoError(t, err)
+
+	_, got, err := initAwsBackupVault(runtime, map[string]*llx.RawData{})
+	require.NoError(t, err)
+	assert.Same(t, listed, got)
+
+	// An asset of another platform does not lend its ARN.
+	other := testAwsIdentifierRuntime(connection.PlatformAccount, "asset", []string{assetArn})
+	_, _, err = initAwsBackupVault(other, map[string]*llx.RawData{})
+	assert.ErrorContains(t, err, "required to fetch")
 }

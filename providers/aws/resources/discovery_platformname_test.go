@@ -19,6 +19,7 @@ var discoveredObjectShapes = []struct{ service, objectType string }{
 	{"appstream", "fleet"},
 	{"athena", "workgroup"},
 	{"batch", "jobdefinition"},
+	{"backup", "vault"},
 	{"bedrock", "agent"},
 	{"bedrock", "custommodel"},
 	{"bedrock", "guardrail"},

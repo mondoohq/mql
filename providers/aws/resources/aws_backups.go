@@ -188,6 +188,9 @@ func (a *mqlAwsBackup) getVaults(conn *connection.AwsConnection) []*jobpool.Job 
 					res = append(res, mqlGroup)
 				}
 			}
+			res = filterByTags(ctx, conn.Filters.General, res, func(item any) (map[string]any, error) {
+				return item.(*mqlAwsBackupVault).tags()
+			})
 
 			return jobpool.JobResult(res), nil
 		}
@@ -207,11 +210,21 @@ func backupVaultNameFromArn(vaultArn string) (name, region string, err error) {
 }
 
 // initAwsBackupVault resolves a vault from its ARN, or from a name and region.
+// A discovered aws-backup-vault asset supplies the ARN itself.
 // Without it, the typed vault accessors on scan jobs, copy actions, and access
 // points would hand back a resource whose fields are all unset.
 func initAwsBackupVault(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
 	if len(args) > 2 {
 		return args, nil, nil
+	}
+
+	if len(args) == 0 {
+		if assetArn := getAssetIdentifier(runtime, connection.PlatformBackupVault); assetArn != "" {
+			args["arn"] = llx.StringData(assetArn)
+		}
+	}
+	if cached := cachedArgByArn(runtime, ResourceAwsBackupVault, args); cached != nil {
+		return nil, cached, nil
 	}
 
 	conn := runtime.Connection.(*connection.AwsConnection)
@@ -243,6 +256,9 @@ func initAwsBackupVault(runtime *plugin.Runtime, args map[string]*llx.RawData) (
 		BackupVaultAccountId: accountID,
 	})
 	if err != nil {
+		if Is400AccessDeniedError(err) {
+			return nil, nil, llx.Forbidden(err, llx.WithPermissions("backup:DescribeBackupVault"))
+		}
 		return nil, nil, err
 	}
 
