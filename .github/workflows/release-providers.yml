@@ -252,6 +252,8 @@ jobs:
       pull-requests: write
       checks: read
       statuses: read
+      # Lists the workflow runs of the PR's head commit.
+      actions: read
     env:
       PR: ${{ needs.release-providers.outputs.pr-number }}
       PR_URL: ${{ needs.release-providers.outputs.pr-url }}
@@ -320,9 +322,14 @@ jobs:
             result=fail
             reason="timed out after 180 minutes: $last_reason"
           fi
+          # The reason holds check names, so write it with a random delimiter:
+          # as key=value, a line break in it would start a new output.
+          delim="REASON_EOF_$(openssl rand -hex 8)"
           {
+            echo "reason<<$delim"
+            echo "$reason"
+            echo "$delim"
             echo "result=$result"
-            echo "reason=$reason"
             echo "sha=$sha"
           } >> "$GITHUB_OUTPUT"
 
