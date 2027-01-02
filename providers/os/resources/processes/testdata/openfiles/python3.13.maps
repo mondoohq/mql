@@ -1,0 +1,58 @@
+001ff000-00200000 rw-p 00000000 fe:00 2561                               /usr/local/bin/python3.13
+00200000-00767000 r--p 00001000 fe:00 2561                               /usr/local/bin/python3.13
+00768000-01244000 r-xp 00568000 fe:00 2561                               /usr/local/bin/python3.13
+01244000-012c5000 r--p 01043000 fe:00 2561                               /usr/local/bin/python3.13
+012c5000-0136e000 rw-p 010c3000 fe:00 2561                               /usr/local/bin/python3.13
+0136e000-013f1000 rw-p 00000000 00:00 0 
+01400000-01da9000 r-xp 0116c000 fe:00 2561                               /usr/local/bin/python3.13
+2f46a000-2f5b5000 rw-p 00000000 00:00 0                                  [heap]
+7fddc01bf000-7fddc0400000 rw-p 00000000 00:00 0 
+7fddc0400000-7fddc0428000 r--p 00000000 fe:00 44                         /usr/lib/x86_64-linux-gnu/libc.so.6
+7fddc0428000-7fddc05b1000 r-xp 00028000 fe:00 44                         /usr/lib/x86_64-linux-gnu/libc.so.6
+7fddc05b1000-7fddc0600000 r--p 001b1000 fe:00 44                         /usr/lib/x86_64-linux-gnu/libc.so.6
+7fddc0600000-7fddc0604000 r--p 001ff000 fe:00 44                         /usr/lib/x86_64-linux-gnu/libc.so.6
+7fddc0604000-7fddc0606000 rw-p 00203000 fe:00 44                         /usr/lib/x86_64-linux-gnu/libc.so.6
+7fddc0606000-7fddc0613000 rw-p 00000000 00:00 0 
+7fddc0619000-7fddc061a000 r--s 00000000 fe:00 6414337                    /var/tmp/pr3-deleted.txt (deleted)
+7fddc061a000-7fddc061b000 r-xs 00000000 00:01 2070                       /memfd:payload (deleted)
+7fddc061b000-7fddc073c000 rw-p 00000000 00:00 0 
+7fddc073c000-7fddc0795000 r--p 00000000 fe:00 86                         /usr/lib/locale/C.utf8/LC_CTYPE
+7fddc0795000-7fddc079a000 rw-p 00000000 00:00 0 
+7fddc079a000-7fddc079b000 r--p 00000000 fe:00 642                        /usr/lib/x86_64-linux-gnu/librt.so.1
+7fddc079b000-7fddc079c000 r-xp 00001000 fe:00 642                        /usr/lib/x86_64-linux-gnu/librt.so.1
+7fddc079c000-7fddc079d000 r--p 00002000 fe:00 642                        /usr/lib/x86_64-linux-gnu/librt.so.1
+7fddc079d000-7fddc079e000 r--p 00002000 fe:00 642                        /usr/lib/x86_64-linux-gnu/librt.so.1
+7fddc079e000-7fddc079f000 rw-p 00003000 fe:00 642                        /usr/lib/x86_64-linux-gnu/librt.so.1
+7fddc079f000-7fddc07af000 r--p 00000000 fe:00 72                         /usr/lib/x86_64-linux-gnu/libm.so.6
+7fddc07af000-7fddc082e000 r-xp 00010000 fe:00 72                         /usr/lib/x86_64-linux-gnu/libm.so.6
+7fddc082e000-7fddc0886000 r--p 0008f000 fe:00 72                         /usr/lib/x86_64-linux-gnu/libm.so.6
+7fddc0886000-7fddc0887000 r--p 000e7000 fe:00 72                         /usr/lib/x86_64-linux-gnu/libm.so.6
+7fddc0887000-7fddc0888000 rw-p 000e8000 fe:00 72                         /usr/lib/x86_64-linux-gnu/libm.so.6
+7fddc0888000-7fddc0889000 r--p 00000000 fe:00 895                        /usr/lib/x86_64-linux-gnu/libutil.so.1
+7fddc0889000-7fddc088a000 r-xp 00001000 fe:00 895                        /usr/lib/x86_64-linux-gnu/libutil.so.1
+7fddc088a000-7fddc088b000 r--p 00002000 fe:00 895                        /usr/lib/x86_64-linux-gnu/libutil.so.1
+7fddc088b000-7fddc088c000 r--p 00002000 fe:00 895                        /usr/lib/x86_64-linux-gnu/libutil.so.1
+7fddc088c000-7fddc088d000 rw-p 00003000 fe:00 895                        /usr/lib/x86_64-linux-gnu/libutil.so.1
+7fddc088d000-7fddc088e000 r--p 00000000 fe:00 644                        /usr/lib/x86_64-linux-gnu/libdl.so.2
+7fddc088e000-7fddc088f000 r-xp 00001000 fe:00 644                        /usr/lib/x86_64-linux-gnu/libdl.so.2
+7fddc088f000-7fddc0890000 r--p 00002000 fe:00 644                        /usr/lib/x86_64-linux-gnu/libdl.so.2
+7fddc0890000-7fddc0891000 r--p 00002000 fe:00 644                        /usr/lib/x86_64-linux-gnu/libdl.so.2
+7fddc0891000-7fddc0892000 rw-p 00003000 fe:00 644                        /usr/lib/x86_64-linux-gnu/libdl.so.2
+7fddc0892000-7fddc0893000 r--p 00000000 fe:00 643                        /usr/lib/x86_64-linux-gnu/libpthread.so.0
+7fddc0893000-7fddc0894000 r-xp 00001000 fe:00 643                        /usr/lib/x86_64-linux-gnu/libpthread.so.0
+7fddc0894000-7fddc0895000 r--p 00002000 fe:00 643                        /usr/lib/x86_64-linux-gnu/libpthread.so.0
+7fddc0895000-7fddc0896000 r--p 00002000 fe:00 643                        /usr/lib/x86_64-linux-gnu/libpthread.so.0
+7fddc0896000-7fddc0897000 rw-p 00003000 fe:00 643                        /usr/lib/x86_64-linux-gnu/libpthread.so.0
+7fddc0897000-7fddc089b000 rw-p 00000000 00:00 0 
+7fddc089b000-7fddc08a2000 r--s 00000000 fe:00 88                         /usr/lib/x86_64-linux-gnu/gconv/gconv-modules.cache
+7fddc08a2000-7fddc08a4000 rw-p 00000000 00:00 0 
+7fddc08a4000-7fddc08a8000 r--p 00000000 00:00 0                          [vvar]
+7fddc08a8000-7fddc08aa000 r--p 00000000 00:00 0                          [vvar_vclock]
+7fddc08aa000-7fddc08ac000 r-xp 00000000 00:00 0                          [vdso]
+7fddc08ac000-7fddc08ad000 r--p 00000000 fe:00 42                         /usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2
+7fddc08ad000-7fddc08d8000 r-xp 00001000 fe:00 42                         /usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2
+7fddc08d8000-7fddc08e2000 r--p 0002c000 fe:00 42                         /usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2
+7fddc08e2000-7fddc08e4000 r--p 00036000 fe:00 42                         /usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2
+7fddc08e4000-7fddc08e6000 rw-p 00038000 fe:00 42                         /usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2
+7fff0c22e000-7fff0c251000 rw-p 00000000 00:00 0                          [stack]
+ffffffffff600000-ffffffffff601000 --xp 00000000 00:00 0                  [vsyscall]
