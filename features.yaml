@@ -159,3 +159,8 @@ Features:
   idx: 29
   start: v14.x
   status: new
+- id: GitSubmodulesOwnHost
+  desc: "When a git repository is cloned for a scan, fetch only the submodules on the host of that repository. A submodule on another host is skipped with a warning, and the scan does not see its files. The host is compared without the scheme and the port, so git@example.com:org/lib.git counts as the host of https://example.com/org/app. Applies to submodules of submodules too. Off by default, because shared modules or manifests can be in submodules on another host."
+  idx: 33
+  start: v14.x
+  status: new

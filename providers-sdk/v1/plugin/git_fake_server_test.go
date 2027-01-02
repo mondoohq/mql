@@ -108,21 +108,34 @@ func newEmptyFakeGitServer(t *testing.T, mode fakeGitMode, token string) *fakeGi
 // that contains a single file, main.tf.
 func newFixtureStorage(t *testing.T) *memory.Storage {
 	t.Helper()
+	st, _ := newStorage(t, map[string]string{"main.tf": fixtureMainTF}, nil)
+	return st
+}
+
+// newStorage builds a repository with one root commit on refs/heads/main that
+// contains files and, for submodules, the commits they are at. It also returns
+// the hash of the root commit.
+func newStorage(t *testing.T, files map[string]string, submodules map[string]plumbing.Hash) (*memory.Storage, plumbing.Hash) {
+	t.Helper()
 	st := memory.NewStorage()
 
-	blob := st.NewEncodedObject()
-	blob.SetType(plumbing.BlobObject)
-	bw, err := blob.Writer()
-	require.NoError(t, err)
-	_, err = bw.Write([]byte(fixtureMainTF))
-	require.NoError(t, err)
-	require.NoError(t, bw.Close())
-	blobHash, err := st.SetEncodedObject(blob)
-	require.NoError(t, err)
-
-	tree := &object.Tree{Entries: []object.TreeEntry{
-		{Name: "main.tf", Mode: filemode.Regular, Hash: blobHash},
-	}}
+	tree := &object.Tree{}
+	for name, content := range files {
+		blob := st.NewEncodedObject()
+		blob.SetType(plumbing.BlobObject)
+		bw, err := blob.Writer()
+		require.NoError(t, err)
+		_, err = bw.Write([]byte(content))
+		require.NoError(t, err)
+		require.NoError(t, bw.Close())
+		blobHash, err := st.SetEncodedObject(blob)
+		require.NoError(t, err)
+		tree.Entries = append(tree.Entries, object.TreeEntry{Name: name, Mode: filemode.Regular, Hash: blobHash})
+	}
+	for name, commit := range submodules {
+		tree.Entries = append(tree.Entries, object.TreeEntry{Name: name, Mode: filemode.Submodule, Hash: commit})
+	}
+	sort.Sort(object.TreeEntrySorter(tree.Entries))
 	treeObj := st.NewEncodedObject()
 	require.NoError(t, tree.Encode(treeObj))
 	treeHash, err := st.SetEncodedObject(treeObj)
@@ -141,7 +154,7 @@ func newFixtureStorage(t *testing.T) *memory.Storage {
 
 	require.NoError(t, st.SetReference(plumbing.NewHashReference("refs/heads/main", commitHash)))
 	require.NoError(t, st.SetReference(plumbing.NewSymbolicReference(plumbing.HEAD, "refs/heads/main")))
-	return st
+	return st, commitHash
 }
 
 // repoURL returns a clone URL for the fixture repo on this server, with the
