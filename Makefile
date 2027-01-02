@@ -240,6 +240,7 @@ PROVIDERS := \
 	bitwarden \
 	buildkite \
 	cassandra \
+	circleci \
 	claude \
 	clickhousecloud \
 	clickhousedb \

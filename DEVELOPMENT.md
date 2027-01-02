@@ -291,6 +291,7 @@ use (
    ./mql/providers/bitwarden
    ./mql/providers/buildkite
    ./mql/providers/cassandra
+   ./mql/providers/circleci
    ./mql/providers/claude
    ./mql/providers/clickhousecloud
    ./mql/providers/clickhousedb
