@@ -76,6 +76,9 @@ func (a *mqlAwsPrivateca) getCertificateAuthorities(conn *connection.AwsConnecti
 					res = append(res, mqlCA)
 				}
 			}
+			res = filterByTags(ctx, conn.Filters.General, res, func(item any) (map[string]any, error) {
+				return item.(*mqlAwsPrivatecaCertificateAuthority).tags()
+			})
 			return jobpool.JobResult(res), nil
 		}
 		tasks = append(tasks, jobpool.NewJob(f))
@@ -83,9 +86,16 @@ func (a *mqlAwsPrivateca) getCertificateAuthorities(conn *connection.AwsConnecti
 	return tasks
 }
 
+// initAwsPrivatecaCertificateAuthority resolves a CA from its ARN. A discovered
+// aws-privateca-certificateauthority asset supplies the ARN itself.
 func initAwsPrivatecaCertificateAuthority(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
 	if len(args) > 2 {
 		return args, nil, nil
+	}
+	if len(args) == 0 {
+		if assetArn := getAssetIdentifier(runtime, connection.PlatformPrivatecaAuthority); assetArn != "" {
+			args["arn"] = llx.StringData(assetArn)
+		}
 	}
 	if args["arn"] == nil {
 		return nil, nil, errors.New("arn required to fetch aws privateca certificate authority")
@@ -94,24 +104,42 @@ func initAwsPrivatecaCertificateAuthority(runtime *plugin.Runtime, args map[stri
 	if !ok {
 		return nil, nil, errors.New("arn must be a string")
 	}
-
-	obj, err := CreateResource(runtime, "aws.privateca", map[string]*llx.RawData{})
+	if cached := cachedByArn(runtime, ResourceAwsPrivatecaCertificateAuthority, arnVal); cached != nil {
+		return nil, cached, nil
+	}
+	region, err := GetRegionFromArn(arnVal)
 	if err != nil {
 		return nil, nil, err
 	}
-	privateca := obj.(*mqlAwsPrivateca)
 
-	cas := privateca.GetCertificateAuthorities()
-	if cas.Error != nil {
-		return nil, nil, cas.Error
+	conn := runtime.Connection.(*connection.AwsConnection)
+	svc := conn.Acmpca(region)
+	resp, err := svc.DescribeCertificateAuthority(context.Background(), &acmpca.DescribeCertificateAuthorityInput{CertificateAuthorityArn: &arnVal})
+	if err != nil {
+		if Is400AccessDeniedError(err) {
+			return nil, nil, llx.Forbidden(err, llx.WithPermissions("acm-pca:DescribeCertificateAuthority"))
+		}
+		return nil, nil, err
 	}
-	for _, raw := range cas.Data {
-		ca := raw.(*mqlAwsPrivatecaCertificateAuthority)
-		if ca.Arn.Data == arnVal {
-			return args, ca, nil
+	if resp.CertificateAuthority == nil {
+		return nil, nil, fmt.Errorf("aws.privateca.certificateAuthority with arn %q not found", arnVal)
+	}
+	ca, err := newMqlPrivatecaCertificateAuthority(runtime, *resp.CertificateAuthority, region)
+	if err != nil {
+		return nil, nil, err
+	}
+	return nil, ca, nil
+}
+
+// privatecaDisplayName names a CA by the common name of its subject, or by its
+// ARN when the subject has none.
+func privatecaDisplayName(ca *mqlAwsPrivatecaCertificateAuthority) string {
+	if subject, ok := ca.Subject.Data.(map[string]any); ok {
+		if cn, ok := subject["CommonName"].(string); ok && cn != "" {
+			return cn
 		}
 	}
-	return nil, nil, fmt.Errorf("aws.privateca.certificateAuthority with arn %q not found", arnVal)
+	return ca.Arn.Data
 }
 
 func newMqlPrivatecaCertificateAuthority(runtime *plugin.Runtime, ca acmpcatypes.CertificateAuthority, region string) (*mqlAwsPrivatecaCertificateAuthority, error) {

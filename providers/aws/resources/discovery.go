@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/aws/aws-sdk-go-v2/aws/arn"
+	acmpcatypes "github.com/aws/aws-sdk-go-v2/service/acmpca/types"
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
@@ -88,6 +89,7 @@ const (
 	DiscoveryAppStreamFleets              = "appstream-fleets"
 	DiscoveryBatchJobDefinitions          = "batch-jobdefinitions"
 	DiscoveryDirectoryServiceDirectories  = "directoryservice-directories"
+	DiscoveryPrivateCAAuthorities         = "privateca-certificateauthorities"
 	DiscoveryDocumentDBInstances          = "documentdb-instances"
 	DiscoverySnsTopics                    = "sns-topics"
 	DiscoveryStepFunctionsStateMachines   = "stepfunctions-statemachines"
@@ -160,6 +162,7 @@ var AllAPIResources = []string{
 	DiscoveryAppStreamFleets,
 	DiscoveryBatchJobDefinitions,
 	DiscoveryDirectoryServiceDirectories,
+	DiscoveryPrivateCAAuthorities,
 	DiscoveryDocumentDBInstances,
 	DiscoverySnsTopics,
 	DiscoveryStepFunctionsStateMachines,
@@ -1947,6 +1950,35 @@ func discover(runtime *plugin.Runtime, awsAccount *mqlAwsAccount, target string,
 				awsObject: awsObject{
 					account: accountId, region: f.Region.Data, arn: f.Arn.Data,
 					id: f.Name.Data, service: "appstream", objectType: "fleet",
+				},
+			}
+			assetList = append(assetList, MqlObjectToAsset(accountId, obj, conn))
+		}
+	case DiscoveryPrivateCAAuthorities:
+		res, err := NewResource(runtime, ResourceAwsPrivateca, map[string]*llx.RawData{})
+		if err != nil {
+			return nil, err
+		}
+
+		list := res.(*mqlAwsPrivateca).GetCertificateAuthorities()
+		if list == nil {
+			return assetList, nil
+		}
+		if list.Error != nil {
+			return nil, list.Error
+		}
+
+		for i := range list.Data {
+			ca := list.Data[i].(*mqlAwsPrivatecaCertificateAuthority)
+			// A deleted CA stays listed until its restoration period ends.
+			if ca.Status.Data == string(acmpcatypes.CertificateAuthorityStatusDeleted) {
+				continue
+			}
+			obj := mqlObject{
+				name: privatecaDisplayName(ca), labels: discoveryLabels(ca.GetTags(), ca.Arn.Data),
+				awsObject: awsObject{
+					account: accountId, region: ca.Region.Data, arn: ca.Arn.Data,
+					id: ca.Arn.Data, service: "privateca", objectType: "certificateauthority",
 				},
 			}
 			assetList = append(assetList, MqlObjectToAsset(accountId, obj, conn))
