@@ -190,6 +190,22 @@ var Catalog = []Product{
 		},
 	},
 	{
+		// A product of its own rather than a Linux entry on microsoft-defender:
+		// this is the EDR sensor, while that entry is the antivirus built into
+		// Windows, which checks treat as the fallback behind a real EDR agent.
+		ID:       "microsoft-defender-endpoint",
+		Name:     "Microsoft Defender for Endpoint",
+		Vendor:   "Microsoft",
+		Category: CategoryEDR,
+		Platforms: map[string]Signature{
+			PlatformLinux: {
+				Packages:          []string{"mdatp"},
+				Services:          []string{"mdatp"},
+				BootStartReported: true,
+			},
+		},
+	},
+	{
 		ID:       "wazuh",
 		Name:     "Wazuh Agent",
 		Vendor:   "Wazuh",
