@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
@@ -44,6 +45,7 @@ type AwsConnection struct {
 	cfg              aws.Config
 	accountId        string
 	clientcache      ClientsCache
+	semaphores       sync.Map
 	awsConfigOptions []func(*config.LoadOptions) error
 	PlatformOverride string
 	Filters          DiscoveryFilters
@@ -211,6 +213,19 @@ func (c *AwsConnection) GetCachedValue(key string) (any, bool) {
 // connection. See GetCachedValue.
 func (c *AwsConnection) SetCachedValue(key string, val any) {
 	c.clientcache.Store(key, &CacheEntry{Data: val})
+}
+
+// Semaphore returns a named counting semaphore scoped to this connection. A
+// caller acquires a slot by sending on the returned channel and releases it by
+// receiving from it. Repeated calls with the same name return the same
+// channel; limit is used only when the semaphore is first created.
+func (c *AwsConnection) Semaphore(name string, limit int) chan struct{} {
+	if existing, ok := c.semaphores.Load(name); ok {
+		return existing.(chan struct{})
+	}
+	sem := make(chan struct{}, limit)
+	actual, _ := c.semaphores.LoadOrStore(name, sem)
+	return actual.(chan struct{})
 }
 
 func (p *AwsConnection) AccountId() string {
