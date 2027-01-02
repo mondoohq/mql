@@ -8,6 +8,8 @@ on:
       - "providers-sdk/v1/plugin/**"
       # system proxy detection calls WinHTTP; its smoke tests only run here
       - "utils/sysproxy/**"
+      # standard input handles differ on Windows
+      - "utils/piped/**"
       - ".github/workflows/pr-test-windows.yml"
 
 concurrency:
@@ -68,7 +70,9 @@ jobs:
           WIN_TEST_PACKAGES: ${{ steps.find-packages.outputs.packages }}
         run: |
           [string[]]$packages = ($env:WIN_TEST_PACKAGES -split " ") | Where-Object { $_ -ne '' }
-          go test -count=1 -v @packages 2>&1 | Tee-Object -FilePath windows-test-output.txt
+          # utils/piped has no Windows-only test file, but its tests check real
+          # pipes and closed handles, which behave differently here.
+          go test -count=1 -v @packages ./utils/piped/... 2>&1 | Tee-Object -FilePath windows-test-output.txt
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Upload test output
