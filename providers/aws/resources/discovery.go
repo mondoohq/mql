@@ -71,6 +71,7 @@ const (
 	DiscoveryElasticacheClusters          = "elasticache-clusters"
 	DiscoveryCloudfrontDistributions      = "cloudfront-distributions"
 	DiscoveryNeptuneClusters              = "neptune-clusters"
+	DiscoveryAutoscalingGroups            = "autoscaling-groups"
 	DiscoveryEMRClusters                  = "emr-clusters"
 	DiscoveryDocumentDBClusters           = "documentdb-clusters"
 	DiscoveryMskClusters                  = "msk-clusters"
@@ -142,6 +143,7 @@ var AllAPIResources = []string{
 	DiscoveryElasticacheClusters,
 	DiscoveryCloudfrontDistributions,
 	DiscoveryNeptuneClusters,
+	DiscoveryAutoscalingGroups,
 	DiscoveryEMRClusters,
 	DiscoveryDocumentDBClusters,
 	DiscoveryMskClusters,
@@ -1760,6 +1762,31 @@ func discover(runtime *plugin.Runtime, awsAccount *mqlAwsAccount, target string,
 				},
 			}
 			assetList = append(assetList, MqlObjectToAsset(accountId, m, conn))
+		}
+	case DiscoveryAutoscalingGroups:
+		res, err := NewResource(runtime, ResourceAwsAutoscaling, map[string]*llx.RawData{})
+		if err != nil {
+			return nil, err
+		}
+
+		list := res.(*mqlAwsAutoscaling).GetGroups()
+		if list == nil {
+			return assetList, nil
+		}
+		if list.Error != nil {
+			return nil, list.Error
+		}
+
+		for i := range list.Data {
+			group := list.Data[i].(*mqlAwsAutoscalingGroup)
+			obj := mqlObject{
+				name: group.Name.Data, labels: discoveryLabels(group.GetTags(), group.Arn.Data),
+				awsObject: awsObject{
+					account: accountId, region: group.Region.Data, arn: group.Arn.Data,
+					id: group.Arn.Data, service: "autoscaling", objectType: "group",
+				},
+			}
+			assetList = append(assetList, MqlObjectToAsset(accountId, obj, conn))
 		}
 	case DiscoveryMemorydbClusters:
 		res, err := NewResource(runtime, "aws.memorydb", map[string]*llx.RawData{})

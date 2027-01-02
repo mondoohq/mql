@@ -10,6 +10,7 @@ import (
 	"maps"
 	"strings"
 
+	"github.com/aws/aws-sdk-go-v2/aws/arn"
 	"github.com/aws/aws-sdk-go-v2/service/autoscaling"
 	ec2types "github.com/aws/aws-sdk-go-v2/service/autoscaling/types"
 	"github.com/rs/zerolog/log"
@@ -90,20 +91,61 @@ type mqlAwsAutoscalingGroupInternal struct {
 	cacheSubnetIds            []string
 }
 
+// autoscalingGroupFromArn splits
+// arn:<partition>:autoscaling:<region>:<account>:autoScalingGroup:<uuid>:autoScalingGroupName/<name>.
+// A group name may itself contain a slash.
+func autoscalingGroupFromArn(arnVal string) (region, name string, err error) {
+	parsed, err := arn.Parse(arnVal)
+	if err != nil {
+		return "", "", err
+	}
+	_, name, ok := strings.Cut(parsed.Resource, ":autoScalingGroupName/")
+	if parsed.Service != "autoscaling" || parsed.Region == "" || !ok || name == "" {
+		return "", "", fmt.Errorf("arn %q is not an auto scaling group arn", arnVal)
+	}
+	return parsed.Region, name, nil
+}
+
+// initAwsAutoscalingGroup resolves a group from its name and region, or from its
+// ARN. A discovered aws-autoscaling-group asset supplies the ARN itself.
 func initAwsAutoscalingGroup(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
 	if len(args) > 2 {
 		return args, nil, nil
 	}
-	if args["region"] == nil || args["name"] == nil {
-		return nil, nil, errors.New("region and name required to fetch aws autoscaling group")
+	if len(args) == 0 {
+		if assetArn := getAssetIdentifier(runtime, connection.PlatformAutoscalingGroup); assetArn != "" {
+			args["arn"] = llx.StringData(assetArn)
+		}
 	}
-	region := args["region"].Value.(string)
-	name := args["name"].Value.(string)
+	if cached := cachedArgByArn(runtime, ResourceAwsAutoscalingGroup, args); cached != nil {
+		return nil, cached, nil
+	}
+
+	var region, name string
+	if args["arn"] != nil {
+		arnVal, ok := args["arn"].Value.(string)
+		if !ok {
+			return nil, nil, errors.New("wrong type for 'arn' in aws.autoscaling.group initialization, it must be a string")
+		}
+		var err error
+		if region, name, err = autoscalingGroupFromArn(arnVal); err != nil {
+			return nil, nil, err
+		}
+	} else {
+		if args["region"] == nil || args["name"] == nil {
+			return nil, nil, errors.New("arn, or region and name, required to fetch aws autoscaling group")
+		}
+		region = args["region"].Value.(string)
+		name = args["name"].Value.(string)
+	}
 	conn := runtime.Connection.(*connection.AwsConnection)
 	svc := conn.Autoscaling(region)
 	ctx := context.Background()
 	ags, err := svc.DescribeAutoScalingGroups(ctx, &autoscaling.DescribeAutoScalingGroupsInput{AutoScalingGroupNames: []string{name}})
 	if err != nil {
+		if Is400AccessDeniedError(err) {
+			return nil, nil, llx.Forbidden(err, llx.WithPermissions("autoscaling:DescribeAutoScalingGroups"))
+		}
 		return nil, nil, err
 	}
 
@@ -301,6 +343,10 @@ func (a *mqlAwsAutoscaling) getGroups(conn *connection.AwsConnection) []*jobpool
 					return nil, err
 				}
 				for _, group := range groups.AutoScalingGroups {
+					if conn.Filters.General.IsFilteredOutByTags(mapStringInterfaceToStringString(autoscalingTagsToMap(group.Tags))) {
+						log.Debug().Interface("group", group.AutoScalingGroupARN).Msg("skipping auto scaling group due to filters")
+						continue
+					}
 					args, err := autoscalingGroupArgs(a.MqlRuntime, group, region)
 					if err != nil {
 						return nil, err

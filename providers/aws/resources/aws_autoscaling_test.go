@@ -5,13 +5,16 @@ package resources
 
 import (
 	"testing"
+	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	autoscalingtypes "github.com/aws/aws-sdk-go-v2/service/autoscaling/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/llx"
-	"time"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers/aws/connection"
+	"go.mondoo.com/mql/utils/syncx"
 )
 
 func TestAutoscalingGroupServiceLinkedRole(t *testing.T) {
@@ -128,4 +131,48 @@ func TestAutoscalingAccountSettingArgs(t *testing.T) {
 		assert.Equal(t, "disabled", args["defaultValue"].Value)
 		assert.Equal(t, "enabled", args["enforcedValue"].Value)
 	})
+}
+
+func TestAutoscalingGroupInitResolvesTheScannedAsset(t *testing.T) {
+	// Synthetic: the connection cannot make a call, so the init has to answer
+	// from the resource the lister cached under the ARN of the asset.
+	const assetArn = "arn:aws:autoscaling:us-east-1:123456789012:autoScalingGroup:0f0e0d0c-1111-2222-3333-444455556666:autoScalingGroupName/web"
+	runtime := testAwsIdentifierRuntime(connection.PlatformAutoscalingGroup, "asset", []string{assetArn})
+	runtime.Resources = &syncx.Map[plugin.Resource]{}
+	listed, err := CreateResource(runtime, ResourceAwsAutoscalingGroup, map[string]*llx.RawData{"__id": llx.StringData(assetArn), "arn": llx.StringData(assetArn)})
+	require.NoError(t, err)
+
+	_, got, err := initAwsAutoscalingGroup(runtime, map[string]*llx.RawData{})
+	require.NoError(t, err)
+	assert.Same(t, listed, got)
+
+	// An asset of another platform does not lend its ARN.
+	other := testAwsIdentifierRuntime(connection.PlatformAccount, "asset", []string{assetArn})
+	_, _, err = initAwsAutoscalingGroup(other, map[string]*llx.RawData{})
+	assert.ErrorContains(t, err, "required to fetch")
+}
+
+func TestAutoscalingGroupFromArn(t *testing.T) {
+	// Synthetic: partitions and names an account can hold.
+	const uuid = "0f0e0d0c-1111-2222-3333-444455556666"
+	for _, tt := range []struct{ arn, region, name string }{
+		{"arn:aws:autoscaling:us-east-1:123456789012:autoScalingGroup:" + uuid + ":autoScalingGroupName/web", "us-east-1", "web"},
+		{"arn:aws-us-gov:autoscaling:us-gov-west-1:123456789012:autoScalingGroup:" + uuid + ":autoScalingGroupName/team/web tier", "us-gov-west-1", "team/web tier"},
+	} {
+		region, name, err := autoscalingGroupFromArn(tt.arn)
+		require.NoError(t, err)
+		assert.Equal(t, tt.region, region)
+		assert.Equal(t, tt.name, name)
+	}
+
+	for _, bad := range []string{
+		"web",
+		"arn:aws:autoscaling:us-east-1:123456789012:autoScalingGroup:" + uuid + ":autoScalingGroupName/",
+		"arn:aws:autoscaling:us-east-1:123456789012:launchConfiguration:" + uuid + ":launchConfigurationName/web",
+		"arn:aws:autoscaling::123456789012:autoScalingGroup:" + uuid + ":autoScalingGroupName/web",
+		"arn:aws:ec2:us-east-1:123456789012:autoScalingGroup:" + uuid + ":autoScalingGroupName/web",
+	} {
+		_, _, err := autoscalingGroupFromArn(bad)
+		assert.Error(t, err, bad)
+	}
 }

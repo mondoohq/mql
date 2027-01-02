@@ -119,6 +119,8 @@ func getServiceName(platformName string) string {
 		return "cloudfront"
 	case "aws-neptune-cluster":
 		return "neptune"
+	case "aws-autoscaling-group":
+		return "autoscaling"
 	case "aws-emr-cluster":
 		return "emr"
 	case "aws-documentdb-cluster":
