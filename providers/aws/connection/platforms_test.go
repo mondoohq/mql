@@ -18,6 +18,7 @@ var discoveryPlatformNames = []string{
 	"aws-apigatewayv2-api", "aws-appstream-fleet", "aws-athena-workgroup",
 	"aws-batch-jobdefinition", "aws-bedrock-agent", "aws-bedrock-agentcore-gateway",
 	"aws-bedrock-agentcore-runtime", "aws-bedrock-custommodel", "aws-bedrock-guardrail",
+	"aws-backup-vault",
 	"aws-bedrock-importedmodel", "aws-bedrock-knowledgebase",
 	"aws-directoryservice-directory", "aws-documentdb-instance",
 	"aws-cloudfront-distribution", "aws-cloudtrail-trail", "aws-cloudwatch-loggroup",
@@ -72,6 +73,7 @@ func TestGetPlatformForObjectParity(t *testing.T) {
 
 	// messaging objects resolve to their own service segment, not the "other" fallback
 	assert.Equal(t, []string{"aws", acc, "sns"}, GetPlatformForObject("aws-sns-topic", acc).TechnologyUrlSegments)
+	assert.Equal(t, []string{"aws", acc, "backup"}, GetPlatformForObject("aws-backup-vault", acc).TechnologyUrlSegments)
 	assert.Equal(t, []string{"aws", acc, "sqs"}, GetPlatformForObject("aws-sqs-queue", acc).TechnologyUrlSegments)
 
 	// Bedrock agents and AgentCore objects resolve to the service prefix their ARNs carry

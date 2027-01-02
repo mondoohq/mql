@@ -63,6 +63,7 @@ const (
 	PlatformEmrCluster                  = "aws-emr-cluster"
 	PlatformDocumentdbCluster           = "aws-documentdb-cluster"
 	PlatformMemorydbCluster             = "aws-memorydb-cluster"
+	PlatformBackupVault                 = "aws-backup-vault"
 	PlatformCodebuildProject            = "aws-codebuild-project"
 	PlatformCognitoUserpool             = "aws-cognito-userpool"
 	PlatformTransferServer              = "aws-transfer-server"
@@ -136,6 +137,7 @@ var Platforms = []*plugin.PlatformInfo{
 	{Name: PlatformEmrCluster, Title: "AWS EMR Cluster", Kind: []string{"aws-object"}, Runtime: []string{"aws"}},
 	{Name: PlatformDocumentdbCluster, Title: "AWS DocumentDB Cluster", Kind: []string{"aws-object"}, Runtime: []string{"aws"}},
 	{Name: PlatformMemorydbCluster, Title: "AWS MemoryDB Cluster", Kind: []string{"aws-object"}, Runtime: []string{"aws"}},
+	{Name: PlatformBackupVault, Title: "AWS Backup Vault", Kind: []string{"aws-object"}, Runtime: []string{"aws"}},
 	{Name: PlatformCodebuildProject, Title: "AWS CodeBuild Project", Kind: []string{"aws-object"}, Runtime: []string{"aws"}},
 	{Name: PlatformCognitoUserpool, Title: "AWS Cognito User Pool", Kind: []string{"aws-object"}, Runtime: []string{"aws"}},
 	{Name: PlatformTransferServer, Title: "AWS Transfer Family Server", Kind: []string{"aws-object"}, Runtime: []string{"aws"}},

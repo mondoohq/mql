@@ -293,6 +293,10 @@ func getPlatformName(awsObject awsObject) string {
 		if awsObject.objectType == "project" {
 			return "aws-codebuild-project"
 		}
+	case "backup":
+		if awsObject.objectType == "vault" {
+			return "aws-backup-vault"
+		}
 	case "cognito":
 		if awsObject.objectType == "userpool" {
 			return "aws-cognito-userpool"

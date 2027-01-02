@@ -125,6 +125,8 @@ func getServiceName(platformName string) string {
 		return "documentdb"
 	case "aws-memorydb-cluster":
 		return "memorydb"
+	case "aws-backup-vault":
+		return "backup"
 	case "aws-codebuild-project":
 		return "codebuild"
 	case "aws-cognito-userpool":

@@ -80,6 +80,7 @@ const (
 	DiscoveryRoute53HostedZones           = "route53-hostedzones"
 	DiscoveryEcrRepositories              = "ecr-repositories"
 	DiscoveryMemorydbClusters             = "memorydb-clusters"
+	DiscoveryBackupVaults                 = "backup-vaults"
 	DiscoveryCodebuildProjects            = "codebuild-projects"
 	DiscoveryCognitoUserPools             = "cognito-userpools"
 	DiscoveryTransferServers              = "transfer-servers"
@@ -151,6 +152,7 @@ var AllAPIResources = []string{
 	DiscoveryRoute53HostedZones,
 	DiscoveryEcrRepositories,
 	DiscoveryMemorydbClusters,
+	DiscoveryBackupVaults,
 	DiscoveryCodebuildProjects,
 	DiscoveryCognitoUserPools,
 	DiscoveryTransferServers,
@@ -1782,6 +1784,31 @@ func discover(runtime *plugin.Runtime, awsAccount *mqlAwsAccount, target string,
 				awsObject: awsObject{
 					account: accountId, region: f.Region.Data, arn: f.Arn.Data,
 					id: f.Name.Data, service: "memorydb", objectType: "cluster",
+				},
+			}
+			assetList = append(assetList, MqlObjectToAsset(accountId, obj, conn))
+		}
+	case DiscoveryBackupVaults:
+		res, err := NewResource(runtime, ResourceAwsBackup, map[string]*llx.RawData{})
+		if err != nil {
+			return nil, err
+		}
+
+		list := res.(*mqlAwsBackup).GetVaults()
+		if list == nil {
+			return assetList, nil
+		}
+		if list.Error != nil {
+			return nil, list.Error
+		}
+
+		for i := range list.Data {
+			vault := list.Data[i].(*mqlAwsBackupVault)
+			obj := mqlObject{
+				name: vault.Name.Data, labels: discoveryLabels(vault.GetTags(), vault.Arn.Data),
+				awsObject: awsObject{
+					account: accountId, region: vault.Region.Data, arn: vault.Arn.Data,
+					id: vault.Arn.Data, service: "backup", objectType: "vault",
 				},
 			}
 			assetList = append(assetList, MqlObjectToAsset(accountId, obj, conn))
