@@ -22,6 +22,7 @@ import (
 	"hash"
 	"io"
 	"net"
+	"slices"
 
 	"github.com/cockroachdb/errors"
 	"golang.org/x/crypto/cryptobyte"
@@ -41,10 +42,14 @@ type Handshake13 struct {
 }
 
 const (
-	groupSecp256r1      uint16 = 0x0017
-	groupSecp384r1      uint16 = 0x0018
-	groupX25519         uint16 = 0x001d
-	groupX25519MLKEM768 uint16 = 0x11ec
+	groupSecp256r1          uint16 = 0x0017
+	groupSecp384r1          uint16 = 0x0018
+	groupX25519             uint16 = 0x001d
+	groupMLKEM768           uint16 = 0x0201
+	groupMLKEM1024          uint16 = 0x0202
+	groupSecP256r1MLKEM768  uint16 = 0x11eb
+	groupX25519MLKEM768     uint16 = 0x11ec
+	groupSecP384r1MLKEM1024 uint16 = 0x11ed
 
 	// msgMessageHash is the synthetic message that replaces the first
 	// ClientHello in the transcript after a HelloRetryRequest.
@@ -70,8 +75,14 @@ const (
 
 // handshake13Groups are the groups ReadHandshake13 offers, in order of
 // preference. The first two get a key share in the first ClientHello; the
-// others are sent after a HelloRetryRequest.
-var handshake13Groups = []uint16{groupX25519MLKEM768, groupX25519, groupSecp256r1, groupSecp384r1}
+// others are sent after a HelloRetryRequest. MLKEM512 is missing because
+// crypto/mlkem does not implement it.
+var handshake13Groups = []uint16{
+	groupX25519MLKEM768, groupX25519,
+	groupSecP256r1MLKEM768, groupSecP384r1MLKEM1024,
+	groupMLKEM1024, groupMLKEM768,
+	groupSecp256r1, groupSecp384r1,
+}
 
 // handshake13SignatureSchemes is the signature_algorithms extension of
 // ReadHandshake13: mldsa65, mldsa44, mldsa87, ecdsa_secp256r1_sha256,
@@ -129,9 +140,11 @@ type helloReply13 struct {
 
 // keyExchange13 is the client side of one named group.
 type keyExchange13 struct {
-	group  uint16
-	share  []byte
-	secret func(serverShare []byte) ([]byte, error)
+	group uint16
+	share []byte
+	// serverShareSize is the length of the server's key share.
+	serverShareSize int
+	secret          func(serverShare []byte) ([]byte, error)
 }
 
 func newKeyExchange13(group uint16) (*keyExchange13, error) {
@@ -141,8 +154,9 @@ func newKeyExchange13(group uint16) (*keyExchange13, error) {
 			return nil, err
 		}
 		return &keyExchange13{
-			group: group,
-			share: key.PublicKey().Bytes(),
+			group:           group,
+			share:           key.PublicKey().Bytes(),
+			serverShareSize: len(key.PublicKey().Bytes()),
 			secret: func(serverShare []byte) ([]byte, error) {
 				peer, err := curve.NewPublicKey(serverShare)
 				if err != nil {
@@ -153,6 +167,34 @@ func newKeyExchange13(group uint16) (*keyExchange13, error) {
 		}, nil
 	}
 
+	mlkem768Exchange := func() (*keyExchange13, error) {
+		key, err := mlkem.GenerateKey768()
+		if err != nil {
+			return nil, err
+		}
+		return &keyExchange13{
+			group:           group,
+			share:           key.EncapsulationKey().Bytes(),
+			serverShareSize: mlkem.CiphertextSize768,
+			secret:          key.Decapsulate,
+		}, nil
+	}
+	mlkem1024Exchange := func() (*keyExchange13, error) {
+		key, err := mlkem.GenerateKey1024()
+		if err != nil {
+			return nil, err
+		}
+		return &keyExchange13{
+			group:           group,
+			share:           key.EncapsulationKey().Bytes(),
+			serverShareSize: mlkem.CiphertextSize1024,
+			secret:          key.Decapsulate,
+		}, nil
+	}
+
+	// The hybrid groups concatenate the shares and the secrets of both key
+	// exchanges. The ML-KEM part comes first in X25519MLKEM768, the ECDH part
+	// in the two NIST curve groups (draft-ietf-tls-ecdhe-mlkem, section 4).
 	switch group {
 	case groupX25519:
 		return ecdhExchange(ecdh.X25519())
@@ -160,43 +202,67 @@ func newKeyExchange13(group uint16) (*keyExchange13, error) {
 		return ecdhExchange(ecdh.P256())
 	case groupSecp384r1:
 		return ecdhExchange(ecdh.P384())
+	case groupMLKEM768:
+		return mlkem768Exchange()
+	case groupMLKEM1024:
+		return mlkem1024Exchange()
 	case groupX25519MLKEM768:
-		// The client share is the ML-KEM-768 encapsulation key followed by the
-		// X25519 public key, the server share is the ML-KEM ciphertext followed
-		// by its X25519 public key, and the shared secret is the ML-KEM secret
-		// followed by the X25519 one (draft-ietf-tls-ecdhe-mlkem).
-		kem, err := mlkem.GenerateKey768()
+		kem, err := mlkem768Exchange()
 		if err != nil {
 			return nil, err
 		}
-		x, err := ecdh.X25519().GenerateKey(rand.Reader)
+		x25519, err := ecdhExchange(ecdh.X25519())
 		if err != nil {
 			return nil, err
 		}
-		return &keyExchange13{
-			group: group,
-			share: append(kem.EncapsulationKey().Bytes(), x.PublicKey().Bytes()...),
-			secret: func(serverShare []byte) ([]byte, error) {
-				if len(serverShare) != mlkem.CiphertextSize768+32 {
-					return nil, errors.New("unexpected length of the X25519MLKEM768 key share")
-				}
-				kemSecret, err := kem.Decapsulate(serverShare[:mlkem.CiphertextSize768])
-				if err != nil {
-					return nil, err
-				}
-				peer, err := ecdh.X25519().NewPublicKey(serverShare[mlkem.CiphertextSize768:])
-				if err != nil {
-					return nil, err
-				}
-				xSecret, err := x.ECDH(peer)
-				if err != nil {
-					return nil, err
-				}
-				return append(kemSecret, xSecret...), nil
-			},
-		}, nil
+		return hybridKeyExchange13(group, kem, x25519), nil
+	case groupSecP256r1MLKEM768:
+		p256, err := ecdhExchange(ecdh.P256())
+		if err != nil {
+			return nil, err
+		}
+		kem, err := mlkem768Exchange()
+		if err != nil {
+			return nil, err
+		}
+		return hybridKeyExchange13(group, p256, kem), nil
+	case groupSecP384r1MLKEM1024:
+		p384, err := ecdhExchange(ecdh.P384())
+		if err != nil {
+			return nil, err
+		}
+		kem, err := mlkem1024Exchange()
+		if err != nil {
+			return nil, err
+		}
+		return hybridKeyExchange13(group, p384, kem), nil
 	}
 	return nil, errors.Newf("unsupported key exchange group 0x%04x", group)
+}
+
+// hybridKeyExchange13 combines two key exchanges into one hybrid group, with
+// the shares and the secrets of first before those of second.
+func hybridKeyExchange13(group uint16, first, second *keyExchange13) *keyExchange13 {
+	size := first.serverShareSize + second.serverShareSize
+	return &keyExchange13{
+		group:           group,
+		share:           slices.Concat(first.share, second.share),
+		serverShareSize: size,
+		secret: func(serverShare []byte) ([]byte, error) {
+			if len(serverShare) != size {
+				return nil, errors.Newf("unexpected length of the key share for group 0x%04x", group)
+			}
+			firstSecret, err := first.secret(serverShare[:first.serverShareSize])
+			if err != nil {
+				return nil, err
+			}
+			secondSecret, err := second.secret(serverShare[first.serverShareSize:])
+			if err != nil {
+				return nil, err
+			}
+			return slices.Concat(firstSecret, secondSecret), nil
+		},
+	}
 }
 
 func (c *client13) handshake(serverName string) (*Handshake13, error) {

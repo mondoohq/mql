@@ -156,6 +156,33 @@ func TestReadHandshake13(t *testing.T) {
 			group: tls.CurveP384, suite: tls.TLS_AES_128_GCM_SHA256,
 		},
 		{
+			name: "SecP256r1MLKEM768 only",
+			conf: &tls.Config{
+				Certificates:     []tls.Certificate{testCertificate(t, mldsa65)},
+				CurvePreferences: []tls.CurveID{tls.SecP256r1MLKEM768},
+			},
+			publicKey: x509.MLDSA, signature: x509.MLDSA65, scheme: tls.MLDSA65,
+			group: tls.SecP256r1MLKEM768, suite: tls.TLS_AES_128_GCM_SHA256,
+		},
+		{
+			name: "SecP384r1MLKEM1024 only",
+			conf: &tls.Config{
+				Certificates:     []tls.Certificate{testCertificate(t, mldsa65)},
+				CurvePreferences: []tls.CurveID{tls.SecP384r1MLKEM1024},
+			},
+			publicKey: x509.MLDSA, signature: x509.MLDSA65, scheme: tls.MLDSA65,
+			group: tls.SecP384r1MLKEM1024, suite: tls.TLS_AES_128_GCM_SHA256,
+		},
+		{
+			name: "MLKEM1024 only",
+			conf: &tls.Config{
+				Certificates:     []tls.Certificate{testCertificate(t, mldsa65)},
+				CurvePreferences: []tls.CurveID{tls.MLKEM1024},
+			},
+			publicKey: x509.MLDSA, signature: x509.MLDSA65, scheme: tls.MLDSA65,
+			group: tls.MLKEM1024, suite: tls.TLS_AES_128_GCM_SHA256,
+		},
+		{
 			// A server with a classical and an ML-DSA certificate presents the
 			// ML-DSA one to a client that lists ML-DSA first.
 			name: "ML-DSA next to an ECDSA certificate",
