@@ -365,6 +365,7 @@ type mqlAwsNetworkfirewallFirewallInternal struct {
 	cacheProxyCertArn  *string
 	cacheStatusVal     *nftypes.FirewallStatus
 	cacheLogConfig     *nftypes.LoggingConfiguration
+	cacheLogErr        error
 	cacheLogFetched    bool
 	cacheLogLock       sync.Mutex
 }
@@ -597,12 +598,12 @@ func (a *mqlAwsNetworkfirewallFirewall) loggingConfiguration() (any, error) {
 
 func (a *mqlAwsNetworkfirewallFirewall) fetchLoggingConfig() (*nftypes.LoggingConfiguration, error) {
 	if a.cacheLogFetched {
-		return a.cacheLogConfig, nil
+		return a.cacheLogConfig, a.cacheLogErr
 	}
 	a.cacheLogLock.Lock()
 	defer a.cacheLogLock.Unlock()
 	if a.cacheLogFetched {
-		return a.cacheLogConfig, nil
+		return a.cacheLogConfig, a.cacheLogErr
 	}
 	if a.Arn.Error != nil {
 		return nil, a.Arn.Error
@@ -627,8 +628,9 @@ func (a *mqlAwsNetworkfirewallFirewall) fetchLoggingConfig() (*nftypes.LoggingCo
 	})
 	if err != nil {
 		if Is400AccessDeniedError(err) {
+			a.cacheLogErr = llx.Forbidden(err, llx.WithPermissions("network-firewall:DescribeLoggingConfiguration"))
 			a.cacheLogFetched = true
-			return nil, nil
+			return nil, a.cacheLogErr
 		}
 		return nil, err
 	}

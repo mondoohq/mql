@@ -4,9 +4,11 @@
 package resources
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/service/networkfirewall"
 	nftypes "github.com/aws/aws-sdk-go-v2/service/networkfirewall/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -233,4 +235,64 @@ func TestNetworkfirewallPolicyInitResolvesTheScannedAsset(t *testing.T) {
 	other := testAwsIdentifierRuntime(connection.PlatformAccount, "asset", []string{assetArn})
 	_, _, err = initAwsNetworkfirewallPolicy(other, map[string]*llx.RawData{})
 	assert.ErrorContains(t, err, "required to fetch")
+}
+
+func stubbedNetworkfirewallFirewall(t *testing.T, answer func(any) (any, error)) *mqlAwsNetworkfirewallFirewall {
+	t.Helper()
+	rt := testRuntime()
+	rt.Connection = stubAwsConn(t, answer)
+	return &mqlAwsNetworkfirewallFirewall{
+		MqlRuntime:   rt,
+		Arn:          setString("arn:aws:network-firewall:us-east-1:123456789012:firewall/edge"),
+		Region:       setString("us-east-1"),
+		FirewallType: setString(string(nftypes.FirewallTypeFirewall)),
+	}
+}
+
+// Synthetic: a role denied network-firewall:DescribeLoggingConfiguration must
+// not read as a firewall without logging. The field reports the missing
+// permission, and both logging fields share the one refusal.
+func TestFirewallLoggingDeniedReportsForbidden(t *testing.T) {
+	calls := 0
+	denied := awsAPIErr(403, "AccessDeniedException",
+		"User is not authorized to perform: network-firewall:DescribeLoggingConfiguration")
+	f := stubbedNetworkfirewallFirewall(t, func(params any) (any, error) {
+		if _, ok := params.(*networkfirewall.DescribeLoggingConfigurationInput); !ok {
+			return nil, fmt.Errorf("unexpected operation %T", params)
+		}
+		calls++
+		return nil, denied
+	})
+
+	destinations, err := f.loggingDestinations()
+	requireForbidden(t, err, "network-firewall:DescribeLoggingConfiguration")
+	assert.Nil(t, destinations)
+
+	configuration, err := f.loggingConfiguration()
+	requireForbidden(t, err, "network-firewall:DescribeLoggingConfiguration")
+	assert.Nil(t, configuration)
+	assert.Equal(t, 1, calls, "the refusal is cached for both logging fields")
+}
+
+// Synthetic: a firewall with no logging configuration reports an empty list
+// and a null configuration without an error.
+func TestFirewallLoggingAbsentIsEmpty(t *testing.T) {
+	calls := 0
+	f := stubbedNetworkfirewallFirewall(t, func(params any) (any, error) {
+		if _, ok := params.(*networkfirewall.DescribeLoggingConfigurationInput); !ok {
+			return nil, fmt.Errorf("unexpected operation %T", params)
+		}
+		calls++
+		return &networkfirewall.DescribeLoggingConfigurationOutput{}, nil
+	})
+
+	destinations, err := f.loggingDestinations()
+	require.NoError(t, err)
+	assert.NotNil(t, destinations)
+	assert.Empty(t, destinations)
+
+	configuration, err := f.loggingConfiguration()
+	require.NoError(t, err)
+	assert.Nil(t, configuration)
+	assert.Equal(t, 1, calls)
 }
