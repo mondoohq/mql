@@ -25696,6 +25696,7 @@ windows.defender.threatDetection @defaults("threatId processName actionSuccess")
 // | `sentinelone` | SentinelOne | SentinelOne | edr | ✓ | ✓ | ✓ |
 // | `eset` | ESET Endpoint Security | ESET | epp | ✓ | ✓ | ✓ |
 // | `microsoft-defender` | Microsoft Defender Antivirus | Microsoft | av | ✓ | | |
+// | `microsoft-defender-endpoint` | Microsoft Defender for Endpoint | Microsoft | edr | | ✓ | |
 // | `wazuh` | Wazuh Agent | Wazuh | edr | ✓ | ✓ | ✓ |
 // | `sophos` | Sophos Endpoint | Sophos | edr | ✓ | | |
 // | `cortex-xdr` | Cortex XDR | Palo Alto Networks | xdr | ✓ | ✓ | ✓ |

@@ -170,6 +170,17 @@ func TestDetectHealthy(t *testing.T) {
 			},
 		},
 		{
+			// Package and unit as the MDE.Linux Azure extension installs them on
+			// Ubuntu 24.04.
+			name: "Microsoft Defender for Endpoint on Linux",
+			id:   "microsoft-defender-endpoint",
+			inv: Inventory{
+				Platform: PlatformLinux,
+				Packages: []Package{pkg("mdatp", "101.26102.0001")},
+				Services: []Service{svc("mdatp", true, true), svc("mde_netfilter_v2", true, true)},
+			},
+		},
+		{
 			name: "Wazuh on macOS",
 			id:   "wazuh",
 			inv: Inventory{
@@ -300,6 +311,7 @@ func healthyCoverage() []string {
 		"sentinelone/macos", "sentinelone/linux", "sentinelone/windows",
 		"eset/macos", "eset/linux", "eset/windows",
 		"microsoft-defender/windows",
+		"microsoft-defender-endpoint/linux",
 		"wazuh/macos", "wazuh/linux", "wazuh/windows",
 		"sophos/windows",
 		"cortex-xdr/macos", "cortex-xdr/linux", "cortex-xdr/windows",
@@ -634,7 +646,8 @@ func TestWindowsSignalsAreIgnoredOnOtherPlatforms(t *testing.T) {
 	}
 
 	found := byID(Detect(windows))
-	assert.NotContains(t, found, "microsoft-defender", "Defender does not run on Linux")
+	assert.NotContains(t, found, "microsoft-defender", "the antivirus built into Windows is not on Linux")
+	assert.NotContains(t, found, "microsoft-defender-endpoint", "WinDefend is not the Linux sensor")
 	assert.NotContains(t, found, "sophos")
 	assert.NotContains(t, found, "watchguard-epdr")
 	assert.NotContains(t, found, "crowdstrike-falcon", "the Windows package name is not the Linux one")
