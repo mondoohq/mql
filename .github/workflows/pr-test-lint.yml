@@ -342,6 +342,19 @@ jobs:
           github-token: "${{ secrets.GITHUB_TOKEN }}"
           filterOutClosed: true
           filterOutDraft: true
+      # a dependency update changes go.mod and go.sum files; anything else that
+      # was added to the pull request needs a review
+      - name: Check that only go.mod and go.sum files change
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ steps.pr.outputs.number }}
+        run: |
+          files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files?per_page=100" --jq '.[] | .filename, (.previous_filename // empty)')
+          other=$(grep -vE '(^|/)go\.(mod|sum)$' <<<"$files" || true)
+          if [ -z "$files" ] || [ -n "$other" ]; then
+            echo "::error::Not merging pull request $PR automatically, it changes more than go.mod and go.sum files: $(head -n 5 <<<"$other" | paste -sd ' ')"
+            exit 1
+          fi
       # fetch a token for the mondoo-mergebot app
       - name: Generate token
         id: generate-token
