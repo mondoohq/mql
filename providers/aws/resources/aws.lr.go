@@ -1612,11 +1612,11 @@ func init() {
 			Create: createAwsNetworkfirewallContainerAssociationMonitoringConfiguration,
 		},
 		"aws.networkfirewall.firewall": {
-			// to override args, implement: initAwsNetworkfirewallFirewall(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Init:   initAwsNetworkfirewallFirewall,
 			Create: createAwsNetworkfirewallFirewall,
 		},
 		"aws.networkfirewall.policy": {
-			// to override args, implement: initAwsNetworkfirewallPolicy(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Init:   initAwsNetworkfirewallPolicy,
 			Create: createAwsNetworkfirewallPolicy,
 		},
 		"aws.networkfirewall.policy.route53ResolvedIpValidation": {

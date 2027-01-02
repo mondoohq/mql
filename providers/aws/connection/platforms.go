@@ -69,6 +69,8 @@ const (
 	PlatformApigatewayv2Api             = "aws-apigatewayv2-api"
 	PlatformAthenaWorkgroup             = "aws-athena-workgroup"
 	PlatformAppstreamFleet              = "aws-appstream-fleet"
+	PlatformNetworkfirewallFirewall     = "aws-networkfirewall-firewall"
+	PlatformNetworkfirewallPolicy       = "aws-networkfirewall-policy"
 	PlatformBatchJobdefinition          = "aws-batch-jobdefinition"
 	PlatformDirectoryserviceDirectory   = "aws-directoryservice-directory"
 	PlatformDocumentdbInstance          = "aws-documentdb-instance"
@@ -142,6 +144,8 @@ var Platforms = []*plugin.PlatformInfo{
 	{Name: PlatformApigatewayv2Api, Title: "AWS API Gateway V2 API", Kind: []string{"aws-object"}, Runtime: []string{"aws"}},
 	{Name: PlatformAthenaWorkgroup, Title: "AWS Athena Workgroup", Kind: []string{"aws-object"}, Runtime: []string{"aws"}},
 	{Name: PlatformAppstreamFleet, Title: "AWS AppStream Fleet", Kind: []string{"aws-object"}, Runtime: []string{"aws"}},
+	{Name: PlatformNetworkfirewallFirewall, Title: "AWS Network Firewall", Kind: []string{"aws-object"}, Runtime: []string{"aws"}},
+	{Name: PlatformNetworkfirewallPolicy, Title: "AWS Network Firewall Policy", Kind: []string{"aws-object"}, Runtime: []string{"aws"}},
 	{Name: PlatformBatchJobdefinition, Title: "AWS Batch Job Definition", Kind: []string{"aws-object"}, Runtime: []string{"aws"}},
 	{Name: PlatformDirectoryserviceDirectory, Title: "AWS Directory Service Directory", Kind: []string{"aws-object"}, Runtime: []string{"aws"}},
 	{Name: PlatformDocumentdbInstance, Title: "AWS DocumentDB Instance", Kind: []string{"aws-object"}, Runtime: []string{"aws"}},

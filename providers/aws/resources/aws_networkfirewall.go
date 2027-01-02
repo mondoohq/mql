@@ -113,91 +113,14 @@ func (a *mqlAwsNetworkfirewall) getFirewalls(conn *connection.AwsConnection) []*
 				if detail == nil || detail.Firewall == nil {
 					continue
 				}
-				f := detail.Firewall
-				subnetMappings := make([]any, 0, len(f.SubnetMappings))
-				subnetIds := make([]string, 0, len(f.SubnetMappings))
-				for _, sm := range f.SubnetMappings {
-					d, err := convert.JsonToDict(sm)
-					if err != nil {
-						log.Warn().Err(err).Msg("failed to convert subnet mapping")
-						continue
-					}
-					subnetMappings = append(subnetMappings, d)
-					if sm.SubnetId != nil {
-						subnetIds = append(subnetIds, *sm.SubnetId)
-					}
+				if conn.Filters.General.IsFilteredOutByTags(mapStringInterfaceToStringString(nfTagsToMap(detail.Firewall.Tags))) {
+					log.Debug().Interface("firewall", detail.Firewall.FirewallArn).Msg("skipping network firewall due to filters")
+					continue
 				}
-				var encryptionType string
-				var kmsKeyId *string
-				if f.EncryptionConfiguration != nil {
-					encryptionType = string(f.EncryptionConfiguration.Type)
-					kmsKeyId = f.EncryptionConfiguration.KeyId
-				}
-				tags := nfTagsToMap(f.Tags)
-
-				proxyListeners := []any{}
-				if f.ProxySettings != nil {
-					for _, lp := range f.ProxySettings.ListenerProperties {
-						d, derr := convert.JsonToDict(lp)
-						if derr != nil {
-							log.Warn().Err(derr).Msg("failed to convert proxy listener property")
-							continue
-						}
-						proxyListeners = append(proxyListeners, d)
-					}
-				}
-				var proxyCertArn, proxyDomainName *string
-				if f.ProxySettings != nil {
-					proxyCertArn = f.ProxySettings.CertificateArn
-					proxyDomainName = f.ProxySettings.DomainName
-				}
-				igwEnforcementMode := llx.NilData
-				if f.IgwFirewallConfiguration != nil {
-					igwEnforcementMode = nfEnumData(string(f.IgwFirewallConfiguration.EnforcementMode))
-				}
-				contextSyncStatus, contextSyncMessage := llx.NilData, llx.NilData
-				if detail.FirewallStatus != nil && detail.FirewallStatus.ContextStoreSyncState != nil {
-					cs := detail.FirewallStatus.ContextStoreSyncState
-					contextSyncStatus = nfEnumData(string(cs.SyncStatus))
-					contextSyncMessage = llx.StringDataPtr(cs.StatusMessage)
-				}
-				natGatewayIds := firewallNatGatewayIds(detail.FirewallStatus)
-				noSourcePreservation := len(f.NatGatewayCreateMappings) > 0 || len(natGatewayIds) > 0
-
-				mqlFirewall, err := CreateResource(a.MqlRuntime, "aws.networkfirewall.firewall",
-					map[string]*llx.RawData{
-						"arn":                            llx.StringDataPtr(f.FirewallArn),
-						"name":                           llx.StringDataPtr(f.FirewallName),
-						"description":                    llx.StringDataPtr(f.Description),
-						"region":                         llx.StringData(region),
-						"deleteProtection":               llx.BoolData(f.DeleteProtection),
-						"subnetChangeProtection":         llx.BoolData(f.SubnetChangeProtection),
-						"firewallPolicyChangeProtection": llx.BoolData(f.FirewallPolicyChangeProtection),
-						"firewallPolicyArn":              llx.StringDataPtr(f.FirewallPolicyArn),
-						"subnetMappings":                 llx.ArrayData(subnetMappings, types.Dict),
-						"encryptionType":                 llx.StringData(encryptionType),
-						"noSourcePreservation":           llx.BoolData(noSourcePreservation),
-						"proxyListeners":                 llx.ArrayData(proxyListeners, types.Dict),
-						"tags":                           llx.MapData(tags, types.String),
-						"firewallType":                   llx.StringData(string(refs[i].fwType)),
-						"igwFirewallEnforcementMode":     igwEnforcementMode,
-						"transparentFilteringNatScope":   nfEnumData(string(f.TransparentFilteringNatScope)),
-						"proxyDomainName":                llx.StringDataPtr(proxyDomainName),
-						"contextStoreId":                 llx.StringDataPtr(f.ContextStoreId),
-						"contextStoreOwnerAccountId":     llx.StringDataPtr(f.ContextStoreOwnerAccountId),
-						"contextStoreSyncStatus":         contextSyncStatus,
-						"contextStoreSyncStatusMessage":  contextSyncMessage,
-					})
+				mqlFirewall, err := newMqlAwsNetworkfirewallFirewall(a.MqlRuntime, region, refs[i].fwType, detail)
 				if err != nil {
 					return nil, err
 				}
-				mqlFw := mqlFirewall.(*mqlAwsNetworkfirewallFirewall)
-				mqlFw.cacheProxyCertArn = proxyCertArn
-				mqlFw.cacheVpcId = f.VpcId
-				mqlFw.cacheSubnetIds = subnetIds
-				mqlFw.cacheKmsKeyId = kmsKeyId
-				mqlFw.cacheStatusVal = detail.FirewallStatus
-				mqlFw.cacheNatGatewayIds = natGatewayIds
 				res = append(res, mqlFirewall)
 			}
 			return jobpool.JobResult(res), nil
@@ -205,6 +128,153 @@ func (a *mqlAwsNetworkfirewall) getFirewalls(conn *connection.AwsConnection) []*
 		tasks = append(tasks, jobpool.NewJob(f))
 	}
 	return tasks
+}
+
+// newMqlAwsNetworkfirewallFirewall builds a firewall from its description. fwType
+// is the type it was described with, which the response does not repeat.
+func newMqlAwsNetworkfirewallFirewall(runtime *plugin.Runtime, region string, fwType nftypes.FirewallType, detail *networkfirewall.DescribeFirewallOutput) (*mqlAwsNetworkfirewallFirewall, error) {
+	f := detail.Firewall
+	subnetMappings := make([]any, 0, len(f.SubnetMappings))
+	subnetIds := make([]string, 0, len(f.SubnetMappings))
+	for _, sm := range f.SubnetMappings {
+		d, err := convert.JsonToDict(sm)
+		if err != nil {
+			log.Warn().Err(err).Msg("failed to convert subnet mapping")
+			continue
+		}
+		subnetMappings = append(subnetMappings, d)
+		if sm.SubnetId != nil {
+			subnetIds = append(subnetIds, *sm.SubnetId)
+		}
+	}
+	var encryptionType string
+	var kmsKeyId *string
+	if f.EncryptionConfiguration != nil {
+		encryptionType = string(f.EncryptionConfiguration.Type)
+		kmsKeyId = f.EncryptionConfiguration.KeyId
+	}
+	tags := nfTagsToMap(f.Tags)
+
+	proxyListeners := []any{}
+	if f.ProxySettings != nil {
+		for _, lp := range f.ProxySettings.ListenerProperties {
+			d, derr := convert.JsonToDict(lp)
+			if derr != nil {
+				log.Warn().Err(derr).Msg("failed to convert proxy listener property")
+				continue
+			}
+			proxyListeners = append(proxyListeners, d)
+		}
+	}
+	var proxyCertArn, proxyDomainName *string
+	if f.ProxySettings != nil {
+		proxyCertArn = f.ProxySettings.CertificateArn
+		proxyDomainName = f.ProxySettings.DomainName
+	}
+	igwEnforcementMode := llx.NilData
+	if f.IgwFirewallConfiguration != nil {
+		igwEnforcementMode = nfEnumData(string(f.IgwFirewallConfiguration.EnforcementMode))
+	}
+	contextSyncStatus, contextSyncMessage := llx.NilData, llx.NilData
+	if detail.FirewallStatus != nil && detail.FirewallStatus.ContextStoreSyncState != nil {
+		cs := detail.FirewallStatus.ContextStoreSyncState
+		contextSyncStatus = nfEnumData(string(cs.SyncStatus))
+		contextSyncMessage = llx.StringDataPtr(cs.StatusMessage)
+	}
+	natGatewayIds := firewallNatGatewayIds(detail.FirewallStatus)
+	noSourcePreservation := len(f.NatGatewayCreateMappings) > 0 || len(natGatewayIds) > 0
+
+	mqlFirewall, err := CreateResource(runtime, "aws.networkfirewall.firewall",
+		map[string]*llx.RawData{
+			"arn":                            llx.StringDataPtr(f.FirewallArn),
+			"name":                           llx.StringDataPtr(f.FirewallName),
+			"description":                    llx.StringDataPtr(f.Description),
+			"region":                         llx.StringData(region),
+			"deleteProtection":               llx.BoolData(f.DeleteProtection),
+			"subnetChangeProtection":         llx.BoolData(f.SubnetChangeProtection),
+			"firewallPolicyChangeProtection": llx.BoolData(f.FirewallPolicyChangeProtection),
+			"firewallPolicyArn":              llx.StringDataPtr(f.FirewallPolicyArn),
+			"subnetMappings":                 llx.ArrayData(subnetMappings, types.Dict),
+			"encryptionType":                 llx.StringData(encryptionType),
+			"noSourcePreservation":           llx.BoolData(noSourcePreservation),
+			"proxyListeners":                 llx.ArrayData(proxyListeners, types.Dict),
+			"tags":                           llx.MapData(tags, types.String),
+			"firewallType":                   llx.StringData(string(fwType)),
+			"igwFirewallEnforcementMode":     igwEnforcementMode,
+			"transparentFilteringNatScope":   nfEnumData(string(f.TransparentFilteringNatScope)),
+			"proxyDomainName":                llx.StringDataPtr(proxyDomainName),
+			"contextStoreId":                 llx.StringDataPtr(f.ContextStoreId),
+			"contextStoreOwnerAccountId":     llx.StringDataPtr(f.ContextStoreOwnerAccountId),
+			"contextStoreSyncStatus":         contextSyncStatus,
+			"contextStoreSyncStatusMessage":  contextSyncMessage,
+		})
+	if err != nil {
+		return nil, err
+	}
+	mqlFw := mqlFirewall.(*mqlAwsNetworkfirewallFirewall)
+	mqlFw.cacheProxyCertArn = proxyCertArn
+	mqlFw.cacheVpcId = f.VpcId
+	mqlFw.cacheSubnetIds = subnetIds
+	mqlFw.cacheKmsKeyId = kmsKeyId
+	mqlFw.cacheStatusVal = detail.FirewallStatus
+	mqlFw.cacheNatGatewayIds = natGatewayIds
+	return mqlFw, nil
+}
+
+// initAwsNetworkfirewallFirewall resolves a firewall from its ARN. A discovered
+// aws-networkfirewall-firewall asset supplies the ARN itself.
+func initAwsNetworkfirewallFirewall(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
+	if len(args) > 2 {
+		return args, nil, nil
+	}
+	if len(args) == 0 {
+		if assetArn := getAssetIdentifier(runtime, connection.PlatformNetworkfirewallFirewall); assetArn != "" {
+			args["arn"] = llx.StringData(assetArn)
+		}
+	}
+	if args["arn"] == nil {
+		return nil, nil, errors.New("arn required to fetch aws.networkfirewall.firewall")
+	}
+	arnVal, ok := args["arn"].Value.(string)
+	if !ok {
+		return nil, nil, errors.New("wrong type for 'arn' in aws.networkfirewall.firewall initialization, it must be a string")
+	}
+	if cached := cachedByArn(runtime, ResourceAwsNetworkfirewallFirewall, arnVal); cached != nil {
+		return nil, cached, nil
+	}
+	region, _, err := regionAndIdFromArn(arnVal, "network-firewall", "firewall")
+	if err != nil {
+		return nil, nil, err
+	}
+
+	conn := runtime.Connection.(*connection.AwsConnection)
+	svc := conn.NetworkFirewall(region)
+	// The ARN does not carry the firewall type, and DescribeFirewall rejects an
+	// ARN of another type than the one it is asked for.
+	for _, fwType := range nfFirewallTypes {
+		resp, err := svc.DescribeFirewall(context.Background(), &networkfirewall.DescribeFirewallInput{
+			FirewallArn:  &arnVal,
+			FirewallType: fwType,
+		})
+		if err != nil {
+			if Is400AccessDeniedError(err) {
+				return nil, nil, llx.Forbidden(err, llx.WithPermissions("network-firewall:DescribeFirewall"))
+			}
+			if isNfInvalidRequest(err) || isNfResourceNotFound(err) {
+				continue
+			}
+			return nil, nil, err
+		}
+		if resp.Firewall == nil {
+			continue
+		}
+		mqlFw, err := newMqlAwsNetworkfirewallFirewall(runtime, region, fwType, resp)
+		if err != nil {
+			return nil, nil, err
+		}
+		return nil, mqlFw, nil
+	}
+	return nil, nil, fmt.Errorf("aws.networkfirewall.firewall with arn %q not found", arnVal)
 }
 
 // nfFirewallTypes lists the firewall types ListFirewalls is called with, one
@@ -668,6 +738,10 @@ func (a *mqlAwsNetworkfirewall) getPolicies(conn *connection.AwsConnection) []*j
 				if detail == nil {
 					continue
 				}
+				if conn.Filters.General.IsFilteredOutByTags(mapStringInterfaceToStringString(nfTagsToMap(detail.FirewallPolicyResponse.Tags))) {
+					log.Debug().Interface("policy", detail.FirewallPolicyResponse.FirewallPolicyArn).Msg("skipping network firewall policy due to filters")
+					continue
+				}
 				mqlPolicy, err := networkfirewallPolicyToMql(a.MqlRuntime, detail.FirewallPolicyResponse, detail.FirewallPolicy, region)
 				if err != nil {
 					return nil, err
@@ -679,6 +753,50 @@ func (a *mqlAwsNetworkfirewall) getPolicies(conn *connection.AwsConnection) []*j
 		tasks = append(tasks, jobpool.NewJob(f))
 	}
 	return tasks
+}
+
+// initAwsNetworkfirewallPolicy resolves a firewall policy from its ARN. A
+// discovered aws-networkfirewall-policy asset supplies the ARN itself.
+func initAwsNetworkfirewallPolicy(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
+	if len(args) > 2 {
+		return args, nil, nil
+	}
+	if len(args) == 0 {
+		if assetArn := getAssetIdentifier(runtime, connection.PlatformNetworkfirewallPolicy); assetArn != "" {
+			args["arn"] = llx.StringData(assetArn)
+		}
+	}
+	if args["arn"] == nil {
+		return nil, nil, errors.New("arn required to fetch aws.networkfirewall.policy")
+	}
+	arnVal, ok := args["arn"].Value.(string)
+	if !ok {
+		return nil, nil, errors.New("wrong type for 'arn' in aws.networkfirewall.policy initialization, it must be a string")
+	}
+	if cached := cachedByArn(runtime, ResourceAwsNetworkfirewallPolicy, arnVal); cached != nil {
+		return nil, cached, nil
+	}
+	region, _, err := regionAndIdFromArn(arnVal, "network-firewall", "firewall-policy")
+	if err != nil {
+		return nil, nil, err
+	}
+
+	conn := runtime.Connection.(*connection.AwsConnection)
+	resp, err := conn.NetworkFirewall(region).DescribeFirewallPolicy(context.Background(), &networkfirewall.DescribeFirewallPolicyInput{FirewallPolicyArn: &arnVal})
+	if err != nil {
+		if Is400AccessDeniedError(err) {
+			return nil, nil, llx.Forbidden(err, llx.WithPermissions("network-firewall:DescribeFirewallPolicy"))
+		}
+		return nil, nil, err
+	}
+	if resp.FirewallPolicyResponse == nil || resp.FirewallPolicy == nil {
+		return nil, nil, fmt.Errorf("aws.networkfirewall.policy with arn %q not found", arnVal)
+	}
+	mqlPolicy, err := networkfirewallPolicyToMql(runtime, resp.FirewallPolicyResponse, resp.FirewallPolicy, region)
+	if err != nil {
+		return nil, nil, err
+	}
+	return nil, mqlPolicy, nil
 }
 
 func networkfirewallPolicyToMql(runtime *plugin.Runtime, policyResp *nftypes.FirewallPolicyResponse, policy *nftypes.FirewallPolicy, region string) (*mqlAwsNetworkfirewallPolicy, error) {

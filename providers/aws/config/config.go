@@ -121,6 +121,8 @@ Notes:
 				resources.DiscoveryAPIGatewayV2APIs,
 				resources.DiscoveryAthenaWorkgroups,
 				resources.DiscoveryAppStreamFleets,
+				resources.DiscoveryNetworkFirewallFirewalls,
+				resources.DiscoveryNetworkFirewallPolicies,
 				resources.DiscoveryBatchJobDefinitions,
 				resources.DiscoveryDirectoryServiceDirectories,
 				resources.DiscoveryDocumentDBInstances,
