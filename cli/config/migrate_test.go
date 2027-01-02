@@ -242,3 +242,23 @@ func TestMigrateProvidersURLFollowsASymlinkedConfig(t *testing.T) {
 	assert.Contains(t, string(got), "updates_url: https://mirror.example.de",
 		"the file the link points at did not get the key")
 }
+
+// The file keeps the credentials of the mirror, the texts for the operator do
+// not carry them.
+func TestMigrateProvidersURLResultHasNoUserinfo(t *testing.T) {
+	path := writeConfig(t, "mondoo.yml", "providers_url: https://user:pw@mirror.example.de/providers\n")
+
+	res, err := MigrateProvidersURL()
+	require.NoError(t, err)
+	assert.True(t, res.Migrated)
+	assert.Equal(t, "https://mirror.example.de", res.UpdatesURL)
+
+	got, err := os.ReadFile(path)
+	require.NoError(t, err)
+	assert.Contains(t, string(got), "updates_url: https://user:pw@mirror.example.de\n")
+
+	require.NoError(t, viper.ReadInConfig())
+	res, err = MigrateProvidersURL()
+	require.NoError(t, err)
+	assert.Equal(t, "updates_url is already set to https://mirror.example.de", res.Skipped)
+}

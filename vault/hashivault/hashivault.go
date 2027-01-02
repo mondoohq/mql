@@ -101,6 +101,13 @@ func validKey(key string) error {
 	if strings.HasPrefix(key, "/") {
 		return errors.New("leading / are not allowed")
 	}
+	// The Vault client resolves these segments before it sends the request, so
+	// the key would name a path outside <mount>/data.
+	for segment := range strings.SplitSeq(key, "/") {
+		if segment == "." || segment == ".." {
+			return errors.New("path segments . and .. are not allowed")
+		}
+	}
 	return nil
 }
 

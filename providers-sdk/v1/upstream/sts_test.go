@@ -135,6 +135,23 @@ func TestExchangeExternalToken_ResponseFormatOnTheWire(t *testing.T) {
 	})
 }
 
+type countingTransport struct{ requests int }
+
+func (c *countingTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	c.requests++
+	return http.DefaultTransport.RoundTrip(req)
+}
+
+func TestExchangeExternalToken_HTTPClient(t *testing.T) {
+	srv, _ := exchangeServer(t, `{"mrn":"m","space_mrn":"space-mrn","private_key":"key","certificate":"cert","api_endpoint":"https://api.example.com"}`)
+	transport := &countingTransport{}
+
+	_, err := ExchangeExternalToken(srv.URL, "space-mrn", "https://issuer.example.com", "external.jwt", false,
+		WithExchangeHTTPClient(&http.Client{Transport: transport}))
+	require.NoError(t, err)
+	require.Equal(t, 1, transport.requests)
+}
+
 func TestDecodeExchangedCredentials(t *testing.T) {
 	// Synthetic: a server that does not know the TOKEN format answers a token
 	// request with a private key.

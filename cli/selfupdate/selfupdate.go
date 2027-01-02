@@ -28,6 +28,7 @@ import (
 	"go.mondoo.com/mql/providers/core/resources/versions/semver"
 	"go.mondoo.com/mql/utils/httpx"
 	"go.mondoo.com/mql/utils/sysproxy"
+	"go.mondoo.com/mql/utils/urlx"
 )
 
 const (
@@ -578,7 +579,7 @@ func getLatestRelease(ctx context.Context, releaseURL string) (*Release, error) 
 		}
 		releaseURL = "https://" + releaseURL
 		if u, err := url.Parse(releaseURL); err != nil || u.Host == "" {
-			return nil, errors.Newf("invalid release URL %q", releaseURL)
+			return nil, errors.Newf("invalid release URL %q", urlx.WithoutUserinfo(releaseURL))
 		}
 	}
 
@@ -601,7 +602,7 @@ func getLatestRelease(ctx context.Context, releaseURL string) (*Release, error) 
 	if resp.StatusCode != http.StatusOK {
 		// Name the URL: two layouts are tried, and an operator debugging a mirror
 		// needs to know which one answered this.
-		return nil, errors.Newf("unexpected status code %d from %s", resp.StatusCode, releaseURL)
+		return nil, errors.Newf("unexpected status code %d from %s", resp.StatusCode, urlx.WithoutUserinfo(releaseURL))
 	}
 
 	body, err := io.ReadAll(resp.Body)
@@ -619,7 +620,7 @@ func getLatestRelease(ctx context.Context, releaseURL string) (*Release, error) 
 	// version -- read downstream as "no newer release", which is a silent no-op
 	// rather than an error. A manifest names a version.
 	if release.Version == "" {
-		return nil, errors.Newf("no version in the release document at %s", releaseURL)
+		return nil, errors.Newf("no version in the release document at %s", urlx.WithoutUserinfo(releaseURL))
 	}
 
 	return &release, nil
@@ -656,7 +657,7 @@ func getLatestReleaseFrom(ctx context.Context, releaseURLs []string) (*Release, 
 		if firstErr == nil {
 			firstErr = err
 		}
-		log.Debug().Str("url", releaseURL).Err(err).Msg("no release manifest here, trying the next layout")
+		log.Debug().Str("url", urlx.WithoutUserinfo(releaseURL)).Err(err).Msg("no release manifest here, trying the next layout")
 	}
 	if firstErr == nil {
 		firstErr = errors.New("no release URL to check")
@@ -721,15 +722,15 @@ func downloadAndInstall(ctx context.Context, release *Release, destPath string, 
 	if file.Hash == "" {
 		if strict {
 			return "", errors.Newf("release manifest has no checksum for %s_%s, refusing to install %s",
-				runtime.GOOS, runtime.GOARCH, downloadURL)
+				runtime.GOOS, runtime.GOARCH, urlx.WithoutUserinfo(downloadURL))
 		}
 		log.Warn().
 			Str("version", release.Version).
-			Str("url", downloadURL).
+			Str("url", urlx.WithoutUserinfo(downloadURL)).
 			Msg("self-update: release manifest has no checksum, installing unverified; a future version will refuse this update")
 	}
 
-	log.Debug().Str("url", downloadURL).Msg("self-update: downloading")
+	log.Debug().Str("url", urlx.WithoutUserinfo(downloadURL)).Msg("self-update: downloading")
 
 	// Download the file using a client without total-request timeout,
 	// so large downloads on slow connections are not killed prematurely.

@@ -6,6 +6,7 @@ package inventory
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -38,6 +39,19 @@ exceptions:
 		require.NoError(t, err)
 		assert.Nil(t, res.Content)
 		assert.Equal(t, []string{"token"}, res.SensitiveKeys)
+	})
+
+	t.Run("aliases that expand to a small document", func(t *testing.T) {
+		res, err := FilterContextConfig([]byte("x: &j not used here\nexceptions:\n  - justification: *j\n"))
+		require.NoError(t, err)
+		assert.JSONEq(t, `{"exceptions":[{"justification":"not used here"}]}`, string(res.Content))
+	})
+
+	// Synthetic: 100 KB of text that 100 aliases repeat, which is 10 MB of JSON.
+	t.Run("aliases that expand to a large document", func(t *testing.T) {
+		doc := "x: &j " + strings.Repeat("a", 100_000) + "\ny: [" + strings.Repeat("*j,", 100) + "]\n"
+		_, err := FilterContextConfig([]byte(doc))
+		require.ErrorContains(t, err, "aliases")
 	})
 
 	t.Run("not a mapping", func(t *testing.T) {

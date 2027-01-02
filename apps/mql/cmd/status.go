@@ -29,6 +29,7 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/sysinfo"
 	"go.mondoo.com/mql/providers-sdk/v1/upstream"
 	"go.mondoo.com/mql/providers-sdk/v1/upstream/health"
+	"go.mondoo.com/mql/utils/urlx"
 	"go.mondoo.com/ranger-rpc"
 	"sigs.k8s.io/yaml"
 )
@@ -263,7 +264,7 @@ func checkStatus(ctx context.Context) (Status, error) {
 		plugins = append(plugins, certAuth)
 
 		// try to ping the server
-		client, err := upstream.NewAgentManagerClient(s.Upstream.API.Endpoint, httpClient, plugins...)
+		client, err := upstream.NewAgentManagerClient(opts.UpstreamApiEndpoint(), httpClient, plugins...)
 		if err == nil {
 			_, err = client.PingPong(ctx, &upstream.Ping{})
 			if err != nil {
@@ -301,7 +302,19 @@ func checkStatus(ctx context.Context) (Status, error) {
 		s.Ingest = &ingestStatus
 	}
 
+	s.dropURLUserinfo()
 	return s, nil
+}
+
+// dropURLUserinfo removes user names and passwords from the configured URLs in
+// the status, in the same way for the text, JSON and YAML output.
+func (s *Status) dropURLUserinfo() {
+	s.Client.UpdatesURL = urlx.WithoutUserinfo(s.Client.UpdatesURL)
+	s.Client.ProvidersURL = urlx.WithoutUserinfo(s.Client.ProvidersURL)
+	s.Upstream.API.Endpoint = urlx.WithoutUserinfo(s.Upstream.API.Endpoint)
+	if s.Ingest != nil {
+		s.Ingest.Endpoint = urlx.WithoutUserinfo(s.Ingest.Endpoint)
+	}
 }
 
 // probeIngestEndpoint starts the ingest reachability probe in the background and

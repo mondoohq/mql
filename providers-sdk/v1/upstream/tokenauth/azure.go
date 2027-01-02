@@ -54,7 +54,7 @@ func (p *AzureTokenProvider) GetToken(ctx context.Context, audience string) (str
 		return "", err
 	}
 
-	client := &http.Client{Timeout: tokenFetchTimeout}
+	client := localEndpointClient(tokenFetchTimeout)
 	var errs []error
 	for _, req := range reqs {
 		token, err := req.RequestToken(ctx, client)

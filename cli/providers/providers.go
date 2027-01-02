@@ -25,6 +25,7 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/vault"
 	"go.mondoo.com/mql/types"
 	"go.mondoo.com/mql/utils/piped"
+	"go.mondoo.com/mql/utils/urlx"
 	"go.mondoo.com/ranger-rpc/status"
 )
 
@@ -76,7 +77,7 @@ var providersURLWarning sync.Once
 func warnProvidersURLDeprecated(providersURL string) {
 	providersURLWarning.Do(func() {
 		log.Warn().Msgf("providers_url is deprecated, please use updates_url: %s",
-			strings.TrimSuffix(providersURL, "/providers"))
+			strings.TrimSuffix(urlx.WithoutUserinfo(providersURL), "/providers"))
 	})
 }
 
