@@ -4,6 +4,7 @@
 package providers
 
 import (
+	"context"
 	"errors"
 	"io"
 	"net"
@@ -2056,4 +2057,27 @@ func TestRuntime_WatchAndUpdate_ExtendingProviderReceivesResourceID(t *testing.T
 	}
 	assert.Equal(t, []string{"role-a", "role-b"}, storedIDs,
 		"each instance reaches the extending provider with its own __id")
+}
+
+type failingExplorer struct {
+	recording.ResourcesExplorer
+	err error
+}
+
+func (f *failingExplorer) GetResourcesData(context.Context, *recording.EntityResourcesReq) (*recording.EntityResourcesRes, error) {
+	if f.err != nil {
+		return nil, f.err
+	}
+	return &recording.EntityResourcesRes{Resources: []*llx.ResourceRecording{{Resource: "asset"}}}, nil
+}
+
+func TestGetRecording_FailedUpstreamRead(t *testing.T) {
+	service := &failingExplorer{}
+	upstream, err := recording.NewUpstreamRecording(t.Context(), service, "asset-mrn")
+	require.NoError(t, err)
+	callbacks := &providerCallbacks{runtime: &Runtime{recording: upstream}}
+
+	service.err = errors.New("connection reset")
+	_, err = callbacks.GetRecording(&plugin.DataReq{Resource: "file", ResourceId: "/f"})
+	require.ErrorIs(t, err, service.err)
 }

@@ -337,7 +337,8 @@ func findResource(runtime *Runtime, name string, id string) (Resource, error) {
 // The search is intentionally global (not scoped to parent/child lineage) because
 // the affected resources (container.image, certificates, cpe, tls, etc.) are
 // stateless and deterministic — same __id guarantees identical data regardless of
-// which connection created them.
+// which connection created them. A resource of these types that does depend on
+// its connection says so with ConnectionBound, and is passed over.
 func (s *Service) findResourceInRuntimes(connID uint32, resourceKey string) (Resource, bool) {
 	s.runtimesLock.RLock()
 	defer s.runtimesLock.RUnlock()
@@ -345,9 +346,14 @@ func (s *Service) findResourceInRuntimes(connID uint32, resourceKey string) (Res
 		if id == connID {
 			continue
 		}
-		if res, ok := rt.Resources.Get(resourceKey); ok {
-			return res, true
+		res, ok := rt.Resources.Get(resourceKey)
+		if !ok {
+			continue
 		}
+		if bound, ok := res.(ConnectionBound); ok && bound.ConnectionBound() {
+			continue
+		}
+		return res, true
 	}
 	return nil, false
 }

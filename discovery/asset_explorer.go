@@ -153,6 +153,14 @@ func NewAssetExplorer(ctx context.Context, cfg AssetExplorerConfig) (*AssetExplo
 			e.errors = append(e.errors, &AssetWithError{Asset: resolvedRootAsset, Err: err})
 			continue
 		}
+		// createRuntimeForAsset returns nil when an earlier asset is connected
+		// under the MRN or one of the platform IDs of this one. Unlike a
+		// duplicate child, this asset was asked for, so it is reported.
+		if awr == nil {
+			log.Warn().Str("asset", resolvedRootAsset.Name).Msg("skipping asset, it is already connected")
+			e.errors = append(e.errors, &AssetWithError{Asset: resolvedRootAsset, Err: ErrDuplicateAsset})
+			continue
+		}
 
 		resolvedRootAsset = awr.Asset
 

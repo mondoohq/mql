@@ -665,3 +665,15 @@ func TestAddProvider_NotShutDownByConcurrentRemoveRuntime(t *testing.T) {
 	assert.False(t, shutDown.Load(), "the provider was shut down while a runtime held it")
 	assert.Contains(t, c.runningByID, running.ID)
 }
+
+// A connection ID stays taken when the last running provider stops: a builtin
+// provider can still be connected with it.
+func TestRemoveRuntime_KeepsConnectionIds(t *testing.T) {
+	c := &coordinator{
+		runningByID: map[string]*RunningProvider{},
+		runtimes:    map[string]*Runtime{},
+	}
+	require.Equal(t, uint32(1), c.NextConnectionId())
+	c.RemoveRuntime(&Runtime{})
+	assert.Equal(t, uint32(2), c.NextConnectionId())
+}

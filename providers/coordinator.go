@@ -66,6 +66,9 @@ func newCoordinator() *coordinator {
 }
 
 type coordinator struct {
+	// lastConnectionID only goes up. An ID is never handed out twice in one
+	// process: builtin providers and assets that are yet to connect hold on to
+	// theirs when no other provider is running anymore.
 	lastConnectionID uint32
 	connectionsLock  sync.Mutex
 
@@ -289,13 +292,6 @@ func (c *coordinator) RemoveRuntime(runtime *Runtime) {
 				log.Warn().Err(err).Str("provider", p.Name).Msg("failed to shut down provider")
 			}
 		}
-	}
-
-	// If all providers have been killed, reset the connection IDs back to 0
-	if len(c.runningByID) == 0 {
-		c.connectionsLock.Lock()
-		defer c.connectionsLock.Unlock()
-		c.lastConnectionID = 0
 	}
 }
 

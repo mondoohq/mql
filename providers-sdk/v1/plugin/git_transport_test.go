@@ -7,11 +7,14 @@ import (
 	"context"
 	"errors"
 	"maps"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/go-git/go-git/v5/plumbing"
 	"github.com/go-git/go-git/v5/plumbing/protocol/packp"
@@ -584,4 +587,22 @@ func TestClone_DoesNotTouchGoGitsGlobalCapabilityFilter(t *testing.T) {
 		"go-git's process-global filter must be exactly what it was before the clones")
 	require.Equal(t, goGitDefault, transport.UnsupportedCapabilities,
 		"go-git's process-global filter must be exactly what go-git ships")
+}
+
+// Synthetic: a server that accepts the request and never answers it.
+func TestGitClone_StopsWaitingForAServerThatDoesNotAnswer(t *testing.T) {
+	resetGitTransport(t)
+	tmp := isolateTempDir(t)
+	saved := gitCloneTimeout
+	gitCloneTimeout = 100 * time.Millisecond
+	t.Cleanup(func() { gitCloneTimeout = saved })
+
+	release := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { <-release }))
+	t.Cleanup(srv.Close)
+	t.Cleanup(func() { close(release) })
+
+	_, _, err := gitClone(srv.URL + "/repo.git")
+	require.ErrorIs(t, err, context.DeadlineExceeded)
+	require.Empty(t, cloneDirsIn(t, tmp))
 }

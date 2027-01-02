@@ -4,9 +4,13 @@
 package recording
 
 import (
+	"path/filepath"
+	"strconv"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/utils/syncx"
 )
@@ -121,4 +125,80 @@ func TestAssetRecording(t *testing.T) {
 		require.Equal(t, "asset-mrn", a.Mrn)
 		require.Equal(t, []string{"platform-id"}, a.PlatformIds)
 	})
+}
+
+// Synthetic: a second run records into the file of the first one and connects
+// the assets in another order, so each gets a connection ID the other one had.
+func TestReusedRecordingConnectionIds(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "recording.json")
+	assets := map[string]*inventory.Asset{}
+	for _, name := range []string{"one", "two"} {
+		assets[name] = &inventory.Asset{Mrn: name, PlatformIds: []string{"pid-" + name}, Platform: &inventory.Platform{Name: "debian"}}
+	}
+	record := func(r llx.Recording, connID uint32, name string) {
+		r.EnsureAsset(assets[name], "os", connID, &inventory.Config{Id: connID, Type: "local"})
+	}
+	hostname := func(r llx.Recording, connID uint32) any {
+		data, ok := r.GetData(llx.AssetRecordingLookup{ConnectionId: connID}, "os", "", "hostname")
+		if !ok {
+			return nil
+		}
+		return data.Value
+	}
+
+	first, err := NewWithFile(path, RecordingOptions{DoRecord: true})
+	require.NoError(t, err)
+	for i, name := range []string{"one", "two"} {
+		record(first, uint32(i+1), name)
+		first.AddData(llx.AddDataReq{ConnectionID: uint32(i + 1), Resource: "os", Field: "hostname", Data: llx.StringData(name)})
+	}
+	require.NoError(t, first.Save())
+
+	second, err := NewWithFile(path, RecordingOptions{DoRecord: true})
+	require.NoError(t, err)
+	assert.Nil(t, hostname(second, 1), "no connection exists yet")
+	record(second, 1, "two")
+	record(second, 2, "one")
+	assert.Equal(t, "two", hostname(second, 1))
+	assert.Equal(t, "one", hostname(second, 2))
+}
+
+func TestSaveWhileRecording(t *testing.T) {
+	r := &recording{Path: filepath.Join(t.TempDir(), "recording.json")}
+	ensure := func(id uint32) {
+		name := strconv.Itoa(int(id))
+		r.EnsureAsset(&inventory.Asset{Mrn: name, Platform: &inventory.Platform{Name: "debian"}}, "os", id, &inventory.Config{Id: id, Type: "local"})
+	}
+	ensure(1)
+
+	// Other assets close while this one is recorded.
+	saved := make(chan struct{})
+	go func() {
+		defer close(saved)
+		for range 20 {
+			assert.NoError(t, r.Save())
+		}
+	}()
+	const fields = 500
+	saving := true
+	for i := 0; saving || i < fields; i++ {
+		field := strconv.Itoa(i % fields)
+		r.AddData(llx.AddDataReq{ConnectionID: 1, Resource: "file", ResourceID: "f", RequestResourceId: field, Field: field, Data: llx.StringData(field)})
+		if i < 10 {
+			ensure(uint32(i + 2))
+		}
+		select {
+		case <-saved:
+			saving = false
+		default:
+		}
+	}
+	require.NoError(t, r.Save())
+
+	loaded, err := LoadRecordingFile(r.Path)
+	require.NoError(t, err)
+	assert.Len(t, loaded.Assets, 11)
+	recorded, ok := loaded.GetResource(llx.AssetRecordingLookup{Mrn: "1"}, "file", "f")
+	require.True(t, ok)
+	assert.Len(t, recorded, fields)
 }

@@ -261,3 +261,16 @@ func TestImageProgram(t *testing.T) {
 		assert.Equal(t, c.want, imageProgram(&c.cfg), c.name)
 	}
 }
+
+// Synthetic: the same reference on the connection to an image and on another
+// one. Only the first can be the scanned image.
+func TestContainerImageConnectionBound(t *testing.T) {
+	args := func() map[string]*llx.RawData {
+		return map[string]*llx.RawData{"reference": llx.StringData("example.com/app:1")}
+	}
+	scanned := containerImage(t, scanImage(t, v1.ConfigFile{OS: "linux"}, "example.com/app:1"), args())
+	assert.True(t, scanned.ConnectionBound())
+	other := containerImage(t, &plugin.Runtime{Resources: &syncx.Map[plugin.Resource]{}}, args())
+	assert.False(t, other.ConnectionBound())
+	var _ plugin.ConnectionBound = other
+}
