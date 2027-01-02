@@ -125,11 +125,12 @@ func initAwsStepfunctionsStateMachine(runtime *plugin.Runtime, args map[string]*
 		return nil, nil, err
 	}
 	res, err := CreateResource(runtime, ResourceAwsStepfunctionsStateMachine, map[string]*llx.RawData{
-		"__id":   llx.StringData(arnVal),
-		"arn":    llx.StringData(arnVal),
-		"name":   llx.StringDataPtr(resp.Name),
-		"region": llx.StringData(region),
-		"type":   llx.StringData(string(resp.Type)),
+		"__id":      llx.StringData(arnVal),
+		"arn":       llx.StringData(arnVal),
+		"name":      llx.StringDataPtr(resp.Name),
+		"region":    llx.StringData(region),
+		"type":      llx.StringData(string(resp.Type)),
+		"createdAt": llx.TimeDataPtr(resp.CreationDate),
 	})
 	if err != nil {
 		return nil, nil, err
