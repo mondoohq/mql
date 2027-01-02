@@ -9,6 +9,7 @@ import (
 	"go.mondoo.com/mql"
 	"go.mondoo.com/mql/apps/mql/cmd"
 	"go.mondoo.com/mql/cli/config"
+	"go.mondoo.com/mql/cli/prof"
 	"go.mondoo.com/mql/cli/selfupdate"
 	"go.mondoo.com/mql/metrics"
 	"go.mondoo.com/mql/providers-sdk/v1/upstream/health"
@@ -21,6 +22,10 @@ import (
 
 func main() {
 	defer health.ReportPanic("mql", mql.Version, mql.Build)
+
+	// MONDOO_PROF exposes the pprof endpoints of the mql process. Provider
+	// processes read MONDOO_PROVIDER_PROF instead, see providers/*/main.go.
+	prof.InitProfiler()
 
 	// Before anything resolves a channel. With update_channel unset, a
 	// pre-release build follows the pre-release track rather than pulling

@@ -689,6 +689,36 @@ returns, and an older provider may continue its backend operation after the RPC
 is cancelled. Transport and I/O implementations therefore also need their own
 finite budgets and cancellation cleanup.
 
+## Profiling mql and providers
+
+`mql` and each provider run as separate processes. `MONDOO_PROF` exposes the
+pprof endpoints of the `mql` process; `MONDOO_PROVIDER_PROF` exposes those of the
+provider process:
+
+```bash
+# Profile mql itself
+MONDOO_PROF='enable,listen=localhost:0' mql run docker image ubuntu:24.04 -c "packages.length"
+
+# Profile the os provider process
+MONDOO_PROVIDER_PROF='enable,listen=localhost:0' mql run docker image ubuntu:24.04 -c "packages.length"
+```
+
+Both variables take the same comma-separated keys: `enable` (`enabled`),
+`listen` and `memprofilerate`. Both are off when unset. `listen` accepts port `0`
+to pick a free port, so several processes can profile at once. Each process logs
+the address it bound together with its executable and PID, for example
+`profiler listening address=http://127.0.0.1:41234/debug/pprof/ executable=/path/to/providers/os/os pid=12345`.
+Collect a profile while the run is in flight:
+
+```bash
+curl -o heap.pprof http://127.0.0.1:41234/debug/pprof/heap
+go tool pprof -inuse_space -top providers/os/dist/os heap.pprof
+```
+
+The provider endpoints are served on a private mux inside the provider process.
+Nothing listens or registers handlers on `http.DefaultServeMux` unless the
+variable is set.
+
 ## Metrics (Prometheus + Grafana)
 
 When debugging `mql`, you can monitor and profile memory and CPU usage using [Prometheus](https://prometheus.io/) and [Grafana](https://grafana.com/). The setup provides visibility into application performance metrics and allows us to diagnose bottlenecks, memory leaks, and high CPU usage.
