@@ -1,7 +1,7 @@
 {
   "provider": "aws",
-  "version": "14.36.0",
-  "generated_at": "2026-12-29T17:43:38-05:00",
+  "version": "14.38.0",
+  "generated_at": "2027-01-01T18:31:07-08:00",
   "permissions": [
     "access-analyzer:GetFinding",
     "access-analyzer:ListAnalyzers",
@@ -59,6 +59,12 @@
     "application-autoscaling:DescribeScalingPolicies",
     "application-autoscaling:DescribeScheduledActions",
     "application-autoscaling:ListTagsForResource",
+    "appmesh:DescribeMesh",
+    "appmesh:DescribeRoute",
+    "appmesh:DescribeVirtualGateway",
+    "appmesh:DescribeVirtualNode",
+    "appmesh:DescribeVirtualRouter",
+    "appmesh:DescribeVirtualService",
     "appmesh:ListMeshes",
     "appmesh:ListRoutes",
     "appmesh:ListTagsForResource",
@@ -414,8 +420,11 @@
     "dms:DescribeReplicationSubnetGroups",
     "dms:DescribeReplicationTasks",
     "dms:ListTagsForResource",
+    "docdb-elastic:GetCluster",
+    "docdb-elastic:GetClusterSnapshot",
     "docdb-elastic:ListClusterSnapshots",
     "docdb-elastic:ListClusters",
+    "docdb-elastic:ListTagsForResource",
     "drs:DescribeJobs",
     "drs:DescribeRecoveryInstances",
     "drs:DescribeReplicationConfigurationTemplates",
@@ -1321,6 +1330,7 @@
     "securityhub:ListProviderTenants",
     "securityhub:ListSecurityControlDefinitions",
     "securityhub:ListTagsForResource",
+    "securitylake:ListDataLakes",
     "securitylake:ListSubscribers",
     "servicecatalog:DescribePortfolioShares",
     "servicecatalog:ListPortfolios",
@@ -1876,6 +1886,42 @@
       "service": "application-autoscaling",
       "action": "ListTagsForResource",
       "source_file": "aws_applicationautoscaling.go"
+    },
+    {
+      "permission": "appmesh:DescribeMesh",
+      "service": "appmesh",
+      "action": "DescribeMesh",
+      "source_file": "aws_appmesh.go"
+    },
+    {
+      "permission": "appmesh:DescribeRoute",
+      "service": "appmesh",
+      "action": "DescribeRoute",
+      "source_file": "aws_appmesh.go"
+    },
+    {
+      "permission": "appmesh:DescribeVirtualGateway",
+      "service": "appmesh",
+      "action": "DescribeVirtualGateway",
+      "source_file": "aws_appmesh.go"
+    },
+    {
+      "permission": "appmesh:DescribeVirtualNode",
+      "service": "appmesh",
+      "action": "DescribeVirtualNode",
+      "source_file": "aws_appmesh.go"
+    },
+    {
+      "permission": "appmesh:DescribeVirtualRouter",
+      "service": "appmesh",
+      "action": "DescribeVirtualRouter",
+      "source_file": "aws_appmesh.go"
+    },
+    {
+      "permission": "appmesh:DescribeVirtualService",
+      "service": "appmesh",
+      "action": "DescribeVirtualService",
+      "source_file": "aws_appmesh.go"
     },
     {
       "permission": "appmesh:ListMeshes",
@@ -4050,6 +4096,18 @@
       "source_file": "aws_dms.go"
     },
     {
+      "permission": "docdb-elastic:GetCluster",
+      "service": "docdb-elastic",
+      "action": "GetCluster",
+      "source_file": "aws_documentdb.go"
+    },
+    {
+      "permission": "docdb-elastic:GetClusterSnapshot",
+      "service": "docdb-elastic",
+      "action": "GetClusterSnapshot",
+      "source_file": "aws_documentdb.go"
+    },
+    {
       "permission": "docdb-elastic:ListClusterSnapshots",
       "service": "docdb-elastic",
       "action": "ListClusterSnapshots",
@@ -4059,6 +4117,12 @@
       "permission": "docdb-elastic:ListClusters",
       "service": "docdb-elastic",
       "action": "ListClusters",
+      "source_file": "aws_documentdb.go"
+    },
+    {
+      "permission": "docdb-elastic:ListTagsForResource",
+      "service": "docdb-elastic",
+      "action": "ListTagsForResource",
       "source_file": "aws_documentdb.go"
     },
     {
@@ -9760,6 +9824,12 @@
       "service": "securityhub",
       "action": "ListTagsForResource",
       "source_file": "aws_securityhub.go"
+    },
+    {
+      "permission": "securitylake:ListDataLakes",
+      "service": "securitylake",
+      "action": "ListDataLakes",
+      "source_file": "aws_securitylake.go"
     },
     {
       "permission": "securitylake:ListSubscribers",
