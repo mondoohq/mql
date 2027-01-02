@@ -82,6 +82,7 @@ const (
 	DiscoveryMemorydbClusters             = "memorydb-clusters"
 	DiscoveryCodebuildProjects            = "codebuild-projects"
 	DiscoveryCognitoUserPools             = "cognito-userpools"
+	DiscoveryFsxFilesystems               = "fsx-filesystems"
 	DiscoveryTransferServers              = "transfer-servers"
 	DiscoveryAPIGatewayV2APIs             = "apigatewayv2-apis"
 	DiscoveryAthenaWorkgroups             = "athena-workgroups"
@@ -153,6 +154,7 @@ var AllAPIResources = []string{
 	DiscoveryMemorydbClusters,
 	DiscoveryCodebuildProjects,
 	DiscoveryCognitoUserPools,
+	DiscoveryFsxFilesystems,
 	DiscoveryTransferServers,
 	DiscoveryAPIGatewayV2APIs,
 	DiscoveryAthenaWorkgroups,
@@ -1808,6 +1810,31 @@ func discover(runtime *plugin.Runtime, awsAccount *mqlAwsAccount, target string,
 				awsObject: awsObject{
 					account: accountId, region: f.Region.Data, arn: f.Arn.Data,
 					id: f.Name.Data, service: "codebuild", objectType: "project",
+				},
+			}
+			assetList = append(assetList, MqlObjectToAsset(accountId, obj, conn))
+		}
+	case DiscoveryFsxFilesystems:
+		res, err := NewResource(runtime, ResourceAwsFsx, map[string]*llx.RawData{})
+		if err != nil {
+			return nil, err
+		}
+
+		list := res.(*mqlAwsFsx).GetFileSystems()
+		if list == nil {
+			return assetList, nil
+		}
+		if list.Error != nil {
+			return nil, list.Error
+		}
+
+		for i := range list.Data {
+			fs := list.Data[i].(*mqlAwsFsxFilesystem)
+			obj := mqlObject{
+				name: fs.Id.Data, labels: discoveryLabels(fs.GetTags(), fs.Arn.Data),
+				awsObject: awsObject{
+					account: accountId, region: fs.Region.Data, arn: fs.Arn.Data,
+					id: fs.Arn.Data, service: "fsx", objectType: "filesystem",
 				},
 			}
 			assetList = append(assetList, MqlObjectToAsset(accountId, obj, conn))

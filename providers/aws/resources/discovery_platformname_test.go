@@ -53,6 +53,7 @@ var discoveredObjectShapes = []struct{ service, objectType string }{
 	{"elb", "loadbalancer"},
 	{"emr", "cluster"},
 	{"es", "domain"},
+	{"fsx", "filesystem"},
 	{"gateway", "restapi"},
 	{"glue", "job"},
 	{"iam", "group"},
