@@ -123,6 +123,7 @@ Notes:
 				resources.DiscoveryAppStreamFleets,
 				resources.DiscoveryBatchJobDefinitions,
 				resources.DiscoveryDirectoryServiceDirectories,
+				resources.DiscoveryPrivateCAAuthorities,
 				resources.DiscoveryDocumentDBInstances,
 				resources.DiscoverySnsTopics,
 				resources.DiscoverySqsQueues,

@@ -26,6 +26,7 @@ var discoveryPlatformNames = []string{
 	"aws-ecs-container", "aws-ecs-instance", "aws-ecs-taskdefinition", "aws-efs-filesystem", "aws-eks-cluster",
 	"aws-elasticache-cluster", "aws-elb-loadbalancer", "aws-emr-cluster", "aws-es-domain",
 	"aws-gateway-restapi", "aws-iam-group", "aws-iam-user", "aws-kms-key",
+	"aws-privateca-certificateauthority",
 	"aws-lambda-function", "aws-mq-broker", "aws-msk-cluster", "aws-neptune-cluster",
 	"aws-opensearch-domain", "aws-rds-dbcluster", "aws-rds-dbinstance", "aws-redshift-cluster",
 	"aws-route53-hostedzone", "aws-s3-bucket", "aws-sagemaker-endpoint", "aws-sagemaker-notebookinstance",
@@ -82,6 +83,7 @@ func TestGetPlatformForObjectParity(t *testing.T) {
 		assert.Equal(t, []string{"aws", acc, "bedrock"}, GetPlatformForObject(name, acc).TechnologyUrlSegments, name)
 	}
 	assert.Equal(t, []string{"aws", acc, "sagemaker"}, GetPlatformForObject("aws-sagemaker-endpoint", acc).TechnologyUrlSegments)
+	assert.Equal(t, []string{"aws", acc, "privateca"}, GetPlatformForObject("aws-privateca-certificateauthority", acc).TechnologyUrlSegments)
 
 	for name, service := range map[string]string{
 		"aws-elasticbeanstalk-environment": "elasticbeanstalk", "aws-glue-job": "glue",

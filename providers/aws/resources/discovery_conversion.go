@@ -313,6 +313,10 @@ func getPlatformName(awsObject awsObject) string {
 		if awsObject.objectType == "fleet" {
 			return "aws-appstream-fleet"
 		}
+	case "privateca":
+		if awsObject.objectType == "certificateauthority" {
+			return "aws-privateca-certificateauthority"
+		}
 	case "batch":
 		if awsObject.objectType == "jobdefinition" {
 			return "aws-batch-jobdefinition"

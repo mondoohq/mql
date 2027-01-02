@@ -141,6 +141,8 @@ func getServiceName(platformName string) string {
 		return "batch"
 	case "aws-directoryservice-directory":
 		return "ds"
+	case "aws-privateca-certificateauthority":
+		return "privateca"
 	case "aws-documentdb-instance":
 		return "documentdb"
 	case "aws-sns-topic":

@@ -71,6 +71,7 @@ const (
 	PlatformAppstreamFleet              = "aws-appstream-fleet"
 	PlatformBatchJobdefinition          = "aws-batch-jobdefinition"
 	PlatformDirectoryserviceDirectory   = "aws-directoryservice-directory"
+	PlatformPrivatecaAuthority          = "aws-privateca-certificateauthority"
 	PlatformDocumentdbInstance          = "aws-documentdb-instance"
 	PlatformSnsTopic                    = "aws-sns-topic"
 	PlatformSqsQueue                    = "aws-sqs-queue"
@@ -144,6 +145,7 @@ var Platforms = []*plugin.PlatformInfo{
 	{Name: PlatformAppstreamFleet, Title: "AWS AppStream Fleet", Kind: []string{"aws-object"}, Runtime: []string{"aws"}},
 	{Name: PlatformBatchJobdefinition, Title: "AWS Batch Job Definition", Kind: []string{"aws-object"}, Runtime: []string{"aws"}},
 	{Name: PlatformDirectoryserviceDirectory, Title: "AWS Directory Service Directory", Kind: []string{"aws-object"}, Runtime: []string{"aws"}},
+	{Name: PlatformPrivatecaAuthority, Title: "AWS Private CA Certificate Authority", Kind: []string{"aws-object"}, Runtime: []string{"aws"}},
 	{Name: PlatformDocumentdbInstance, Title: "AWS DocumentDB Instance", Kind: []string{"aws-object"}, Runtime: []string{"aws"}},
 	{Name: PlatformSnsTopic, Title: "AWS SNS Topic", Kind: []string{"aws-object"}, Runtime: []string{"aws"}},
 	{Name: PlatformSqsQueue, Title: "AWS SQS Queue", Kind: []string{"aws-object"}, Runtime: []string{"aws"}},
