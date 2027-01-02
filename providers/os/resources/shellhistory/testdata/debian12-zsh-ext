@@ -1,0 +1,15 @@
+: 1798177740:0;echo one
+: 1798177741:0;echo 'first\
+second'
+: 1798177742:0;for i in 1 2; do\
+echo $i\
+done
+: 1798177743:0;echo grÃ¶Ãƒ¿e æƒ·¥æƒ¼¬
+: 1798177743:0;echo back\\slash
+: 1798177744:0;#1700000000
+: 1798177744:0;echo end\\
+tail
+: 1798177745:0;  echo leading-space
+: 1798177745:0;mysql -u root -pFixturePw1 shop
+: 1798177746:0;export API_TOKEN=fixture-token-1
+: 1798177746:0;exit

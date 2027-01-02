@@ -1,0 +1,20 @@
+- cmd: echo one
+  when: 1798177740
+- cmd: echo 'first\nsecond'
+  when: 1798177741
+- cmd: for i in 1 2\necho $i\nend
+  when: 1798177742
+- cmd: echo größe 日本
+  when: 1798177743
+- cmd: echo back\\\\slash
+  when: 1798177743
+- cmd: #1700000000
+  when: 1798177744
+- cmd: echo end\\\ntail
+  when: 1798177744
+- cmd: mysql -u root -pFixturePw1 shop
+  when: 1798177745
+- cmd: export API_TOKEN=fixture-token-1
+  when: 1798177746
+- cmd: exit
+  when: 1798177746

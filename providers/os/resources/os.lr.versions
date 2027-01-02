@@ -6221,6 +6221,15 @@ shadow.entry.reserved 9.0.1
 shadow.entry.user 9.0.1
 shadow.entry.warndays 9.0.1
 shadow.list 9.0.1
+shellCommand 14.82.1
+shellCommand.command 14.82.1
+shellCommand.executedAt 14.82.1
+shellCommand.possibleSecret 14.82.1
+shellCommand.shell 14.82.1
+shellHistory 14.82.1
+shellHistory.files 14.82.1
+shellHistory.list 14.82.1
+shellHistory.truncated 14.82.1
 snmpd 13.24.1
 snmpd.config 13.24.1
 snmpd.config.agentAddresses 13.24.1
@@ -7344,6 +7353,7 @@ user.loginPath 14.68.2
 user.name 9.0.0
 user.ntuserDat 13.29.1
 user.shell 9.0.0
+user.shellHistory 14.82.1
 user.sid 9.0.0
 user.sshkeys 9.0.0
 user.system 14.4.1
