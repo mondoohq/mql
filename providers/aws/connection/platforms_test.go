@@ -28,6 +28,7 @@ var discoveryPlatformNames = []string{
 	"aws-gateway-restapi", "aws-iam-group", "aws-iam-user", "aws-kms-key",
 	"aws-lambda-function", "aws-mq-broker", "aws-msk-cluster", "aws-neptune-cluster",
 	"aws-opensearch-domain", "aws-rds-dbcluster", "aws-rds-dbinstance", "aws-redshift-cluster",
+	"aws-stepfunctions-statemachine",
 	"aws-route53-hostedzone", "aws-s3-bucket", "aws-sagemaker-endpoint", "aws-sagemaker-notebookinstance",
 	"aws-sagemaker-processingjob", "aws-sagemaker-trainingjob", "aws-secretsmanager-secret",
 	"aws-elasticbeanstalk-environment", "aws-glue-job", "aws-kinesis-stream", "aws-route53-domain",
@@ -92,6 +93,7 @@ func TestGetPlatformForObjectParity(t *testing.T) {
 
 	// ECS clusters share the ecs segment with containers, instances and task definitions
 	assert.Equal(t, []string{"aws", acc, "ecs"}, GetPlatformForObject("aws-ecs-cluster", acc).TechnologyUrlSegments)
+	assert.Equal(t, []string{"aws", acc, "stepfunctions"}, GetPlatformForObject("aws-stepfunctions-statemachine", acc).TechnologyUrlSegments)
 
 	// an unknown object name falls back to a generic AWS object
 	u := GetPlatformForObject("aws-brand-new-thing", acc)

@@ -73,6 +73,7 @@ const (
 	PlatformDirectoryserviceDirectory   = "aws-directoryservice-directory"
 	PlatformDocumentdbInstance          = "aws-documentdb-instance"
 	PlatformSnsTopic                    = "aws-sns-topic"
+	PlatformStepfunctionsStatemachine   = "aws-stepfunctions-statemachine"
 	PlatformSqsQueue                    = "aws-sqs-queue"
 	PlatformBedrockAgent                = "aws-bedrock-agent"
 	PlatformBedrockAgentcoreGateway     = "aws-bedrock-agentcore-gateway"
@@ -146,6 +147,7 @@ var Platforms = []*plugin.PlatformInfo{
 	{Name: PlatformDirectoryserviceDirectory, Title: "AWS Directory Service Directory", Kind: []string{"aws-object"}, Runtime: []string{"aws"}},
 	{Name: PlatformDocumentdbInstance, Title: "AWS DocumentDB Instance", Kind: []string{"aws-object"}, Runtime: []string{"aws"}},
 	{Name: PlatformSnsTopic, Title: "AWS SNS Topic", Kind: []string{"aws-object"}, Runtime: []string{"aws"}},
+	{Name: PlatformStepfunctionsStatemachine, Title: "AWS Step Functions State Machine", Kind: []string{"aws-object"}, Runtime: []string{"aws"}},
 	{Name: PlatformSqsQueue, Title: "AWS SQS Queue", Kind: []string{"aws-object"}, Runtime: []string{"aws"}},
 	{Name: PlatformBedrockAgent, Title: "AWS Bedrock Agent", Kind: []string{"aws-object"}, Runtime: []string{"aws"}},
 	{Name: PlatformBedrockAgentcoreGateway, Title: "AWS Bedrock AgentCore Gateway", Kind: []string{"aws-object"}, Runtime: []string{"aws"}},

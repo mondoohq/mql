@@ -325,6 +325,10 @@ func getPlatformName(awsObject awsObject) string {
 		if awsObject.objectType == "topic" {
 			return "aws-sns-topic"
 		}
+	case "stepfunctions":
+		if awsObject.objectType == "statemachine" {
+			return "aws-stepfunctions-statemachine"
+		}
 	case "sqs":
 		if awsObject.objectType == "queue" {
 			return "aws-sqs-queue"

@@ -81,6 +81,7 @@ var discoveredObjectShapes = []struct{ service, objectType string }{
 	{"sns", "topic"},
 	{"sqs", "queue"},
 	{"ssm", "instance"},
+	{"stepfunctions", "statemachine"},
 	{"transfer", "server"},
 	{"vpc", "vpc"},
 }

@@ -87,6 +87,9 @@ func (a *mqlAwsSfn) getStateMachines(conn *connection.AwsConnection) []*jobpool.
 					res = append(res, mqlSm)
 				}
 			}
+			res = filterByTags(ctx, conn.Filters.General, res, func(item any) (map[string]any, error) {
+				return item.(*mqlAwsSfnStateMachine).tags()
+			})
 			return jobpool.JobResult(res), nil
 		}
 		tasks = append(tasks, jobpool.NewJob(f))
@@ -96,6 +99,67 @@ func (a *mqlAwsSfn) getStateMachines(conn *connection.AwsConnection) []*jobpool.
 
 func (a *mqlAwsSfnStateMachine) id() (string, error) {
 	return a.Arn.Data, nil
+}
+
+// stateMachineMetadata describes a state machine without its definition. That
+// keeps the call working when the caller may not use the KMS key that encrypts
+// the definition.
+func stateMachineMetadata(runtime *plugin.Runtime, arnVal string) (region string, resp *sfn.DescribeStateMachineOutput, err error) {
+	region, err = GetRegionFromArn(arnVal)
+	if err != nil {
+		return "", nil, err
+	}
+	conn := runtime.Connection.(*connection.AwsConnection)
+	resp, err = conn.Sfn(region).DescribeStateMachine(context.Background(), &sfn.DescribeStateMachineInput{
+		StateMachineArn: &arnVal,
+		IncludedData:    sfntypes.IncludedDataMetadataOnly,
+	})
+	if err != nil {
+		if Is400AccessDeniedError(err) {
+			return "", nil, llx.Forbidden(err, llx.WithPermissions("states:DescribeStateMachine"))
+		}
+		return "", nil, err
+	}
+	return region, resp, nil
+}
+
+// initAwsSfnStateMachine resolves a state machine from its ARN. A discovered
+// aws-stepfunctions-statemachine asset supplies the ARN itself.
+func initAwsSfnStateMachine(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
+	if len(args) > 2 {
+		return args, nil, nil
+	}
+	if len(args) == 0 {
+		if assetArn := getAssetIdentifier(runtime, connection.PlatformStepfunctionsStatemachine); assetArn != "" {
+			args["arn"] = llx.StringData(assetArn)
+		}
+	}
+	if args["arn"] == nil {
+		return nil, nil, errors.New("arn required to fetch aws.sfn.stateMachine")
+	}
+	arnVal, ok := args["arn"].Value.(string)
+	if !ok {
+		return nil, nil, errors.New("wrong type for 'arn' in aws.sfn.stateMachine initialization, it must be a string")
+	}
+	if cached := cachedByArn(runtime, ResourceAwsSfnStateMachine, arnVal); cached != nil {
+		return nil, cached, nil
+	}
+	region, resp, err := stateMachineMetadata(runtime, arnVal)
+	if err != nil {
+		return nil, nil, err
+	}
+	res, err := CreateResource(runtime, ResourceAwsSfnStateMachine, map[string]*llx.RawData{
+		"__id":      llx.StringData(arnVal),
+		"arn":       llx.StringData(arnVal),
+		"name":      llx.StringDataPtr(resp.Name),
+		"region":    llx.StringData(region),
+		"type":      llx.StringData(string(resp.Type)),
+		"createdAt": llx.TimeDataPtr(resp.CreationDate),
+	})
+	if err != nil {
+		return nil, nil, err
+	}
+	return nil, res, nil
 }
 
 type mqlAwsSfnStateMachineInternal struct {
