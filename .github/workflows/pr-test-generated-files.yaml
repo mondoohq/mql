@@ -52,8 +52,8 @@ jobs:
   # Check if there is any dirty change for generated files
   generated-files:
     if: ${{ !github.event.pull_request.draft }} # skip on draft PRs (runs on ready_for_review / push to main)
-    runs-on:
-      group: arc-runners
+    # Pull requests from other repositories run on GitHub-hosted runners.
+    runs-on: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'ubuntu-latest' || fromJSON('{"group":"arc-runners"}') }}
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
