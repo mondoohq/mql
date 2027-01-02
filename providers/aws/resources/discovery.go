@@ -1779,7 +1779,7 @@ func discover(runtime *plugin.Runtime, awsAccount *mqlAwsAccount, target string,
 				name: f.Name.Data, labels: tags,
 				awsObject: awsObject{
 					account: accountId, region: f.Region.Data, arn: f.Arn.Data,
-					id: f.Name.Data, service: "ecr", objectType: "repository",
+					id: ecrRepositoryDiscoveryID(f), service: "ecr", objectType: "repository",
 				},
 			}
 			assetList = append(assetList, MqlObjectToAsset(accountId, m, conn))

@@ -674,6 +674,19 @@ func ecrRepositoryArn(public bool, region, registryId, repoName string) string {
 	return fmt.Sprintf("arn:aws:ecr:%s:%s:repository/%s", region, registryId, repoName)
 }
 
+// ecrRepositoryDiscoveryID returns the id discovery uses for a repository.
+// Private repositories keep their name so their platform ids stay stable.
+// Public repositories use their ARN: the public registry is fixed to
+// us-east-1, so a public repository and a private repository of the same name
+// in us-east-1 share service, region, object type and id and would otherwise
+// be merged into one asset.
+func ecrRepositoryDiscoveryID(repo *mqlAwsEcrRepository) string {
+	if repo.Public.Data || strings.HasPrefix(repo.Arn.Data, "arn:aws:ecr-public:") {
+		return repo.Arn.Data
+	}
+	return repo.Name.Data
+}
+
 // ecrEvaluationTime reports a never-evaluated timestamp as absent. ECR fills
 // lastEvaluatedAt with the Unix epoch for a lifecycle policy it has not
 // evaluated yet; forwarding that verbatim renders as a date in 1969 and makes

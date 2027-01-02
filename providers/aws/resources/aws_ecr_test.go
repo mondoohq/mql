@@ -96,6 +96,50 @@ func TestEcrRepositoryArn(t *testing.T) {
 	}
 }
 
+func TestEcrRepositoryDiscoveryID(t *testing.T) {
+	const (
+		account   = "123456789012"
+		name      = "app"
+		privateAr = "arn:aws:ecr:us-east-1:" + account + ":repository/" + name
+		publicArn = "arn:aws:ecr-public::" + account + ":repository/" + name
+	)
+	private := &mqlAwsEcrRepository{
+		Name:   setString(name),
+		Arn:    setString(privateAr),
+		Region: setString("us-east-1"),
+		Public: plugin.TValue[bool]{Data: false, State: plugin.StateIsSet},
+	}
+	public := &mqlAwsEcrRepository{
+		Name:   setString(name),
+		Arn:    setString(publicArn),
+		Region: setString("us-east-1"),
+		Public: plugin.TValue[bool]{Data: true, State: plugin.StateIsSet},
+	}
+
+	// Private repositories keep their name as the discovery id so their
+	// platform ids stay stable.
+	assert.Equal(t, name, ecrRepositoryDiscoveryID(private))
+	// Public repositories use their ARN, which names ecr-public and carries no
+	// region.
+	assert.Equal(t, publicArn, ecrRepositoryDiscoveryID(public))
+	// An ARN-only public repository (Public not populated) is still detected.
+	assert.Equal(t, publicArn, ecrRepositoryDiscoveryID(&mqlAwsEcrRepository{
+		Name: setString(name),
+		Arn:  setString(publicArn),
+	}))
+
+	privateID := MondooObjectID(awsObject{
+		account: account, region: private.Region.Data,
+		id: ecrRepositoryDiscoveryID(private), service: "ecr", objectType: "repository",
+	})
+	publicID := MondooObjectID(awsObject{
+		account: account, region: public.Region.Data,
+		id: ecrRepositoryDiscoveryID(public), service: "ecr", objectType: "repository",
+	})
+	require.NotEqual(t, privateID, publicID,
+		"a private and a public ECR repository with the same name in us-east-1 must not share a platform id")
+}
+
 func TestEcrEvaluationTime(t *testing.T) {
 	epoch := time.Unix(0, 0)
 	real := time.Date(2026, 3, 4, 5, 6, 7, 0, time.UTC)
