@@ -408,6 +408,8 @@ asset.eol.date 9.0.1
 asset.eol.docsUrl 9.0.1
 asset.eol.productUrl 9.0.1
 asset.purl 11.3.1
+asset.releaseEdition 14.82.1
+asset.releaseName 14.82.1
 asset.vulnerabilityReport 9.0.1
 audit.advisory 9.0.1
 audit.advisory.description 9.0.1

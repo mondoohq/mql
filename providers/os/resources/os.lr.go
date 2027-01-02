@@ -4832,6 +4832,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"asset.purl": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAsset).GetPurl()).ToDataRes(types.String)
 	},
+	"asset.releaseName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAsset).GetReleaseName()).ToDataRes(types.String)
+	},
+	"asset.releaseEdition": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAsset).GetReleaseEdition()).ToDataRes(types.String)
+	},
 	"extensionRuntime.package": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlExtensionRuntime).GetPackage()).ToDataRes(types.Resource("package"))
 	},
@@ -28627,6 +28633,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"asset.purl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAsset).Purl, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"asset.releaseName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAsset).ReleaseName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"asset.releaseEdition": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAsset).ReleaseEdition, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"extensionRuntime.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -64133,6 +64147,8 @@ type mqlAsset struct {
 	Cpes                plugin.TValue[[]any]
 	VulnerabilityReport plugin.TValue[any]
 	Purl                plugin.TValue[string]
+	ReleaseName         plugin.TValue[string]
+	ReleaseEdition      plugin.TValue[string]
 }
 
 // createAsset creates a new instance of this resource
@@ -64192,6 +64208,18 @@ func (c *mqlAsset) GetVulnerabilityReport() *plugin.TValue[any] {
 func (c *mqlAsset) GetPurl() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.Purl, func() (string, error) {
 		return c.purl()
+	})
+}
+
+func (c *mqlAsset) GetReleaseName() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.ReleaseName, func() (string, error) {
+		return c.releaseName()
+	})
+}
+
+func (c *mqlAsset) GetReleaseEdition() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.ReleaseEdition, func() (string, error) {
+		return c.releaseEdition()
 	})
 }
 

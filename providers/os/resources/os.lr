@@ -235,6 +235,21 @@ extend asset {
   // string, for matching against purl-indexed vulnerability and
   // software-inventory data.
   purl() string
+  // Windows release
+  //
+  // The release on its own, without the product name, edition or build number:
+  // `24H2` for Windows 11 24H2, `1809` for Windows 10 1809, `2019` for Windows
+  // Server 2019, or `2012 R2` for Windows Server 2012 R2. Windows 10 and
+  // Windows 11 share some release names, so combine it with `title` to tell
+  // them apart. Null on other platforms and when the release is unknown.
+  releaseName() string
+  // Windows edition
+  //
+  // The edition on its own, for example `Datacenter` or `Standard` on Windows
+  // Server, and `Pro`, `Enterprise`, or `Enterprise LTSC` on Windows 10 and
+  // Windows 11. Evaluation installs say so, as in `Standard Evaluation`. Null
+  // on other platforms and when the title does not name an edition.
+  releaseEdition() string
 }
 
 // Host environment for an AI agent or editor extension
