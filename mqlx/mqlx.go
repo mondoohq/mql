@@ -36,7 +36,8 @@
 // schema is loaded. Expression-mode queries (operators, string/array/map
 // methods, and core resources such as regex and time) always compile.
 // Resources of other providers require a prior Connect or
-// NewEnv(WithProviders("aws", ...)).
+// NewEnv(WithProviders("aws", ...)), and are answered by a connection only:
+// Query.Eval returns an error for them, and does not start their provider.
 package mqlx
 
 import (
@@ -62,10 +63,25 @@ type Env struct {
 	conns  []*Conn
 	closed bool
 
-	exprOnce sync.Once
-	exprRT   *providers.Runtime
-	exprErr  error
+	exprMu sync.Mutex
+	expr   *exprSession
 }
+
+// exprSession is the runtime of expression-mode evaluations, and how many of
+// them used it.
+type exprSession struct {
+	rt      *providers.Runtime
+	uses    int
+	active  int
+	retired bool
+}
+
+// maxExprUses is how many evaluations share one expression runtime. A runtime
+// keeps every resource an expression builds, such as uuid(props.id), until it
+// is closed. Replacing it now and then releases them. An Env with private
+// providers keeps its runtime: those providers are the caller's, and are
+// connected once for all evaluations.
+const maxExprUses = 1000
 
 // privateProvider is a caller-supplied, in-process provider registered via
 // WithPrivateProvider.
@@ -128,6 +144,7 @@ func WithProviders(names ...string) EnvOption {
 // plug resolves resources and their fields on demand. Generated providers
 // expose all three as Config, their schema, and Init(). The provider is wired
 // into expression-mode evaluation and into connections opened by this Env.
+// Its resources stay in memory until the Env is closed.
 func WithPrivateProvider(config plugin.Provider, schema resources.ResourcesSchema, plug plugin.ProviderPlugin) EnvOption {
 	return func(e *Env) error {
 		if schema == nil {
@@ -187,29 +204,66 @@ func (e *Env) schema() resources.ResourcesSchema {
 	return providers.Coordinator.Schema()
 }
 
-// exprRuntime returns the internal runtime used for expression-mode
-// evaluation. It is backed solely by the builtin core provider, which runs
-// in-process: creating it never spawns a provider subprocess and never
-// touches any infrastructure.
-func (e *Env) exprRuntime() (*providers.Runtime, error) {
-	e.exprOnce.Do(func() {
-		rt := providers.Coordinator.NewRuntime()
-		rt.AutoUpdate = providers.UpdateProvidersConfig{Enabled: false}
-		// Connect the in-process core provider with the runtime's callbacks, so
-		// resources resolved through it (including any reached from a private
-		// provider) behave like under a normal connection.
-		if err := rt.UseBuiltinProvider(providers.BuiltinCoreID, e.features); err != nil {
-			e.exprErr = err
-			return
-		}
+// acquireExprRuntime returns the internal runtime used for expression-mode
+// evaluation, and a function to call when the evaluation is over. The runtime
+// is backed solely by the builtin core provider and the private providers of
+// this Env, which run in-process: it never spawns a provider subprocess and
+// never touches any infrastructure. After maxExprUses evaluations a new one
+// takes its place, and the old one is closed once nothing uses it anymore.
+func (e *Env) acquireExprRuntime() (*providers.Runtime, func(), error) {
+	e.exprMu.Lock()
+	defer e.exprMu.Unlock()
 
-		if err := e.attachPrivateProviders(rt); err != nil {
-			e.exprErr = err
-			return
+	used := e.expr != nil && e.expr.uses >= maxExprUses && len(e.private) == 0
+	if e.expr == nil || (used && !e.isClosed()) {
+		rt, err := e.newExprRuntime()
+		if err != nil {
+			return nil, nil, err
 		}
-		e.exprRT = rt
-	})
-	return e.exprRT, e.exprErr
+		if old := e.expr; old != nil {
+			old.retired = true
+			if old.active == 0 {
+				old.rt.Close()
+			}
+		}
+		e.expr = &exprSession{rt: rt}
+	}
+
+	session := e.expr
+	session.uses++
+	session.active++
+	return session.rt, func() {
+		e.exprMu.Lock()
+		session.active--
+		idle := session.retired && session.active == 0
+		e.exprMu.Unlock()
+		if idle {
+			session.rt.Close()
+		}
+	}, nil
+}
+
+func (e *Env) newExprRuntime() (*providers.Runtime, error) {
+	rt := providers.Coordinator.NewRuntime()
+	rt.AutoUpdate = providers.UpdateProvidersConfig{Enabled: false}
+	// Connect the in-process core provider with the runtime's callbacks, so
+	// resources resolved through it (including any reached from a private
+	// provider) behave like under a normal connection.
+	if err := rt.UseBuiltinProvider(providers.BuiltinCoreID, e.features); err != nil {
+		return nil, err
+	}
+	if err := e.attachPrivateProviders(rt); err != nil {
+		rt.Close()
+		return nil, err
+	}
+	rt.UseOnlyConnectedProviders()
+	return rt, nil
+}
+
+func (e *Env) isClosed() bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.closed
 }
 
 func (e *Env) trackConn(c *Conn) error {
@@ -240,8 +294,10 @@ func (e *Env) Close() error {
 	for _, c := range conns {
 		c.Close()
 	}
-	if e.exprRT != nil {
-		e.exprRT.Close()
+	e.exprMu.Lock()
+	defer e.exprMu.Unlock()
+	if e.expr != nil {
+		e.expr.rt.Close()
 	}
 	return nil
 }

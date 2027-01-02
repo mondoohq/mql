@@ -53,10 +53,11 @@ type runQueueItem struct {
 	props      map[string]*llx.Result
 }
 
-func newExecutionManager(schema resources.ResourcesSchema, runtime llx.Runtime, runQueue chan runQueueItem,
+// newExecutionManager creates a manager whose queries end when parent does.
+func newExecutionManager(parent context.Context, schema resources.ResourcesSchema, runtime llx.Runtime, runQueue chan runQueueItem,
 	resultChan chan *llx.RawResult, timeout time.Duration, useVM bool,
 ) *executionManager {
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(parent)
 	return &executionManager{
 		vm:         useVM,
 		runQueue:   runQueue,
@@ -289,7 +290,7 @@ func (em *executionManager) executeCodeBundle(codeBundle *llx.CodeBundle, props 
 		// Property failures still have to deliver their datapoints. A deadline
 		// while the result channel is full must fail the execution; returning
 		// success would leave the graph waiting for the dropped datapoints.
-		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) && em.ctx.Err() == nil {
 			return errQueryTimeout
 		}
 		return ctx.Err()
@@ -329,8 +330,10 @@ func (em *executionManager) executeCodeBundle(codeBundle *llx.CodeBundle, props 
 		// is the classic executor's to decide.
 		if em.vm && skew == nil {
 			executor = "vm"
-			if vm.Report(codeBundle.CodeV2, runtime, props, sendResult) {
-				wg.Wait()
+			if vm.ReportWithContext(ctx, codeBundle.CodeV2, runtime, props, sendResult) {
+				if out.err = ctx.Err(); out.err == nil {
+					wg.Wait()
+				}
 				return
 			}
 			executor = "classic"
@@ -359,7 +362,11 @@ func (em *executionManager) executeCodeBundle(codeBundle *llx.CodeBundle, props 
 	case out = <-done:
 	case <-ctx.Done():
 	}
-	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+	if err := em.ctx.Err(); err != nil {
+		// Stopped, or the caller's own context ended: that is what is reported,
+		// not the timeout of the query.
+		out.err = err
+	} else if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 		log.Error().Dur("timeout", em.timeout).Str("qrid", codeID).Msg("execution timed out")
 		out.err = errQueryTimeout
 	} else if ctx.Err() != nil {

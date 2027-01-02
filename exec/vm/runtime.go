@@ -53,10 +53,12 @@ func (d runtimeData) CreateFrom(from llx.Resource, resource string, args map[str
 func (d runtimeData) Field(resource llx.Resource, field string) (any, error) {
 	rt := d.rt
 	// A resource that belongs to another asset is answered by that asset's
-	// runtime, as in the classic executor.
+	// runtime, and so is every resource in the answer, as in the classic
+	// executor.
+	var foreign llx.Runtime
 	if bound, ok := resource.(llx.RuntimeBoundResource); ok {
 		if other := bound.MqlRuntime(); other != nil {
-			rt = other
+			rt, foreign = other, other
 		}
 	}
 
@@ -81,7 +83,7 @@ func (d runtimeData) Field(resource llx.Resource, field string) (any, error) {
 	for !answer.there {
 		answer.arrived.Wait()
 	}
-	value, fieldErr := answer.value, answer.err
+	value, fieldErr := llx.BindResourceValues(answer.value, foreign), answer.err
 	answer.mu.Unlock()
 
 	if fieldErr != nil {

@@ -5,7 +5,10 @@ package mqlx
 
 import (
 	"fmt"
+	"slices"
 	"sort"
+	"strconv"
+	"strings"
 
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/types"
@@ -58,7 +61,7 @@ func normalize(bundle *llx.CodeBundle, raw map[string]*llx.RawResult) (any, []Fi
 			n.errs = append(n.errs, FieldError{Path: "", Err: res.Data.Error})
 			return nil, n.errs
 		}
-		return n.value(res.Data, ""), n.errs
+		return n.value(res.Data, nil), n.errs
 
 	default:
 		// Multiple top-level values (e.g. "asset.name asset.version") are
@@ -73,13 +76,13 @@ func normalize(bundle *llx.CodeBundle, raw map[string]*llx.RawResult) (any, []Fi
 				out[key] = nil
 				continue
 			}
-			out[key] = n.value(res.Data, key)
+			out[key] = n.value(res.Data, (*valuePath)(nil).key(key))
 		}
 		return out, n.errs
 	}
 }
 
-func (n *normalizer) value(data *llx.RawData, path string) any {
+func (n *normalizer) value(data *llx.RawData, path *valuePath) any {
 	if data == nil || data.Value == nil {
 		return nil
 	}
@@ -98,7 +101,7 @@ func (n *normalizer) value(data *llx.RawData, path string) any {
 		return data.Value
 
 	case types.Dict:
-		return n.dict(data.Value, path)
+		return n.dict(data.Value)
 
 	default:
 		// Scalars and special leaf values (*time.Time, llx.RawIP,
@@ -107,7 +110,7 @@ func (n *normalizer) value(data *llx.RawData, path string) any {
 	}
 }
 
-func (n *normalizer) block(data map[string]any, path string) map[string]any {
+func (n *normalizer) block(data map[string]any, path *valuePath) map[string]any {
 	keys := make([]string, 0, len(data))
 	for k := range data {
 		// Blocks carry their binding and bookkeeping under reserved keys.
@@ -123,7 +126,7 @@ func (n *normalizer) block(data map[string]any, path string) map[string]any {
 	seen := make(map[string]int, len(keys))
 	for _, k := range keys {
 		key := dedupKey(n.label(k), seen)
-		childPath := joinPath(path, key)
+		childPath := path.key(key)
 
 		child, ok := data[k].(*llx.RawData)
 		if !ok || child == nil {
@@ -131,7 +134,7 @@ func (n *normalizer) block(data map[string]any, path string) map[string]any {
 			continue
 		}
 		if child.Error != nil {
-			n.errs = append(n.errs, FieldError{Path: childPath, Err: child.Error})
+			n.errs = append(n.errs, FieldError{Path: childPath.String(), Err: child.Error})
 			res[key] = nil
 			continue
 		}
@@ -140,36 +143,38 @@ func (n *normalizer) block(data map[string]any, path string) map[string]any {
 	return res
 }
 
-func (n *normalizer) array(typ types.Type, data []any, path string) []any {
+func (n *normalizer) array(typ types.Type, data []any, path *valuePath) []any {
 	childType := typ.Child()
 	res := make([]any, len(data))
 	for i := range data {
-		res[i] = n.value(&llx.RawData{Type: childType, Value: data[i]}, fmt.Sprintf("%s[%d]", path, i))
+		res[i] = n.value(&llx.RawData{Type: childType, Value: data[i]}, path.index(i))
 	}
 	return res
 }
 
-func (n *normalizer) stringMap(typ types.Type, data map[string]any, path string) map[string]any {
+func (n *normalizer) stringMap(typ types.Type, data map[string]any, path *valuePath) map[string]any {
 	childType := typ.Child()
 	res := make(map[string]any, len(data))
 	for k := range data {
-		res[k] = n.value(&llx.RawData{Type: childType, Value: data[k]}, joinPath(path, k))
+		res[k] = n.value(&llx.RawData{Type: childType, Value: data[k]}, path.key(k))
 	}
 	return res
 }
 
-func (n *normalizer) dict(data any, path string) any {
+// dict copies a dict. Its values carry no errors of their own, so no path is
+// needed.
+func (n *normalizer) dict(data any) any {
 	switch v := data.(type) {
 	case []any:
 		res := make([]any, len(v))
 		for i := range v {
-			res[i] = n.dict(v[i], fmt.Sprintf("%s[%d]", path, i))
+			res[i] = n.dict(v[i])
 		}
 		return res
 	case map[string]any:
 		res := make(map[string]any, len(v))
 		for k := range v {
-			res[k] = n.dict(v[k], joinPath(path, k))
+			res[k] = n.dict(v[k])
 		}
 		return res
 	default:
@@ -199,9 +204,62 @@ func dedupKey(base string, seen map[string]int) string {
 	return fmt.Sprintf("%s (%d)", base, n+1)
 }
 
-func joinPath(path, key string) string {
-	if path == "" {
-		return key
+// valuePath locates a value inside a result. Each step points at the one above
+// it, and the text is only put together for a value that has an error, so
+// walking a large or deeply nested result does not build a string per value.
+// A nil valuePath is the top-level value.
+type valuePath struct {
+	parent *valuePath
+	name   string
+	pos    int // position in a list, or -1 for a step into a map or block
+}
+
+const (
+	// maxPathKeyLen and maxPathLen bound the text of a path in bytes. The keys
+	// are data, and can be of any length.
+	maxPathKeyLen = 256
+	maxPathLen    = 4096
+)
+
+func (p *valuePath) key(name string) *valuePath {
+	return &valuePath{parent: p, name: name, pos: -1}
+}
+
+func (p *valuePath) index(i int) *valuePath {
+	return &valuePath{parent: p, pos: i}
+}
+
+// String renders the path, e.g. "users[3].name". A key longer than
+// maxPathKeyLen is cut, and a path longer than maxPathLen loses its first
+// steps; "..." takes the place of what is left out.
+func (p *valuePath) String() string {
+	var steps []string
+	size := 0
+	cut := false
+	for ; p != nil; p = p.parent {
+		step := p.name
+		if p.pos >= 0 {
+			step = "[" + strconv.Itoa(p.pos) + "]"
+		} else if len(step) > maxPathKeyLen {
+			step = strings.ToValidUTF8(step[:maxPathKeyLen], "") + "..."
+		}
+		size += len(step) + 1
+		if size > maxPathLen {
+			cut = true
+			break
+		}
+		if p.pos < 0 && p.parent != nil {
+			step = "." + step
+		}
+		steps = append(steps, step)
 	}
-	return path + "." + key
+
+	var sb strings.Builder
+	if cut {
+		sb.WriteString("...")
+	}
+	for _, step := range slices.Backward(steps) {
+		sb.WriteString(step)
+	}
+	return sb.String()
 }

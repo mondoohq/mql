@@ -641,6 +641,42 @@ func TestRuntime_LookupFieldProvider_FallsThroughWhenNoSiblingRunning(t *testing
 		"the fallback should leave fieldInfo.Provider == 'needed' and reach the existing spawn path")
 }
 
+// Synthetic: with UseOnlyConnectedProviders no provider is started, neither for
+// a resource nor for a field. The coordinator mock fails on any start.
+func TestRuntime_UseOnlyConnectedProviders(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	mockC := NewMockProvidersCoordinator(ctrl)
+	mockSchema := NewMockResourcesSchema(ctrl)
+	mockC.EXPECT().Schema().AnyTimes().Return(mockSchema)
+	mockSchema.EXPECT().Lookup("file").AnyTimes().Return(&resources.ResourceInfo{
+		Id: "file", Name: "file", Provider: "go.mondoo.com/mql/providers/os",
+		Fields: map[string]*resources.Field{
+			"exists": {Name: "exists", Provider: "go.mondoo.com/mql/providers/os"},
+		},
+	})
+	mockSchema.EXPECT().Lookup("uuid").AnyTimes().Return(&resources.ResourceInfo{
+		Id: "uuid", Name: "uuid", Provider: BuiltinCoreID,
+	})
+
+	core := &ConnectedProvider{Instance: &RunningProvider{ID: BuiltinCoreID, Name: "core"}}
+	r := &Runtime{
+		coordinator: mockC,
+		recording:   recording.Null{},
+		providers:   map[string]*ConnectedProvider{BuiltinCoreID: core},
+		Provider:    core,
+	}
+	r.UseOnlyConnectedProviders()
+
+	_, _, err := r.lookupResourceProvider("file")
+	require.EqualError(t, err, "cannot use resource 'file': it needs the provider 'os', which is not connected and is not started here")
+	_, _, _, err = r.lookupFieldProvider("file", "exists")
+	require.EqualError(t, err, "cannot use field 'file.exists': it needs the provider 'os', which is not connected and is not started here")
+
+	got, _, err := r.lookupResourceProvider("uuid")
+	require.NoError(t, err)
+	assert.Same(t, core, got)
+}
+
 func TestRuntime_CriticalErrors_Empty(t *testing.T) {
 	r := &Runtime{}
 	assert.Empty(t, r.CriticalErrors())

@@ -31,13 +31,70 @@ func LocalAsset() *inventory.Asset {
 }
 
 // Connect detects the provider for the given asset, starts it, and connects.
-// The asset is cloned; the caller's copy is not modified.
+// The asset is cloned; the caller's copy is not modified. When ctx ends first,
+// its error is returned and the connection is closed as soon as it is there.
 func (e *Env) Connect(ctx context.Context, asset *inventory.Asset) (*Conn, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
 	asset = proto.Clone(asset).(*inventory.Asset)
 
+	rt, err := connectWithContext(ctx, func() (*providers.Runtime, error) { return e.connect(asset) })
+	if err != nil {
+		return nil, err
+	}
+
+	conn := &Conn{env: e, runtime: rt, owned: true}
+	if err := e.trackConn(conn); err != nil {
+		rt.Close()
+		return nil, err
+	}
+	return conn, nil
+}
+
+// connectWithContext waits for a connected runtime, but not longer than ctx.
+// Providers take no context when they connect, so a connect that is given up on
+// ends on its own, and its runtime is closed then.
+func connectWithContext(ctx context.Context, connect func() (*providers.Runtime, error)) (*providers.Runtime, error) {
+	if ctx.Done() == nil {
+		return connect()
+	}
+
+	type outcome struct {
+		rt       *providers.Runtime
+		err      error
+		panicked any
+	}
+	done := make(chan outcome, 1)
+	go func() {
+		var out outcome
+		defer func() {
+			out.panicked = recover()
+			done <- out
+		}()
+		out.rt, out.err = connect()
+	}()
+
+	select {
+	case out := <-done:
+		if out.panicked != nil {
+			// The caller sees it as if the connect had run here.
+			panic(out.panicked)
+		}
+		return out.rt, out.err
+	case <-ctx.Done():
+		go func() {
+			if out := <-done; out.rt != nil {
+				out.rt.Close()
+			}
+		}()
+		return nil, ctx.Err()
+	}
+}
+
+// connect starts the provider for asset and connects to it. The runtime it
+// returns is nil if there is an error.
+func (e *Env) connect(asset *inventory.Asset) (*providers.Runtime, error) {
 	rt := providers.Coordinator.NewRuntime()
 	if err := rt.DetectProvider(asset); err != nil {
 		rt.Close()
@@ -54,13 +111,7 @@ func (e *Env) Connect(ctx context.Context, asset *inventory.Asset) (*Conn, error
 		rt.Close()
 		return nil, err
 	}
-
-	conn := &Conn{env: e, runtime: rt, owned: true}
-	if err := e.trackConn(conn); err != nil {
-		rt.Close()
-		return nil, err
-	}
-	return conn, nil
+	return rt, nil
 }
 
 // ConnectLocal connects to the local operating system.

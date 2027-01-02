@@ -4,6 +4,7 @@
 package internal
 
 import (
+	"context"
 	"math"
 	"sort"
 	"time"
@@ -40,6 +41,8 @@ type GraphBuilder struct {
 	queryTimeout time.Duration
 	// vm runs the queries on the vm where it takes them (WithFeatures).
 	vm bool
+	// ctx ends the execution when it ends (WithContext).
+	ctx context.Context
 }
 
 func NewBuilder() *GraphBuilder {
@@ -50,6 +53,7 @@ func NewBuilder() *GraphBuilder {
 		datapointType:             map[string]string{},
 		progressReporter:          NoopProgressReporter{},
 		queryTimeout:              5 * time.Minute,
+		ctx:                       context.Background(),
 	}
 }
 
@@ -94,6 +98,13 @@ func (b *GraphBuilder) WithQueryTimeout(timeout time.Duration) {
 	b.queryTimeout = timeout
 }
 
+// WithContext sets the context the graph is executed under. When it ends, the
+// running query is stopped and Execute returns the error of the context. The
+// query timeout still applies.
+func (b *GraphBuilder) WithContext(ctx context.Context) {
+	b.ctx = ctx
+}
+
 func (b *GraphBuilder) Build(schema resources.ResourcesSchema, runtime llx.Runtime, assetMrn string) (*GraphExecutor, error) {
 	resultChan := make(chan *llx.RawResult, 128)
 
@@ -107,7 +118,7 @@ func (b *GraphBuilder) Build(schema resources.ResourcesSchema, runtime llx.Runti
 		edges:        map[NodeID][]NodeID{},
 		priorityMap:  map[NodeID]int{},
 		queryTimeout: b.queryTimeout,
-		executionManager: newExecutionManager(schema, runtime, make(chan runQueueItem, len(queries)),
+		executionManager: newExecutionManager(b.ctx, schema, runtime, make(chan runQueueItem, len(queries)),
 			resultChan, b.queryTimeout, b.vm || vm.Enabled()),
 		resultChan: resultChan,
 		doneChan:   make(chan struct{}),

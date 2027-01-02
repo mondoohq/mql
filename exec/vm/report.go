@@ -4,15 +4,20 @@
 package vm
 
 import (
+	"context"
+	"crypto/sha256"
+	"encoding/binary"
 	"errors"
 	"os"
 	"reflect"
+	"slices"
 	"strconv"
 	"sync"
 	"sync/atomic"
 
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/resources"
+	"google.golang.org/protobuf/proto"
 )
 
 // Enabled says whether the process was asked to execute on the vm where it
@@ -54,6 +59,14 @@ var ran, declined atomic.Uint64
 // compiled once, however many assets they run on. Report can be called from
 // several goroutines.
 func Report(code *llx.CodeV2, rt llx.Runtime, props map[string]*llx.Primitive, send llx.ResultCallback) bool {
+	return ReportWithContext(context.Background(), code, rt, props, send)
+}
+
+// ReportWithContext is Report for a caller that may stop waiting. The run ends
+// soon after ctx does: between two instructions, not inside a builtin or a call
+// of the runtime. It then reports true without having sent anything, since the
+// classic executor would have no time to run the code either.
+func ReportWithContext(ctx context.Context, code *llx.CodeV2, rt llx.Runtime, props map[string]*llx.Primitive, send llx.ResultCallback) bool {
 	program := compiled.get(code, rt.Schema())
 	if program == nil {
 		declined.Add(1)
@@ -63,12 +76,12 @@ func Report(code *llx.CodeV2, rt llx.Runtime, props map[string]*llx.Primitive, s
 	defer func() {
 		// A machine waiting for its next run should not keep an asset's
 		// resources alive.
-		machine.Props, machine.data, machine.letPanic = nil, nil, false
+		machine.Props, machine.data, machine.letPanic, machine.ctx = nil, nil, false, nil
 		clear(machine.slots)
 		clear(machine.results)
 		machines.Put(machine)
 	}()
-	machine.Props, machine.letPanic = props, true
+	machine.Props, machine.letPanic, machine.ctx = props, true, ctx
 	// The classic executor asks for fields under a name of its own and has
 	// the runtime forget the name when it is done. So does this.
 	watcher := "vm/" + strconv.FormatUint(reports.Add(1), 36)
@@ -84,6 +97,10 @@ func Report(code *llx.CodeV2, rt llx.Runtime, props map[string]*llx.Primitive, s
 			ran.Add(1)
 			panic(panicked)
 		}
+	}
+	if err != nil && ctx.Err() != nil {
+		ran.Add(1)
+		return true
 	}
 	if err != nil {
 		declined.Add(1)
@@ -114,18 +131,54 @@ type programCache struct {
 // A program depends on the code and on the schema it was compiled against:
 // whether a name is a field of a resource is the schema's to say.
 type programKey struct {
-	code   string
+	code   [sha256.Size]byte
 	schema uintptr
 }
 
+// codeDigest is a digest of everything of the code that goes into a program:
+// its blocks, and the checksums its results are reported under. The id a
+// bundle carries is not used in its place, since nothing makes sure that two
+// bundles with the same id have the same code.
+func codeDigest(code *llx.CodeV2) (digest [sha256.Size]byte, ok bool) {
+	h := sha256.New()
+	var err error
+	buf := binary.LittleEndian.AppendUint64(nil, uint64(len(code.GetBlocks())))
+	h.Write(buf)
+	for _, block := range code.GetBlocks() {
+		// Deterministic, because a map literal is a map in the message too.
+		buf, err = proto.MarshalOptions{Deterministic: true}.MarshalAppend(buf[:0], block)
+		if err != nil {
+			return digest, false
+		}
+		var size [8]byte
+		binary.LittleEndian.PutUint64(size[:], uint64(len(buf)))
+		h.Write(size[:])
+		h.Write(buf)
+	}
+	refs := make([]uint64, 0, len(code.GetChecksums()))
+	for ref := range code.GetChecksums() {
+		refs = append(refs, ref)
+	}
+	slices.Sort(refs)
+	for _, ref := range refs {
+		sum := code.Checksums[ref]
+		buf = binary.LittleEndian.AppendUint64(buf[:0], ref)
+		buf = binary.LittleEndian.AppendUint64(buf, uint64(len(sum)))
+		h.Write(append(buf, sum...))
+	}
+	h.Sum(digest[:0])
+	return digest, true
+}
+
 func (c *programCache) get(code *llx.CodeV2, schema resources.ResourcesSchema) *Program {
-	// Code without an id, or a schema that is not one object in memory,
+	// Code that has no digest, or a schema that is not one object in memory,
 	// cannot be told apart from another: compile every time.
-	key := programKey{code: code.GetId()}
+	digest, ok := codeDigest(code)
+	key := programKey{code: digest}
 	if v := reflect.ValueOf(schema); v.IsValid() && v.Kind() == reflect.Pointer {
 		key.schema = v.Pointer()
 	}
-	if key.code == "" || key.schema == 0 {
+	if !ok || key.schema == 0 {
 		program, _ := CompileWith(code, schema, Options{Datapoints: true})
 		return program
 	}

@@ -4,6 +4,7 @@
 package vm
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"regexp"
@@ -77,6 +78,10 @@ type Machine struct {
 	// letPanic leaves a panic to a caller that catches panics itself and
 	// wants to see where they came from.
 	letPanic bool
+	// ctx ends a run when it ends, if it is set. steps counts instructions, so
+	// that ctx is only looked at every few of them.
+	ctx      context.Context
+	steps    uint32
 	detached *llx.Detached
 	bind     llx.RawData
 	args     []llx.RawData
@@ -306,11 +311,24 @@ func truthy(v any) bool {
 	return ok && b
 }
 
+// stepsPerCheck is how many instructions run between two looks at the context.
+// A power of two.
+const stepsPerCheck = 256
+
 func (m *Machine) run(pc, end int32) error {
 	p, s := m.prog, m.slots
 	for pc < end {
 		in := &p.Code[pc]
 		pc++
+		if m.ctx != nil {
+			// A builtin can take long on a large value, so there is a look
+			// before each one.
+			if m.steps++; m.steps%stepsPerCheck == 0 || in.Op == OpCall {
+				if err := m.ctx.Err(); err != nil {
+					return err
+				}
+			}
+		}
 		if m.careful {
 			if done, next := m.inherit(in); done {
 				if next >= 0 {

@@ -25,7 +25,7 @@ func TestBindResourceValues(t *testing.T) {
 	local := &MockResource{Name: "terraform.rootModule", ID: "terraform.rootModule/live/prod"}
 	elsewhere := BindResource(&MockResource{Name: "terraform.state", ID: "terraform.state"}, further)
 
-	got := bindResourceValues([]any{local, elsewhere, "x"}, foreign).([]any)
+	got := BindResourceValues([]any{local, elsewhere, "x"}, foreign).([]any)
 	require.Len(t, got, 3)
 
 	b, ok := got[0].(RuntimeBoundResource)
