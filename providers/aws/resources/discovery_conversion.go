@@ -297,6 +297,10 @@ func getPlatformName(awsObject awsObject) string {
 		if awsObject.objectType == "userpool" {
 			return "aws-cognito-userpool"
 		}
+	case "fsx":
+		if awsObject.objectType == "filesystem" {
+			return "aws-fsx-filesystem"
+		}
 	case "transfer":
 		if awsObject.objectType == "server" {
 			return "aws-transfer-server"

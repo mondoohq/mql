@@ -71,6 +71,7 @@ Notes:
 				resources.DiscoveryCloudwatchLoggroups,
 				resources.DiscoveryCodebuildProjects,
 				resources.DiscoveryCognitoUserPools,
+				resources.DiscoveryFsxFilesystems,
 				resources.DiscoveryDocumentDBClusters,
 				resources.DiscoveryDynamoDBGlobalTables,
 				resources.DiscoveryDynamoDBTables,

@@ -87,31 +87,10 @@ func (a *mqlAwsFsx) getFileSystems(conn *connection.AwsConnection) []*jobpool.Jo
 						continue
 					}
 
-					kmsKeyIdStr := ""
-					if fs.KmsKeyId != nil {
-						kmsKeyIdStr = *fs.KmsKeyId
-					}
-
-					args := map[string]*llx.RawData{
-						"id":              llx.StringDataPtr(fs.FileSystemId),
-						"arn":             llx.StringDataPtr(fs.ResourceARN),
-						"type":            llx.StringData(string(fs.FileSystemType)),
-						"lifecycle":       llx.StringData(string(fs.Lifecycle)),
-						"storageCapacity": llx.IntDataDefault(fs.StorageCapacity, 0),
-						"storageType":     llx.StringData(string(fs.StorageType)),
-						"tags":            llx.MapData(fsxTagsToMap(fs.Tags), types.String),
-						"createdAt":       llx.TimeDataPtr(fs.CreationTime),
-						"region":          llx.StringData(regionVal),
-					}
-					args["deploymentType"], args["copyTagsToBackups"], args["copyTagsToVolumes"] = fsxDeployment(fs)
-					mqlFilesystem, err := CreateResource(a.MqlRuntime, ResourceAwsFsxFilesystem, args)
+					mqlFilesystem, err := newMqlAwsFsxFilesystem(a.MqlRuntime, regionVal, fs)
 					if err != nil {
 						return nil, err
 					}
-					mqlFilesystem.(*mqlAwsFsxFilesystem).cacheKmsKeyId = kmsKeyIdStr
-					mqlFilesystem.(*mqlAwsFsxFilesystem).cacheVpcId = convert.ToValue(fs.VpcId)
-					mqlFilesystem.(*mqlAwsFsxFilesystem).cacheSubnetIds = convert.SliceAnyToInterface(fs.SubnetIds)
-
 					res = append(res, mqlFilesystem)
 				}
 			}
@@ -122,35 +101,72 @@ func (a *mqlAwsFsx) getFileSystems(conn *connection.AwsConnection) []*jobpool.Jo
 	return tasks
 }
 
+func newMqlAwsFsxFilesystem(runtime *plugin.Runtime, region string, fs fsxtypes.FileSystem) (*mqlAwsFsxFilesystem, error) {
+	args := map[string]*llx.RawData{
+		"id":              llx.StringDataPtr(fs.FileSystemId),
+		"arn":             llx.StringDataPtr(fs.ResourceARN),
+		"type":            llx.StringData(string(fs.FileSystemType)),
+		"lifecycle":       llx.StringData(string(fs.Lifecycle)),
+		"storageCapacity": llx.IntDataDefault(fs.StorageCapacity, 0),
+		"storageType":     llx.StringData(string(fs.StorageType)),
+		"tags":            llx.MapData(fsxTagsToMap(fs.Tags), types.String),
+		"createdAt":       llx.TimeDataPtr(fs.CreationTime),
+		"region":          llx.StringData(region),
+	}
+	args["deploymentType"], args["copyTagsToBackups"], args["copyTagsToVolumes"] = fsxDeployment(fs)
+	res, err := CreateResource(runtime, ResourceAwsFsxFilesystem, args)
+	if err != nil {
+		return nil, err
+	}
+	mqlFilesystem := res.(*mqlAwsFsxFilesystem)
+	mqlFilesystem.cacheKmsKeyId = convert.ToValue(fs.KmsKeyId)
+	mqlFilesystem.cacheVpcId = convert.ToValue(fs.VpcId)
+	mqlFilesystem.cacheSubnetIds = convert.SliceAnyToInterface(fs.SubnetIds)
+	return mqlFilesystem, nil
+}
+
+// initAwsFsxFilesystem resolves a file system from its ARN. A discovered
+// aws-fsx-filesystem asset supplies the ARN itself.
 func initAwsFsxFilesystem(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
 	if len(args) > 2 {
 		return args, nil, nil
 	}
-
+	if len(args) == 0 {
+		if assetArn := getAssetIdentifier(runtime, connection.PlatformFsxFilesystem); assetArn != "" {
+			args["arn"] = llx.StringData(assetArn)
+		}
+	}
 	if args["arn"] == nil {
 		return nil, nil, errors.New("arn required to fetch fsx filesystem")
 	}
-
-	// load all fsx filesystems
-	obj, err := CreateResource(runtime, ResourceAwsFsx, map[string]*llx.RawData{})
+	arnVal, ok := args["arn"].Value.(string)
+	if !ok {
+		return nil, nil, errors.New("wrong type for 'arn' in aws.fsx.filesystem initialization, it must be a string")
+	}
+	if cached := cachedByArn(runtime, ResourceAwsFsxFilesystem, arnVal); cached != nil {
+		return nil, cached, nil
+	}
+	region, id, err := regionAndIdFromArn(arnVal, "fsx", "file-system")
 	if err != nil {
 		return nil, nil, err
 	}
 
-	fsxService := obj.(*mqlAwsFsx)
-	rawResources := fsxService.GetFileSystems()
-	if rawResources.Error != nil {
-		return nil, nil, rawResources.Error
-	}
-
-	arnVal := args["arn"].Value.(string)
-	for _, rawResource := range rawResources.Data {
-		fs := rawResource.(*mqlAwsFsxFilesystem)
-		if fs.Arn.Data == arnVal {
-			return args, fs, nil
+	conn := runtime.Connection.(*connection.AwsConnection)
+	resp, err := conn.Fsx(region).DescribeFileSystems(context.Background(), &fsx.DescribeFileSystemsInput{FileSystemIds: []string{id}})
+	if err != nil {
+		if Is400AccessDeniedError(err) {
+			return nil, nil, llx.Forbidden(err, llx.WithPermissions("fsx:DescribeFileSystems"))
 		}
+		return nil, nil, err
 	}
-	return nil, nil, errors.New("fsx filesystem does not exist")
+	if len(resp.FileSystems) == 0 {
+		return nil, nil, fmt.Errorf("aws.fsx.filesystem with arn %q not found", arnVal)
+	}
+	mqlFilesystem, err := newMqlAwsFsxFilesystem(runtime, region, resp.FileSystems[0])
+	if err != nil {
+		return nil, nil, err
+	}
+	return nil, mqlFilesystem, nil
 }
 
 func (a *mqlAwsFsxFilesystem) vpc() (*mqlAwsVpc, error) {

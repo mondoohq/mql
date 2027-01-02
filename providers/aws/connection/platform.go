@@ -129,6 +129,8 @@ func getServiceName(platformName string) string {
 		return "codebuild"
 	case "aws-cognito-userpool":
 		return "cognito"
+	case "aws-fsx-filesystem":
+		return "fsx"
 	case "aws-transfer-server":
 		return "transfer"
 	case "aws-apigatewayv2-api":

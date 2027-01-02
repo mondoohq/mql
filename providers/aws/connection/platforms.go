@@ -65,6 +65,7 @@ const (
 	PlatformMemorydbCluster             = "aws-memorydb-cluster"
 	PlatformCodebuildProject            = "aws-codebuild-project"
 	PlatformCognitoUserpool             = "aws-cognito-userpool"
+	PlatformFsxFilesystem               = "aws-fsx-filesystem"
 	PlatformTransferServer              = "aws-transfer-server"
 	PlatformApigatewayv2Api             = "aws-apigatewayv2-api"
 	PlatformAthenaWorkgroup             = "aws-athena-workgroup"
@@ -142,6 +143,7 @@ var Platforms = []*plugin.PlatformInfo{
 	{Name: PlatformMemorydbCluster, Title: "AWS MemoryDB Cluster", Kind: []string{"aws-object"}, Runtime: []string{"aws"}},
 	{Name: PlatformCodebuildProject, Title: "AWS CodeBuild Project", Kind: []string{"aws-object"}, Runtime: []string{"aws"}},
 	{Name: PlatformCognitoUserpool, Title: "AWS Cognito User Pool", Kind: []string{"aws-object"}, Runtime: []string{"aws"}},
+	{Name: PlatformFsxFilesystem, Title: "AWS FSx Filesystem", Kind: []string{"aws-object"}, Runtime: []string{"aws"}},
 	{Name: PlatformTransferServer, Title: "AWS Transfer Family Server", Kind: []string{"aws-object"}, Runtime: []string{"aws"}},
 	{Name: PlatformApigatewayv2Api, Title: "AWS API Gateway V2 API", Kind: []string{"aws-object"}, Runtime: []string{"aws"}},
 	{Name: PlatformAthenaWorkgroup, Title: "AWS Athena Workgroup", Kind: []string{"aws-object"}, Runtime: []string{"aws"}},
