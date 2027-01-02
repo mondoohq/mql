@@ -289,6 +289,10 @@ func getPlatformName(awsObject awsObject) string {
 		if awsObject.objectType == "cluster" {
 			return "aws-memorydb-cluster"
 		}
+	case "autoscaling":
+		if awsObject.objectType == "group" {
+			return "aws-autoscaling-group"
+		}
 	case "codebuild":
 		if awsObject.objectType == "project" {
 			return "aws-codebuild-project"

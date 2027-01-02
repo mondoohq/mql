@@ -18,6 +18,7 @@ var discoveredObjectShapes = []struct{ service, objectType string }{
 	{"apigatewayv2", "api"},
 	{"appstream", "fleet"},
 	{"athena", "workgroup"},
+	{"autoscaling", "group"},
 	{"batch", "jobdefinition"},
 	{"backup", "vault"},
 	{"bedrock", "agent"},

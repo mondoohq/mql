@@ -16,6 +16,7 @@ import (
 // If discovery learns a new object type, add it here AND to Platforms.
 var discoveryPlatformNames = []string{
 	"aws-apigatewayv2-api", "aws-appstream-fleet", "aws-athena-workgroup",
+	"aws-autoscaling-group",
 	"aws-batch-jobdefinition", "aws-bedrock-agent", "aws-bedrock-agentcore-gateway",
 	"aws-bedrock-agentcore-runtime", "aws-bedrock-custommodel", "aws-bedrock-guardrail",
 	"aws-backup-vault",
@@ -75,6 +76,8 @@ func TestGetPlatformForObjectParity(t *testing.T) {
 	assert.Equal(t, "aws-object", p.Kind)
 	assert.Equal(t, "aws", p.Runtime)
 	assert.Equal(t, []string{"aws", acc, "s3"}, p.TechnologyUrlSegments)
+
+	assert.Equal(t, []string{"aws", acc, "autoscaling"}, GetPlatformForObject("aws-autoscaling-group", acc).TechnologyUrlSegments)
 
 	// messaging objects resolve to their own service segment, not the "other" fallback
 	assert.Equal(t, []string{"aws", acc, "sns"}, GetPlatformForObject("aws-sns-topic", acc).TechnologyUrlSegments)

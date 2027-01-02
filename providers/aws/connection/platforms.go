@@ -60,6 +60,7 @@ const (
 	PlatformElasticacheCluster          = "aws-elasticache-cluster"
 	PlatformCloudfrontDistribution      = "aws-cloudfront-distribution"
 	PlatformNeptuneCluster              = "aws-neptune-cluster"
+	PlatformAutoscalingGroup            = "aws-autoscaling-group"
 	PlatformEmrCluster                  = "aws-emr-cluster"
 	PlatformDocumentdbCluster           = "aws-documentdb-cluster"
 	PlatformMemorydbCluster             = "aws-memorydb-cluster"
@@ -141,6 +142,7 @@ var Platforms = []*plugin.PlatformInfo{
 	{Name: PlatformElasticacheCluster, Title: "AWS ElastiCache Cluster", Kind: []string{"aws-object"}, Runtime: []string{"aws"}},
 	{Name: PlatformCloudfrontDistribution, Title: "AWS CloudFront Distribution", Kind: []string{"aws-object"}, Runtime: []string{"aws"}},
 	{Name: PlatformNeptuneCluster, Title: "AWS Neptune Cluster", Kind: []string{"aws-object"}, Runtime: []string{"aws"}},
+	{Name: PlatformAutoscalingGroup, Title: "AWS Auto Scaling Group", Kind: []string{"aws-object"}, Runtime: []string{"aws"}},
 	{Name: PlatformEmrCluster, Title: "AWS EMR Cluster", Kind: []string{"aws-object"}, Runtime: []string{"aws"}},
 	{Name: PlatformDocumentdbCluster, Title: "AWS DocumentDB Cluster", Kind: []string{"aws-object"}, Runtime: []string{"aws"}},
 	{Name: PlatformMemorydbCluster, Title: "AWS MemoryDB Cluster", Kind: []string{"aws-object"}, Runtime: []string{"aws"}},

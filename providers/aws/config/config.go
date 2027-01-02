@@ -103,6 +103,7 @@ Notes:
 				resources.DiscoveryMqBrokers,
 				resources.DiscoveryMskClusters,
 				resources.DiscoveryNeptuneClusters,
+				resources.DiscoveryAutoscalingGroups,
 				resources.DiscoveryOrg,
 				resources.DiscoveryRdsDbClusters,
 				resources.DiscoveryRdsDbInstances,
